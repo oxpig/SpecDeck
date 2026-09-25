@@ -1,5 +1,7 @@
 import {
   clamp,
+  axisFraction,
+  axisValue,
   forward,
   inverse,
   nonzero,
@@ -74,19 +76,13 @@ const axisLabel = (a) => {
 };
 function project(v, a) {
   const r = rect(),
-    w = win(),
-    f = (forward(v, cfg(a).scale) - w[a][0]) / (w[a][1] - w[a][0]);
-  const flipped = cfg(a).direction === "descending";
-  return a === "x"
-    ? r.left + (flipped ? 1 - f : f) * r.width
-    : r.top + (flipped ? f : 1 - f) * r.height;
+    f = axisFraction(v, win()[a], a, cfg(a));
+  return a === "x" ? r.left + f * r.width : r.top + f * r.height;
 }
 function unproject(v, a) {
   const r = rect(),
-    w = win();
-  let f = a === "x" ? (v - r.left) / r.width : 1 - (v - r.top) / r.height;
-  if (cfg(a).direction === "descending") f = 1 - f;
-  return inverse(w[a][0] + f * (w[a][1] - w[a][0]), cfg(a).scale);
+    f = a === "x" ? (v - r.left) / r.width : (v - r.top) / r.height;
+  return axisValue(f, win()[a], a, cfg(a));
 }
 function fullWindow() {
   const out = {};

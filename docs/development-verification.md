@@ -20,7 +20,7 @@ checksums. All values are finite; raw grid dimensions are retained.
 | LC–MS | Sample and reference TICs separated, centroid scan as sticks, stored ordering retained |
 | FTIR | Two numerical exports; descending wavenumber; unknown signal units remain unknown |
 | UV–Vis | Single trace and seven timepoints, including negative baseline values |
-| Circular dichroism | Positive and negative signal, descending wavelength |
+| Circular dichroism | Positive and negative signal, ascending wavelength |
 | Cyclic voltammetry | Potential/current loop preserves acquisition order |
 | Impedance | Nyquist and log/log Bode views, no double-negation of stored −Z″ |
 
@@ -84,3 +84,9 @@ samples used on zoom. Large grid arrays use binary HTTP transport.
 
 The local development plugin is installed as `specdeck-dev@personal`; use a
 new Codex task to load its skill into the agent context. No MCP is configured.
+
+## Axis convention correction
+
+The initial smoke checks missed reversed 2D NMR y axes and CD wavelength. See
+[the axis audit](axis-conventions-audit.md) for root cause, corrected runtime
+defaults, numerical correspondence checks and the expanded 12-test suite.

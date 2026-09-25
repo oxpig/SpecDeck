@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
+import { resolveView } from "./presentation.mjs";
 
 export const hash = (value) =>
   crypto.createHash("sha256").update(value).digest("hex");
@@ -150,6 +151,15 @@ export async function loadPackage(filename) {
             record.axes[key].unit === null),
         `${record.id}: axes.${key} needs label and unit (null means unknown)`,
       );
+      requireValue(
+        record.axes[key].quantity === undefined ||
+          (typeof record.axes[key].quantity === "string" &&
+            record.axes[key].quantity.trim()),
+        record.id +
+          ": axes." +
+          key +
+          ".quantity must be a nonempty string when supplied",
+      );
       arrays[key] = await readArray(
         record.data?.[key],
         base,
@@ -245,6 +255,7 @@ export async function loadPackage(filename) {
       }
     }
   }
+  const views = doc.views.map((v) => resolveView(v, datasets));
   for (const a of doc.annotations ?? []) {
     requireValue(
       typeof a.text === "string" && a.text.trim(),
@@ -255,6 +266,7 @@ export async function loadPackage(filename) {
   return {
     filename,
     doc,
+    views,
     datasets,
     revision: hash(
       raw + [...datasets.values()].map((d) => d.fingerprint).join(""),
@@ -264,6 +276,7 @@ export async function loadPackage(filename) {
 export function summary(pkg) {
   return {
     ...pkg.doc,
+    views: pkg.views,
     revision: pkg.revision,
     datasets: [...pkg.datasets.values()].map(({ data, ...d }) => ({
       ...d,

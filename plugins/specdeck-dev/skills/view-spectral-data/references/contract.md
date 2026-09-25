@@ -12,14 +12,13 @@ The package is UTF-8 JSON. Run `validate --package FILE` for numerical integrity
   "sources": [{"id": "original", "path": "/absolute/path/to/original.csv", "sha256": "actual-file-sha256-here"}],
   "datasets": [{
     "id": "trace-a", "kind": "trace", "source_ids": ["original"],
-    "axes": {"x": {"label": "Wavenumber", "unit": "cm⁻¹"}, "y": {"label": "Intensity", "unit": null}},
+    "axes": {"x": {"label": "Wavenumber", "unit": "cm⁻¹", "quantity": "ir_wavenumber"}, "y": {"label": "Intensity", "unit": null}},
     "data": {"x": [4000, 3000, 2000, 1000], "y": [0.1, 0.5, -0.1, 0.2]},
     "processing": {"description": "Decoded source columns without smoothing or normalization"}
   }],
   "views": [{
     "id": "infrared", "label": "IR — sample A", "kind": "line",
-    "series": [{"dataset_id": "trace-a"}],
-    "x": {"direction": "descending"}
+    "series": [{"dataset_id": "trace-a"}]
   }],
   "annotations": [{"id": "region-1", "text": "Region to inspect", "anchor": {
     "dataset_id": "trace-a", "kind": "region", "coordinates": {"x": [1800, 2100]}
@@ -54,7 +53,40 @@ Views appear in package order, with exactly the supplied `label`. IDs use letter
 
 Each view has `series: [{dataset_id, label?}]`. Line/stick views can overlay multiple datasets with matching units. For unlike units use separate views or explicitly convert the values and document the transformation. Grid views currently take one dataset. `series.label` names the channel in the comment selector; tab labels come from the view.
 
-Optional `x`/`y` settings: `direction: "ascending" | "descending"`, `scale: "linear" | "log"`. Defaults are ascending and linear. Ascending x runs left to right; ascending y runs bottom to top. Log axes require positive data. For conventional 2D NMR put x descending and y ascending (high ppm at top). Optional `y.show_ticks` controls numerical y labels; by default these appear for grids and traces with known y units. A trace's initial y window includes zero and negative signals; +/- adjusts signal display without modifying numbers.
+Optional `x`/`y` settings: `direction: "ascending" | "descending"`, `scale: "linear" | "log"`. Ascending x runs left to right; ascending y runs bottom to top. Descending x has high values at the left; descending y has high values at the bottom. Log axes require positive data; linear is the default. Optional `y.show_ticks` controls numerical y labels; by default these appear for grids and traces with known y units. A trace's initial y window includes zero and negative signals; +/- adjusts signal display without modifying numbers.
+
+### Axis conventions and verification
+
+Declare a known physical quantity in each dataset axis, for example:
+
+```json
+"axes": {
+  "x": {"label": "F2, 1H", "unit": "ppm", "quantity": "nmr_chemical_shift"},
+  "y": {"label": "F1, 1H", "unit": "ppm", "quantity": "nmr_chemical_shift"},
+  "z": {"label": "Intensity", "unit": null}
+}
+```
+
+The runtime resolves defaults once for CLI inspection and browser rendering (including browser print). Omit a view direction to use the convention. An explicit direction takes precedence, including a user-requested alternative. Tab names do not control scientific behaviour.
+
+| Axis meaning | Default direction | Expected display |
+| --- | --- | --- |
+| `nmr_chemical_shift` | descending | High shift at left on x, at bottom on y |
+| `ir_wavenumber` | descending | High wavenumber at left on the usual x axis |
+| Other or unspecified quantity | ascending | x increases rightwards, y increases upwards |
+
+`quantity` is an optional, open string, not an experiment whitelist. Unknown quantities remain usable. Units alone do not identify an experiment: ppm can also mean concentration, and Hz can describe a J dimension, EIS frequency or NMR frequency. Declare known meanings; choose explicit directions for other conventions instead of guessing from labels or sample order. Overlays with conflicting inferred directions need an explicit view direction or separate views. `inspect` returns the resolved x/y settings.
+
+- **1D NMR/DEPT:** x chemical shift descends; y intensity increases upwards and retains negative signals.
+- **2D NMR:** map direct F2 to x and indirect F1 to y when using the usual layout. Both chemical-shift axes descend, for homonuclear and heteronuclear spectra. A homonuclear self-correlation lies at x = y when the axes share a reference; it rises from bottom left to top right. Different ranges or aspect ratios need not yield a literal 45-degree line. J-resolved ppm/Hz maps reverse the shift axis only by default; describe the J-axis sign convention separately.
+- **IR:** wavenumber descends; absorbance or transmittance increases upwards. Absorption bands may point up or down depending on the measured signal; do not invert intensities to make the trace resemble another convention. IR wavelength, UV/Vis and CD wavelength normally increase to the right.
+- **Mass spectra/chromatograms:** m/z or retention time increases to the right; intensity upwards. FID time increases to the right. CV sweep order stays intact; impedance uses the labelled imaginary-component sign without silently negating it again.
+
+Before choosing display direction, verify coordinate-to-sample correspondence: grid `z[j * nx + i]` belongs to `(x[i], y[j])`. Array order is independent of display order. If import requires a transpose or reversal, transform the matrix and coordinate vectors together. Check axis assignment, FFT sign/centering, quadrature decoding and frequency referencing against source metadata or an independently known feature. Record processing uncertainty. Never shift, mirror or re-reference raw-derived data merely to force a diagonal or agree with an expected structure.
+
+After launch, inspect labelled endpoints and a known feature in both contour and heatmap modes when used. Verify clicked/commented coordinates at that feature. A visually plausible diagonal does not establish phase-sensitive processing or absolute referencing.
+
+Conventions: [nmrglue's 2D plotting example](https://nmrglue.readthedocs.io/en/latest/examples/plot_2d_spectrum.html) uses descending x and y limits; [Oxford NMR processing guidance](https://nmr.chem.ox.ac.uk/files/2dacquisitionandprocessingpdf) describes F2/F1 layout and phase-sensitive processing.
 
 ## Evidence and human comments
 

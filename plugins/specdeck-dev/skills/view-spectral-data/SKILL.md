@@ -13,9 +13,11 @@ The viewer consumes an agent-prepared JSON package with numerical arrays. Read [
 
 Choose a reader or write a parser appropriate to the source. Keep original files unchanged; record source paths/checksums and meaningful processing steps. Preserve numerical values, acquisition order, signed intensities and distinct channels. Use explicit units, or `null` when unknown. Do not infer absorbance/transmittance merely from an IR trace's magnitude. These are representation requirements, not an analysis sequence.
 
+Declare each known axis quantity while preparing the dataset: `nmr_chemical_shift` for NMR shift axes and `ir_wavenumber` for IR wavenumber. The runtime then supplies conventional directions, including high ppm at the left and bottom of a 2D NMR plot. Other quantities remain unrestricted; explicit view directions override defaults. See [axis conventions and verification](references/contract.md#axis-conventions-and-verification) for mixed dimensions and unfamiliar experiments. Display direction must never be repaired by reversing coordinates without the matching signal samples.
+
 Choose `line`, `sticks`, `contour` or `heatmap` views as appropriate. The agent controls tab labels and order. No known experiment name, molecular structure or scientific checker is required. Add observations only when useful to the requested task; anchor their text to dataset coordinates.
 
-Validate and launch the package with the CLI. Open the returned full local URL using the host's browser/open capability and check that the plot appears. The user can zoom, pan, select data and write comments. Read those with `comments --url <full-url>`; they remain separate from agent observations.
+Validate and launch the package with the CLI. Open the returned full local URL using the host's browser/open capability. Check labelled axis endpoints and a known coordinate or feature, not just whether a plot appears; inspect a 2D diagonal where the experiment should have one. The user can zoom, pan, select data and write comments. Read those with `comments --url <full-url>`; they remain separate from agent observations.
 
 If a sandbox reports `listen EPERM` or `connect EPERM` on loopback, use the host's normal permission mechanism for local sockets; do not change the package or reinstall dependencies. Validation and inspection work without a server.
 

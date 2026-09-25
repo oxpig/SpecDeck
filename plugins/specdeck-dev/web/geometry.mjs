@@ -1,6 +1,19 @@
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 export const forward = (v, scale) => (scale === "log" ? Math.log10(v) : v);
 export const inverse = (v, scale) => (scale === "log" ? 10 ** v : v);
+// Fractions use screen coordinates: x increases rightwards, y downwards.
+// Windows are always [low, high] in transformed (linear/log) coordinates.
+export function axisFraction(value, bounds, axis, settings = {}) {
+  let f =
+    (forward(value, settings.scale) - bounds[0]) / (bounds[1] - bounds[0]);
+  if (settings.direction === "descending") f = 1 - f;
+  return axis === "y" ? 1 - f : f;
+}
+export function axisValue(fraction, bounds, axis, settings = {}) {
+  let f = axis === "y" ? 1 - fraction : fraction;
+  if (settings.direction === "descending") f = 1 - f;
+  return inverse(bounds[0] + f * (bounds[1] - bounds[0]), settings.scale);
+}
 export function rangeExtent(values) {
   let lo = Infinity,
     hi = -Infinity;

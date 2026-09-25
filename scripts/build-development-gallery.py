@@ -24,12 +24,13 @@ def source(id,paths,**meta):
 def array(id,key,value):
  a=np.asarray(value,dtype='<f8').ravel();assert np.isfinite(a).all()
  p=out/'arrays'/f'{id}-{key}.f64';p.write_bytes(a.tobytes());return {'file':str(p.relative_to(out)),'dtype':'float64-le','length':a.size,'sha256':sha(p)}
-def dataset(id,x,y,axes,src,label,z=None,kind='line',processing=None,direction='ascending',yscale='linear'):
+def dataset(id,x,y,axes,src,label,z=None,kind='line',processing=None,direction=None,yscale='linear',quantities=None):
  values={'x':x,'y':y};typ='trace'
  if z is not None:values['z']=z;typ='grid';kind='contour'
  ds={'id':id,'kind':typ,'source_ids':[src],'axes':{k:{'label':v[0],'unit':v[1]} for k,v in axes.items()},'data':{k:array(id,k,v) for k,v in values.items()},'processing':processing or {'description':'Decoded deposited numerical values; no smoothing, normalization or reference correction'}}
+ for key,quantity in (quantities or {}).items():ds['axes'][key]['quantity']=quantity
  doc['datasets'].append(ds)
- doc['views'].append({'id':id,'label':label,'kind':kind,'series':[{'dataset_id':id}],'x':{'direction':direction},'y':{'direction':'ascending','scale':yscale}})
+ doc['views'].append({'id':id,'label':label,'kind':kind,'series':[{'dataset_id':id}],'x':({'direction':direction} if direction else {}),'y':{'scale':yscale}})
  validation.append({'id':id,'shape':list(np.shape(z)) if z is not None else [len(x)],'min':float(np.min(z if z is not None else y)),'max':float(np.max(z if z is not None else y)),'sources':src})
  return ds
 def numeric(p,delimiter=None,skip=0,cols=None):
@@ -80,7 +81,7 @@ for meta in sorted(args.data.glob('samples/*/sample.json')):
   p=meta.parent/e['processed_paths'][0];d,a=ng.bruker.read_pdata(str(p),scale_data=True);a=np.asarray(a,float)
   if kind=='DEPT135' and a.min()>=-.02*a.max():continue
   ax=axes_bruker(d,a,kind);id=kind.lower();files=[p/f for f in ['1r','2rr','procs','proc2s'] if (p/f).exists()];src=source('src-'+id,files,sample=sm['sample_id'],experiment=kind)
-  common={'src':src,'label':{'1H':'¹H · Bruker','13C':'¹³C · Bruker','DEPT135':'DEPT-135 · signed','HSQC':'Edited HSQC','JRES':'J-resolved · ppm / Hz'}.get(kind,kind),'direction':'descending'}
+  common={'src':src,'label':{'1H':'¹H · Bruker','13C':'¹³C · Bruker','DEPT135':'DEPT-135 · signed','HSQC':'Edited HSQC','JRES':'J-resolved · ppm / Hz'}.get(kind,kind),'quantities':{'x':'nmr_chemical_shift',**({'y':'nmr_chemical_shift'} if a.ndim==2 and kind!='JRES' else {})}}
   if a.ndim==1:dataset(id,ax[0][0],a,{'x':ax[0][1],'y':('Intensity',None)},**common)
   else:dataset(id,ax[1][0],ax[0][0],{'x':ax[1][1],'y':ax[0][1],'z':('Intensity',None)},z=a,**common)
   if kind=='DEPT135':
@@ -90,7 +91,7 @@ assert selected==wanted,(selected,wanted)
 # NMRPipe format is independent of the original instrument format.
 p=next(args.data.glob('samples/**/*.ft2'));d,a=ng.pipe.read(str(p));ax=[ng.pipe.make_uc(d,a,dim=i).ppm_scale() for i in range(a.ndim)]
 src=source('src-nmrpipe',[p],format='NMRPipe FT2')
-dataset('nmrpipe',ax[1],ax[0],{'x':('Direct NMR shift','ppm'),'y':('Indirect NMR shift','ppm'),'z':('Intensity',None)},src,'NMRPipe · 2D',z=a,direction='descending')
+dataset('nmrpipe',ax[1],ax[0],{'x':('Direct NMR shift','ppm'),'y':('Indirect NMR shift','ppm'),'z':('Intensity',None)},src,'NMRPipe · 2D',z=a,quantities={'x':'nmr_chemical_shift','y':'nmr_chemical_shift'})
 # Genuine 2D NOESY raw acquisition. Explicit magnitude reconstruction for viewer development.
 if args.noesy.exists():
  rawdir=out/'noesy-input';rawdir.mkdir(exist_ok=True)
@@ -108,7 +109,7 @@ if args.noesy.exists():
  def raw_axis(key,n):
   q=d[key];return q['O1']/q['BF1']-np.fft.fftshift(np.fft.fftfreq(n,1/q['SW_h']))/q['BF1']
  src=source('src-noesy',[args.noesy],accession='NP0352049',experiment='2D NOESY',pulse_program=d['acqus']['PULPROG'])
- dataset('noesy',raw_axis('acqus',z.shape[1]),raw_axis('acqu2s',z.shape[0]),{'x':('¹H, acquisition-reference','ppm'),'y':('¹H, acquisition-reference','ppm'),'z':('Magnitude',None)},src,'NOESY · magnitude preview',z=z,direction='descending',processing={'description':'Genuine 2D NOESY. Removed raw padding and Bruker digital filter; 2 Hz direct exponential window; States-TPPI decoding with indirect sine window; zero-filled 256×2048 Fourier transforms; quadrature magnitude. No phase fitting or independent reference validation. Viewer fixture, not vendor-equivalent processing.','FnMODE':5})
+ dataset('noesy',raw_axis('acqus',z.shape[1]),raw_axis('acqu2s',z.shape[0]),{'x':('¹H, acquisition-reference','ppm'),'y':('¹H, acquisition-reference','ppm'),'z':('Magnitude',None)},src,'NOESY · magnitude preview',z=z,quantities={'x':'nmr_chemical_shift','y':'nmr_chemical_shift'},processing={'description':'Genuine 2D NOESY. Removed raw padding and Bruker digital filter; 2 Hz direct exponential window; States-TPPI decoding with indirect sine window; zero-filled 256×2048 Fourier transforms; quadrature magnitude. No phase fitting or independent reference validation. Viewer fixture, not vendor-equivalent processing.','FnMODE':5})
 # Native JEOL FID and explicit magnitude preview, never disguised as vendor processing.
 if args.jeol_reader.exists():
  spec=importlib.util.spec_from_file_location('nmrglue.fileio.jeol',args.jeol_reader);jeol=importlib.util.module_from_spec(spec);spec.loader.exec_module(jeol)
@@ -117,7 +118,7 @@ if args.jeol_reader.exists():
  p=args.data/'samples/JEREMY-07'/je['path'];d,a=jeol.read(p);pa=d['parameters'];assert a.ndim==1
  src=source('src-jeol',[p,args.jeol_reader],format='JEOL JDF')
  x=pa['x_offset']+np.fft.fftshift(np.fft.fftfreq(a.size,1/pa['x_sweep']))/(pa['x_freq']/1e6)
- dataset('jeol',x,abs(np.fft.fftshift(np.fft.fft(a))),{'x':('¹H (header-derived)','ppm'),'y':('FFT magnitude',None)},src,'JEOL · magnitude preview',direction='descending',processing={'description':'Magnitude FFT of original JDF data; no delay trimming, phase fitting or vendor-equivalent processing claimed'})
+ dataset('jeol',x,abs(np.fft.fftshift(np.fft.fft(a))),{'x':('¹H (header-derived)','ppm'),'y':('FFT magnitude',None)},src,'JEOL · magnitude preview',quantities={'x':'nmr_chemical_shift'},processing={'description':'Magnitude FFT of original JDF data; no delay trimming, phase fitting or vendor-equivalent processing claimed'})
  dataset('fid',np.arange(a.size)/pa['x_sweep'],a.real,{'x':('Acquisition time','s'),'y':('Real FID',None)},src,'JEOL · raw FID')
 # Separate sample/reference LCMS channels, and one real centroid spectrum.
 p=args.data/'samples/russell-010/data/ms.npz';src=source('src-ms',[p],format='Converted SWX NPZ, not native Waters raw')
@@ -128,17 +129,17 @@ with np.load(p,allow_pickle=False) as z:
  dataset('ms',z['mz'][lo:hi],z['intensity'][lo:hi],{'x':('m/z','Th'),'y':('Intensity',None)},src,'MS · centroid sticks',kind='sticks',processing={'description':'Original centroid order, no mass correction or sorting','scan_index':int(scan),'time_min':float(z['time_min'][scan])})
 # Numerical exports intentionally exercise units, multi-channel data and acquisition order.
 for index,p in enumerate(sorted((args.supplement/'ir').glob('*.csv'))):
- a=numeric(p,';',1);src=source('src-ir'+str(index),[p],experiment='FTIR');dataset('ir'+str(index),a[:,0],a[:,1],{'x':('Wavenumber','cm⁻¹'),'y':('Intensity',None)},src,'Infrared · film '+str(index+1),direction='descending')
+ a=numeric(p,';',1);src=source('src-ir'+str(index),[p],experiment='FTIR');dataset('ir'+str(index),a[:,0],a[:,1],{'x':('Wavenumber','cm⁻¹'),'y':('Intensity',None)},src,'Infrared · film '+str(index+1),quantities={'x':'ir_wavenumber'})
 p=args.supplement/'repod/SC7_ACN.txt';a=numeric(p,'\t',3);src=source('src-uv',[p],experiment='UV–Vis');dataset('uv',a[:,0],a[:,1],{'x':('Wavelength','nm'),'y':('Absorbance','AU')},src,'UV–Vis')
 p=next((args.supplement/'photostability').glob('*.csv'));a=numeric(p,',',1);src=source('src-uv-series',[p],experiment='UV–Vis photostability');series=[]
 for i in range(1,a.shape[1]):
  id='uv-time-'+str(i);dataset(id,a[:,0],a[:,i],{'x':('Wavelength','nm'),'y':('Absorbance','AU')},src,'UV timepoint '+str(i));doc['views'].pop();series.append({'dataset_id':id,'label':p.read_text().splitlines()[0].split(',')[i]})
 doc['views'].append({'id':'uv-series','label':'UV · seven timepoints','kind':'line','series':series})
-p=args.supplement/'repod/SC7_FINAL_new.txt';a=numeric(p,'\t',20,[0,1,2]);src=source('src-cd',[p],experiment='Circular dichroism');dataset('cd',a[:,0],a[:,1],{'x':('Wavelength','nm'),'y':('Circular dichroism','mdeg')},src,'CD · signed',direction='descending')
+p=args.supplement/'repod/SC7_FINAL_new.txt';a=numeric(p,'\t',20,[0,1,2]);src=source('src-cd',[p],experiment='Circular dichroism');dataset('cd',a[:,0],a[:,1],{'x':('Wavelength','nm'),'y':('Circular dichroism','mdeg')},src,'CD · signed')
 p=args.supplement/'mxene/Ti3C2 0,02 V.xlsx';rows=xlsx(p);a=np.array([[float(v) for v in row[:8]] for row in rows[1:]]);src=source('src-cv',[p],experiment='Cyclic voltammetry');dataset('cv',a[:,3],a[:,2]*1e6,{'x':('Electrode potential (reference unspecified)','V'),'y':('Current','µA')},src,'CV · sweep order',processing={'description':'Acquisition order preserved, potential not sorted; current converted from A to µA'})
 p=args.supplement/'mxene/Ti3C2 H2SO4 .xlsx';a=np.asarray(xlsx(p)[1:],float);src=source('src-eis',[p],experiment='EIS');dataset('nyquist',a[:,2],a[:,3],{'x':('Z′','Ω'),'y':('−Z″','Ω')},src,'EIS · Nyquist',processing={'description':'Stored negative imaginary component used without a second negation'})
 dataset('bode',a[:,1],a[:,4],{'x':('Frequency','Hz'),'y':('|Z|','Ω')},src,'EIS · log axes',yscale='log');doc['views'][-1]['x']['scale']='log'
-doc['views'].append({'id':'jres-heatmap','label':'J-resolved · heatmap','kind':'heatmap','series':[{'dataset_id':'jres'}],'x':{'direction':'descending'}})
+doc['views'].append({'id':'jres-heatmap','label':'J-resolved · heatmap','kind':'heatmap','series':[{'dataset_id':'jres'}]})
 (out/'report.json').write_text(json.dumps(doc,ensure_ascii=False,indent=2))
 (out/'validation.json').write_text(json.dumps(validation,indent=2))
 print(json.dumps({'package':str(out/'report.json'),'datasets':len(doc['datasets']),'views':len(doc['views']),'negative_dept':next(v for v in validation if v['id']=='dept135'),'noesy':next((v for v in validation if v['id']=='noesy'),None)},indent=2))
