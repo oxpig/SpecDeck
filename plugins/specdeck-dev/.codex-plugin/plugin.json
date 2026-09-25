@@ -1,21 +1,42 @@
 {
   "name": "specdeck-dev",
-  "version": "0.1.0+codex.20260925183309",
-  "description": "Vendor-independent experimental-data viewer with coordinate-based observations and human comments.",
+  "version": "0.1.0+codex.20260925184204",
+  "description": "A local experimental-data viewer connecting spectra, coordinate-based observations, source provenance and human comments.",
   "author": {
-    "name": "oxpig"
+    "name": "Nicholas Runcie",
+    "url": "https://github.com/nichrun"
   },
   "skills": "./skills/",
   "interface": {
     "displayName": "SpecDeck2 development",
-    "shortDescription": "Explore experimental data in the SpecDeck viewer.",
-    "longDescription": "Local CLI and viewer for numerical spectra, signed maps and trace data. Agents choose tabs and observations; humans navigate and comment.",
-    "developerName": "oxpig",
+    "shortDescription": "Explore experimental spectra",
+    "longDescription": "SpecDeck2 is a local experimental-data workspace for agent-assisted inspection. Prepare spectra and numerical traces from different vendors, then explore them in the SpecDeck viewer with labelled tabs, zoom and pan. Display 1D traces, mass-spectrum sticks, signed 2D contours, heatmaps and overlays. Connect observations to spectrum coordinates, inspect source provenance and processing notes, and leave point or region comments for the agent to review.",
+    "developerName": "Nicholas Runcie",
     "category": "Productivity",
     "capabilities": [
-      "Read",
+      "Interactive",
       "Write"
     ],
-    "defaultPrompt": "Open my experimental data in SpecDeck."
-  }
+    "websiteURL": "https://github.com/oxpig/SpecDeck2",
+    "defaultPrompt": [
+      "Open my NMR spectra in SpecDeck2, including 2D and negative DEPT signals.",
+      "Show my infrared and mass spectra in labelled SpecDeck2 tabs.",
+      "Read my SpecDeck2 comments and inspect the marked spectral regions."
+    ],
+    "brandColor": "#0F766E",
+    "composerIcon": "./assets/specdeck-icon.svg",
+    "logo": "./assets/specdeck-icon.svg"
+  },
+  "homepage": "https://github.com/oxpig/SpecDeck2",
+  "repository": "https://github.com/oxpig/SpecDeck2",
+  "keywords": [
+    "spectroscopy",
+    "nmr",
+    "mass-spectrometry",
+    "infrared",
+    "experimental-data",
+    "viewer",
+    "evidence",
+    "codex"
+  ]
 }
