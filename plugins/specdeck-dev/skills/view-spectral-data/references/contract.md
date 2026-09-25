@@ -53,7 +53,11 @@ Views appear in package order, with exactly the supplied `label`. IDs use letter
 
 Each view has `series: [{dataset_id, label?}]`. Line/stick views can overlay multiple datasets with matching units. For unlike units use separate views or explicitly convert the values and document the transformation. Grid views currently take one dataset. `series.label` names the channel in the comment selector; tab labels come from the view.
 
-Optional `x`/`y` settings: `direction: "ascending" | "descending"`, `scale: "linear" | "log"`. Ascending x runs left to right; ascending y runs bottom to top. Descending x has high values at the left; descending y has high values at the bottom. Log axes require positive data; linear is the default. Optional `y.show_ticks` controls numerical y labels; by default these appear for grids and traces with known y units. A trace's initial y window includes zero and negative signals; +/- adjusts signal display without modifying numbers.
+Optional `x`/`y` settings: `direction: "ascending" | "descending"`, `scale: "linear" | "log"`. Ascending x runs left to right; ascending y runs bottom to top. Descending x has high values at the left; descending y has high values at the bottom. Log axes require positive data; linear is the default. Optional `y.show_ticks` controls numerical y labels; by default these appear for grids and traces with known y units. Optional `include_zero: true | false` on either axis controls whether its full window includes zero. The default is true only for a linear trace y axis; log axes cannot include zero. Negative signals are preserved. +/- adjusts signal display without modifying numbers.
+
+Optional `navigation: "x" | "xy"` chooses axes for zoom, pan, focus and region selection. Traces default to x, grids to xy. Use xy for parametric traces such as cyclic voltammetry or Nyquist plots; acquisition order remains unchanged. Human point comments on traces snap to the nearest sample along the navigation axes (x only for ordinary traces, both axes for xy plots). On an x-only grid, region comments cover the visible y extent.
+
+Contour views optionally accept `contour_levels: [values...]` in the dataset's z units. Supply any finite levels, including negative or zero levels; they are drawn as supplied without normalization or a required threshold estimator. The default uses geometric levels beginning at 12% of the largest absolute signal. The +/- control scales these display levels. Heatmaps currently use a signed square-root colour scale and the strongest absolute sample per screen pixel; these are display approximations, not transformed measurements.
 
 ### Axis conventions and verification
 
@@ -91,6 +95,10 @@ Conventions: [nmrglue's 2D plotting example](https://nmrglue.readthedocs.io/en/l
 ## Evidence and human comments
 
 Annotations have unique IDs, text, and an anchor. A point uses `coordinates: {x: [value]}`; a region uses `{x: [low, high]}`. Add a corresponding y point/range for grids; y is optional for traces. Coordinates must lie inside the dataset. These are data coordinates, never screen pixels.
+
+Region annotations on continuous traces can optionally define an `integral`; see [integral overlays](integrals.md) for baseline, normalization, computed measurements and display behavior.
+
+With the pencil active, an amber dashed vertical guide previews x on ordinary traces. Grids and traces with xy navigation show a crosshair with both axis labels and units. Trace point previews and clicks share nearest-sample selection along the navigation axes in displayed coordinates; grids use the cursor coordinate. During a region drag the guide follows the region boundary without snapping. Guides are transient and excluded from print/PDF.
 
 Human comments are created/edited in the viewer. The server assigns their IDs, timestamps and data fingerprints. Read them via `comments --url FULL_URL`. They are persisted outside the package in the session state directory. CLI launch reports that directory; `--state DIR` chooses a durable location. Retain this directory to preserve comments across restarts.
 

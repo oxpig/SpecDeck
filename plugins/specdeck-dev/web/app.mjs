@@ -1,5 +1,9 @@
+import { measureIntegrals, displayedIntegral, integralDistance } from "./integration.mjs";
 import {
   clamp,
+  navigationAxes,
+  nearestTracePoint,
+  contourLevels,
   axisFraction,
   axisValue,
   forward,
@@ -30,8 +34,11 @@ const state = {
   editing: null,
   selected: null,
   drag: null,
+  hover: null,
   thresholds: new Map(),
   contours: new Map(),
+  integrals: new Map(),
+  integralHits: [],
 };
 const C = {
   positive: "#171717",
@@ -57,6 +64,7 @@ async function api(route, options = {}) {
 const post = (route, b) =>
   api(route, { method: "POST", body: JSON.stringify(b) });
 const isGrid = () => ["contour", "heatmap"].includes(state.view?.kind);
+const navigatesY = () => navigationAxes(state.view).includes("y");
 const cfg = (a) => state.view?.[a] || {};
 function rect() {
   return {
@@ -95,7 +103,7 @@ function fullWindow() {
       lo = Math.min(lo, d.bounds[a][0]);
       hi = Math.max(hi, d.bounds[a][1]);
     }
-    if (a === "y" && !isGrid() && cfg(a).scale !== "log") {
+    if (cfg(a).include_zero) {
       lo = Math.min(0, lo);
       hi = Math.max(0, hi);
     }
@@ -141,6 +149,8 @@ async function select(id) {
     revision = state.session.revision;
   state.view = state.session.views.find((v) => v.id === id);
   state.loaded = [];
+  state.integrals.clear();
+  state.integralHits = [];
   $("annotationTooltip").hidden = true;
   state.pending = null;
   state.selected = null;
@@ -186,6 +196,8 @@ async function select(id) {
   );
   if (generation !== state.generation) return;
   state.loaded = loaded;
+  const ids = new Set(loaded.map(d => d.id));
+  state.integrals = measureIntegrals((state.session.annotations || []).filter(a => ids.has(a.anchor.dataset_id)), new Map(loaded.map(d => [d.id, d])));
   if (!win()) reset();
   $("plotStatus").textContent = "";
   renderInspector();
@@ -216,27 +228,6 @@ function anchorText(anchor) {
     .map((row) => row.label + ": " + row.value)
     .join(" · ");
 }
-function metadataValue(value) {
-  if (value === null || typeof value !== "object")
-    return el("span", "", String(value ?? "Not specified"));
-  const list = el("dl", "provenance-fields");
-  for (const [key, v] of Object.entries(value)) {
-    const row = el("div", "");
-    row.append(
-      el(
-        "dt",
-        "",
-        Array.isArray(value)
-          ? String(Number(key) + 1)
-          : key.replaceAll("_", " "),
-      ),
-      el("dd", ""),
-    );
-    row.lastChild.append(metadataValue(v));
-    list.append(row);
-  }
-  return list;
-}
 function renderInspector() {
   const target = $("annotationList");
   target.replaceChildren();
@@ -256,7 +247,7 @@ function renderInspector() {
         "span",
         "spectrum-compact-heading " +
           (human ? "human-comment-title" : "agent-observation-title"),
-        human ? "Human comment" : "Agent observation",
+        human ? "Human comment" : selected.integral ? "Integral" : "Agent observation",
       ),
       el(
         "span",
@@ -317,6 +308,23 @@ function renderInspector() {
       coordinates,
       el("p", "human-comment-body", selected.text),
     );
+    if (selected.integral) {
+      const result = state.integrals.get(selected.id);
+      const measurements = el("dl", "spectrum-detail-grid spectrum-compact-grid human-comment-coordinate-grid");
+      for (const [label, value] of [
+        [result.origin === "provided" ? "Provided area" : "Measured area", format(result.area) + " " + (result.area_unit || "(signal × x)")],
+        [result.normalized_value === undefined ? "Scale" : result.normalization_origin === "provided" ? "Provided normalization" : "Normalized integral", result.normalized_value === undefined ? "Unnormalized" : integralLabel(result)],
+        ["Method", result.method],
+        ["Baseline", selected.integral.baseline?.kind || "See method description"],
+        ["Area units", result.area_unit || "Signal units unspecified"],
+      ]) {
+        const cell = el("div", "");
+        cell.append(el("dt", "", label), el("dd", "", value));
+        measurements.append(cell);
+      }
+      detail.append(measurements);
+      if (selected.integral.normalization) detail.append(el("p", "human-comment-body", selected.integral.normalization.description));
+    }
     target.append(detail);
   } else {
     const empty = el("section", "spectrum-inspector-empty");
@@ -341,61 +349,13 @@ function renderInspector() {
       el("div", "spectrum-inspector-empty-count", count),
     );
     target.append(empty);
-    if (rows.length && state.visible) {
-      const browser = el("details", "evidence-browser");
-      browser.append(el("summary", "", "Browse annotations"));
-      const list = el("div", "evidence-list");
-      for (const row of rows) {
-        const button = el("button", "evidence-row " + row.author);
-        button.append(
-          el(
-            "span",
-            "evidence-row-type",
-            row.author === "human" ? "Human comment" : "Agent observation",
-          ),
-          el("span", "", row.text),
-        );
-        button.onclick = () => {
-          state.selected = row.id;
-          renderInspector();
-          draw();
-        };
-        list.append(button);
-      }
-      browser.append(list);
-      target.append(browser);
-    }
   }
-  const info = el("details", "source-info");
-  info.append(el("summary", "", "Data and provenance"));
-  for (const [i, d] of state.loaded.entries()) {
-    const section = el("section", "source-record");
-    section.append(
-      el(
-        "div",
-        "spectrum-compact-heading",
-        state.view.series[i].label || state.view.label,
-      ),
-    );
-    const dimensions =
-      d.kind === "grid"
-        ? `${d.data.x.length} × ${d.data.y.length} points`
-        : `${d.data.x.length.toLocaleString()} points`;
-    section.append(el("p", "spectrum-detail-description", dimensions));
-    if (d.processing) section.append(metadataValue(d.processing));
-    for (const source of state.session.sources.filter((s) =>
-      d.source_ids.includes(s.id),
-    ))
-      section.append(metadataValue(source));
-    info.append(section);
-  }
-  target.append(info);
 }
 function focusAnchor(anchor) {
   const full = fullWindow(),
     w = { ...win() };
   for (const a of Object.keys(anchor.coordinates)) {
-    if (a === "y" && !isGrid()) continue;
+    if (a === "y" && !navigatesY()) continue;
     const c = anchor.coordinates[a].map((v) => forward(v, cfg(a).scale));
     let lo = Math.min(...c),
       hi = Math.max(...c);
@@ -509,12 +469,8 @@ function grid(d) {
     return;
   }
   const fraction = state.thresholds.get(state.view.id) || 0.12;
-  const levels = [];
-  for (let v = max * fraction, k = 0; k < 12 && v < max; k++, v *= 1.45) {
-    if (v <= d.bounds.z[1]) levels.push(v);
-    if (-v >= d.bounds.z[0]) levels.push(-v);
-  }
-  const key = d.fingerprint + ":" + fraction;
+  const levels = contourLevels(d.bounds.z, state.view.contour_levels, fraction / 0.12);
+  const key = d.fingerprint + ":" + JSON.stringify(levels);
   let paths = state.contours.get(key);
   if (!paths) {
     paths = contours(x, y, z, levels);
@@ -648,6 +604,80 @@ function overlay(anchor, color, selected = false) {
     ctx.strokeRect(b.left, b.top, b.width, b.height);
   }
 }
+function integralLabel(result) {
+  if (result.normalized_value !== undefined)
+    return result.normalized_value.toFixed(2) + " " + result.normalized_unit;
+  return format(result.area) + (result.area_unit ? " " + result.area_unit : " area");
+}
+function integralDetail(row) {
+  const result = state.integrals.get(row.id);
+  if (!result) return "";
+  return (result.origin === "provided" ? "Provided area: " : "Measured area: ") + format(result.area) + " " + (result.area_unit || "(signal × x; signal units unspecified)") +
+    (result.normalized_value !== undefined ? " · Normalized: " + integralLabel(result) : "") +
+    " · Method: " + result.method;
+}
+const integralScaleKey = result => JSON.stringify([result.dataset_id,result.area_unit]);
+function integralOverlays() {
+  const r = rect(), rows = records().filter(row => state.integrals.has(row.id));
+  const maxima = new Map();
+  for (const row of rows) {
+    const value = state.integrals.get(row.id), curve = displayedIntegral(value, cfg("x").direction === "descending");
+    for (const v of curve.cumulative)
+      maxima.set(integralScaleKey(value), Math.max(maxima.get(integralScaleKey(value)) || 0, Math.abs(v)));
+  }
+  const labels=[];
+  ctx.font = "600 11px Inter, ui-sans-serif, system-ui, sans-serif";
+  return rows.map(row => {
+    const result=state.integrals.get(row.id), curve=displayedIntegral(result,cfg("x").direction === "descending");
+    const base=r.top+r.height*0.27, scale=Math.min(85,r.height*0.17)/(maxima.get(integralScaleKey(result))||1);
+    const points=curve.x.map((x,i)=>({x:project(x,"x"),y:base-curve.cumulative[i]*scale}));
+    const xs=row.anchor.coordinates.x.map(x=>project(x,"x"));
+    const left=Math.min(...xs), right=Math.max(...xs);
+    if(right<r.left || left>r.left+r.width) return null;
+    const label=integralLabel(result), width=ctx.measureText(label).width+10;
+    const center=clamp((left+right)/2,r.left+width/2,r.left+r.width-width/2);
+    let top=base+20;
+    while(labels.some(b=>Math.abs(b.top-top)<17 && center+width/2>b.left-4 && center-width/2<b.left+b.width+4)) top+=18;
+    const box={left:center-width/2,top,width,height:16}; labels.push(box);
+    return {row,points,label,box,base,left,right};
+  }).filter(Boolean);
+}
+function drawIntegrals() {
+  state.integralHits=integralOverlays();
+  for(const item of state.integralHits) {
+    const {row,points,label,box,base,left,right}=item;
+    if(row.id===state.selected) overlay(row.anchor,C.agent,true);
+    ctx.strokeStyle=C.agent; ctx.fillStyle=C.agent;
+    ctx.lineWidth=row.id===state.selected?1.8:1.25;
+    if (points.length) {
+      ctx.beginPath(); ctx.moveTo(points[0].x,points[0].y);
+      for(const p of points.slice(1)) ctx.lineTo(p.x,p.y);
+      ctx.stroke();
+    }
+    // The bracket identifies integration bounds without covering the spectrum.
+    ctx.globalAlpha=0.55;
+    ctx.beginPath();ctx.moveTo(left,base+6);ctx.lineTo(left,base+11);ctx.lineTo(right,base+11);ctx.lineTo(right,base+6);ctx.stroke();
+    ctx.globalAlpha=1;
+    ctx.fillStyle="rgba(255,255,255,.94)";
+    ctx.fillRect(box.left,box.top,box.width,box.height);
+    ctx.fillStyle=C.agent;ctx.textAlign="center";ctx.textBaseline="middle";
+    ctx.fillText(label,box.left+box.width/2,box.top+box.height/2);
+  }
+}
+function hitRecord(point) {
+  const rows=records(), ordinary=rows.filter(row=>!row.integral);
+  const diamond=hitAnnotation(ordinary.filter(row=>row.anchor.kind==='point'),point,anchorBox);
+  if(diamond) return diamond;
+  let closest=null, distance=8;
+  for(const item of state.integralHits) {
+    const b=item.box;
+    if(point.x>=b.left && point.x<=b.left+b.width && point.y>=b.top && point.y<=b.top+b.height) return item.row;
+    const d=integralDistance(item.points,point);
+    if(d<distance) {closest=item.row;distance=d;}
+  }
+  return closest || hitAnnotation(ordinary,point,anchorBox);
+}
+
 let drawing = false;
 function draw() {
   if (drawing) return;
@@ -692,9 +722,12 @@ function drawNow() {
     }
     state.loaded.forEach(line);
   }
-  if (state.visible)
-    for (const row of records())
+  state.integralHits = [];
+  if (state.visible) {
+    for (const row of records().filter(row => !row.integral))
       overlay(row.anchor, C[row.author], row.id === state.selected);
+    drawIntegrals();
+  }
   if (state.pending) overlay(state.pending, C.human, true);
   if (state.drag && !state.drag.pan) {
     const b = state.drag;
@@ -702,18 +735,21 @@ function drawNow() {
     ctx.setLineDash([4, 3]);
     ctx.strokeRect(
       Math.min(b.start.x, b.end.x),
-      isGrid() ? Math.min(b.start.y, b.end.y) : r.top,
+      navigatesY() ? Math.min(b.start.y, b.end.y) : r.top,
       Math.abs(b.end.x - b.start.x),
-      isGrid() ? Math.abs(b.end.y - b.start.y) : r.height,
+      navigatesY() ? Math.abs(b.end.y - b.start.y) : r.height,
     );
     ctx.setLineDash([]);
   }
   ctx.restore();
   if (state.view.kind === "heatmap") axes();
   legend();
+  renderCommentGuide();
 }
 function setComment(on) {
   state.comment = on;
+  setHover(null);
+  $("annotationTooltip").hidden = true;
   $("commentModeButton").setAttribute("aria-pressed", on);
   $("commentComposer").hidden = !on;
   document
@@ -748,6 +784,7 @@ function composer() {
     : "Click a point or drag a region on the spectrum.";
 }
 $("commentSeries").onchange = () => {
+  setHover(null);
   if (state.pending) {
     state.pending = null;
     $("commentTarget").textContent =
@@ -841,6 +878,54 @@ window.addEventListener("keydown", (e) => {
     signal(e.key === "ArrowUp" ? 1.3 : 1 / 1.3);
   }
 });
+function commentDataset() {
+  return state.loaded.find(d => d.id === $("commentSeries").value) || state.loaded[0];
+}
+function pointCoordinates(p, d) {
+  return d.kind === "trace" ? nearestTracePoint(d.data, p, project, navigationAxes(state.view)) : {
+    x: [clamp(unproject(p.x, "x"), ...d.bounds.x)],
+    y: [clamp(unproject(p.y, "y"), ...d.bounds.y)],
+  };
+}
+let hoverFrame = false;
+function setHover(p) {
+  state.hover = p;
+  if (!p) $("commentGuide").hidden = true;
+  if (hoverFrame) return;
+  hoverFrame = true;
+  requestAnimationFrame(() => { hoverFrame = false; renderCommentGuide(); });
+}
+function renderCommentGuide() {
+  const guide = $("commentGuide"), p = state.hover, d = commentDataset();
+  guide.hidden = !p || !state.comment || Boolean(state.editing) || !d || Boolean(state.drag?.pan);
+  if (guide.hidden) return;
+  const r = rect(), dragging = Boolean(state.drag);
+  const coordinates = dragging ? {
+    x: [clamp(unproject(p.x, "x"), ...d.bounds.x)],
+    y: [clamp(unproject(p.y, "y"), ...d.bounds.y)],
+  } : pointCoordinates(p, d);
+  if (!coordinates) { guide.hidden = true; return; }
+  const x = project(coordinates.x[0], "x"), y = project(coordinates.y[0], "y");
+  const crosshair = navigatesY() || (isGrid() && !dragging);
+  // A snapped sample may be outside a zoomed window; never invent an edge marker.
+  if (x < r.left || x > r.left + r.width || (crosshair && (y < r.top || y > r.top + r.height))) {
+    guide.hidden = true; return;
+  }
+  $("commentGuideLines").setAttribute("d", `M${x},${r.top}V${r.top + r.height}` +
+    (crosshair ? `M${r.left},${y}H${r.left + r.width}` : ""));
+  const dot = $("commentGuidePoint");
+  dot.style.display = dragging || y < r.top || y > r.top + r.height ? "none" : "";
+  dot.setAttribute("cx", x); dot.setAttribute("cy", y);
+  const label = $("commentGuideLabel");
+  label.textContent = (crosshair ? ["x", "y"] : ["x"]).map(a => {
+    const axis = d.axes[a];
+    return axis.label + ": " + format(coordinates[a][0]) + (axis.unit === null ? " (units unspecified)" : axis.unit ? " " + axis.unit : "");
+  }).join("\n");
+  label.style.maxWidth = Math.max(1, r.width - 8) + "px";
+  const w = label.offsetWidth, h = label.offsetHeight;
+  label.style.left = clamp(p.x + 9 + w <= r.left + r.width - 4 ? p.x + 9 : p.x - w - 9, r.left + 4, r.left + r.width - w - 4) + "px";
+  label.style.top = clamp(p.y - h - 8 >= r.top + 4 ? p.y - h - 8 : p.y + 14, r.top + 4, r.top + r.height - h - 4) + "px";
+}
 function pointer(e) {
   const b = canvas.getBoundingClientRect(),
     r = rect();
@@ -864,12 +949,17 @@ canvas.onpointerdown = (e) => {
 canvas.onpointermove = (e) => {
   if (!state.loaded.length) return;
   const p = pointer(e);
+  if (state.comment && !state.editing) {
+    const bounds = canvas.getBoundingClientRect(), r = rect();
+    const x = e.clientX - bounds.left, y = e.clientY - bounds.top;
+    setHover(x >= r.left && x <= r.left + r.width && y >= r.top && y <= r.top + r.height ? p : null);
+  }
   if (state.drag) {
     state.drag.end = p;
     if (state.drag.pan) {
       const r = rect(),
         f = fullWindow();
-      for (const a of ["x", ...(isGrid() ? ["y"] : [])]) {
+      for (const a of navigationAxes(state.view)) {
         const span = state.drag.window[a][1] - state.drag.window[a][0],
           delta =
             ((p[a] - state.drag.start[a]) / (a === "x" ? r.width : r.height)) *
@@ -885,7 +975,8 @@ canvas.onpointermove = (e) => {
     draw();
     return;
   }
-  const found = state.visible && hitAnnotation(records(), p, anchorBox);
+  if (state.comment) { $("annotationTooltip").hidden = true; return; }
+  const found = state.visible && hitRecord(p);
   const tip = $("annotationTooltip");
   tip.hidden = !found;
   if (found) {
@@ -893,10 +984,11 @@ canvas.onpointermove = (e) => {
       el(
         "div",
         "tooltip-title",
-        found.author === "human" ? "Human comment" : "Agent observation",
+        found.author === "human" ? "Human comment" : found.integral ? "Integral" : "Agent observation",
       ),
       el("div", "tooltip-meta", anchorText(found.anchor)),
       el("div", "tooltip-note", found.text),
+      ...(found.integral ? [el("div", "tooltip-meta", integralDetail(found))] : []),
     );
     tip.className =
       "annotation-tooltip " +
@@ -907,9 +999,13 @@ canvas.onpointermove = (e) => {
     tip.style.top = Math.max(10, p.y - 35) + "px";
   }
 };
-canvas.onpointerleave = () => ($("annotationTooltip").hidden = true);
+canvas.onpointerleave = () => {
+  $("annotationTooltip").hidden = true;
+  setHover(null);
+};
 canvas.onpointercancel = () => {
   state.drag = null;
+  setHover(null);
   draw();
 };
 canvas.onpointerup = (e) => {
@@ -930,11 +1026,11 @@ canvas.onpointerup = (e) => {
         )
       : [unproject(p.x, "x")],
   };
-  if (isGrid())
+  if (navigatesY() || (state.comment && isGrid()))
     coord.y = region
-      ? [unproject(drag.start.y, "y"), unproject(p.y, "y")].sort(
-          (a, b) => a - b,
-        )
+      ? (navigatesY()
+        ? [unproject(drag.start.y, "y"), unproject(p.y, "y")].sort((a, b) => a - b)
+        : win().y.map(v => inverse(v, cfg("y").scale)))
       : [unproject(p.y, "y")];
   if (state.comment) {
     const d =
@@ -942,23 +1038,7 @@ canvas.onpointerup = (e) => {
       state.loaded[0];
     for (const a of Object.keys(coord))
       coord[a] = coord[a].map((v) => clamp(v, ...d.bounds[a]));
-    if (!region && !isGrid()) {
-      let best = 0,
-        dist = Infinity;
-      for (let i = 0; i < d.data.x.length; i++) {
-        if (d.data.y[i] === null) continue;
-        const dd = Math.hypot(
-          project(d.data.x[i], "x") - p.x,
-          project(d.data.y[i], "y") - p.y,
-        );
-        if (dd < dist) {
-          dist = dd;
-          best = i;
-        }
-      }
-      coord.x = [d.data.x[best]];
-      coord.y = [d.data.y[best]];
-    }
+    if (!region) Object.assign(coord, pointCoordinates(p, d));
     state.pending = {
       dataset_id: d.id,
       kind: region ? "region" : "point",
@@ -974,7 +1054,7 @@ canvas.onpointerup = (e) => {
         full[a],
       );
   } else if (state.visible) {
-    const found = hitAnnotation(records(), p, anchorBox);
+    const found = hitRecord(p);
     if (found) {
       state.selected = found.id;
       renderInspector();
@@ -992,7 +1072,7 @@ canvas.addEventListener(
       w = win(),
       full = fullWindow(),
       unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? r.height : 1;
-    for (const a of ["x", ...(isGrid() ? ["y"] : [])]) {
+    for (const a of navigationAxes(state.view)) {
       let next;
       if (e.ctrlKey || e.metaKey) {
         const factor = Math.exp(clamp(e.deltaY * unit * 0.0125, -0.2, 0.2)),

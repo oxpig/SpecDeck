@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
+import { measureIntegrals } from "../web/integration.mjs";
 import { resolveView } from "./presentation.mjs";
 
 export const hash = (value) =>
@@ -230,7 +231,25 @@ export async function loadPackage(filename) {
       !["contour", "heatmap"].includes(v.kind) || v.series.length === 1,
       `${v.id}: grid views currently take one dataset`,
     );
+    requireValue(
+      v.navigation === undefined || ["x", "xy"].includes(v.navigation),
+      `${v.id}: navigation must be x or xy`,
+    );
+    requireValue(
+      v.contour_levels === undefined || (v.kind === "contour" &&
+        Array.isArray(v.contour_levels) && v.contour_levels.length > 0 &&
+        v.contour_levels.every(Number.isFinite)),
+      `${v.id}: contour_levels requires a nonempty finite array on a contour view`,
+    );
     for (const a of ["x", "y"]) {
+      requireValue(
+        v[a]?.include_zero === undefined || typeof v[a].include_zero === "boolean",
+        `${v.id}: ${a}.include_zero must be boolean`,
+      );
+      requireValue(
+        !(v[a]?.include_zero && v[a]?.scale === "log"),
+        `${v.id}: log ${a} cannot include zero`,
+      );
       requireValue(
         v[a]?.direction === undefined ||
           ["ascending", "descending"].includes(v[a].direction),
@@ -263,7 +282,9 @@ export async function loadPackage(filename) {
     );
     validateAnchor(a.anchor, datasets);
   }
+  const integrals = measureIntegrals(doc.annotations ?? [], datasets);
   return {
+    integrals,
     filename,
     doc,
     views,
@@ -277,6 +298,7 @@ export function summary(pkg) {
   return {
     ...pkg.doc,
     views: pkg.views,
+    integrals: [...pkg.integrals.values()].map(({ x, cumulative, absoluteArea, ...result }) => result),
     revision: pkg.revision,
     datasets: [...pkg.datasets.values()].map(({ data, ...d }) => ({
       ...d,

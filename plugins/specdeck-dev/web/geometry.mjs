@@ -195,3 +195,36 @@ export function scaleSignalWindow(bounds, factor, scale = "linear") {
     ? [bounds[0], bounds[0] + (bounds[1] - bounds[0]) / factor]
     : bounds.map((value) => value / factor);
 }
+
+// Interaction is a view choice, independent of whether samples form a trace or grid.
+export const navigationAxes = (view) =>
+  (view.navigation ?? (["contour", "heatmap"].includes(view.kind) ? "xy" : "x")) === "xy"
+    ? ["x", "y"] : ["x"];
+
+export function contourLevels(bounds, supplied, gain = 1) {
+  if (supplied) return supplied.map(level => level * gain);
+  const max = Math.max(Math.abs(bounds[0]), Math.abs(bounds[1]));
+  const levels = [];
+  for (let v = max * 0.12 * gain, k = 0; k < 12 && v < max; k++, v *= 1.45) {
+    if (v <= bounds[1]) levels.push(v);
+    if (-v >= bounds[0]) levels.push(-v);
+  }
+  return levels;
+}
+
+// Shared by pencil preview and click selection; do not snap to a hidden peak model.
+export function nearestTracePoint(data, pointer, project, axes = ["x", "y"]) {
+  let best = null, distance = Infinity, verticalDistance = Infinity;
+  for (let i = 0; i < data.x.length; i++) {
+    if (data.y[i] === null) continue;
+    const dx = project(data.x[i], "x") - pointer.x;
+    const dy = project(data.y[i], "y") - pointer.y;
+    const next = dx * dx + (axes.includes("y") ? dy * dy : 0);
+    if (next < distance || (next === distance && dy * dy < verticalDistance)) {
+      distance = next;
+      verticalDistance = dy * dy;
+      best = { x: [data.x[i]], y: [data.y[i]] };
+    }
+  }
+  return best;
+}

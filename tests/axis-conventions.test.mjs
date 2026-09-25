@@ -8,6 +8,8 @@ import {
   axisFraction,
   axisValue,
   contours,
+  contourLevels,
+  navigationAxes,
 } from "../plugins/specdeck-dev/web/geometry.mjs";
 
 async function load(t, datasets, views) {
@@ -171,4 +173,51 @@ test("ambiguous overlays require an explicit display choice instead of silently 
     summary(await load(t, [a, b], [v])).views[0].x.direction,
     "descending",
   );
+});
+
+
+test("parametric navigation and zero inclusion are view choices, not data transformations", async t => {
+  const d = trace("loop", "potential", "V");
+  d.data = { x: [1, 2, 3, 2, 1], y: [10, 11, 12, 13, 14] };
+  const original = view("loop");
+  const authored = { ...original, id: "xy", navigation: "xy", y: { include_zero: false } };
+  const p = await load(t, [d], [original, authored]);
+  const [a, b] = summary(p).views;
+  assert.deepEqual(navigationAxes(a), ["x"]);
+  assert.deepEqual(navigationAxes(b), ["x", "y"]);
+  assert.equal(a.y.include_zero, true);
+  assert.equal(b.y.include_zero, false);
+  assert.deepEqual(p.datasets.get("loop").data, d.data);
+  assert.equal(p.datasets.get("loop").fingerprint,
+    (await load(t, [d], [original])).datasets.get("loop").fingerprint);
+  for (const bad of [
+    { navigation: "z" }, { y: { include_zero: "false" } },
+    { y: { include_zero: true, scale: "log" } },
+  ]) await assert.rejects(load(t, [d], [{ ...original, ...bad }]));
+  const log = summary(await load(t, [d], [{ ...original, y: { scale: "log" } }])).views[0];
+  assert.equal(log.y.include_zero, false);
+});
+
+test("author-supplied contours retain absolute levels, signs and coordinates", async t => {
+  const d = grid([0, 1, 2], [0, 1, 2]);
+  d.data.z = [-2, 0, 2, -2, 0, 2, -2, 0, 2];
+  const v = { ...view("grid", "contour"), contour_levels: [-1, 0, 1] };
+  const p = await load(t, [d], [v]);
+  const resolved = summary(p).views[0];
+  const levels = contourLevels(p.datasets.get("grid").bounds.z, resolved.contour_levels);
+  assert.deepEqual(levels, [-1, 0, 1]);
+  const paths = contours(d.data.x, d.data.y, d.data.z, levels);
+  for (const line of paths) {
+    assert.ok(line.segments.length > 0);
+    for (const segment of line.segments) {
+      assert.equal(segment[0], 1 + line.level / 2);
+      assert.equal(segment[2], 1 + line.level / 2);
+    }
+  }
+  assert.deepEqual(contourLevels([-2, 2], levels, 2), [-2, 0, 2]);
+  assert.deepEqual(navigationAxes(resolved), ["x", "y"]);
+  for (const invalid of [[], ["1"], null])
+    await assert.rejects(load(t, [d], [{ ...v, contour_levels: invalid }]), /contour_levels/);
+  await assert.rejects(load(t, [d], [{ ...v, kind: "heatmap" }]), /contour_levels/);
+  assert.deepEqual(contourLevels([0, 0]), []);
 });

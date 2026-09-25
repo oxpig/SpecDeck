@@ -7,6 +7,8 @@ import { loadPackage, hash } from "../plugins/specdeck-dev/src/package.mjs";
 import { startServer } from "../plugins/specdeck-dev/src/server.mjs";
 import {
   contours,
+  nearestTracePoint,
+  axisFraction,
   reduceTrace,
   normalize,
   visibleTrace,
@@ -331,4 +333,28 @@ test("signal scaling retains the log lower bound and scales signed traces about 
     scaleSignalWindow(scaleSignalWindow([2, 6], 2, "log"), 0.5, "log"),
     [2, 6],
   );
+});
+
+
+test("pencil and click target the same finite sample under reversed, log and returning axes", () => {
+  const data = { x: [1, 10, 100, 10, 1], y: [1, 2, null, 8, 4] };
+  for (const direction of ["ascending", "descending"]) {
+    const project = (value, axis) => 500 * axisFraction(value,
+      axis === "x" ? [0, 2] : [0, 10], axis,
+      { scale: axis === "x" ? "log" : "linear", direction });
+    const p = { x: project(10, "x"), y: project(8, "y") };
+    assert.deepEqual(nearestTracePoint(data, p, project), { x: [10], y: [8] });
+    // A returning sweep has the same x on two branches; y determines the branch.
+    p.y = project(2, "y");
+    assert.deepEqual(nearestTracePoint(data, p, project), { x: [10], y: [2] });
+    assert.equal(nearestTracePoint({ x: [1], y: [null] }, p, project), null);
+  }
+});
+
+
+test("x-only pencil selection follows position rather than jumping to a taller signal", () => {
+  const data = { x: [1, 2, 3], y: [100, 0, 100] };
+  const project = v => v;
+  assert.deepEqual(nearestTracePoint(data, { x: 2, y: 100 }, project, ["x"]), { x: [2], y: [0] });
+  assert.deepEqual(nearestTracePoint(data, { x: 2, y: 100 }, project, ["x", "y"]), { x: [1], y: [100] });
 });

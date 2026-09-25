@@ -100,6 +100,10 @@
                 tabindex="0"
                 aria-label="Spectrum: drag to zoom, shift-drag to pan, Ctrl-wheel to zoom"
               ></canvas>
+              <div id="commentGuide" hidden aria-hidden="true">
+                <svg><path id="commentGuideLines"/><circle id="commentGuidePoint" r="2.8"/></svg>
+                <div id="commentGuideLabel"></div>
+              </div>
               <div id="plotStatus" role="status"></div>
               <div
                 id="annotationTooltip"

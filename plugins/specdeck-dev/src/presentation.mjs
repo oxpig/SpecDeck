@@ -5,7 +5,8 @@ export function defaultDirection(axis) {
     : "ascending";
 }
 export function resolveView(view, datasets) {
-  const result = { ...view };
+  const grid = ["contour", "heatmap"].includes(view.kind);
+  const result = { ...view, navigation: view.navigation ?? (grid ? "xy" : "x") };
   for (const key of ["x", "y"]) {
     const settings = view[key] ?? {};
     const directions = new Set(
@@ -23,6 +24,7 @@ export function resolveView(view, datasets) {
     result[key] = {
       direction: settings.direction ?? [...directions][0],
       scale: "linear",
+      include_zero: key === "y" && !grid && settings.scale !== "log",
       ...settings,
     };
   }
