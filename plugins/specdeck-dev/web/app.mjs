@@ -197,54 +197,79 @@ function records() {
     ...state.session.comments.map((r) => ({ ...r, author: "human" })),
   ].filter((r) => ids.has(r.anchor.dataset_id));
 }
-function anchorText(a) {
-  return `${a.dataset_id} · ${Object.entries(a.coordinates)
-    .map(([key, v]) => key + ": " + v.map(format).join(" – "))
-    .join(" · ")}`;
+function coordinateRows(anchor) {
+  const d = state.loaded.find((d) => d.id === anchor.dataset_id);
+  return Object.entries(anchor.coordinates).map(([key, values]) => ({
+    label: d.axes[key].label + (anchor.kind === "region" ? " range" : ""),
+    value:
+      values.map(format).join(" – ") +
+      (d.axes[key].unit ? " " + d.axes[key].unit : ""),
+  }));
+}
+function anchorText(anchor) {
+  return coordinateRows(anchor)
+    .map((row) => row.label + ": " + row.value)
+    .join(" · ");
+}
+function metadataValue(value) {
+  if (value === null || typeof value !== "object")
+    return el("span", "", String(value ?? "Not specified"));
+  const list = el("dl", "provenance-fields");
+  for (const [key, v] of Object.entries(value)) {
+    const row = el("div", "");
+    row.append(
+      el(
+        "dt",
+        "",
+        Array.isArray(value)
+          ? String(Number(key) + 1)
+          : key.replaceAll("_", " "),
+      ),
+      el("dd", ""),
+    );
+    row.lastChild.append(metadataValue(v));
+    list.append(row);
+  }
+  return list;
 }
 function renderInspector() {
   const target = $("annotationList");
   target.replaceChildren();
   if (!state.loaded.length) return;
-  const header = el("div", "evidence-header"),
-    copy = el(
-      "span",
-      "",
-      `${state.view.label} · ${state.loaded.map((d) => (d.kind === "grid" ? `${d.lengths?.x || d.data.x.length} × ${d.lengths?.y || d.data.y.length}` : `${d.data.x.length.toLocaleString()} points`)).join(" · ")}`,
-    );
-  header.append(copy);
-  const hint = el(
-    "span",
-    "",
-    "Drag to zoom · Shift-drag to pan · ⌘/Ctrl+scroll to zoom",
-  );
-  header.append(hint);
-  target.append(header);
   const rows = records(),
     selected = rows.find((r) => r.id === state.selected);
-  if (selected) {
-    const detail = el("div", "evidence-detail");
-    detail.append(
+  if (selected && state.visible) {
+    const human = selected.author === "human";
+    const detail = el(
+        "section",
+        "spectrum-detail-view spectrum-compact-inspector",
+      ),
+      header = el("header", "spectrum-compact-header"),
+      actions = el("div", "human-comment-actions");
+    header.append(
       el(
         "span",
-        "evidence-type",
-        `${selected.author === "human" ? "Human comment" : "Agent observation"} · ${anchorText(selected.anchor)}`,
+        "spectrum-compact-heading " +
+          (human ? "human-comment-title" : "agent-observation-title"),
+        human ? "Human comment" : "Agent observation",
       ),
-      el("div", "", selected.text),
+      el(
+        "span",
+        "spectrum-detail-badge" + (human ? " human-comment-chip" : ""),
+        selected.anchor.kind === "region" ? "Region" : "Point",
+      ),
     );
-    const actions = el("div", "detail-actions");
-    const back = el("button", "small-button", "All evidence");
+    const back = el("button", "annotation-edit", "Back");
     back.onclick = () => {
       state.selected = null;
       renderInspector();
       draw();
     };
-    actions.append(back);
-    const focus = el("button", "small-button", "Focus region");
+    const focus = el("button", "annotation-edit", "Focus");
     focus.onclick = () => focusAnchor(selected.anchor);
-    actions.append(focus);
-    if (selected.author === "human") {
-      const edit = el("button", "small-button", "Edit");
+    actions.append(back, focus);
+    if (human) {
+      const edit = el("button", "annotation-edit", "Edit");
       edit.onclick = () => {
         state.editing = selected.id;
         state.pending = selected.anchor;
@@ -252,8 +277,7 @@ function renderInspector() {
         $("commentBox").value = selected.text;
         composer();
       };
-      actions.append(edit);
-      const del = el("button", "small-button", "Delete");
+      const del = el("button", "annotation-delete", "Delete");
       del.onclick = async () => {
         try {
           await api("comments/" + selected.id, {
@@ -268,51 +292,97 @@ function renderInspector() {
           fail(e);
         }
       };
-      actions.append(del);
+      actions.append(edit, del);
     }
-    detail.append(actions);
+    header.append(actions);
+    const coordinates = el(
+      "dl",
+      "spectrum-detail-grid spectrum-compact-grid human-comment-coordinate-grid" +
+        (Object.keys(selected.anchor.coordinates).length === 1
+          ? " single"
+          : ""),
+    );
+    for (const row of coordinateRows(selected.anchor)) {
+      const cell = el("div", "");
+      cell.append(el("dt", "", row.label), el("dd", "", row.value));
+      coordinates.append(cell);
+    }
+    detail.append(
+      header,
+      coordinates,
+      el("p", "human-comment-body", selected.text),
+    );
     target.append(detail);
-  } else if (rows.length) {
-    const list = el("div", "evidence-list");
-    for (const row of rows) {
-      const card = el("button", "evidence-card " + row.author);
-      card.append(
-        el(
-          "span",
-          "evidence-type",
-          row.author === "human" ? "Human comment" : "Agent observation",
-        ),
-        el("span", "", row.text),
-      );
-      card.onclick = () => {
-        state.selected = row.id;
-        focusAnchor(row.anchor);
-        renderInspector();
-      };
-      list.append(card);
-    }
-    target.append(list);
-  } else
-    target.append(
+  } else {
+    const empty = el("section", "spectrum-inspector-empty");
+    const agents = rows.filter((r) => r.author === "agent").length;
+    const humans = rows.length - agents;
+    const count = `${agents} observation${agents === 1 ? "" : "s"} · ${humans} comment${humans === 1 ? "" : "s"}`;
+    empty.append(
       el(
         "div",
-        "evidence-empty",
-        "Select ✎ and click a point or drag a region to leave a comment for the agent.\nNo molecular assignment is required to inspect this data.",
+        "spectrum-inspector-empty-title",
+        state.view.label + " annotations",
       ),
+      el(
+        "div",
+        "spectrum-inspector-empty-note",
+        !state.visible
+          ? "Annotations are hidden."
+          : rows.length
+            ? "Select an annotation to inspect its details."
+            : "Select the pencil to comment on a point or region.",
+      ),
+      el("div", "spectrum-inspector-empty-count", count),
     );
+    target.append(empty);
+    if (rows.length && state.visible) {
+      const browser = el("details", "evidence-browser");
+      browser.append(el("summary", "", "Browse annotations"));
+      const list = el("div", "evidence-list");
+      for (const row of rows) {
+        const button = el("button", "evidence-row " + row.author);
+        button.append(
+          el(
+            "span",
+            "evidence-row-type",
+            row.author === "human" ? "Human comment" : "Agent observation",
+          ),
+          el("span", "", row.text),
+        );
+        button.onclick = () => {
+          state.selected = row.id;
+          renderInspector();
+          draw();
+        };
+        list.append(button);
+      }
+      browser.append(list);
+      target.append(browser);
+    }
+  }
   const info = el("details", "source-info");
   info.append(el("summary", "", "Data and provenance"));
-  for (const d of state.loaded) {
-    const sources = state.session.sources.filter((s) =>
-      d.source_ids.includes(s.id),
-    );
-    info.append(
+  for (const [i, d] of state.loaded.entries()) {
+    const section = el("section", "source-record");
+    section.append(
       el(
         "div",
-        "",
-        `${d.id}: ${axisLabel("x")} / ${axisLabel("y")}\n${d.processing ? JSON.stringify(d.processing) : "No processing description supplied."}\n${sources.map((s) => JSON.stringify(s)).join("\n")}`,
+        "spectrum-compact-heading",
+        state.view.series[i].label || state.view.label,
       ),
     );
+    const dimensions =
+      d.kind === "grid"
+        ? `${d.data.x.length} × ${d.data.y.length} points`
+        : `${d.data.x.length.toLocaleString()} points`;
+    section.append(el("p", "spectrum-detail-description", dimensions));
+    if (d.processing) section.append(metadataValue(d.processing));
+    for (const source of state.session.sources.filter((s) =>
+      d.source_ids.includes(s.id),
+    ))
+      section.append(metadataValue(source));
+    info.append(section);
   }
   target.append(info);
 }
@@ -558,13 +628,14 @@ function overlay(anchor, color, selected = false) {
   ctx.fillStyle = color;
   ctx.lineWidth = selected ? 2 : 1;
   if (anchor.kind === "point") {
+    const radius = selected ? 7 : 5.5;
     ctx.beginPath();
-    ctx.moveTo(b.left, b.top - 5);
-    ctx.lineTo(b.left + 5, b.top);
-    ctx.lineTo(b.left, b.top + 5);
-    ctx.lineTo(b.left - 5, b.top);
+    ctx.moveTo(b.left, b.top - radius);
+    ctx.lineTo(b.left + radius, b.top);
+    ctx.lineTo(b.left, b.top + radius);
+    ctx.lineTo(b.left - radius, b.top);
     ctx.closePath();
-    ctx.stroke();
+    ctx.fill();
   } else {
     ctx.globalAlpha = 0.07;
     ctx.fillRect(b.left, b.top, b.width, b.height);
@@ -702,6 +773,11 @@ $("commentModeButton").onclick = () => setComment(!state.comment);
 $("resetViewButton").onclick = reset;
 $("annotationVisibilityButton").onclick = () => {
   state.visible = !state.visible;
+  $("annotationVisibilityButton").setAttribute(
+    "aria-label",
+    state.visible ? "Hide annotations" : "Show annotations",
+  );
+  renderInspector();
   draw();
 };
 function signal(factor) {
@@ -812,7 +888,18 @@ canvas.onpointermove = (e) => {
   const tip = $("annotationTooltip");
   tip.hidden = !found;
   if (found) {
-    tip.textContent = found.text;
+    tip.replaceChildren(
+      el(
+        "div",
+        "tooltip-title",
+        found.author === "human" ? "Human comment" : "Agent observation",
+      ),
+      el("div", "tooltip-meta", anchorText(found.anchor)),
+      el("div", "tooltip-note", found.text),
+    );
+    tip.className =
+      "annotation-tooltip " +
+      (found.author === "human" ? "source-comment" : "source-observation");
     tip.style.left = Math.min(p.x + 12, canvas.clientWidth - 360) + "px";
     tip.style.top = Math.max(10, p.y - 35) + "px";
   }

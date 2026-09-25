@@ -1,6 +1,6 @@
 {
   "name": "specdeck-dev",
-  "version": "0.1.0+codex.20260925185558",
+  "version": "0.1.0+codex.20260925190827",
   "description": "A local experimental-data viewer connecting spectra, coordinate-based observations, source provenance and human comments.",
   "author": {
     "name": "Nicholas Runcie",

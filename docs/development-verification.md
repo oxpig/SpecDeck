@@ -90,3 +90,19 @@ new Codex task to load its skill into the agent context. No MCP is configured.
 The initial smoke checks missed reversed 2D NMR y axes and CD wavelength. See
 [the axis audit](axis-conventions-audit.md) for root cause, corrected runtime
 defaults, numerical correspondence checks and the expanded 12-test suite.
+
+## Visual style audit
+
+The inspector was compared with the original SpecDeck CSS and rendered component
+reference. Point annotations now use solid diamonds in both selection states.
+The original centered empty state, compact headings, coordinate rows, comment
+body, tooltips and editor controls replace the initial generic evidence cards.
+Heading, body and coordinate font family, size, weight, line height and spacing
+were compared through browser computed styles and match the original rules.
+Human comments retain the original orange title and badge; agent observations
+use the existing teal. Provenance is collapsed by default and uses readable
+fields rather than raw JSON.
+
+Browser checks covered selected/unselected DEPT markers, human comment creation
+and editing, tooltips, provenance expansion and the narrow viewer layout.
+The existing 12 automated tests and frontend syntax/whitespace checks pass.
