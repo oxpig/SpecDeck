@@ -1,0 +1,275 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import crypto from "node:crypto";
+
+export const hash = (value) =>
+  crypto.createHash("sha256").update(value).digest("hex");
+export function requireValue(ok, message) {
+  if (!ok) throw new Error(message);
+}
+const idOK = (id) => typeof id === "string" && /^[\w.-]+$/.test(id);
+function unique(items, label) {
+  requireValue(Array.isArray(items), `${label} must be an array`);
+  const seen = new Set();
+  for (const item of items) {
+    requireValue(
+      item && idOK(item.id) && !seen.has(item.id),
+      `${label}: IDs must be unique, nonempty letters/numbers/._-`,
+    );
+    seen.add(item.id);
+  }
+  return seen;
+}
+export function extent(values) {
+  let lo = Infinity,
+    hi = -Infinity;
+  for (const v of values)
+    if (v !== null) {
+      lo = Math.min(lo, v);
+      hi = Math.max(hi, v);
+    }
+  requireValue(Number.isFinite(lo), "Array contains no finite values");
+  return [lo, hi];
+}
+async function readArray(value, base, field) {
+  if (Array.isArray(value)) return value;
+  requireValue(
+    value && typeof value.file === "string",
+    `${field}: expected numerical array or {file,dtype,length}`,
+  );
+  const filename = await fs.realpath(path.resolve(base, value.file));
+  const relative = path.relative(base, filename);
+  requireValue(
+    relative && !relative.startsWith("..") && !path.isAbsolute(relative),
+    `${field}: array file must stay inside package directory`,
+  );
+  requireValue(
+    ["float64-le", "float32-le"].includes(value.dtype),
+    `${field}: dtype must be float64-le or float32-le`,
+  );
+  requireValue(
+    Number.isSafeInteger(value.length) && value.length > 0,
+    `${field}: positive array length required`,
+  );
+  const width = value.dtype === "float64-le" ? 8 : 4;
+  const bytes = await fs.readFile(filename);
+  requireValue(
+    bytes.length === value.length * width,
+    `${field}: byte length does not match descriptor`,
+  );
+  if (value.sha256)
+    requireValue(hash(bytes) === value.sha256, `${field}: checksum mismatch`);
+  const result = new Array(value.length);
+  for (let i = 0; i < result.length; i++)
+    result[i] =
+      width === 8
+        ? bytes.readDoubleLE(i * width)
+        : bytes.readFloatLE(i * width);
+  return result;
+}
+function numbers(a, field, gaps = false) {
+  requireValue(
+    a.length > 0 &&
+      a.every(
+        (v) =>
+          (gaps && v === null) || (typeof v === "number" && Number.isFinite(v)),
+      ),
+    `${field}: expected finite numbers${gaps ? " or null gaps" : ""}`,
+  );
+}
+function monotonic(a) {
+  const sign = Math.sign(a[1] - a[0]);
+  return sign && a.every((v, i) => i === 0 || Math.sign(v - a[i - 1]) === sign);
+}
+export function validateAnchor(anchor, datasets) {
+  const d = datasets.get(anchor?.dataset_id);
+  requireValue(d, "Anchor must reference an existing dataset_id");
+  requireValue(
+    ["point", "region"].includes(anchor.kind),
+    "Anchor kind must be point or region",
+  );
+  const c = anchor.coordinates;
+  requireValue(
+    c && Object.keys(c).every((k) => ["x", "y"].includes(k)),
+    "Anchor coordinates must use x and optional y",
+  );
+  for (const axis of [
+    "x",
+    ...(d.kind === "grid" || c.y !== undefined ? ["y"] : []),
+  ]) {
+    const v = c[axis];
+    requireValue(
+      Array.isArray(v) &&
+        v.length === (anchor.kind === "point" ? 1 : 2) &&
+        v.every(Number.isFinite),
+      `Anchor ${axis} needs ${anchor.kind === "point" ? "one coordinate" : "two bounds"}`,
+    );
+    const [lo, hi] = d.bounds[axis];
+    requireValue(
+      v.every((n) => n >= lo && n <= hi),
+      `Anchor ${axis} lies outside dataset bounds`,
+    );
+  }
+}
+export async function loadPackage(filename) {
+  filename = await fs.realpath(filename);
+  const base = path.dirname(filename);
+  const raw = await fs.readFile(filename, "utf8");
+  const doc = JSON.parse(raw);
+  requireValue(
+    doc.format === "specdeck-viewer-v1",
+    "format must be specdeck-viewer-v1",
+  );
+  requireValue(idOK(doc.id), "Package needs a stable id");
+  requireValue(
+    typeof doc.title === "string" && doc.title.trim(),
+    "Package title required",
+  );
+  const sources = unique(doc.sources ?? [], "sources");
+  unique(doc.datasets, "datasets");
+  unique(doc.views, "views");
+  unique(doc.annotations ?? [], "annotations");
+  requireValue(doc.views.length > 0, "At least one view is required");
+  const datasets = new Map();
+  for (const record of doc.datasets) {
+    requireValue(
+      ["trace", "grid"].includes(record.kind),
+      `${record.id}: kind must be trace or grid`,
+    );
+    requireValue(
+      Array.isArray(record.source_ids) &&
+        record.source_ids.every((id) => sources.has(id)),
+      `${record.id}: source_ids must reference sources (empty is allowed for synthetic data)`,
+    );
+    const keys = record.kind === "grid" ? ["x", "y", "z"] : ["x", "y"];
+    const arrays = {};
+    for (const key of keys) {
+      requireValue(
+        typeof record.axes?.[key]?.label === "string" &&
+          (typeof record.axes[key].unit === "string" ||
+            record.axes[key].unit === null),
+        `${record.id}: axes.${key} needs label and unit (null means unknown)`,
+      );
+      arrays[key] = await readArray(
+        record.data?.[key],
+        base,
+        `${record.id}.${key}`,
+      );
+      numbers(
+        arrays[key],
+        `${record.id}.${key}`,
+        record.kind === "trace" && key === "y",
+      );
+    }
+    if (record.kind === "trace")
+      requireValue(
+        arrays.x.length === arrays.y.length,
+        `${record.id}: x/y lengths differ`,
+      );
+    else {
+      requireValue(
+        arrays.x.length > 1 &&
+          arrays.y.length > 1 &&
+          monotonic(arrays.x) &&
+          monotonic(arrays.y),
+        `${record.id}: grid axes must be strictly monotonic with at least two points`,
+      );
+      requireValue(
+        arrays.z.length === arrays.x.length * arrays.y.length,
+        `${record.id}: z must be row-major [y,x]`,
+      );
+    }
+    const bounds = Object.fromEntries(keys.map((k) => [k, extent(arrays[k])]));
+    // Coordinates and provenance are immutable under a dataset ID while comments exist.
+    const fingerprint = hash(
+      JSON.stringify({
+        kind: record.kind,
+        axes: record.axes,
+        arrays,
+        sources: (doc.sources ?? []).filter((s) =>
+          record.source_ids.includes(s.id),
+        ),
+        processing: record.processing ?? null,
+      }),
+    );
+    datasets.set(record.id, { ...record, data: arrays, bounds, fingerprint });
+  }
+  for (const v of doc.views) {
+    requireValue(
+      typeof v.label === "string" && v.label.trim(),
+      `${v.id}: a tab label is required`,
+    );
+    requireValue(
+      ["line", "sticks", "contour", "heatmap"].includes(v.kind),
+      `${v.id}: unknown view kind`,
+    );
+    requireValue(
+      Array.isArray(v.series) && v.series.length > 0,
+      `${v.id}: series required`,
+    );
+    for (const s of v.series) {
+      const d = datasets.get(s.dataset_id);
+      requireValue(
+        d &&
+          d.kind ===
+            (["contour", "heatmap"].includes(v.kind) ? "grid" : "trace"),
+        `${v.id}: series dataset incompatible with plot type`,
+      );
+    }
+    requireValue(
+      !["contour", "heatmap"].includes(v.kind) || v.series.length === 1,
+      `${v.id}: grid views currently take one dataset`,
+    );
+    for (const a of ["x", "y"]) {
+      requireValue(
+        v[a]?.direction === undefined ||
+          ["ascending", "descending"].includes(v[a].direction),
+        `${v.id}: ${a}.direction must be ascending or descending`,
+      );
+      requireValue(
+        v[a]?.scale === undefined || ["linear", "log"].includes(v[a].scale),
+        `${v.id}: ${a}.scale must be linear or log`,
+      );
+      const first = datasets.get(v.series[0].dataset_id);
+      for (const s of v.series) {
+        const d = datasets.get(s.dataset_id);
+        requireValue(
+          d.axes[a].unit === first.axes[a].unit,
+          `${v.id}: overlaid ${a} units differ; use separate views or explicitly convert units`,
+        );
+        if (v[a]?.scale === "log")
+          requireValue(
+            d.bounds[a][0] > 0,
+            `${v.id}: log ${a} requires positive coordinates`,
+          );
+      }
+    }
+  }
+  for (const a of doc.annotations ?? []) {
+    requireValue(
+      typeof a.text === "string" && a.text.trim(),
+      "Annotation text required",
+    );
+    validateAnchor(a.anchor, datasets);
+  }
+  return {
+    filename,
+    doc,
+    datasets,
+    revision: hash(
+      raw + [...datasets.values()].map((d) => d.fingerprint).join(""),
+    ),
+  };
+}
+export function summary(pkg) {
+  return {
+    ...pkg.doc,
+    revision: pkg.revision,
+    datasets: [...pkg.datasets.values()].map(({ data, ...d }) => ({
+      ...d,
+      lengths: Object.fromEntries(
+        Object.entries(data).map(([k, a]) => [k, a.length]),
+      ),
+    })),
+  };
+}

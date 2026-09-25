@@ -1,0 +1,157 @@
+export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+export const forward = (v, scale) => (scale === "log" ? Math.log10(v) : v);
+export const inverse = (v, scale) => (scale === "log" ? 10 ** v : v);
+export function rangeExtent(values) {
+  let lo = Infinity,
+    hi = -Infinity;
+  for (const v of values)
+    if (v !== null) {
+      lo = Math.min(lo, v);
+      hi = Math.max(hi, v);
+    }
+  return [lo, hi];
+}
+export function nonzero([lo, hi]) {
+  return lo === hi
+    ? [
+        lo - Math.max(Math.abs(lo) * 0.05, 1e-6),
+        hi + Math.max(Math.abs(hi) * 0.05, 1e-6),
+      ]
+    : [lo, hi];
+}
+export function normalize(next, full) {
+  let [lo, hi] = next;
+  const [a, b] = full;
+  const minSpan = (b - a) * 1e-7;
+  if (hi - lo < minSpan) {
+    const mid = (hi + lo) / 2;
+    lo = mid - minSpan / 2;
+    hi = mid + minSpan / 2;
+  }
+  if (lo < a) {
+    hi += a - lo;
+    lo = a;
+  }
+  if (hi > b) {
+    lo -= hi - b;
+    hi = b;
+  }
+  return [Math.max(a, lo), Math.min(b, hi)];
+}
+export function ticks(lo, hi, count = 7) {
+  const rough = (hi - lo) / count,
+    power = 10 ** Math.floor(Math.log10(rough));
+  const step =
+    ([1, 2, 2.5, 5, 10].find((n) => rough <= n * power) || 10) * power;
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-6; v += step) {
+    out.push(Math.abs(v) < step * 1e-6 ? 0 : v);
+    if (out.length > 100) break;
+  }
+  return out;
+}
+export function format(v) {
+  return Math.abs(v) > 1e5 || (Math.abs(v) < 0.001 && v !== 0)
+    ? v.toExponential(2)
+    : String(Number(v.toPrecision(6)));
+}
+// Retain extrema AND acquisition order; nulls break paths. Never sort by x.
+export function reduceTrace(x, y, budget = 6000) {
+  if (x.length <= budget) return x.map((v, i) => [v, y[i]]);
+  const out = [],
+    block = Math.max(1, Math.ceil(x.length / (budget / 4)));
+  for (let start = 0; start < x.length; start += block) {
+    const end = Math.min(x.length, start + block);
+    let low = start,
+      high = start;
+    const keep = new Set([start, end - 1]);
+    for (let i = start; i < end; i++) {
+      if (y[i] === null) {
+        keep.add(i);
+        continue;
+      }
+      if (y[low] === null || y[i] < y[low]) low = i;
+      if (y[high] === null || y[i] > y[high]) high = i;
+    }
+    keep.add(low);
+    keep.add(high);
+    for (const i of [...keep].sort((a, b) => a - b)) out.push([x[i], y[i]]);
+  }
+  return out;
+}
+export function visibleTrace(x, y, lo, hi) {
+  const xx = [],
+    yy = [];
+  let last = -2;
+  for (let i = 0; i < x.length; i++) {
+    const inside = x[i] >= lo && x[i] <= hi;
+    const crosses = (j) =>
+      j >= 0 &&
+      j < x.length &&
+      Math.min(x[j], x[i]) <= hi &&
+      Math.max(x[j], x[i]) >= lo;
+    if (inside || crosses(i - 1) || crosses(i + 1)) {
+      if (last !== i - 1 && xx.length) {
+        xx.push(x[i]);
+        yy.push(null);
+      }
+      xx.push(x[i]);
+      yy.push(y[i]);
+      last = i;
+    }
+  }
+  return [xx, yy];
+}
+// Marching squares on original grid coordinates. z rows follow y, columns x.
+export function contours(x, y, z, levels) {
+  const nx = x.length,
+    ny = y.length,
+    result = [];
+  for (const level of levels) {
+    const segments = [];
+    for (let j = 0; j < ny - 1; j++)
+      for (let i = 0; i < nx - 1; i++) {
+        const a = z[j * nx + i],
+          b = z[j * nx + i + 1],
+          c = z[(j + 1) * nx + i + 1],
+          d = z[(j + 1) * nx + i];
+        const code =
+          (a >= level ? 1 : 0) |
+          (b >= level ? 2 : 0) |
+          (c >= level ? 4 : 0) |
+          (d >= level ? 8 : 0);
+        if (code === 0 || code === 15) continue;
+        const v = [a, b, c, d];
+        const p = [
+            [x[i], y[j]],
+            [x[i + 1], y[j]],
+            [x[i + 1], y[j + 1]],
+            [x[i], y[j + 1]],
+          ],
+          cross = [];
+        for (let k = 0; k < 4; k++) {
+          const n = (k + 1) % 4;
+          if (v[k] >= level !== v[n] >= level) {
+            const t = (level - v[k]) / (v[n] - v[k]);
+            cross.push([
+              p[k][0] + t * (p[n][0] - p[k][0]),
+              p[k][1] + t * (p[n][1] - p[k][1]),
+            ]);
+          }
+        }
+        if (cross.length === 2) segments.push([...cross[0], ...cross[1]]);
+        else if (cross.length === 4) {
+          // Asymptotic decider keeps saddle connectivity stable.
+          const q =
+            (v[0] - level) * (v[2] - level) - (v[1] - level) * (v[3] - level);
+          const order = q >= 0 ? [0, 1, 2, 3] : [0, 3, 1, 2];
+          segments.push(
+            [...cross[order[0]], ...cross[order[1]]],
+            [...cross[order[2]], ...cross[order[3]]],
+          );
+        }
+      }
+    result.push({ level, segments });
+  }
+  return result;
+}

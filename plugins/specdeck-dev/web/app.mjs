@@ -1,0 +1,974 @@
+import {
+  clamp,
+  forward,
+  inverse,
+  nonzero,
+  normalize,
+  ticks,
+  format,
+  reduceTrace,
+  visibleTrace,
+  contours,
+} from "./geometry.mjs";
+const $ = (id) => document.getElementById(id),
+  canvas = $("plotCanvas"),
+  ctx = canvas.getContext("2d");
+const state = {
+  session: null,
+  view: null,
+  data: new Map(),
+  windows: new Map(),
+  loaded: [],
+  generation: 0,
+  visible: true,
+  comment: false,
+  pending: null,
+  editing: null,
+  selected: null,
+  drag: null,
+  thresholds: new Map(),
+  contours: new Map(),
+};
+const C = {
+  positive: "#171717",
+  negative: "#be123c",
+  agent: "#0f766e",
+  human: "#b45309",
+};
+function fail(e) {
+  $("errorBanner").textContent = e.message || String(e);
+  $("errorBanner").hidden = false;
+  console.error(e);
+}
+$("errorBanner").onclick = () => ($("errorBanner").hidden = true);
+async function api(route, options = {}) {
+  const r = await fetch("api/" + route, {
+    ...options,
+    headers: { "Content-Type": "application/json", ...options.headers },
+  });
+  const value = await r.json();
+  if (!r.ok) throw new Error(value.error || r.statusText);
+  return value;
+}
+const post = (route, b) =>
+  api(route, { method: "POST", body: JSON.stringify(b) });
+const isGrid = () => ["contour", "heatmap"].includes(state.view?.kind);
+const cfg = (a) => state.view?.[a] || {};
+function rect() {
+  return {
+    left: 18,
+    top: 0,
+    width: Math.max(1, canvas.clientWidth - 36),
+    height: Math.max(1, canvas.clientHeight - 44),
+  };
+}
+const win = () => state.windows.get(state.view?.id);
+const axisLabel = (a) => {
+  const d = state.loaded[0];
+  if (!d) return "";
+  const x = d.axes[a];
+  return (
+    x.label +
+    (x.unit === null ? " (units unspecified)" : x.unit ? ` (${x.unit})` : "")
+  );
+};
+function project(v, a) {
+  const r = rect(),
+    w = win(),
+    f = (forward(v, cfg(a).scale) - w[a][0]) / (w[a][1] - w[a][0]);
+  const flipped = cfg(a).direction === "descending";
+  return a === "x"
+    ? r.left + (flipped ? 1 - f : f) * r.width
+    : r.top + (flipped ? f : 1 - f) * r.height;
+}
+function unproject(v, a) {
+  const r = rect(),
+    w = win();
+  let f = a === "x" ? (v - r.left) / r.width : 1 - (v - r.top) / r.height;
+  if (cfg(a).direction === "descending") f = 1 - f;
+  return inverse(w[a][0] + f * (w[a][1] - w[a][0]), cfg(a).scale);
+}
+function fullWindow() {
+  const out = {};
+  for (const a of ["x", "y"]) {
+    let lo = Infinity,
+      hi = -Infinity;
+    for (const d of state.loaded) {
+      lo = Math.min(lo, d.bounds[a][0]);
+      hi = Math.max(hi, d.bounds[a][1]);
+    }
+    if (a === "y" && !isGrid() && cfg(a).scale !== "log") {
+      lo = Math.min(0, lo);
+      hi = Math.max(0, hi);
+    }
+    out[a] = nonzero([forward(lo, cfg(a).scale), forward(hi, cfg(a).scale)]);
+    if (a === "y" && !isGrid()) {
+      const span = out.y[1] - out.y[0];
+      out.y = [out.y[0] - span * 0.06, out.y[1] + span * 0.1];
+    }
+  }
+  return out;
+}
+function reset() {
+  if (!state.loaded.length) return;
+  state.windows.set(state.view.id, fullWindow());
+  draw();
+}
+function el(tag, klass, text) {
+  const n = document.createElement(tag);
+  if (klass) n.className = klass;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+function renderTabs() {
+  const strip = $("spectraList");
+  strip.replaceChildren();
+  for (const v of state.session.views) {
+    const item = el(
+        "div",
+        "spectrum-item" + (v.id === state.view?.id ? " active" : ""),
+      ),
+      b = el("button", "spectrum-button");
+    b.append(el("span", "spectrum-label", v.label));
+    b.title = v.label;
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", v.id === state.view?.id);
+    b.onclick = () => select(v.id).catch(fail);
+    item.append(b);
+    strip.append(item);
+  }
+}
+async function select(id) {
+  const generation = ++state.generation,
+    revision = state.session.revision;
+  state.view = state.session.views.find((v) => v.id === id);
+  state.loaded = [];
+  state.pending = null;
+  state.selected = null;
+  state.drag = null;
+  setComment(false);
+  renderTabs();
+  renderInspector();
+  draw();
+  $("plotStatus").textContent = "Loading spectrum…";
+  const loaded = await Promise.all(
+    state.view.series.map(async (s) => {
+      if (state.data.has(s.dataset_id)) return state.data.get(s.dataset_id);
+      const meta = state.session.datasets.find((d) => d.id === s.dataset_id),
+        data = {};
+      await Promise.all(
+        Object.keys(meta.lengths).map(async (key) => {
+          const r = await fetch(
+            "api/arrays/" +
+              encodeURIComponent(meta.id) +
+              "/" +
+              key +
+              "?revision=" +
+              revision,
+          );
+          if (!r.ok) throw new Error("Could not load " + meta.id + "." + key);
+          const bytes = await r.arrayBuffer(),
+            view = new DataView(bytes),
+            values = new Float64Array(bytes.byteLength / 8);
+          for (let i = 0; i < values.length; i++)
+            values[i] = view.getFloat64(i * 8, true);
+          data[key] =
+            meta.kind === "trace"
+              ? Array.from(values, (v) => (Number.isNaN(v) ? null : v))
+              : values;
+        }),
+      );
+      const d = { ...meta, data };
+      if (revision === state.session.revision) state.data.set(s.dataset_id, d);
+      return d;
+    }),
+  );
+  if (generation !== state.generation) return;
+  state.loaded = loaded;
+  if (!win()) reset();
+  $("plotStatus").textContent = "";
+  renderInspector();
+  draw();
+}
+function records() {
+  if (!state.view) return [];
+  const ids = new Set(state.view.series.map((s) => s.dataset_id));
+  return [
+    ...(state.session.annotations || []).map((r) => ({
+      ...r,
+      author: "agent",
+    })),
+    ...state.session.comments.map((r) => ({ ...r, author: "human" })),
+  ].filter((r) => ids.has(r.anchor.dataset_id));
+}
+function anchorText(a) {
+  return `${a.dataset_id} · ${Object.entries(a.coordinates)
+    .map(([key, v]) => key + ": " + v.map(format).join(" – "))
+    .join(" · ")}`;
+}
+function renderInspector() {
+  const target = $("annotationList");
+  target.replaceChildren();
+  if (!state.loaded.length) return;
+  const header = el("div", "evidence-header"),
+    copy = el(
+      "span",
+      "",
+      `${state.view.label} · ${state.loaded.map((d) => (d.kind === "grid" ? `${d.lengths?.x || d.data.x.length} × ${d.lengths?.y || d.data.y.length}` : `${d.data.x.length.toLocaleString()} points`)).join(" · ")}`,
+    );
+  header.append(copy);
+  const hint = el(
+    "span",
+    "",
+    "Drag to zoom · Shift-drag to pan · ⌘/Ctrl+scroll to zoom",
+  );
+  header.append(hint);
+  target.append(header);
+  const rows = records(),
+    selected = rows.find((r) => r.id === state.selected);
+  if (selected) {
+    const detail = el("div", "evidence-detail");
+    detail.append(
+      el(
+        "span",
+        "evidence-type",
+        `${selected.author === "human" ? "Human comment" : "Agent observation"} · ${anchorText(selected.anchor)}`,
+      ),
+      el("div", "", selected.text),
+    );
+    const actions = el("div", "detail-actions");
+    const back = el("button", "small-button", "All evidence");
+    back.onclick = () => {
+      state.selected = null;
+      renderInspector();
+      draw();
+    };
+    actions.append(back);
+    const focus = el("button", "small-button", "Focus region");
+    focus.onclick = () => focusAnchor(selected.anchor);
+    actions.append(focus);
+    if (selected.author === "human") {
+      const edit = el("button", "small-button", "Edit");
+      edit.onclick = () => {
+        state.editing = selected.id;
+        state.pending = selected.anchor;
+        setComment(true);
+        $("commentBox").value = selected.text;
+        composer();
+      };
+      actions.append(edit);
+      const del = el("button", "small-button", "Delete");
+      del.onclick = async () => {
+        try {
+          await api("comments/" + selected.id, {
+            method: "DELETE",
+            body: "{}",
+          });
+          state.session.comments = await api("comments");
+          state.selected = null;
+          renderInspector();
+          draw();
+        } catch (e) {
+          fail(e);
+        }
+      };
+      actions.append(del);
+    }
+    detail.append(actions);
+    target.append(detail);
+  } else if (rows.length) {
+    const list = el("div", "evidence-list");
+    for (const row of rows) {
+      const card = el("button", "evidence-card " + row.author);
+      card.append(
+        el(
+          "span",
+          "evidence-type",
+          row.author === "human" ? "Human comment" : "Agent observation",
+        ),
+        el("span", "", row.text),
+      );
+      card.onclick = () => {
+        state.selected = row.id;
+        focusAnchor(row.anchor);
+        renderInspector();
+      };
+      list.append(card);
+    }
+    target.append(list);
+  } else
+    target.append(
+      el(
+        "div",
+        "evidence-empty",
+        "Select ✎ and click a point or drag a region to leave a comment for the agent.\nNo molecular assignment is required to inspect this data.",
+      ),
+    );
+  const info = el("details", "source-info");
+  info.append(el("summary", "", "Data and provenance"));
+  for (const d of state.loaded) {
+    const sources = state.session.sources.filter((s) =>
+      d.source_ids.includes(s.id),
+    );
+    info.append(
+      el(
+        "div",
+        "",
+        `${d.id}: ${axisLabel("x")} / ${axisLabel("y")}\n${d.processing ? JSON.stringify(d.processing) : "No processing description supplied."}\n${sources.map((s) => JSON.stringify(s)).join("\n")}`,
+      ),
+    );
+  }
+  target.append(info);
+}
+function focusAnchor(anchor) {
+  const full = fullWindow(),
+    w = { ...win() };
+  for (const a of Object.keys(anchor.coordinates)) {
+    if (a === "y" && !isGrid()) continue;
+    const c = anchor.coordinates[a].map((v) => forward(v, cfg(a).scale));
+    let lo = Math.min(...c),
+      hi = Math.max(...c);
+    const pad = Math.max((hi - lo) * 0.25, (full[a][1] - full[a][0]) * 0.025);
+    w[a] = normalize([lo - pad, hi + pad], full[a]);
+  }
+  state.windows.set(state.view.id, w);
+  draw();
+}
+function axes() {
+  const r = rect(),
+    w = win();
+  ctx.font =
+    '11px ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif';
+  ctx.lineWidth = 1;
+  ctx.textBaseline = "middle";
+  for (const a of ["x", "y"]) {
+    if (
+      a === "y" &&
+      !isGrid() &&
+      !(cfg("y").show_ticks ?? state.loaded[0].axes.y.unit !== null)
+    )
+      continue;
+    const values =
+      cfg(a).scale === "log" ? ticks(w[a][0], w[a][1], 5) : ticks(...w[a], 7);
+    for (const transformed of values) {
+      const v = inverse(transformed, cfg(a).scale),
+        p = project(v, a);
+      ctx.strokeStyle = "#eeeae5";
+      ctx.beginPath();
+      if (a === "x") {
+        ctx.moveTo(p, r.top);
+        ctx.lineTo(p, r.top + r.height);
+      } else {
+        ctx.moveTo(r.left, p);
+        ctx.lineTo(r.left + r.width, p);
+      }
+      ctx.stroke();
+      const label = format(v);
+      ctx.fillStyle = "#8d877f";
+      if (a === "x") {
+        ctx.textAlign = "center";
+        ctx.fillText(
+          label,
+          clamp(
+            p,
+            r.left + ctx.measureText(label).width / 2,
+            r.left + r.width - ctx.measureText(label).width / 2,
+          ),
+          r.height + 17,
+        );
+      } else {
+        ctx.textAlign = "left";
+        ctx.fillStyle = "rgba(255,255,255,.9)";
+        ctx.fillRect(r.left + 3, p - 7, ctx.measureText(label).width + 6, 14);
+        ctx.fillStyle = "#8d877f";
+        ctx.fillText(label, r.left + 6, p);
+      }
+    }
+  }
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#8d877f";
+  ctx.fillText(axisLabel("x"), r.left + r.width / 2, r.height + 34);
+  ctx.textAlign = "right";
+  ctx.fillText(axisLabel("y"), r.left + r.width - 46, 14);
+  ctx.strokeStyle = "#c9c3ba";
+  ctx.strokeRect(r.left + 0.5, r.top + 0.5, r.width - 1, r.height - 1);
+}
+function line(d, index) {
+  const { x, y } = d.data,
+    r = rect();
+  const [vx, vy] = visibleTrace(
+    x,
+    y,
+    inverse(win().x[0], cfg("x").scale),
+    inverse(win().x[1], cfg("x").scale),
+  );
+  const points = reduceTrace(vx, vy, Math.max(6000, Math.round(r.width * 6)));
+  ctx.lineWidth = 0.85;
+  ctx.setLineDash(index ? [4 + index, 3] : []);
+  ctx.strokeStyle = index ? "#6b6b6b" : C.positive;
+  ctx.beginPath();
+  let broken = true;
+  for (const [vx, vy] of points) {
+    if (vy === null) {
+      broken = true;
+      continue;
+    }
+    const px = project(vx, "x"),
+      py = project(vy, "y");
+    if (state.view.kind === "sticks") {
+      ctx.moveTo(
+        px,
+        project(cfg("y").scale === "log" ? d.bounds.y[0] : 0, "y"),
+      );
+      ctx.lineTo(px, py);
+    } else {
+      if (broken) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+      broken = false;
+    }
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+function grid(d) {
+  const { x, y, z } = d.data;
+  const max = Math.max(Math.abs(d.bounds.z[0]), Math.abs(d.bounds.z[1]));
+  if (state.view.kind === "heatmap") {
+    heatmap(d, max);
+    return;
+  }
+  const fraction = state.thresholds.get(state.view.id) || 0.12;
+  const levels = [];
+  for (let v = max * fraction, k = 0; k < 12 && v < max; k++, v *= 1.45) {
+    if (v <= d.bounds.z[1]) levels.push(v);
+    if (-v >= d.bounds.z[0]) levels.push(-v);
+  }
+  const key = d.fingerprint + ":" + fraction;
+  let paths = state.contours.get(key);
+  if (!paths) {
+    paths = contours(x, y, z, levels);
+    state.contours.set(key, paths);
+    if (state.contours.size > 20)
+      state.contours.delete(state.contours.keys().next().value);
+  }
+  ctx.lineWidth = 0.8;
+  for (const p of paths) {
+    ctx.strokeStyle = p.level < 0 ? C.negative : C.positive;
+    ctx.globalAlpha = 0.65;
+    ctx.beginPath();
+    for (const [x1, y1, x2, y2] of p.segments) {
+      ctx.moveTo(project(x1, "x"), project(y1, "y"));
+      ctx.lineTo(project(x2, "x"), project(y2, "y"));
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+function nearestIndex(a, v) {
+  let lo = 0,
+    hi = a.length - 1,
+    ascending = a[hi] > a[0];
+  while (hi - lo > 1) {
+    const m = (lo + hi) >> 1;
+    if (a[m] < v === ascending) lo = m;
+    else hi = m;
+  }
+  return Math.abs(a[lo] - v) < Math.abs(a[hi] - v) ? lo : hi;
+}
+function heatmap(d, max) {
+  const r = rect(),
+    w = Math.ceil(r.width),
+    h = Math.ceil(r.height),
+    off = document.createElement("canvas");
+  off.width = w;
+  off.height = h;
+  const oc = off.getContext("2d"),
+    im = oc.createImageData(w, h);
+  const bins = (axis, n, offset) =>
+    Array.from({ length: n }, (_, i) => {
+      const first = nearestIndex(d.data[axis], unproject(offset + i, axis)),
+        last = nearestIndex(d.data[axis], unproject(offset + i + 1, axis));
+      return [Math.min(first, last), Math.max(first, last)];
+    });
+  const xb = bins("x", w, r.left),
+    yb = bins("y", h, r.top),
+    gain = 0.12 / (state.thresholds.get(state.view.id) || 0.12);
+  // Preserve the strongest signed sample in each display cell, not every nth point.
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      let v = 0;
+      for (let row = yb[j][0]; row <= yb[j][1]; row++)
+        for (let col = xb[i][0]; col <= xb[i][1]; col++) {
+          const value = d.data.z[row * d.data.x.length + col];
+          if (Math.abs(value) > Math.abs(v)) v = value;
+        }
+      const q = 4 * (j * w + i),
+        t = Math.sqrt(Math.min(1, (Math.abs(v) / (max || 1)) * gain)),
+        rgb = v < 0 ? [190, 18, 60] : [15, 118, 110];
+      for (let c = 0; c < 3; c++) im.data[q + c] = 255 + (rgb[c] - 255) * t;
+      im.data[q + 3] = 255;
+    }
+  oc.putImageData(im, 0, 0);
+  ctx.drawImage(off, r.left, r.top);
+}
+function legend() {
+  if (state.view.series.length < 2) return;
+  const r = rect();
+  ctx.font = "11px ui-sans-serif, sans-serif";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  state.view.series.forEach((series, i) => {
+    const label = series.label || series.dataset_id,
+      y = 34 + i * 17,
+      x = r.left + r.width - 46;
+    const width = ctx.measureText(label).width;
+    ctx.fillStyle = "rgba(255,255,255,.9)";
+    ctx.fillRect(x - width - 35, y - 8, width + 40, 16);
+    ctx.fillStyle = "#6b6b6b";
+    ctx.fillText(label, x, y);
+    ctx.strokeStyle = i ? "#6b6b6b" : "#171717";
+    ctx.setLineDash(i ? [4 + i, 3] : []);
+    ctx.beginPath();
+    ctx.moveTo(x - width - 30, y);
+    ctx.lineTo(x - width - 6, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  });
+}
+function anchorBox(anchor) {
+  const c = anchor.coordinates,
+    r = rect();
+  const xs = c.x.map((v) => project(v, "x"));
+  let ys;
+  if (c.y) ys = c.y.map((v) => project(v, "y"));
+  else if (anchor.kind === "point") {
+    const d = state.loaded.find((d) => d.id === anchor.dataset_id);
+    let best = 0;
+    for (let i = 1; i < d.data.x.length; i++)
+      if (Math.abs(d.data.x[i] - c.x[0]) < Math.abs(d.data.x[best] - c.x[0]))
+        best = i;
+    ys = [project(d.data.y[best] ?? 0, "y")];
+  } else ys = [r.top, r.top + r.height];
+  return {
+    left: Math.min(...xs),
+    top: Math.min(...ys),
+    width: Math.max(...xs) - Math.min(...xs),
+    height: Math.max(...ys) - Math.min(...ys),
+  };
+}
+function overlay(anchor, color, selected = false) {
+  const b = anchorBox(anchor);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = selected ? 2 : 1;
+  if (anchor.kind === "point") {
+    ctx.beginPath();
+    ctx.moveTo(b.left, b.top - 5);
+    ctx.lineTo(b.left + 5, b.top);
+    ctx.lineTo(b.left, b.top + 5);
+    ctx.lineTo(b.left - 5, b.top);
+    ctx.closePath();
+    ctx.stroke();
+  } else {
+    ctx.globalAlpha = 0.07;
+    ctx.fillRect(b.left, b.top, b.width, b.height);
+    ctx.globalAlpha = 1;
+    ctx.strokeRect(b.left, b.top, b.width, b.height);
+  }
+}
+let drawing = false;
+function draw() {
+  if (drawing) return;
+  drawing = true;
+  requestAnimationFrame(() => {
+    drawing = false;
+    drawNow();
+  });
+}
+function drawNow() {
+  const dpr = devicePixelRatio || 1,
+    w = canvas.parentElement.clientWidth,
+    h = canvas.parentElement.clientHeight;
+  if (
+    canvas.width !== Math.round(w * dpr) ||
+    canvas.height !== Math.round(h * dpr)
+  ) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    canvas.style.width = w + "px";
+    canvas.style.height = h + "px";
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, w, h);
+  if (!state.loaded.length || !win()) return;
+  axes();
+  const r = rect();
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(r.left, r.top, r.width, r.height);
+  ctx.clip();
+  if (isGrid()) grid(state.loaded[0]);
+  else {
+    if (cfg("y").scale !== "log" && win().y[0] < 0) {
+      ctx.strokeStyle = "#e7e5e1";
+      ctx.beginPath();
+      ctx.moveTo(r.left, project(0, "y"));
+      ctx.lineTo(r.left + r.width, project(0, "y"));
+      ctx.stroke();
+    }
+    state.loaded.forEach(line);
+  }
+  if (state.visible)
+    for (const row of records())
+      overlay(row.anchor, C[row.author], row.id === state.selected);
+  if (state.pending) overlay(state.pending, C.human, true);
+  if (state.drag && !state.drag.pan) {
+    const b = state.drag;
+    ctx.strokeStyle = C.agent;
+    ctx.setLineDash([4, 3]);
+    ctx.strokeRect(
+      Math.min(b.start.x, b.end.x),
+      isGrid() ? Math.min(b.start.y, b.end.y) : r.top,
+      Math.abs(b.end.x - b.start.x),
+      isGrid() ? Math.abs(b.end.y - b.start.y) : r.height,
+    );
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+  if (state.view.kind === "heatmap") axes();
+  legend();
+}
+function setComment(on) {
+  state.comment = on;
+  $("commentModeButton").setAttribute("aria-pressed", on);
+  $("commentComposer").hidden = !on;
+  document
+    .querySelector(".annotation-panel")
+    .classList.toggle("comment-mode", on);
+  canvas.style.cursor = on ? "crosshair" : "";
+  if (!on) {
+    state.pending = null;
+    state.editing = null;
+    $("commentBox").value = "";
+  }
+  composer();
+  draw();
+}
+function composer() {
+  if (!state.comment) return;
+  const select = $("commentSeries");
+  select.replaceChildren();
+  state.loaded.forEach((d, i) => {
+    const op = el("option", "", state.view.series[i].label || d.id);
+    op.value = d.id;
+    select.append(op);
+  });
+  if (state.pending) select.value = state.pending.dataset_id;
+  $("seriesLabel").hidden = state.loaded.length < 2;
+  $("commentTarget").textContent = state.pending
+    ? anchorText(state.pending)
+    : "Click a point or drag a region on the spectrum.";
+}
+$("commentSeries").onchange = () => {
+  if (state.pending) {
+    state.pending = null;
+    $("commentTarget").textContent =
+      "Channel changed. Select a point or region on that trace.";
+    draw();
+  }
+};
+$("commentComposer").onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    if (!state.pending) throw new Error("Select a point or region first.");
+    if (state.editing)
+      await api("comments/" + state.editing, {
+        method: "PATCH",
+        body: JSON.stringify({ text: $("commentBox").value }),
+      });
+    else
+      await post("comments", {
+        revision: state.session.revision,
+        anchor: state.pending,
+        text: $("commentBox").value,
+      });
+    state.session.comments = await api("comments");
+    setComment(false);
+    renderInspector();
+  } catch (err) {
+    fail(err);
+  }
+};
+$("cancelComment").onclick = () => setComment(false);
+$("commentModeButton").onclick = () => setComment(!state.comment);
+$("resetViewButton").onclick = reset;
+$("annotationVisibilityButton").onclick = () => {
+  state.visible = !state.visible;
+  draw();
+};
+function signal(factor) {
+  if (!state.loaded.length) return;
+  if (isGrid()) {
+    state.thresholds.set(
+      state.view.id,
+      clamp(
+        (state.thresholds.get(state.view.id) || 0.12) / factor,
+        0.0001,
+        0.8,
+      ),
+    );
+  } else {
+    const w = win();
+    w.y = w.y.map((v) => v / factor);
+  }
+  draw();
+}
+$("increaseSignalButton").onclick = () => signal(1.3);
+$("decreaseSignalButton").onclick = () => signal(1 / 1.3);
+$("displaySettingsButton").onclick = () =>
+  ($("displaySettingsPopover").hidden = !$("displaySettingsPopover").hidden);
+try {
+  $("showSignalControls").checked =
+    localStorage.getItem("specdeck2.signal-controls") !== "false";
+} catch {}
+function controls() {
+  const show = $("showSignalControls").checked;
+  $("increaseSignalButton").hidden = !show;
+  $("decreaseSignalButton").hidden = !show;
+  try {
+    localStorage.setItem("specdeck2.signal-controls", show);
+  } catch {}
+}
+$("showSignalControls").onchange = controls;
+controls();
+$("printView").onclick = () => {
+  $("displaySettingsPopover").hidden = true;
+  window.print();
+};
+window.addEventListener("keydown", (e) => {
+  if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName))
+    return;
+  if (e.key === "Escape") {
+    state.drag = null;
+    setComment(false);
+  }
+  if ((e.metaKey || e.ctrlKey) && ["ArrowUp", "ArrowDown"].includes(e.key)) {
+    e.preventDefault();
+    signal(e.key === "ArrowUp" ? 1.3 : 1 / 1.3);
+  }
+});
+function pointer(e) {
+  const b = canvas.getBoundingClientRect(),
+    r = rect();
+  return {
+    x: clamp(e.clientX - b.left, r.left, r.left + r.width),
+    y: clamp(e.clientY - b.top, r.top, r.top + r.height),
+  };
+}
+canvas.onpointerdown = (e) => {
+  if (!state.loaded.length || e.button !== 0) return;
+  canvas.focus();
+  canvas.setPointerCapture(e.pointerId);
+  const p = pointer(e);
+  state.drag = {
+    start: p,
+    end: p,
+    pan: e.shiftKey,
+    window: structuredClone(win()),
+  };
+};
+canvas.onpointermove = (e) => {
+  const p = pointer(e);
+  if (state.drag) {
+    state.drag.end = p;
+    if (state.drag.pan) {
+      const r = rect(),
+        f = fullWindow();
+      for (const a of ["x", ...(isGrid() ? ["y"] : [])]) {
+        const span = state.drag.window[a][1] - state.drag.window[a][0],
+          delta =
+            ((p[a] - state.drag.start[a]) / (a === "x" ? r.width : r.height)) *
+            span *
+            (a === "x" ? -1 : 1) *
+            (cfg(a).direction === "descending" ? -1 : 1);
+        win()[a] = normalize(
+          state.drag.window[a].map((v) => v + delta),
+          f[a],
+        );
+      }
+    }
+    draw();
+    return;
+  }
+  const found =
+    state.visible &&
+    records().find((row) => {
+      const b = anchorBox(row.anchor);
+      return (
+        p.x >= b.left - 7 &&
+        p.x <= b.left + b.width + 7 &&
+        p.y >= b.top - 7 &&
+        p.y <= b.top + b.height + 7
+      );
+    });
+  const tip = $("annotationTooltip");
+  tip.hidden = !found;
+  if (found) {
+    tip.textContent = found.text;
+    tip.style.left = Math.min(p.x + 12, canvas.clientWidth - 360) + "px";
+    tip.style.top = Math.max(10, p.y - 35) + "px";
+  }
+};
+canvas.onpointerleave = () => ($("annotationTooltip").hidden = true);
+canvas.onpointercancel = () => {
+  state.drag = null;
+  draw();
+};
+canvas.onpointerup = (e) => {
+  if (!state.drag) return;
+  const drag = state.drag;
+  state.drag = null;
+  if (drag.pan) {
+    draw();
+    return;
+  }
+  const p = pointer(e),
+    distance = Math.hypot(p.x - drag.start.x, p.y - drag.start.y),
+    region = distance > 6;
+  const coord = {
+    x: region
+      ? [unproject(drag.start.x, "x"), unproject(p.x, "x")].sort(
+          (a, b) => a - b,
+        )
+      : [unproject(p.x, "x")],
+  };
+  if (isGrid())
+    coord.y = region
+      ? [unproject(drag.start.y, "y"), unproject(p.y, "y")].sort(
+          (a, b) => a - b,
+        )
+      : [unproject(p.y, "y")];
+  if (state.comment) {
+    const d =
+      state.loaded.find((d) => d.id === $("commentSeries").value) ||
+      state.loaded[0];
+    for (const a of Object.keys(coord))
+      coord[a] = coord[a].map((v) => clamp(v, ...d.bounds[a]));
+    if (!region && !isGrid()) {
+      let best = 0,
+        dist = Infinity;
+      for (let i = 0; i < d.data.x.length; i++) {
+        if (d.data.y[i] === null) continue;
+        const dd = Math.hypot(
+          project(d.data.x[i], "x") - p.x,
+          project(d.data.y[i], "y") - p.y,
+        );
+        if (dd < dist) {
+          dist = dd;
+          best = i;
+        }
+      }
+      coord.x = [d.data.x[best]];
+      coord.y = [d.data.y[best]];
+    }
+    state.pending = {
+      dataset_id: d.id,
+      kind: region ? "region" : "point",
+      coordinates: coord,
+    };
+    composer();
+    $("commentBox").focus();
+  } else if (region) {
+    const full = fullWindow();
+    for (const a of Object.keys(coord))
+      win()[a] = normalize(
+        coord[a].map((v) => forward(v, cfg(a).scale)),
+        full[a],
+      );
+  } else if (state.visible) {
+    const found = records().find((row) => {
+      const b = anchorBox(row.anchor);
+      return (
+        p.x >= b.left - 7 &&
+        p.x <= b.left + b.width + 7 &&
+        p.y >= b.top - 7 &&
+        p.y <= b.top + b.height + 7
+      );
+    });
+    if (found) {
+      state.selected = found.id;
+      renderInspector();
+    }
+  }
+  draw();
+};
+canvas.addEventListener(
+  "wheel",
+  (e) => {
+    if (!state.loaded.length) return;
+    e.preventDefault();
+    const p = pointer(e),
+      r = rect(),
+      w = win(),
+      full = fullWindow(),
+      unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? r.height : 1;
+    for (const a of ["x", ...(isGrid() ? ["y"] : [])]) {
+      let next;
+      if (e.ctrlKey || e.metaKey) {
+        const factor = Math.exp(clamp(e.deltaY * unit * 0.0125, -0.2, 0.2)),
+          anchor = forward(unproject(p[a], a), cfg(a).scale);
+        next = w[a].map((v) => anchor + (v - anchor) * factor);
+      } else {
+        const delta =
+          (((a === "x" ? e.deltaX : e.deltaY) * unit) /
+            (a === "x" ? r.width : r.height)) *
+          (w[a][1] - w[a][0]) *
+          (a === "x" ? 1 : -1) *
+          (cfg(a).direction === "descending" ? -1 : 1);
+        next = w[a].map((v) => v + delta);
+      }
+      w[a] = normalize(next, full[a]);
+    }
+    draw();
+  },
+  { passive: false },
+);
+new ResizeObserver(draw).observe(canvas.parentElement);
+async function refresh() {
+  const next = await api("session");
+  if (!state.session) {
+    state.session = next;
+    document.title = next.title + " · SpecDeck";
+    await select(next.views[0].id);
+    return;
+  }
+  if (next.revision !== state.session.revision) {
+    const id = state.view.id;
+    state.session = next;
+    state.data.clear();
+    state.contours.clear();
+    state.windows.clear();
+    await select(next.views.some((v) => v.id === id) ? id : next.views[0].id);
+  } else if (
+    JSON.stringify(next.comments) !== JSON.stringify(state.session.comments)
+  ) {
+    state.session.comments = next.comments;
+    renderInspector();
+    draw();
+  }
+}
+await refresh().catch(fail);
+let refreshing = false;
+setInterval(async () => {
+  if (refreshing || document.hidden) return;
+  refreshing = true;
+  try {
+    await refresh();
+  } catch (e) {
+    $("plotStatus").textContent = "Viewer disconnected";
+  } finally {
+    refreshing = false;
+  }
+}, 2500);

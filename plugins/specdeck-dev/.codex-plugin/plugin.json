@@ -1,0 +1,21 @@
+{
+  "name": "specdeck-dev",
+  "version": "0.1.0+codex.20260925183309",
+  "description": "Vendor-independent experimental-data viewer with coordinate-based observations and human comments.",
+  "author": {
+    "name": "oxpig"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "SpecDeck2 development",
+    "shortDescription": "Explore experimental data in the SpecDeck viewer.",
+    "longDescription": "Local CLI and viewer for numerical spectra, signed maps and trace data. Agents choose tabs and observations; humans navigate and comment.",
+    "developerName": "oxpig",
+    "category": "Productivity",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": "Open my experimental data in SpecDeck."
+  }
+}
