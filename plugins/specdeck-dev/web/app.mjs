@@ -1,3 +1,4 @@
+import { createDatasetLoader } from "./data-loader.mjs";
 import { measureIntegrals, displayedIntegral, integralDistance } from "./integration.mjs";
 import {
   clamp,
@@ -15,6 +16,7 @@ import {
   reduceTrace,
   visibleTrace,
   contours,
+  gridBins,
   hitAnnotation,
   scaleSignalWindow,
 } from "./geometry.mjs";
@@ -24,7 +26,6 @@ const $ = (id) => document.getElementById(id),
 const state = {
   session: null,
   view: null,
-  data: new Map(),
   windows: new Map(),
   loaded: [],
   generation: 0,
@@ -40,6 +41,7 @@ const state = {
   integrals: new Map(),
   integralHits: [],
 };
+const dataLoader = createDatasetLoader();
 const C = {
   positive: "#171717",
   negative: "#be123c",
@@ -145,8 +147,7 @@ function renderTabs() {
   }
 }
 async function select(id) {
-  const generation = ++state.generation,
-    revision = state.session.revision;
+  const generation = ++state.generation;
   state.view = state.session.views.find((v) => v.id === id);
   state.loaded = [];
   state.integrals.clear();
@@ -160,41 +161,15 @@ async function select(id) {
   renderInspector();
   draw();
   $("plotStatus").textContent = "Loading spectrum…";
-  const loaded = await Promise.all(
-    state.view.series.map(async (s) => {
-      if (state.data.has(s.dataset_id)) return state.data.get(s.dataset_id);
-      const meta = state.session.datasets.find((d) => d.id === s.dataset_id),
-        data = {};
-      await Promise.all(
-        Object.keys(meta.lengths).map(async (key) => {
-          const r = await fetch(
-            "api/arrays/" +
-              encodeURIComponent(meta.id) +
-              "/" +
-              key +
-              "?revision=" +
-              revision,
-          );
-          if (!r.ok) throw new Error("Could not load " + meta.id + "." + key);
-          const bytes = await r.arrayBuffer();
-          if (bytes.byteLength !== meta.lengths[key] * 8)
-            throw new Error("Incomplete array: " + meta.id + "." + key);
-          const view = new DataView(bytes),
-            values = new Float64Array(bytes.byteLength / 8);
-          for (let i = 0; i < values.length; i++)
-            values[i] = view.getFloat64(i * 8, true);
-          data[key] =
-            meta.kind === "trace"
-              ? Array.from(values, (v) => (Number.isNaN(v) ? null : v))
-              : values;
-        }),
-      );
-      const d = { ...meta, data };
-      if (revision === state.session.revision) state.data.set(s.dataset_id, d);
-      return d;
-    }),
-  );
-  if (generation !== state.generation) return;
+  let loaded;
+  try {
+    loaded = await dataLoader.load(state.view, state.session);
+  } catch (error) {
+    if (generation !== state.generation) return;
+    $("plotStatus").textContent = "Could not load spectrum";
+    throw error;
+  }
+  if (!loaded || generation !== state.generation) return;
   state.loaded = loaded;
   const ids = new Set(loaded.map(d => d.id));
   state.integrals = measureIntegrals((state.session.annotations || []).filter(a => ids.has(a.anchor.dataset_id)), new Map(loaded.map(d => [d.id, d])));
@@ -491,17 +466,6 @@ function grid(d) {
   }
   ctx.globalAlpha = 1;
 }
-function nearestIndex(a, v) {
-  let lo = 0,
-    hi = a.length - 1,
-    ascending = a[hi] > a[0];
-  while (hi - lo > 1) {
-    const m = (lo + hi) >> 1;
-    if (a[m] < v === ascending) lo = m;
-    else hi = m;
-  }
-  return Math.abs(a[lo] - v) < Math.abs(a[hi] - v) ? lo : hi;
-}
 function heatmap(d, max) {
   const r = rect(),
     w = Math.ceil(r.width),
@@ -511,18 +475,14 @@ function heatmap(d, max) {
   off.height = h;
   const oc = off.getContext("2d"),
     im = oc.createImageData(w, h);
-  const bins = (axis, n, offset) =>
-    Array.from({ length: n }, (_, i) => {
-      const first = nearestIndex(d.data[axis], unproject(offset + i, axis)),
-        last = nearestIndex(d.data[axis], unproject(offset + i + 1, axis));
-      return [Math.min(first, last), Math.max(first, last)];
-    });
-  const xb = bins("x", w, r.left),
-    yb = bins("y", h, r.top),
+  im.data.fill(255);
+  const xb = gridBins(d.data.x, w, r.left, v => unproject(v, "x")),
+    yb = gridBins(d.data.y, h, r.top, v => unproject(v, "y")),
     gain = 0.12 / (state.thresholds.get(state.view.id) || 0.12);
   // Preserve the strongest signed sample in each display cell, not every nth point.
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
+      if (!xb[i] || !yb[j]) continue;
       let v = 0;
       for (let row = yb[j][0]; row <= yb[j][1]; row++)
         for (let col = xb[i][0]; col <= xb[i][1]; col++) {
@@ -574,7 +534,8 @@ function anchorBox(anchor) {
     for (let i = 1; i < d.data.x.length; i++)
       if (Math.abs(d.data.x[i] - c.x[0]) < Math.abs(d.data.x[best] - c.x[0]))
         best = i;
-    ys = [project(d.data.y[best] ?? 0, "y")];
+    // An x-only anchor at a gap has no signal ordinate; mark the plot edge.
+    ys = [d.data.y[best] === null ? r.top : project(d.data.y[best], "y")];
   } else ys = [r.top, r.top + r.height];
   return {
     left: Math.min(...xs),
@@ -664,9 +625,9 @@ function drawIntegrals() {
     ctx.fillText(label,box.left+box.width/2,box.top+box.height/2);
   }
 }
-function hitRecord(point) {
+function hitRecord(point, after = null) {
   const rows=records(), ordinary=rows.filter(row=>!row.integral);
-  const diamond=hitAnnotation(ordinary.filter(row=>row.anchor.kind==='point'),point,anchorBox);
+  const diamond=hitAnnotation(ordinary.filter(row=>row.anchor.kind==='point'),point,anchorBox,7,after);
   if(diamond) return diamond;
   let closest=null, distance=8;
   for(const item of state.integralHits) {
@@ -675,7 +636,7 @@ function hitRecord(point) {
     const d=integralDistance(item.points,point);
     if(d<distance) {closest=item.row;distance=d;}
   }
-  return closest || hitAnnotation(ordinary,point,anchorBox);
+  return closest || hitAnnotation(ordinary,point,anchorBox,7,after);
 }
 
 let drawing = false;
@@ -1054,7 +1015,7 @@ canvas.onpointerup = (e) => {
         full[a],
       );
   } else if (state.visible) {
-    const found = hitRecord(p);
+    const found = hitRecord(p, state.selected);
     if (found) {
       state.selected = found.id;
       renderInspector();
@@ -1096,6 +1057,8 @@ canvas.addEventListener(
 new ResizeObserver(draw).observe(canvas.parentElement);
 async function refresh() {
   const next = await api("session");
+  if ($("plotStatus").textContent === "Viewer disconnected")
+    $("plotStatus").textContent = state.loaded.length ? "" : "Could not load spectrum";
   if (!state.session) {
     state.session = next;
     document.title = next.title + " · SpecDeck";
@@ -1106,7 +1069,7 @@ async function refresh() {
     const id = state.view.id;
     state.session = next;
     document.title = next.title + " · SpecDeck";
-    state.data.clear();
+    state.thresholds.clear();
     state.contours.clear();
     state.windows.clear();
     await select(next.views.some((v) => v.id === id) ? id : next.views[0].id);

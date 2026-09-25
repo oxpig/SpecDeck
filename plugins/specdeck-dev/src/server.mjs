@@ -47,6 +47,7 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
         "/": "index.html",
         "/app.mjs": "app.mjs",
         "/geometry.mjs": "geometry.mjs",
+        "/data-loader.mjs": "data-loader.mjs",
         "/integration.mjs": "integration.mjs",
         "/styles.css": "styles.css",
         "/viewer.css": "viewer.css",

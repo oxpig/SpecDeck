@@ -358,3 +358,55 @@ test("x-only pencil selection follows position rather than jumping to a taller s
   assert.deepEqual(nearestTracePoint(data, { x: 2, y: 100 }, project, ["x"]), { x: [2], y: [0] });
   assert.deepEqual(nearestTracePoint(data, { x: 2, y: 100 }, project, ["x", "y"]), { x: [1], y: [100] });
 });
+
+
+test("hidden array filenames remain usable while symlink escapes are rejected", async t => {
+  const f = await fixture(t), bytes = Buffer.alloc(40);
+  [0, 1, 2, 1, 0].forEach((v, i) => bytes.writeDoubleLE(v, i * 8));
+  await fs.writeFile(path.join(f.dir, "..signal.f64"), bytes);
+  f.doc.datasets[0].data.x = { file: "..signal.f64", dtype: "float64-le", length: 5 };
+  await fs.writeFile(f.filename, JSON.stringify(f.doc));
+  assert.deepEqual((await loadPackage(f.filename)).datasets.get("trace").data.x, [0, 1, 2, 1, 0]);
+  const outside = await fs.mkdtemp(path.join(os.tmpdir(), "specdeck-outside-"));
+  t.after(() => fs.rm(outside, { recursive: true, force: true }));
+  await fs.writeFile(path.join(outside, "signal.f64"), bytes);
+  await fs.symlink(path.join(outside, "signal.f64"), path.join(f.dir, "escape.f64"));
+  f.doc.datasets[0].data.x.file = "escape.f64";
+  await fs.writeFile(f.filename, JSON.stringify(f.doc));
+  await assert.rejects(loadPackage(f.filename), /inside package/);
+});
+
+test("malformed package and view objects produce actionable validation errors", async t => {
+  const f = await fixture(t);
+  for (const doc of [null, [], "report"]) {
+    await fs.writeFile(f.filename, JSON.stringify(doc));
+    await assert.rejects(loadPackage(f.filename), /Package must be a JSON object/);
+  }
+  for (const settings of [null, [], "descending"]) {
+    const doc = template(); doc.views[0].x = settings;
+    await fs.writeFile(f.filename, JSON.stringify(doc));
+    await assert.rejects(loadPackage(f.filename), /x settings must be an object/);
+  }
+  const doc = template(); doc.views[0].series = [null];
+  await fs.writeFile(f.filename, JSON.stringify(doc));
+  await assert.rejects(loadPackage(f.filename), /series entries must be objects/);
+});
+
+test("repeated clicks reach coincident observations and comments while points retain priority", async () => {
+  const { hitAnnotation } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  const observation = { id: "observation", anchor: { kind: "point" } };
+  const comment = { id: "comment", anchor: { kind: "point" } };
+  const region = { id: "region", anchor: { kind: "region" } };
+  const locate = anchor => anchor.kind === "point"
+    ? { left: 50, top: 50, width: 0, height: 0 }
+    : { left: 20, top: 20, width: 60, height: 60 };
+  const rows = [region, observation, comment], pointer = { x: 50, y: 50 };
+  assert.equal(hitAnnotation(rows, pointer, locate).id, "observation");
+  assert.equal(hitAnnotation(rows, pointer, locate, 7, "observation").id, "comment");
+  assert.equal(hitAnnotation(rows, pointer, locate, 7, "comment").id, "observation");
+  assert.equal(hitAnnotation(rows, pointer, locate, 7, "absent").id, "observation");
+  assert.equal(hitAnnotation(rows, { x: 80, y: 80 }, locate, 7, "comment").id, "region");
+  assert.equal(hitAnnotation(rows, { x: 200, y: 200 }, locate, 7, "comment"), undefined);
+  const other = { id: "other-region", anchor: { kind: "region" } };
+  assert.equal(hitAnnotation([region, other], pointer, locate, 7, "region").id, "other-region");
+});

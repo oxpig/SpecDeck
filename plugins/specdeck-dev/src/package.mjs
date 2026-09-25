@@ -42,7 +42,7 @@ async function readArray(value, base, field) {
   const filename = await fs.realpath(path.resolve(base, value.file));
   const relative = path.relative(base, filename);
   requireValue(
-    relative && !relative.startsWith("..") && !path.isAbsolute(relative),
+    relative && relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative),
     `${field}: array file must stay inside package directory`,
   );
   requireValue(
@@ -113,11 +113,157 @@ export function validateAnchor(anchor, datasets) {
     );
   }
 }
+async function loadDataset(record, sources, doc, base) {
+  requireValue(
+    ["trace", "grid"].includes(record.kind),
+    `${record.id}: kind must be trace or grid`,
+  );
+  requireValue(
+    Array.isArray(record.source_ids) &&
+      record.source_ids.every((id) => sources.has(id)),
+    `${record.id}: source_ids must reference sources (empty is allowed for synthetic data)`,
+  );
+  const keys = record.kind === "grid" ? ["x", "y", "z"] : ["x", "y"];
+  const arrays = {};
+  for (const key of keys) {
+    requireValue(
+      typeof record.axes?.[key]?.label === "string" &&
+        (typeof record.axes[key].unit === "string" ||
+          record.axes[key].unit === null),
+      `${record.id}: axes.${key} needs label and unit (null means unknown)`,
+    );
+    requireValue(
+      record.axes[key].quantity === undefined ||
+        (typeof record.axes[key].quantity === "string" &&
+          record.axes[key].quantity.trim()),
+      record.id +
+        ": axes." +
+        key +
+        ".quantity must be a nonempty string when supplied",
+    );
+    arrays[key] = await readArray(
+      record.data?.[key],
+      base,
+      `${record.id}.${key}`,
+    );
+    numbers(
+      arrays[key],
+      `${record.id}.${key}`,
+      record.kind === "trace" && key === "y",
+    );
+  }
+  if (record.kind === "trace")
+    requireValue(
+      arrays.x.length === arrays.y.length,
+      `${record.id}: x/y lengths differ`,
+    );
+  else {
+    requireValue(
+      arrays.x.length > 1 &&
+        arrays.y.length > 1 &&
+        monotonic(arrays.x) &&
+        monotonic(arrays.y),
+      `${record.id}: grid axes must be strictly monotonic with at least two points`,
+    );
+    requireValue(
+      arrays.z.length === arrays.x.length * arrays.y.length,
+      `${record.id}: z must be row-major [y,x]`,
+    );
+  }
+  const bounds = Object.fromEntries(keys.map((k) => [k, extent(arrays[k])]));
+  // Coordinates and provenance are immutable under a dataset ID while comments exist.
+  const fingerprint = hash(
+    JSON.stringify({
+      kind: record.kind,
+      axes: record.axes,
+      arrays,
+      sources: (doc.sources ?? []).filter((s) =>
+        record.source_ids.includes(s.id),
+      ),
+      processing: record.processing ?? null,
+    }),
+  );
+  return { ...record, data: arrays, bounds, fingerprint };
+}
+
+function validateView(v, datasets) {
+  requireValue(
+    typeof v.label === "string" && v.label.trim(),
+    `${v.id}: a tab label is required`,
+  );
+  requireValue(
+    ["line", "sticks", "contour", "heatmap"].includes(v.kind),
+    `${v.id}: unknown view kind`,
+  );
+  requireValue(
+    Array.isArray(v.series) && v.series.length > 0,
+    `${v.id}: series required`,
+  );
+  for (const s of v.series) {
+    requireValue(s && typeof s === "object", `${v.id}: series entries must be objects`);
+    const d = datasets.get(s.dataset_id);
+    requireValue(
+      d &&
+        d.kind ===
+          (["contour", "heatmap"].includes(v.kind) ? "grid" : "trace"),
+      `${v.id}: series dataset incompatible with plot type`,
+    );
+  }
+  requireValue(
+    !["contour", "heatmap"].includes(v.kind) || v.series.length === 1,
+    `${v.id}: grid views currently take one dataset`,
+  );
+  requireValue(
+    v.navigation === undefined || ["x", "xy"].includes(v.navigation),
+    `${v.id}: navigation must be x or xy`,
+  );
+  requireValue(
+    v.contour_levels === undefined || (v.kind === "contour" &&
+      Array.isArray(v.contour_levels) && v.contour_levels.length > 0 &&
+      v.contour_levels.every(Number.isFinite)),
+    `${v.id}: contour_levels requires a nonempty finite array on a contour view`,
+  );
+  for (const a of ["x", "y"]) {
+    requireValue(v[a] === undefined || (v[a] && typeof v[a] === "object" && !Array.isArray(v[a])), `${v.id}: ${a} settings must be an object`);
+    requireValue(
+      v[a]?.include_zero === undefined || typeof v[a].include_zero === "boolean",
+      `${v.id}: ${a}.include_zero must be boolean`,
+    );
+    requireValue(
+      !(v[a]?.include_zero && v[a]?.scale === "log"),
+      `${v.id}: log ${a} cannot include zero`,
+    );
+    requireValue(
+      v[a]?.direction === undefined ||
+        ["ascending", "descending"].includes(v[a].direction),
+      `${v.id}: ${a}.direction must be ascending or descending`,
+    );
+    requireValue(
+      v[a]?.scale === undefined || ["linear", "log"].includes(v[a].scale),
+      `${v.id}: ${a}.scale must be linear or log`,
+    );
+    const first = datasets.get(v.series[0].dataset_id);
+    for (const s of v.series) {
+      const d = datasets.get(s.dataset_id);
+      requireValue(
+        d.axes[a].unit === first.axes[a].unit,
+        `${v.id}: overlaid ${a} units differ; use separate views or explicitly convert units`,
+      );
+      if (v[a]?.scale === "log")
+        requireValue(
+          d.bounds[a][0] > 0,
+          `${v.id}: log ${a} requires positive coordinates`,
+        );
+    }
+  }
+}
+
 export async function loadPackage(filename) {
   filename = await fs.realpath(filename);
   const base = path.dirname(filename);
   const raw = await fs.readFile(filename, "utf8");
   const doc = JSON.parse(raw);
+  requireValue(doc && typeof doc === "object" && !Array.isArray(doc), "Package must be a JSON object");
   requireValue(
     doc.format === "specdeck-viewer-v1",
     "format must be specdeck-viewer-v1",
@@ -133,147 +279,9 @@ export async function loadPackage(filename) {
   unique(doc.annotations ?? [], "annotations");
   requireValue(doc.views.length > 0, "At least one view is required");
   const datasets = new Map();
-  for (const record of doc.datasets) {
-    requireValue(
-      ["trace", "grid"].includes(record.kind),
-      `${record.id}: kind must be trace or grid`,
-    );
-    requireValue(
-      Array.isArray(record.source_ids) &&
-        record.source_ids.every((id) => sources.has(id)),
-      `${record.id}: source_ids must reference sources (empty is allowed for synthetic data)`,
-    );
-    const keys = record.kind === "grid" ? ["x", "y", "z"] : ["x", "y"];
-    const arrays = {};
-    for (const key of keys) {
-      requireValue(
-        typeof record.axes?.[key]?.label === "string" &&
-          (typeof record.axes[key].unit === "string" ||
-            record.axes[key].unit === null),
-        `${record.id}: axes.${key} needs label and unit (null means unknown)`,
-      );
-      requireValue(
-        record.axes[key].quantity === undefined ||
-          (typeof record.axes[key].quantity === "string" &&
-            record.axes[key].quantity.trim()),
-        record.id +
-          ": axes." +
-          key +
-          ".quantity must be a nonempty string when supplied",
-      );
-      arrays[key] = await readArray(
-        record.data?.[key],
-        base,
-        `${record.id}.${key}`,
-      );
-      numbers(
-        arrays[key],
-        `${record.id}.${key}`,
-        record.kind === "trace" && key === "y",
-      );
-    }
-    if (record.kind === "trace")
-      requireValue(
-        arrays.x.length === arrays.y.length,
-        `${record.id}: x/y lengths differ`,
-      );
-    else {
-      requireValue(
-        arrays.x.length > 1 &&
-          arrays.y.length > 1 &&
-          monotonic(arrays.x) &&
-          monotonic(arrays.y),
-        `${record.id}: grid axes must be strictly monotonic with at least two points`,
-      );
-      requireValue(
-        arrays.z.length === arrays.x.length * arrays.y.length,
-        `${record.id}: z must be row-major [y,x]`,
-      );
-    }
-    const bounds = Object.fromEntries(keys.map((k) => [k, extent(arrays[k])]));
-    // Coordinates and provenance are immutable under a dataset ID while comments exist.
-    const fingerprint = hash(
-      JSON.stringify({
-        kind: record.kind,
-        axes: record.axes,
-        arrays,
-        sources: (doc.sources ?? []).filter((s) =>
-          record.source_ids.includes(s.id),
-        ),
-        processing: record.processing ?? null,
-      }),
-    );
-    datasets.set(record.id, { ...record, data: arrays, bounds, fingerprint });
-  }
-  for (const v of doc.views) {
-    requireValue(
-      typeof v.label === "string" && v.label.trim(),
-      `${v.id}: a tab label is required`,
-    );
-    requireValue(
-      ["line", "sticks", "contour", "heatmap"].includes(v.kind),
-      `${v.id}: unknown view kind`,
-    );
-    requireValue(
-      Array.isArray(v.series) && v.series.length > 0,
-      `${v.id}: series required`,
-    );
-    for (const s of v.series) {
-      const d = datasets.get(s.dataset_id);
-      requireValue(
-        d &&
-          d.kind ===
-            (["contour", "heatmap"].includes(v.kind) ? "grid" : "trace"),
-        `${v.id}: series dataset incompatible with plot type`,
-      );
-    }
-    requireValue(
-      !["contour", "heatmap"].includes(v.kind) || v.series.length === 1,
-      `${v.id}: grid views currently take one dataset`,
-    );
-    requireValue(
-      v.navigation === undefined || ["x", "xy"].includes(v.navigation),
-      `${v.id}: navigation must be x or xy`,
-    );
-    requireValue(
-      v.contour_levels === undefined || (v.kind === "contour" &&
-        Array.isArray(v.contour_levels) && v.contour_levels.length > 0 &&
-        v.contour_levels.every(Number.isFinite)),
-      `${v.id}: contour_levels requires a nonempty finite array on a contour view`,
-    );
-    for (const a of ["x", "y"]) {
-      requireValue(
-        v[a]?.include_zero === undefined || typeof v[a].include_zero === "boolean",
-        `${v.id}: ${a}.include_zero must be boolean`,
-      );
-      requireValue(
-        !(v[a]?.include_zero && v[a]?.scale === "log"),
-        `${v.id}: log ${a} cannot include zero`,
-      );
-      requireValue(
-        v[a]?.direction === undefined ||
-          ["ascending", "descending"].includes(v[a].direction),
-        `${v.id}: ${a}.direction must be ascending or descending`,
-      );
-      requireValue(
-        v[a]?.scale === undefined || ["linear", "log"].includes(v[a].scale),
-        `${v.id}: ${a}.scale must be linear or log`,
-      );
-      const first = datasets.get(v.series[0].dataset_id);
-      for (const s of v.series) {
-        const d = datasets.get(s.dataset_id);
-        requireValue(
-          d.axes[a].unit === first.axes[a].unit,
-          `${v.id}: overlaid ${a} units differ; use separate views or explicitly convert units`,
-        );
-        if (v[a]?.scale === "log")
-          requireValue(
-            d.bounds[a][0] > 0,
-            `${v.id}: log ${a} requires positive coordinates`,
-          );
-      }
-    }
-  }
+  for (const record of doc.datasets)
+    datasets.set(record.id, await loadDataset(record, sources, doc, base));
+  for (const view of doc.views) validateView(view, datasets);
   const views = doc.views.map((v) => resolveView(v, datasets));
   for (const a of doc.annotations ?? []) {
     requireValue(

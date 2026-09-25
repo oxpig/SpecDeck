@@ -7,8 +7,13 @@ import { fileURLToPath } from "node:url";
 import { loadPackage, summary, hash, requireValue } from "../src/package.mjs";
 import { startServer } from "../src/server.mjs";
 
+import { scienceCommand } from "../src/science-runtime.mjs";
+
 const HELP = `SpecDeck development viewer (Node 20+, no npm installation)
 Usage: node /path/to/plugin/scripts/specdeck.mjs COMMAND [options]
+
+  python [--] PYTHON_ARGUMENTS            Run the pinned scientific Python (auto-setup)
+  runtime setup | doctor | repair        Prepare, check or rebuild the science runtime
 
   validate --package report.json          Check numerical/structural integrity
   inspect --package report.json          Print metadata without numerical arrays
@@ -23,7 +28,7 @@ Usage: node /path/to/plugin/scripts/specdeck.mjs COMMAND [options]
   stop --url URL                         Stop that viewer
   example --out report.json              Write small, self-contained example
 
-All commands return JSON. --url is the complete session URL from launch.
+Viewer and runtime commands return JSON. python preserves Python output/exit status. --url is the complete session URL from launch.
 The viewer accepts agent-prepared arrays, not arbitrary vendor binaries directly.
 Read skills/view-spectral-data/references/contract.md for the array contract.
 `;
@@ -56,7 +61,8 @@ async function request(route, body) {
   requireValue(r.ok, result.error || r.statusText);
   return result;
 }
-try {
+async function main() {
+  if (["python", "runtime"].includes(command)) return scienceCommand(command, args);
   for (let i = 0; i < args.length; i++) {
     requireValue(
       [
@@ -243,7 +249,9 @@ try {
       }),
     );
   } else throw new Error(`Unknown command ${command}; use help`);
-} catch (e) {
+}
+
+await main().catch((e) => {
   console.error(JSON.stringify({ error: e.message }));
   process.exitCode = 1;
-}
+});

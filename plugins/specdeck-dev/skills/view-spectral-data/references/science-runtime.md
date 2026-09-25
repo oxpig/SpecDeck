@@ -1,0 +1,26 @@
+# Scientific Python
+
+Use the absolute path to this plugin's CLI, including from an installed cache:
+
+```sh
+node <plugin-root>/scripts/specdeck.mjs python prepare.py --input /path/to/data
+node <plugin-root>/scripts/specdeck.mjs python -c 'import numpy, scipy, nmrglue, nmrespy; from rdkit import Chem'
+node <plugin-root>/scripts/specdeck.mjs runtime setup
+node <plugin-root>/scripts/specdeck.mjs runtime doctor
+```
+
+`python` automatically prepares the locked runtime before executing ordinary Python arguments. It preserves the working directory, stdin, stdout, stderr and exit status; `python -- ...` is also accepted. Quote paths containing spaces. Use this for preparation, analysis and plotting with the supplied libraries. No activation, global Python, old SpecDeck installation, pip or npm installation is needed.
+
+The plugin ships exact Python/package versions and wheel hashes in `runtime/`. NumPy, SciPy, NMRGlue, NMR-ESPy (`import nmrespy`), RDKit and Matplotlib are supplied, including their locked dependencies. This provides tools, not a required scientific algorithm. Run custom scripts and choose processing, fitting and integration methods appropriate to the experiment. Report those choices with the data. Additional specialist software may use a separate explicit environment; do not change packages inside the managed environment or silently substitute its numerical stack.
+
+## Provisioning and diagnosis
+
+Plugin download alone does not execute the installer. The first `python` invocation provisions it; `runtime setup` can prepare it in advance. Node 20+ and system `tar` are required. Setup downloads a checksum-verified pinned uv, managed CPython, and the locked packages into a user-owned directory. It does not change shell profiles, system Python or the original SpecDeck runtime. A full scientific check must pass before activation. A running Python process keeps its environment when another one is prepared.
+
+Supported bootstrap targets are Apple Silicon macOS 12+, Linux x64/arm64 with glibc 2.28+, and Windows x64 with `tar.exe` (Windows 10/11). Other platforms can still use the Node viewer. Native validation status is recorded in the repository's runtime documentation; a configured target is not proof of a native test.
+
+Default storage is `~/Library/Application Support/SpecDeck2/science` on macOS, `%LOCALAPPDATA%\SpecDeck2\science` on Windows and `${XDG_DATA_HOME:-~/.local/share}/SpecDeck2/science` on Linux. Set `SPECDECK_SCIENCE_HOME` to choose a different writable location. Keep it outside the plugin cache and do not move an already-built environment: Python environments contain absolute paths. Plugin updates reuse the runtime when its definition and bootstrap implementation are unchanged.
+
+Use `runtime doctor` to check an existing environment without downloading. Use `runtime repair` to build and verify a replacement; failed repairs leave the previous activation intact. Missing network access, unsupported wheels or failed checks must be reported accurately. Do not claim successful processing or fall back silently to an unrelated Python. Setup needs network access to GitHub and PyPI; in a sandbox, request the host's permissions for those downloads and runtime-directory writes. A ready runtime works offline; `SPECDECK_SCIENCE_OFFLINE=1` explicitly forbids provisioning. An interrupted setup may leave an unactivated candidate, which is never used.
+
+Runtime environments and downloaded packages are intentionally retained across plugin updates. Old inactive directories can be removed once no process uses them. This launcher never deletes an existing working environment during repair.

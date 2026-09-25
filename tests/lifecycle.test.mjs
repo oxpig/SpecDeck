@@ -61,7 +61,7 @@ test("running viewer retains its frontend after plugin cache replacement", async
   );
   const running = await copiedStart(f);
   f.setRunning(running);
-  const routes = ["", "app.mjs", "geometry.mjs", "styles.css", "viewer.css"];
+  const routes = ["", "app.mjs", "geometry.mjs", "data-loader.mjs", "integration.mjs", "styles.css", "viewer.css"];
   const before = await Promise.all(
     routes.map(async (route) => {
       const r = await fetch(running.info.url + route);

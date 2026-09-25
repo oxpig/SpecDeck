@@ -47,7 +47,27 @@ for JSON and binary array examples. The viewer accepts agent-prepared numerical
 projections, rather than claiming a universal parser for vendor binaries. Data
 processing methods and limitations travel with the datasets.
 
+## Scientific runtime
+
+The plugin includes a reproducible scientific-runtime definition: Python 3.12.13,
+NumPy, SciPy, NMRGlue, NMR-ESPy, RDKit and Matplotlib, with all dependencies locked.
+The first scientific command downloads and verifies its own Python and packages.
+Nothing is installed into system Python or the original SpecDeck environment.
+Plugin installation alone does not run setup; the skill routes preparation through
+this launcher. Existing numerical reports still open using Node alone.
+
+```sh
+node plugins/specdeck-dev/scripts/specdeck.mjs runtime setup
+node plugins/specdeck-dev/scripts/specdeck.mjs python prepare.py
+node plugins/specdeck-dev/scripts/specdeck.mjs runtime doctor
+```
+
+See [runtime distribution and verification](docs/science-runtime.md) for platform
+support, storage, offline operation and dependency updates.
+
 ## Development
+
+See the [runtime code map](docs/code-map.md) for module ownership and state invariants.
 
 ```sh
 node --test tests/*.test.mjs
@@ -56,12 +76,11 @@ node --check plugins/specdeck-dev/web/app.mjs
 
 The optional `scripts/build-development-gallery.py` reads the local development
 corpus using NumPy/NMRGlue and emits a portable gallery outside the repository.
-Those scientific dependencies are only for this fixture builder; the installed
-viewer never imports the original SpecDeck or its runtime. On the current
-development machine, the existing scientific runtime can run this builder:
+Run it through the plugin science launcher; neither the viewer nor the builder
+needs the original SpecDeck runtime:
 
 ```sh
-specdeck --python scripts/build-development-gallery.py --out /tmp/specdeck2-gallery
+node plugins/specdeck-dev/scripts/specdeck.mjs python scripts/build-development-gallery.py --out /tmp/specdeck2-gallery
 ```
 
 Its `--data`, `--supplement`, `--noesy`, and `--jeol-reader` options make the

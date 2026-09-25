@@ -170,7 +170,7 @@ export function contours(x, y, z, levels) {
 }
 
 // Prefer the closest point over containing regions; small regions win overlaps.
-export function hitAnnotation(items, point, boxFor, tolerance = 7) {
+export function hitAnnotation(items, point, boxFor, tolerance = 7, after = null) {
   const hits = items
     .map((item) => ({ item, box: boxFor(item.anchor) }))
     .filter(
@@ -188,7 +188,11 @@ export function hitAnnotation(items, point, boxFor, tolerance = 7) {
       ap ? Math.hypot(point.x - b.left, point.y - b.top) : b.width * b.height;
     return score(a) - score(b);
   });
-  return hits[0]?.item;
+  // Repeated selection reaches coincident records without letting a containing
+  // region steal a point click. Hover still returns the nearest record.
+  const candidates = hits.filter(hit => hit.item.anchor.kind === hits[0]?.item.anchor.kind);
+  const previous = after === null ? -1 : candidates.findIndex(hit => hit.item.id === after);
+  return candidates.length ? candidates[(previous + 1) % candidates.length].item : undefined;
 }
 export function scaleSignalWindow(bounds, factor, scale = "linear") {
   return scale === "log"
@@ -227,4 +231,28 @@ export function nearestTracePoint(data, pointer, project, axes = ["x", "y"]) {
     }
   }
   return best;
+}
+
+function nearestIndex(a, v) {
+  let lo = 0,
+    hi = a.length - 1,
+    ascending = a[hi] > a[0];
+  while (hi - lo > 1) {
+    const m = (lo + hi) >> 1;
+    if (a[m] < v === ascending) lo = m;
+    else hi = m;
+  }
+  return Math.abs(a[lo] - v) < Math.abs(a[hi] - v) ? lo : hi;
+}
+// Do not extrapolate edge values into an expanded display window.
+export function gridBins(coordinates, count, offset, unproject) {
+  const lo = Math.min(coordinates[0], coordinates.at(-1));
+  const hi = Math.max(coordinates[0], coordinates.at(-1));
+  return Array.from({ length: count }, (_, i) => {
+    const first = unproject(offset + i), last = unproject(offset + i + 1);
+    if (Math.max(first, last) < lo || Math.min(first, last) > hi) return null;
+    const a = nearestIndex(coordinates, clamp(first, lo, hi));
+    const b = nearestIndex(coordinates, clamp(last, lo, hi));
+    return [Math.min(a, b), Math.max(a, b)];
+  });
 }

@@ -8,6 +8,7 @@ import {
   axisFraction,
   axisValue,
   contours,
+  gridBins,
   contourLevels,
   navigationAxes,
 } from "../plugins/specdeck-dev/web/geometry.mjs";
@@ -220,4 +221,17 @@ test("author-supplied contours retain absolute levels, signs and coordinates", a
     await assert.rejects(load(t, [d], [{ ...v, contour_levels: invalid }]), /contour_levels/);
   await assert.rejects(load(t, [d], [{ ...v, kind: "heatmap" }]), /contour_levels/);
   assert.deepEqual(contourLevels([0, 0]), []);
+});
+
+
+test("heatmaps leave an expanded axis empty outside the acquired grid", () => {
+  for (const axis of [[2, 3, 4], [4, 3, 2]]) {
+    const bins = gridBins(axis, 6, 0, pixel => pixel);
+    assert.equal(bins[0], null);
+    assert.equal(bins[5], null);
+    assert.ok(bins[2] && bins[3]);
+    assert.deepEqual(gridBins(axis, 6, 0, pixel => 6 - pixel), [...bins].reverse());
+    for (const indices of bins.filter(Boolean))
+      assert.ok(indices.every(index => index >= 0 && index < axis.length));
+  }
 });

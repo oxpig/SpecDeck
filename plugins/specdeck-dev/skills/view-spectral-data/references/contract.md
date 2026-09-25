@@ -94,13 +94,13 @@ Conventions: [nmrglue's 2D plotting example](https://nmrglue.readthedocs.io/en/l
 
 ## Evidence and human comments
 
-Annotations have unique IDs, text, and an anchor. A point uses `coordinates: {x: [value]}`; a region uses `{x: [low, high]}`. Add a corresponding y point/range for grids; y is optional for traces. Coordinates must lie inside the dataset. These are data coordinates, never screen pixels.
+Annotations have unique IDs, text, and an anchor. A point uses `coordinates: {x: [value]}`; a region uses `{x: [low, high]}`. Add a corresponding y point/range for grids; y is optional for traces. Coordinates must lie inside the dataset. These are data coordinates, never screen pixels. Repeated clicks cycle overlapping point markers or overlapping regions, so coincident human comments and agent observations remain individually accessible; points take priority over containing regions.
 
 Region annotations on continuous traces can optionally define an `integral`; see [integral overlays](integrals.md) for baseline, normalization, computed measurements and display behavior.
 
 With the pencil active, an amber dashed vertical guide previews x on ordinary traces. Grids and traces with xy navigation show a crosshair with both axis labels and units. Trace point previews and clicks share nearest-sample selection along the navigation axes in displayed coordinates; grids use the cursor coordinate. During a region drag the guide follows the region boundary without snapping. Guides are transient and excluded from print/PDF.
 
-Human comments are created/edited in the viewer. The server assigns their IDs, timestamps and data fingerprints. Read them via `comments --url FULL_URL`. They are persisted outside the package in the session state directory. CLI launch reports that directory; `--state DIR` chooses a durable location. Retain this directory to preserve comments across restarts.
+Human comments are created/edited in the viewer. The server assigns their IDs, timestamps and data fingerprints. Read them via `comments --url FULL_URL`. They are persisted outside the package in the session state directory. CLI launch reports that directory; `--state DIR` chooses a durable location. Its `server.json` records the exact session URL for reopening or handing a view to another agent. Retain this directory to preserve comments across restarts.
 
 `launch --package FILE` starts a background server and returns JSON with a full `url`; open that URL including its session path. Repeating launch reuses an active server for the same state directory. It does not publish edits: use `publish` for that. `serve` runs in the foreground. `stop --url URL` stops the viewer without deleting comments. Only one server may own a state directory.
 
