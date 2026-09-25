@@ -8,6 +8,12 @@ keeps it separate from the existing SpecDeck installation. It contains a small
 CLI, a browser viewer, and one focused `view-spectral-data` skill. There is no
 MCP server and no chemistry checker admission step.
 
+When experimental files or data paths are supplied, the skill prepares and opens
+a verified interactive view before scientific interpretation, including when the
+request only asks for analysis. Automatic invocation is enabled. Skill selection
+is model-driven; this is an agent workflow, not a host-level upload interceptor.
+An explicit request to skip the viewer or use another viewer takes precedence.
+
 ## Run
 
 Requires Node 20 or newer. There are no npm dependencies to install.

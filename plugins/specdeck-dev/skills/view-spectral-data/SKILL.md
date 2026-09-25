@@ -1,26 +1,42 @@
 ---
 name: view-spectral-data
-description: Open experimental spectra or numerical traces in the SpecDeck viewer, choose labelled tabs, add coordinate-based observations, and read human comments. Use for interactive inspection of data, including unfamiliar experiments.
+description: Load uploaded experimental data or supplied data paths into SpecDeck before scientific analysis. Use when a chemist supplies spectra, chromatograms or numerical measurements, even when asking only for interpretation; also use to navigate existing views and comments. Not for code, documents or non-experimental tables.
 ---
 
 # View spectral data
 
-Use SpecDeck to give the human navigable numerical evidence. The user's requested analysis and presentation take precedence over the examples here.
+## Display first
 
-The plugin's CLI is `scripts/specdeck.mjs`, two directories above this skill folder. Run it with Node 20 or newer using its absolute path; it requires no npm install. Start with `node <plugin-root>/scripts/specdeck.mjs help` to discover commands. Do not use a globally installed `specdeck`, which may belong to a different product version.
+When the user supplies experimental files, an archive, or a data-file/directory path, make their data visible in SpecDeck **before interpreting it**. This also applies to an upload with no explicit request to plot, and to requests such as “identify this compound” or “analyse this folder”. Do not ask whether they want the viewer first. Honour an explicit user instruction to skip it or use another viewer.
 
-The viewer consumes an agent-prepared JSON package with numerical arrays. Read [the contract](references/contract.md) when constructing or editing one. `example --out <new-report.json>` creates a small working example; `inspect --package <report.json>` returns metadata without dumping arrays.
+The first milestone is a verified, human-accessible interactive view of the supplied data. Before that milestone, perform only intake, numerical preparation and checks needed for a faithful display. Defer peak picking/inventories, chemical assignments, peak interpretation, identification, fitting for scientific conclusions and report conclusions until afterward. For preparation checks, use dimensions, ranges, ordering and sampled coordinate/value pairs; do not compute a feature catalogue before opening the view. Do not delay the first view to complete those tasks or add agent observations. An initial package can have `annotations: []` and needs no molecular structure or checker.
 
-Choose a reader or write a parser appropriate to the source. Keep original files unchanged; record source paths/checksums and meaningful processing steps. Preserve numerical values, acquisition order, signed intensities and distinct channels. Use explicit units, or `null` when unknown. Do not infer absorbance/transmittance merely from an IR trace's magnitude. These are representation requirements, not an analysis sequence.
+For multiple experiments, open the first usable data promptly, then add the remaining supplied experiments to the same report before interpreting the collection. Account for files that cannot be displayed; do not silently show a convenient subset. If the same unchanged data is already visible, verify that view and continue without launching a duplicate.
 
-Declare each known axis quantity while preparing the dataset: `nmr_chemical_shift` for NMR shift axes and `ir_wavenumber` for IR wavenumber. The runtime then supplies conventional directions, including high ppm at the left and bottom of a 2D NMR plot. Other quantities remain unrestricted; explicit view directions override defaults. See [axis conventions and verification](references/contract.md#axis-conventions-and-verification) for mixed dimensions and unfamiliar experiments. Display direction must never be repaired by reversing coordinates without the matching signal samples.
+## Prepare and open
 
-Choose `line`, `sticks`, `contour` or `heatmap` views as appropriate. The agent controls tab labels and order. No known experiment name, molecular structure or scientific checker is required. Add observations only when useful to the requested task; anchor their text to dataset coordinates.
+1. Locate the actual attachment or supplied path and inspect enough metadata to select a reader and axes. Extract archives into a working directory, preserving their contents and the original archive. Keep vendor companion files together.
+2. Reuse a valid viewer package, or decode the experimental data into numerical arrays. Prefer available processed spectra for an immediate view. For raw-only data, perform the processing needed for a useful spectrum when supported, recording parameters and limitations; a clearly labelled raw time-domain view can provide immediate access while processing continues. Do not present an FID as a processed spectrum. Choose a reader or parser appropriate to the format; there is no vendor whitelist.
+3. Read [the array and view contract](references/contract.md) when constructing or editing a package. Keep source paths/checksums and meaningful processing steps. Preserve signed values, channel identity and acquisition order; record any transformation. Use explicit units or `null` when unknown. Do not guess absorbance versus transmittance from trace magnitude. Choose suitable `line`, `sticks`, `contour` or `heatmap` views and clear tab labels.
+4. Declare known axis quantities: `nmr_chemical_shift` for NMR shift axes and `ir_wavenumber` for IR wavenumber. These give conventional directions, including high ppm at the left and bottom in 2D NMR. Follow the contract's [axis checks](references/contract.md#axis-conventions-and-verification) for other or mixed dimensions. Never reverse coordinates without their matching signal samples.
+5. Validate and launch the package with the CLI, then **open the returned full URL in a visible browser/viewer panel** using the host's browser or open capability. A JSON file, successful validation or an unopened URL is not this milestone. Check the actual rendered axes, signed signals and at least one source-to-display coordinate; check the diagonal when the experiment should have one. Make the panel visible, leave it available to the user, and send a short message containing the viewer link before beginning interpretation. Do not defer this link until the final analytical answer. Continue the requested work without waiting for approval of a correctly displayed view.
 
-Validate and launch the package with the CLI. Open the returned full local URL using the host's browser/open capability. Check labelled axis endpoints and a known coordinate or feature, not just whether a plot appears; inspect a 2D diagonal where the experiment should have one. The user can zoom, pan, select data and write comments. Read those with `comments --url <full-url>`; they remain separate from agent observations.
+If working as a subagent without a human-visible browser, return the prepared package and URL to the parent for opening; do not interpret until the parent confirms that it is visible. Opening a hidden tab alone does not satisfy display first.
 
-If a sandbox reports `listen EPERM` or `connect EPERM` on loopback, use the host's normal permission mechanism for local sockets; do not change the package or reinstall dependencies. Validation and inspection work without a server.
+If a file cannot yet be decoded faithfully, show any valid data available and state precisely which experiment remains unavailable and why. Never substitute synthetic data or treat an image/PDF as measured numerical arrays. For image-only spectra, open the supplied image/document for the human and explain that the numerical viewer needs source arrays; any later digitization must be identified as approximate. If files or browser access are unavailable, state the blocker instead of claiming they are displayed or silently proceeding with interpretation. Ask only for missing information or access needed to resolve it.
 
-Use `publish --url <full-url> --package <report.json>` to update a live report. Keep dataset IDs stable when their numbers, axes and provenance are unchanged. If these change, use a new dataset ID and retain any dataset referenced by existing comments. View labels and order can change without changing dataset identity. Invalid updates leave the current report intact.
+## CLI and continued inspection
 
-Report what was displayed and any material parsing/processing limitations. Successful loading does not establish calibrated processing or a scientifically correct interpretation. Processing choices and missing vendor support should not prevent viewing a valid, explicitly described numerical projection.
+The plugin's CLI is `scripts/specdeck.mjs`, two directories above this skill folder. Use Node 20+ and its absolute path; no npm installation is needed. Do not use the original globally installed `specdeck` command.
+
+```text
+node <plugin-root>/scripts/specdeck.mjs help
+node <plugin-root>/scripts/specdeck.mjs validate --package <report.json>
+node <plugin-root>/scripts/specdeck.mjs launch --package <report.json> --state <session-directory>
+```
+
+Use a new state directory for a new report. `inspect --package <report.json>` reads metadata without dumping arrays. `example --out <new-report.json>` provides a synthetic schema example, never a substitute for the user's data.
+
+After display, add coordinate-anchored observations when useful to the requested analysis. Read human comments with `comments --url <full-url>`; they remain separate from agent observations. For additional data or annotations, use `publish --url <full-url> --package <report.json>`; relaunching does not publish edits. Keep dataset IDs stable only while numbers, axes and provenance are unchanged; retain datasets referenced by existing comments. Invalid updates leave the current report intact.
+
+If loopback reports `listen EPERM` or `connect EPERM`, use the host's normal permission mechanism for local sockets; do not alter data or reinstall dependencies to address socket permissions. Loading a numerical projection establishes display availability, not calibrated processing or scientific correctness.

@@ -106,3 +106,47 @@ fields rather than raw JSON.
 Browser checks covered selected/unselected DEPT markers, human comment creation
 and editing, tooltips, provenance expansion and the narrow viewer layout.
 The existing 12 automated tests and frontend syntax/whitespace checks pass.
+
+## Display-first skill
+
+The existing `view-spectral-data` skill now treats supplied experimental uploads,
+archives and file/directory paths as intake triggers, including analysis-only
+requests. It requires numerical preparation, launch, a visible browser view and
+source-to-display checks before scientific interpretation. Initial packages need
+no assignments or observations. Raw processing is allowed for display, with
+provenance; unavailable files and image-only spectra are reported explicitly.
+The user's explicit choice of another viewer or no viewer takes precedence.
+
+The implementation follows [OpenAI's skill authoring guidance](https://learn.chatgpt.com/docs/build-skills):
+front-loaded description, one focused skill, progressive disclosure, imperative
+steps and explicit inputs/outputs. `agents/openai.yaml` declares automatic
+invocation and a targeted example prompt. [Astra guidance](https://developers.openai.com/api/docs/guides/latest-model#gpt-6-astra-behavior)
+emphasises sensitivity to skill instructions; the mandatory order is confined to
+this intake workflow. Implicit selection remains model-driven and is not a
+host-enforced upload event.
+
+An independent GPT-6 Luna Medium description-routing review covered ten prompts:
+NMR identification, a contextual experimental archive, LC-MS quantification,
+conceptual NOESY, parser maintenance, an invoice CSV, existing viewer comments,
+an explicit skip-view request, cyclic voltammetry and a spectrum PDF. It routed
+experimental intake and existing viewer work to the skill, excluded conceptual,
+software and invoice tasks, and preserved the user override and PDF limitation.
+This was a simulated selection review, not proof of automatic host invocation.
+
+A separate Luna Medium forward test received the skill and one real IR CSV.
+Its report preserved all 1,798 source pairs exactly, correct SHA-256 and unknown
+intensity units. However, the test exposed two workflow failures: it computed a
+peak inventory before launch, and its subagent browser could not expose the tab
+to the human. It also supplied the URL only in its final analytical answer.
+The skill was tightened to defer peak inventories, require a pre-analysis viewer
+link, and hand off to the parent when a subagent cannot provide visible display.
+This first run is a failed sequencing test, not a successful display-first test.
+
+A fresh Luna Medium retest with a second real IR CSV stopped after preparation
+and launch, returned its URL to the parent, and explicitly awaited visible-view
+confirmation before interpretation. The parent opened it in a visible browser,
+checked axis direction and a sampled trace coordinate, independently verified all
+1,906 numerical pairs and source checksum, and sent the user the viewer link.
+Only then was the agent released to interpret. This tested the delegated handoff;
+it does not establish universal implicit-selection reliability. Skill and plugin
+metadata validation pass. Product runtime code is unchanged.

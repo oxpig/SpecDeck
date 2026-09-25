@@ -1,0 +1,6 @@
+interface:
+  display_name: "View experimental data first"
+  short_description: "Open uploaded or local experimental data before analysis"
+  default_prompt: "Use $view-spectral-data to load my experimental files into SpecDeck before interpreting them."
+policy:
+  allow_implicit_invocation: true
