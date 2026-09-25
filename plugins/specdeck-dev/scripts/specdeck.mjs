@@ -137,7 +137,7 @@ try {
     );
   } else if (["launch", "serve"].includes(command)) {
     const filename = await fs.realpath(need("package"));
-    await loadPackage(filename);
+    const requested = await loadPackage(filename);
     const stateDir = path.resolve(
       opts.state ||
         path.join(os.tmpdir(), "specdeck2", hash(filename).slice(0, 16)),
@@ -154,6 +154,7 @@ try {
         process.on(sig, () => server.close());
     } else {
       await fs.mkdir(stateDir, { recursive: true });
+      let live;
       try {
         const info = JSON.parse(
           await fs.readFile(path.join(stateDir, "server.json"), "utf8"),
@@ -161,11 +162,16 @@ try {
         const r = await fetch(info.url + "api/session", {
           signal: AbortSignal.timeout(1000),
         });
-        if (r.ok) {
-          output({ ...info, reused: true });
-          process.exit(0);
-        }
+        if (r.ok) live = { info, session: await r.json() };
       } catch {}
+      if (live) {
+        requireValue(
+          live.session.id === requested.doc.id,
+          "State directory belongs to a different report; choose another --state directory",
+        );
+        output({ ...live.info, revision: live.session.revision, reused: true });
+        process.exit(0);
+      }
       const log = await fs.open(path.join(stateDir, "server.log"), "a");
       const child = spawn(
         process.execPath,
@@ -181,33 +187,43 @@ try {
         ],
         { detached: true, stdio: ["ignore", log.fd, log.fd, "ipc"] },
       );
-      const info = await new Promise((resolve, reject) => {
-        const timer = setTimeout(
-          () =>
-            reject(
-              new Error(`Launch timed out; inspect ${stateDir}/server.log`),
-            ),
-          60000,
-        );
-        child.once("message", (v) => {
-          clearTimeout(timer);
-          resolve(v);
-        });
-        child.once("error", (e) => {
-          clearTimeout(timer);
-          reject(e);
-        });
-        child.once("exit", (code) => {
-          clearTimeout(timer);
-          reject(
-            new Error(`Viewer exited ${code}; inspect ${stateDir}/server.log`),
+      try {
+        const info = await new Promise((resolve, reject) => {
+          const timer = setTimeout(
+            () =>
+              reject(
+                new Error(`Launch timed out; inspect ${stateDir}/server.log`),
+              ),
+            60000,
           );
+          child.once("message", (v) => {
+            clearTimeout(timer);
+            resolve(v);
+          });
+          child.once("error", (e) => {
+            clearTimeout(timer);
+            reject(e);
+          });
+          child.once("exit", (code) => {
+            clearTimeout(timer);
+            reject(
+              new Error(
+                `Viewer exited ${code}; inspect ${stateDir}/server.log`,
+              ),
+            );
+          });
         });
-      });
-      child.disconnect();
-      child.unref();
-      await log.close();
-      output(info);
+        child.disconnect();
+        child.unref();
+        output(info);
+      } catch (error) {
+        if (child.connected) child.disconnect();
+        if (child.exitCode === null) child.kill();
+        child.unref();
+        throw error;
+      } finally {
+        await log.close();
+      }
     }
   } else if (command === "comments") output(await request("comments"));
   else if (command === "stop") output(await request("stop", {}));

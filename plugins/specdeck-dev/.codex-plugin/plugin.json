@@ -1,6 +1,6 @@
 {
   "name": "specdeck-dev",
-  "version": "0.1.0+codex.20260925191709",
+  "version": "0.1.0+codex.20260925193320",
   "description": "Load supplied experimental data into a local interactive viewer before interpretation, with source provenance, coordinate-based observations and human comments.",
   "author": {
     "name": "Nicholas Runcie",

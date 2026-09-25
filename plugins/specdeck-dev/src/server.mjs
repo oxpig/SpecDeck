@@ -13,8 +13,12 @@ import {
 const web = fileURLToPath(new URL("../web/", import.meta.url));
 export async function atomic(filename, value) {
   const tmp = filename + "." + crypto.randomUUID() + ".tmp";
-  await fs.writeFile(tmp, JSON.stringify(value));
-  await fs.rename(tmp, filename);
+  try {
+    await fs.writeFile(tmp, JSON.stringify(value));
+    await fs.rename(tmp, filename);
+  } finally {
+    await fs.rm(tmp, { force: true });
+  }
 }
 export async function readJSON(filename, fallback) {
   try {
@@ -35,6 +39,29 @@ function checkComments(comments, pkg) {
   }
 }
 export async function startServer({ packagePath, stateDir, port = 0 }) {
+  // A plugin update may remove the running version's cache directory.
+  // Keep the small frontend bundle with this server's code for its lifetime.
+  const assets = new Map(
+    await Promise.all(
+      Object.entries({
+        "/": "index.html",
+        "/app.mjs": "app.mjs",
+        "/geometry.mjs": "geometry.mjs",
+        "/styles.css": "styles.css",
+        "/viewer.css": "viewer.css",
+      }).map(async ([route, filename]) => [
+        route,
+        {
+          content: await fs.readFile(path.join(web, filename)),
+          type: filename.endsWith(".html")
+            ? "text/html; charset=utf-8"
+            : filename.endsWith(".css")
+              ? "text/css; charset=utf-8"
+              : "text/javascript; charset=utf-8",
+        },
+      ]),
+    ),
+  );
   await fs.mkdir(stateDir, { recursive: true });
   const lock = path.join(stateDir, "server.lock");
   let lockHandle;
@@ -235,28 +262,16 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
         return;
       }
       if (req.method === "GET") {
-        const allowed = {
-          "/": "index.html",
-          "/app.mjs": "app.mjs",
-          "/geometry.mjs": "geometry.mjs",
-          "/styles.css": "styles.css",
-          "/viewer.css": "viewer.css",
-        };
-        if (allowed[route]) {
-          const ext = path.extname(allowed[route]);
+        const asset = assets.get(route);
+        if (asset) {
           res.writeHead(200, {
-            "Content-Type":
-              ext === ".html"
-                ? "text/html; charset=utf-8"
-                : ext === ".css"
-                  ? "text/css"
-                  : "text/javascript",
+            "Content-Type": asset.type,
             "Cache-Control": "no-cache",
             "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy":
               "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'; connect-src 'self'; frame-ancestors 'none'",
           });
-          res.end(await fs.readFile(path.join(web, allowed[route])));
+          res.end(asset.content);
           return;
         }
       }
@@ -284,9 +299,23 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
     package: packagePath,
     revision: pkg.revision,
   };
-  await atomic(path.join(stateDir, "server.json"), info);
-  server.on("close", () => {
-    void lockHandle.close().then(() => fs.rm(lock, { force: true }));
+  const closed = new Promise((resolve, reject) => {
+    server.once("close", () => {
+      lockHandle
+        .close()
+        .then(() => fs.rm(lock, { force: true }))
+        .then(resolve, reject);
+    });
   });
-  return { server, info };
+  // Callers may await closed to know that the session lock has been released.
+  void closed.catch(console.error);
+  try {
+    await atomic(path.join(stateDir, "server.json"), info);
+  } catch (error) {
+    server.closeAllConnections();
+    server.close();
+    await closed;
+    throw error;
+  }
+  return { server, info, closed };
 }

@@ -11,6 +11,8 @@ import {
   reduceTrace,
   visibleTrace,
   contours,
+  hitAnnotation,
+  scaleSignalWindow,
 } from "./geometry.mjs";
 const $ = (id) => document.getElementById(id),
   canvas = $("plotCanvas"),
@@ -139,6 +141,7 @@ async function select(id) {
     revision = state.session.revision;
   state.view = state.session.views.find((v) => v.id === id);
   state.loaded = [];
+  $("annotationTooltip").hidden = true;
   state.pending = null;
   state.selected = null;
   state.drag = null;
@@ -163,8 +166,10 @@ async function select(id) {
               revision,
           );
           if (!r.ok) throw new Error("Could not load " + meta.id + "." + key);
-          const bytes = await r.arrayBuffer(),
-            view = new DataView(bytes),
+          const bytes = await r.arrayBuffer();
+          if (bytes.byteLength !== meta.lengths[key] * 8)
+            throw new Error("Incomplete array: " + meta.id + "." + key);
+          const view = new DataView(bytes),
             values = new Float64Array(bytes.byteLength / 8);
           for (let i = 0; i < values.length; i++)
             values[i] = view.getFloat64(i * 8, true);
@@ -733,6 +738,10 @@ function composer() {
     select.append(op);
   });
   if (state.pending) select.value = state.pending.dataset_id;
+  select.disabled = Boolean(state.editing);
+  document.querySelector('label[for="commentBox"]').textContent = state.editing
+    ? "Edit comment on existing selection"
+    : "Comment on selected data";
   $("seriesLabel").hidden = state.loaded.length < 2;
   $("commentTarget").textContent = state.pending
     ? anchorText(state.pending)
@@ -773,6 +782,7 @@ $("commentModeButton").onclick = () => setComment(!state.comment);
 $("resetViewButton").onclick = reset;
 $("annotationVisibilityButton").onclick = () => {
   state.visible = !state.visible;
+  $("annotationTooltip").hidden = true;
   $("annotationVisibilityButton").setAttribute(
     "aria-label",
     state.visible ? "Hide annotations" : "Show annotations",
@@ -793,7 +803,7 @@ function signal(factor) {
     );
   } else {
     const w = win();
-    w.y = w.y.map((v) => v / factor);
+    w.y = scaleSignalWindow(w.y, factor, cfg("y").scale);
   }
   draw();
 }
@@ -840,7 +850,7 @@ function pointer(e) {
   };
 }
 canvas.onpointerdown = (e) => {
-  if (!state.loaded.length || e.button !== 0) return;
+  if (!state.loaded.length || state.editing || e.button !== 0) return;
   canvas.focus();
   canvas.setPointerCapture(e.pointerId);
   const p = pointer(e);
@@ -852,6 +862,7 @@ canvas.onpointerdown = (e) => {
   };
 };
 canvas.onpointermove = (e) => {
+  if (!state.loaded.length) return;
   const p = pointer(e);
   if (state.drag) {
     state.drag.end = p;
@@ -874,17 +885,7 @@ canvas.onpointermove = (e) => {
     draw();
     return;
   }
-  const found =
-    state.visible &&
-    records().find((row) => {
-      const b = anchorBox(row.anchor);
-      return (
-        p.x >= b.left - 7 &&
-        p.x <= b.left + b.width + 7 &&
-        p.y >= b.top - 7 &&
-        p.y <= b.top + b.height + 7
-      );
-    });
+  const found = state.visible && hitAnnotation(records(), p, anchorBox);
   const tip = $("annotationTooltip");
   tip.hidden = !found;
   if (found) {
@@ -900,7 +901,9 @@ canvas.onpointermove = (e) => {
     tip.className =
       "annotation-tooltip " +
       (found.author === "human" ? "source-comment" : "source-observation");
-    tip.style.left = Math.min(p.x + 12, canvas.clientWidth - 360) + "px";
+    tip.style.left =
+      Math.max(0, Math.min(p.x + 12, canvas.clientWidth - tip.offsetWidth)) +
+      "px";
     tip.style.top = Math.max(10, p.y - 35) + "px";
   }
 };
@@ -971,15 +974,7 @@ canvas.onpointerup = (e) => {
         full[a],
       );
   } else if (state.visible) {
-    const found = records().find((row) => {
-      const b = anchorBox(row.anchor);
-      return (
-        p.x >= b.left - 7 &&
-        p.x <= b.left + b.width + 7 &&
-        p.y >= b.top - 7 &&
-        p.y <= b.top + b.height + 7
-      );
-    });
+    const found = hitAnnotation(records(), p, anchorBox);
     if (found) {
       state.selected = found.id;
       renderInspector();
@@ -1030,6 +1025,7 @@ async function refresh() {
   if (next.revision !== state.session.revision) {
     const id = state.view.id;
     state.session = next;
+    document.title = next.title + " · SpecDeck";
     state.data.clear();
     state.contours.clear();
     state.windows.clear();

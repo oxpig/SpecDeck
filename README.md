@@ -71,6 +71,9 @@ private NMR/LC–MS samples. Do not commit or publish those inputs or generated 
 The plugin can be installed through a local marketplace. Its relative paths
 work from an installed cache snapshot; do not point its launcher at this checkout.
 The skill uses the plugin-local CLI rather than the old global `specdeck` command.
+A running server retains its frontend bundle in memory, so replacing the plugin
+cache cannot blank an existing viewer. Restart the server to pick up frontend
+code changes; `publish` updates report data without a restart.
 
 ## Boundaries of this first version
 

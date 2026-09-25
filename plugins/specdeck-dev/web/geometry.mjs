@@ -168,3 +168,30 @@ export function contours(x, y, z, levels) {
   }
   return result;
 }
+
+// Prefer the closest point over containing regions; small regions win overlaps.
+export function hitAnnotation(items, point, boxFor, tolerance = 7) {
+  const hits = items
+    .map((item) => ({ item, box: boxFor(item.anchor) }))
+    .filter(
+      ({ box: b }) =>
+        point.x >= b.left - tolerance &&
+        point.x <= b.left + b.width + tolerance &&
+        point.y >= b.top - tolerance &&
+        point.y <= b.top + b.height + tolerance,
+    );
+  hits.sort((a, b) => {
+    const ap = a.item.anchor.kind === "point",
+      bp = b.item.anchor.kind === "point";
+    if (ap !== bp) return ap ? -1 : 1;
+    const score = ({ box: b }) =>
+      ap ? Math.hypot(point.x - b.left, point.y - b.top) : b.width * b.height;
+    return score(a) - score(b);
+  });
+  return hits[0]?.item;
+}
+export function scaleSignalWindow(bounds, factor, scale = "linear") {
+  return scale === "log"
+    ? [bounds[0], bounds[0] + (bounds[1] - bounds[0]) / factor]
+    : bounds.map((value) => value / factor);
+}

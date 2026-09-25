@@ -150,3 +150,38 @@ checked axis direction and a sampled trace coordinate, independently verified al
 Only then was the agent released to interpret. This tested the delegated handoff;
 it does not establish universal implicit-selection reliability. Skill and plugin
 metadata validation pass. Product runtime code is unchanged.
+
+## Correctness review and focused refactor
+
+The review covered package loading and axis resolution, numerical geometry,
+HTTP persistence and publication, CLI lifecycle, and browser interactions. It
+found and corrected the following issues:
+
+- A running viewer read static files from an installed plugin cache that could
+  be removed during reinstall. The small frontend bundle is now read at startup
+  and retained with the running server; frontend edits require a restart.
+- CLI launch could reuse a live state directory belonging to another report,
+  and return an obsolete revision after publication. It now checks report
+  identity and reports the live revision.
+- Failed metadata writes could leave a listening server and session lock;
+  failed child launches could retain process resources. Cleanup now covers
+  both failure paths. Atomic-write temporary files are removed on failure.
+- Hover during tab loading could access absent arrays. Loading is guarded,
+  received array lengths are checked, and stale tooltips are cleared.
+- The first region in report order could intercept a diamond inside it. Hover
+  and selection share a tested hit-test helper that prefers the nearest point,
+  then the smallest containing region.
+- Comment editing let a new visual anchor be chosen while PATCH saved only text.
+  Editing now explicitly keeps the existing selection and disables relocation.
+- Signal adjustment divided logarithmic coordinates about zero, changing the
+  lower display bound incorrectly. Log magnification now retains that bound;
+  signed linear magnification remains centred on zero.
+
+Eighteen automated tests pass. New lifecycle regressions exercise deletion of a
+running plugin's files, current-revision reuse, wrong-report rejection, startup
+metadata failure and an occupied-port child failure. Geometry tests cover
+point/region overlap and linear/log signal adjustment. Browser checks cover
+point selection inside a region, comment creation/editing with attempted anchor
+relocation, logarithmic signal controls, and signed 2D zoom/reset, with no console
+warnings or errors. Scientific fixture parsing and composed PDF generation were
+not expanded by this refactor.

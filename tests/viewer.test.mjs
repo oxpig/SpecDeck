@@ -285,3 +285,50 @@ test("comments survive rename, reorder, publish and restart; unsafe publication 
   });
   assert.equal(evil.status, 400);
 });
+
+test("point selection wins overlapping regions and chooses the closest diamond", async () => {
+  const { hitAnnotation } = await import(
+    "../plugins/specdeck-dev/web/geometry.mjs"
+  );
+  const box = (left, top, width = 0, height = 0) => ({
+    left,
+    top,
+    width,
+    height,
+  });
+  const region = {
+    id: "region",
+    anchor: { kind: "region", box: box(0, 0, 100, 100) },
+  };
+  const broad = {
+    id: "broad",
+    anchor: { kind: "region", box: box(0, 0, 200, 200) },
+  };
+  const a = { id: "a", anchor: { kind: "point", box: box(50, 50) } };
+  const b = { id: "b", anchor: { kind: "point", box: box(55, 50) } };
+  const locate = (anchor) => anchor.box;
+  assert.equal(
+    hitAnnotation([broad, region, a, b], { x: 54, y: 50 }, locate).id,
+    "b",
+  );
+  assert.equal(
+    hitAnnotation([broad, region, a, b], { x: 80, y: 80 }, locate).id,
+    "region",
+  );
+  assert.equal(
+    hitAnnotation([region, a, b], { x: 200, y: 200 }, locate),
+    undefined,
+  );
+});
+test("signal scaling retains the log lower bound and scales signed traces about zero", async () => {
+  const { scaleSignalWindow } = await import(
+    "../plugins/specdeck-dev/web/geometry.mjs"
+  );
+  assert.deepEqual(scaleSignalWindow([2, 6], 2, "log"), [2, 4]);
+  assert.deepEqual(scaleSignalWindow([-2, 2], 2, "log"), [-2, 0]);
+  assert.deepEqual(scaleSignalWindow([-4, 8], 2), [-2, 4]);
+  assert.deepEqual(
+    scaleSignalWindow(scaleSignalWindow([2, 6], 2, "log"), 0.5, "log"),
+    [2, 6],
+  );
+});
