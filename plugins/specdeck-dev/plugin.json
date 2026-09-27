@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "specdeck-dev",
-  "version": "0.1.0+codex.20260927204903",
+  "version": "0.1.0+codex.20260927212909",
   "description": "Display prepared spectra, SMILES molecules and annotations through a local MCP server, with source provenance and human comments.",
   "author": {
     "name": "Nicholas Runcie",

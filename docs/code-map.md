@@ -43,7 +43,7 @@ Molecule records are keyed by ID and reused by collection/scheme views. RDKit ge
 
 All tabs share the toolbar in `index.html` and the `.canvas-wrap` positioning context. `app.mjs` routes its actions to either the spectral renderer or molecular stage; renderers do not create their own buttons. The eye controls authored annotations and human comment markers. The pencil selects a spectral coordinate or a molecular target, with one shared comment editor and edit/delete controls.
 
-MCP and browser requests converge on one serialized report publication path. Upserts preserve unrelated records; final validation protects atom/coordinate references and human comments. Mutations require the inspected revision. Accepted reports freeze array files into a self-contained snapshot, including initial open. MCP disconnection does not close the detached viewer.
+MCP and browser requests converge on one serialized report publication path. Upserts preserve unrelated records; final validation protects atom/coordinate references and human comments. Mutations require the inspected revision. MCP fragment files and inline updates share schema validation before this path. Mutations return bounded acknowledgements; `inspect_report` selects and paginates metadata sections, with an optional revision guard for consistent reads. The browser keeps its complete `/api/session` rendering feed. Accepted reports freeze array files into a self-contained snapshot, including initial open. MCP disconnection does not close the detached viewer.
 
 Portable plugin.json discovers mcp.json and skills/. Build the committed SDK bundle with npm run build:mcp; dependencies and third-party notices are pinned. No scientific execution tools are exposed through MCP.
 

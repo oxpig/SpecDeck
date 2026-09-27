@@ -24,7 +24,23 @@ Results are in `structuredContent.result`. Opening returns `url`, `state_dir`, `
 
 Default state lives under the user's SpecDeck2 application-data directory, outside the plugin cache. `state_dir` selects an explicit location. Accepted data and comments survive MCP exit, viewer restart and removal of original prepared array files. Keep the state directory to keep the report. `open_report` with the same state directory reopens its accepted snapshot rather than overwriting it; supply its `current.json` as `package_path` if the original input no longer exists. A different report ID cannot reuse that directory.
 
-`inspect_report` accepts `viewer_url` and returns metadata without numerical arrays, SVG or atom tables. `inspect_molecule` additionally takes `molecule_id` and returns its atoms/bonds. Both return the current revision. For numerical inspection, datasets already include `lengths` (grid shape is [y length, x length]), `axes` (labels/units) and `bounds` (min/max for each array: y is signal for a trace, z for a grid). Resolved `views[].x.direction` and `views[].y.direction` describe display orientation independently of array storage order. These are descriptive facts, not scientific validation. `read_comments` returns saved human feedback.
+`inspect_report` with `viewer_url` returns the current `revision`, report identity/title, collection `counts`, and a short tab catalogue in `records`. For details choose `section`: `sources`, `datasets`, `views`, `molecules`, `annotations` or `integrals`. The default section is `overview`.
+
+`ids` optionally selects records in that section (up to 100 IDs; unknown IDs are errors). Overview IDs are view IDs; integral IDs are their annotation IDs. Results retain report order. Every section is paginated: `offset` defaults to 0, `limit` to 20 (maximum 100); `total` counts matching records and `next_offset` is null at the end. To keep multiple reads consistent, supply the first result's revision as `expected_revision`; a changed report returns a conflict.
+
+For example, inspect selected dataset metadata:
+
+```json
+{"viewer_url":"URL","section":"datasets","ids":["proton"],"expected_revision":"REVISION"}
+```
+
+Or read another page of annotations:
+
+```json
+{"viewer_url":"URL","section":"annotations","offset":20,"limit":20,"expected_revision":"REVISION"}
+```
+
+Dataset metadata includes `lengths` (grid shape is [y length, x length]), `axes` (labels/units) and `bounds` (min/max for each array: y is signal for a trace, z for a grid). Dataset sample arrays, molecule SVG and atom tables are excluded. Annotation records retain their authored metadata, including optional integral curves. The `integrals` section returns calculated or provided measurement summaries without curve arrays. Resolved view `x.direction` and `y.direction` describe display orientation independently of array storage order. These are descriptive facts, not scientific validation. `inspect_molecule` takes `viewer_url` and `molecule_id` and returns atoms/bonds plus the revision. `read_comments` returns saved human feedback.
 
 ## Small updates
 
@@ -36,6 +52,20 @@ Use the latest inspected or returned revision. Here `REVISION` and `URL` stand f
 
 This is an `update_molecules` call. Optional `views` can accompany it so a reaction diagram and its participants arrive atomically. `update_views` accepts a `views` array. `write_annotations` accepts an `annotations` array. All upsert full records by ID: existing records are replaced in their existing position and new records append. Omitted collections remain unchanged. Preserve extra metadata when replacing a record.
 
+For generated batches, all three update tools also accept `data_path` instead of inline payload fields. The file contains `{"molecules":{...},"views":[...]}` (views optional), `{"views":[...]}`, or `{"annotations":[...]}` respectively. Do not include viewer URL/revision in the file, or mix file and inline payload fields. Files and inline records receive the same schema and reference validation; failed updates apply nothing.
+
+For example, save this as `/absolute/path/annotations.json` for a report containing dataset `proton`:
+
+```json
+{"annotations":[{"id":"peak-1","text":"Signal to review","anchor":{"dataset_id":"proton","kind":"point","coordinates":{"x":[1.25]}}}]}
+```
+
+Then call `write_annotations` without reading that file back through the model:
+
+```json
+{"viewer_url":"URL","expected_revision":"REVISION","data_path":"/absolute/path/annotations.json"}
+```
+
 For prepared spectral data call `add_datasets` with `data_path` referencing a JSON fragment:
 
 ```json
@@ -44,7 +74,7 @@ For prepared spectral data call `add_datasets` with `data_path` referencing a JS
 
 Use actual records from the array contract in place of the ellipses. Binary arrays resolve beside that fragment. Small datasets may be provided directly as `datasets`, with optional `sources`, `views`, and `base_dir`. This tool does not decode vendor files or infer experiment types. A data-only edit may add a dataset before its view; the current report must retain a usable view or molecule.
 
-Updates return current metadata and a new `revision`. A stale revision or invalid reference returns `isError` without changing the accepted report. Inspect before reconciling concurrent edits. Reusing IDs prevents duplicate records; retries still need the accepted revision. Changing an existing molecule's exact SMILES requires a new ID, preserving atom identity.
+Every report mutation returns a compact acknowledgement: `id`, new `revision`, total collection `counts`, `changes`, and `warnings`. For each affected collection, `changes` gives `upserted_ids`, `removed_ids`, their counts, and `ids_truncated`. Each ID list is limited to 100; use selective inspection for more. Upserted IDs acknowledge submitted records, including generated views; they do not claim a scientific or semantic difference. Full replacement acknowledges all accepted records and removals. Existing metadata is not repeated, so inspect a section only when you need its contents. A stale revision or invalid reference returns `isError` without changing the accepted report. Inspect before reconciling concurrent edits. Reusing IDs prevents duplicate records; retries still need the accepted revision. Changing an existing molecule's exact SMILES requires a new ID, preserving atom identity.
 
 ## Replacement and removal
 

@@ -15,7 +15,7 @@ import {
   resolveDatasetFiles,
   requireValue,
 } from "./package.mjs";
-import { compactSummary, inspectReport } from "./report-operations.mjs";
+import { inspectionSections, inspectReport } from "./report-operations.mjs";
 
 // The protocol describes representation, never a required scientific analysis method.
 const id = z.string().regex(/^(?!\.{1,2}$)[\w.-]+$/);
@@ -169,6 +169,43 @@ const reportResult = z
     ),
   })
   .passthrough();
+const counts = z.record(z.string(), z.number().int().nonnegative());
+const mutationResult = z.object({
+  id: z.string(), revision: z.string(), counts,
+  changes: z.record(z.string(), z.object({
+    upserted_ids: z.array(z.string()), removed_ids: z.array(z.string()),
+    upserted_count: z.number().int(), removed_count: z.number().int(), ids_truncated: z.boolean(),
+  })),
+  warnings: z.array(z.string()),
+});
+const inspectionResult = z.object({
+  id: z.string(), title: z.string(), revision: z.string(), counts,
+  section: z.enum(inspectionSections), records: z.array(z.record(z.string(), z.unknown())),
+  total: z.number().int(), offset: z.number().int(), limit: z.number().int(),
+  next_offset: z.number().int().nullable(),
+});
+const dataPath = z.string().min(1).optional().describe(
+  "Absolute local JSON fragment path, alternative to inline records. Put the same payload fields in the file; omit viewer_url and expected_revision. Do not combine with inline payload fields.",
+);
+const moleculePayload = z.object({
+  molecules: z.record(z.string(), molecule).refine((v) => Object.keys(v).length > 0, "Nonempty molecules required"),
+  views: z.array(view).optional(),
+}).strict();
+const viewPayload = z.object({ views: z.array(view).min(1) }).strict();
+const annotationPayload = z.object({ annotations: z.array(annotation).min(1) }).strict();
+
+// File and inline payloads take exactly the same validation path before any viewer mutation.
+async function readUpdate(args, schema) {
+  const inline = Object.fromEntries(Object.keys(schema.shape)
+    .filter((key) => args[key] !== undefined).map((key) => [key, args[key]]));
+  let payload = inline;
+  if (args.data_path !== undefined) {
+    requireValue(Object.keys(inline).length === 0, "Supply data_path OR inline records, not both");
+    requireValue(path.isAbsolute(args.data_path), "data_path must be absolute");
+    payload = JSON.parse(await fs.readFile(args.data_path, "utf8"));
+  }
+  return schema.parse(payload);
+}
 const server = new McpServer(
   {
     name: "specdeck2",
@@ -344,10 +381,17 @@ tool(
 tool(
   "inspect_report",
   "Inspect current report",
-  "Read current revision, resolved view directions, dataset axes/units, array lengths and min/max bounds, molecule summaries and annotations. Numerical arrays and SVG are excluded; these facts do not establish scientific correctness.",
-  session,
-  (a) => requestViewer(a.viewer_url, "inspect"),
-  { read: true },
+  "Read a concise report overview and tab catalogue by default. Select a section for records, optionally filter by IDs, and page with offset/limit. Use expected_revision to keep pages consistent. Numerical dataset arrays, SVG and atom tables are excluded. Metadata does not establish scientific correctness.",
+  {
+    ...session,
+    section: z.enum(inspectionSections).optional().describe("Default overview returns short tab records; other sections return their metadata."),
+    ids: z.array(id).min(1).max(100).optional().describe("Filter the selected section by IDs; integrals use annotation IDs, overview uses view IDs."),
+    offset: z.number().int().nonnegative().optional(),
+    limit: z.number().int().min(1).max(100).optional().describe("Records per page, default 20, maximum 100."),
+    expected_revision: z.string().optional().describe("Optional revision guard, useful when paging or reading related records."),
+  },
+  ({ viewer_url, ...query }) => requestViewer(viewer_url, "inspect", undefined, query),
+  { read: true, resultSchema: inspectionResult },
 );
 tool(
   "inspect_molecule",
@@ -380,43 +424,40 @@ tool(
   "Replace complete report",
   "Atomically replace a report from package_path OR inline report. Retains human comments and validates their references. Preserve report ID and exact SMILES under existing molecule IDs. Prefer targeted tools for small edits.",
   { ...input, ...mutation },
-  async (a) =>
-    compactSummary(
-      await requestViewer(a.viewer_url, "publish", {
-        base_revision: a.expected_revision,
-        package: materializedDocument(await readReportInput(a)),
-      }),
-    ),
-  { destructive: true },
+  async (a) => requestViewer(a.viewer_url, "publish", {
+    base_revision: a.expected_revision,
+    package: materializedDocument(await readReportInput(a)),
+  }),
+  { destructive: true, resultSchema: mutationResult },
 );
 tool(
   "update_molecules",
   "Add or update molecules",
-  "Upsert SMILES records keyed by stable IDs. Labels and provenance can change; changed SMILES require a new molecule ID. Optional views are upserted in the same transaction. If no molecular view exists, a Molecules tab is automatic.",
+  "Upsert SMILES records keyed by stable IDs. Labels and provenance can change; changed SMILES require a new molecule ID. Optional views are upserted in the same transaction. If no molecular view exists, a Molecules tab is automatic. Supply inline molecules and optional views OR data_path containing those fields.",
   {
     ...mutation,
-    molecules: z.record(z.string(), molecule),
+    data_path: dataPath,
+    molecules: moleculePayload.shape.molecules.optional(),
     views: z.array(view).optional(),
   },
-  (a) =>
-    edit(a, { molecules: a.molecules, ...(a.views ? { views: a.views } : {}) }),
-  { destructive: true },
+  async (a) => edit(a, await readUpdate(a, moleculePayload)),
+  { destructive: true, resultSchema: mutationResult },
 );
 tool(
   "update_views",
   "Add or update viewer tabs",
-  "Upsert full view records by ID, preserving other tabs. Agent chooses labels, presentation and molecule/scheme references. Existing view positions stay fixed; new views append. To reorder or replace all views use publish_report.",
-  { ...mutation, views: z.array(view).min(1) },
-  (a) => edit(a, { views: a.views }),
-  { destructive: true },
+  "Upsert full view records by ID, preserving other tabs. Agent chooses labels, presentation and molecule/scheme references. Existing view positions stay fixed; new views append. To reorder or replace all views use publish_report. Supply views OR data_path containing a views array.",
+  { ...mutation, data_path: dataPath, views: z.array(view).min(1).optional() },
+  async (a) => edit(a, await readUpdate(a, viewPayload)),
+  { destructive: true, resultSchema: mutationResult },
 );
 tool(
   "write_annotations",
   "Add or update observations",
-  "Upsert full annotation records by ID. Supply data coordinates, text and optional atom targets or integral metadata. The agent chooses scientific methods; this tool checks representation. Human comments stay separate.",
-  { ...mutation, annotations: z.array(annotation).min(1) },
-  (a) => edit(a, { annotations: a.annotations }),
-  { destructive: true },
+  "Upsert full annotation records by ID. Supply data coordinates, text and optional atom targets or integral metadata. The agent chooses scientific methods; this tool checks representation. Human comments stay separate. Supply annotations OR data_path containing an annotations array; prefer the file for large generated batches.",
+  { ...mutation, data_path: dataPath, annotations: z.array(annotation).min(1).optional() },
+  async (a) => edit(a, await readUpdate(a, annotationPayload)),
+  { destructive: true, resultSchema: mutationResult },
 );
 tool(
   "add_datasets",
@@ -463,7 +504,7 @@ tool(
       if (data[key] !== undefined) changes[key] = data[key];
     return edit(a, changes);
   },
-  { destructive: true },
+  { destructive: true, resultSchema: mutationResult },
 );
 tool(
   "remove_records",
@@ -480,7 +521,7 @@ tool(
     }),
   },
   (a) => edit(a, { remove: a.remove }),
-  { destructive: true },
+  { destructive: true, resultSchema: mutationResult },
 );
 tool(
   "read_comments",

@@ -11,7 +11,7 @@ import {
   requireValue,
 } from "./package.mjs";
 
-export async function requestViewer(viewerUrl, route, body) {
+export async function requestViewer(viewerUrl, route, body, query = {}) {
   const url = new URL(viewerUrl);
   requireValue(
     url.protocol === "http:" &&
@@ -25,6 +25,10 @@ export async function requestViewer(viewerUrl, route, body) {
     "Use the complete viewer URL returned by open_report",
   );
   url.pathname += "api/" + route;
+  for (const [key, value] of Object.entries(query)) {
+    if (value === undefined) continue;
+    for (const entry of Array.isArray(value) ? value : [value]) url.searchParams.append(key, String(entry));
+  }
   const response = await fetch(url, {
     method: body === undefined ? "GET" : "POST",
     redirect: "error",

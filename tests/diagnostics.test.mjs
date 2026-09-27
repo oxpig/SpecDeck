@@ -30,3 +30,29 @@ test("inspection describes external grids without arrays or duplicate shape fiel
   assert.equal(d.data,undefined);
   assert.equal(d.shape,undefined);
 });
+
+test("selective inspection pages tab catalogues and filters integral metadata by annotation ID", async () => {
+  const { inspectPage } = await import("../plugins/specdeck-dev/src/report-operations.mjs");
+  const report = await loadDocument({
+    format: "specdeck-viewer-v1", id: "integral-inspection", title: "Metadata",
+    sources: [{ id: "source", description: "Fixture provenance" }],
+    datasets: [{ id: "trace", kind: "trace", source_ids: ["source"], axes: { x: { label: "X", unit: null }, y: { label: "Y", unit: null } }, data: { x: [1, 2, 3], y: [0, 2, 0] } }],
+    views: Array.from({ length: 25 }, (_, i) => ({ id: "view-" + i, label: "View " + i, kind: "line", series: [{ dataset_id: "trace" }] })),
+    annotations: [{ id: "area", text: "Integrated region", anchor: { kind: "region", dataset_id: "trace", coordinates: { x: [1, 3] } }, integral: { baseline: { kind: "none" } } }],
+  });
+  const overview = inspectPage(report, {}, 2);
+  assert.equal(overview.records.length, 20);
+  assert.equal(overview.total, 25);
+  assert.equal(overview.counts.comments, 2);
+  assert.equal(overview.counts.integrals, 1);
+  const rest = inspectPage(report, { offset: overview.next_offset, expected_revision: overview.revision });
+  assert.equal(rest.records.length, 5);
+  assert.equal(rest.next_offset, null);
+  assert.deepEqual(inspectPage(report, { section: "sources", ids: ["source"] }).records, report.doc.sources);
+  const integral = inspectPage(report, { section: "integrals", ids: ["area"] }).records[0];
+  assert.equal(integral.id, "area");
+  assert.equal(integral.area, 2);
+  assert.equal(integral.x, undefined);
+  assert.equal(integral.cumulative, undefined);
+  assert.equal(inspectPage(report, { offset: 100 }).next_offset, null);
+});

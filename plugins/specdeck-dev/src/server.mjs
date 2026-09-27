@@ -17,7 +17,7 @@ import {
   requireValue,
 } from "./package.mjs";
 
-import { applyEdits, compactSummary } from "./report-operations.mjs";
+import { applyEdits, inspectPage, mutationReceipt } from "./report-operations.mjs";
 
 const web = fileURLToPath(new URL("../web/", import.meta.url));
 export async function atomic(filename, value) {
@@ -188,8 +188,18 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
       }
       if (req.method === "GET" && route === "/api/session")
         return json(200, { ...summary(pkg), comments });
-      if (req.method === "GET" && route === "/api/inspect")
-        return json(200, compactSummary({ ...summary(pkg), comments }));
+      if (req.method === "GET" && route === "/api/inspect") {
+        const query = url.searchParams;
+        requireValue([...query.keys()].every((key) =>
+          ["section", "ids", "offset", "limit", "expected_revision"].includes(key)), "Unknown inspection option");
+        return json(200, inspectPage(pkg, {
+          section: query.get("section") ?? undefined,
+          ids: query.has("ids") ? query.getAll("ids") : undefined,
+          offset: query.has("offset") ? Number(query.get("offset")) : undefined,
+          limit: query.has("limit") ? Number(query.get("limit")) : undefined,
+          expected_revision: query.get("expected_revision") ?? undefined,
+        }, comments.length));
+      }
       if (req.method === "GET" && route.startsWith("/api/molecules/")) {
         const molecule = pkg.molecules.get(decodeURIComponent(route.slice(15)));
         requireValue(molecule, "Unknown molecule");
@@ -305,12 +315,10 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
           // Freeze all arrays on acceptance, including the first report. Source files can move later.
           const materialized = materializedDocument(next);
           const accepted = await loadDocument(materialized, { base: stateDir });
+          const receipt = mutationReceipt(pkg, accepted, route === "/api/edit" ? b.edit : undefined);
           await atomic(path.join(stateDir, "current.json"), materialized);
           pkg = accepted;
-          json(
-            200,
-            route === "/api/edit" ? compactSummary(summary(pkg)) : summary(pkg),
-          );
+          json(200, receipt);
         });
       }
       if (req.method === "POST" && route === "/api/stop") {

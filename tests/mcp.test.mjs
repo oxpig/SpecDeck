@@ -132,11 +132,14 @@ test(
       expected_revision: current.revision,
     });
     let result = await call(c, "inspect_report", { viewer_url: current.url });
-    assert.equal(result.views[0].x.direction, "descending");
-    assert.equal(result.datasets[0].data, undefined);
-    assert.deepEqual(result.datasets[0].lengths, { x: 3, y: 3 });
-    assert.deepEqual(result.datasets[0].bounds, { x: [1, 3], y: [-2, 3] });
-    assert.equal(result.datasets[0].axes.x.unit, "ppm");
+    assert.equal(result.records[0].label, "Signed trace");
+    const views = await call(c, "inspect_report", { viewer_url: current.url, section: "views" });
+    assert.equal(views.records[0].x.direction, "descending");
+    const datasets = await call(c, "inspect_report", { viewer_url: current.url, section: "datasets" });
+    assert.equal(datasets.records[0].data, undefined);
+    assert.deepEqual(datasets.records[0].lengths, { x: 3, y: 3 });
+    assert.deepEqual(datasets.records[0].bounds, { x: [1, 3], y: [-2, 3] });
+    assert.equal(datasets.records[0].axes.x.unit, "ppm");
     result = await call(c, "update_molecules", {
       ...accepted(),
       molecules: {
@@ -148,9 +151,11 @@ test(
       },
     });
     current.revision = result.revision;
-    assert.ok(result.views.some((v) => v.kind === "molecules"));
-    assert.equal(result.molecules.ethanol.svg, undefined);
-    assert.equal(result.molecules.ethanol.atoms, undefined);
+    assert.equal(result.counts.views, 2);
+    assert.equal(result.changes.views.upserted_count, 1);
+    const molecules = await call(c, "inspect_report", { viewer_url: current.url, section: "molecules", ids: ["ethanol"] });
+    assert.equal(molecules.records[0].svg, undefined);
+    assert.equal(molecules.records[0].atoms, undefined);
     const atoms = await call(c, "inspect_molecule", {
       viewer_url: current.url,
       molecule_id: "ethanol",
@@ -250,7 +255,7 @@ test(
       data_path: fragment,
     });
     current.revision = result.revision;
-    assert.equal(result.datasets.length, 2);
+    assert.equal(result.counts.datasets, 2);
     const stale = current.revision;
     const updates = await Promise.all([
       c.callTool({
@@ -299,8 +304,7 @@ test(
       state_dir: state,
     });
     assert.equal(
-      (await call(c, "inspect_report", { viewer_url: current.url })).datasets
-        .length,
+      (await call(c, "inspect_report", { viewer_url: current.url })).counts.datasets,
       2,
     );
     assert.equal(
@@ -318,13 +322,13 @@ test(
     doc.title = "Revised";
     result = await call(c, "publish_report", { ...accepted(), report: doc });
     current.revision = result.revision;
-    assert.equal(result.title, "Revised");
+    assert.equal((await call(c, "inspect_report", { viewer_url: current.url })).title, "Revised");
     result = await call(c, "remove_records", {
       ...accepted(),
       remove: { annotations: ["peak"] },
     });
     current.revision = result.revision;
-    assert.equal(result.annotations.length, 0);
+    assert.equal(result.counts.annotations, 0);
     await bad(
       c,
       "open_report",
@@ -416,7 +420,7 @@ test(
     const inspected = await call(client, "inspect_report", {
       viewer_url: opened.url,
     });
-    assert.equal(inspected.views[0].label, "Signed trace");
+    assert.equal(inspected.records[0].label, "Signed trace");
     const second = await call(client, "prepare_spectra", {
       sources: [{ format: "bruker-pdata", path: selected, label: "Second trace" }],
       output_dir: dir,
@@ -426,8 +430,8 @@ test(
       expected_revision: inspected.revision,
       data_path: second.package_path,
     });
-    assert.equal(added.datasets.length, 2);
-    assert.equal(added.views[1].label, "Second trace");
+    assert.equal(added.counts.datasets, 2);
+    assert.equal((await call(client, "inspect_report", { viewer_url: opened.url })).records[1].label, "Second trace");
     const docs = await client.readResource({ uri: "specdeck://docs/contract" });
     assert.ok(docs.content ?? docs.contents);
   },
@@ -467,4 +471,102 @@ test("tool annotations describe overwrites and a cold runtime fails promptly wit
   assert.equal((await call(client,"inspect_report",{viewer_url:opened.url})).revision,opened.revision);
   await bad(client,"add_datasets",{viewer_url:opened.url,expected_revision:opened.revision,datasets:[trace],base_dir:"relative"},/base_dir must be absolute/);
   await bad(client,"validate_report",{package_path:path.join(dir,"unused.json"),base_dir:dir},/base_dir applies only/);
+});
+
+test("file updates match inline updates; receipts and inspection stay bounded and revision-safe", { timeout: 60000 }, async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "sd-file-updates-"));
+  const { client } = await clientAt();
+  const opened = [];
+  t.after(async () => {
+    await Promise.all(opened.map((report) => stop(report.url)));
+    await client.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+  for (const name of ["inline", "file"]) opened.push(await call(client, "open_report", {
+    report: fixture, state_dir: path.join(dir, name),
+  }));
+  const annotations = Array.from({ length: 102 }, (_, i) => ({
+    id: "peak-" + i, text: "Detailed evidence ".repeat(100),
+    anchor: { kind: "point", dataset_id: "proton", coordinates: { x: [1 + i / 102] } },
+  }));
+  const cases = [
+    ["update_molecules", { molecules: { ethanol: { smiles: "CCO", label: "Ethanol" } } }],
+    ["update_views", { views: [{ ...view, label: "¹H NMR" }] }],
+    ["write_annotations", { annotations }],
+  ];
+  const args = (i) => ({ viewer_url: opened[i].url, expected_revision: opened[i].revision });
+  for (const [tool, payload] of cases) {
+    const data_path = path.join(dir, tool + ".json");
+    await fs.writeFile(data_path, JSON.stringify(payload));
+    const inline = await call(client, tool, { ...args(0), ...payload });
+    const fromFile = await call(client, tool, { ...args(1), data_path });
+    assert.deepEqual(fromFile, inline);
+    for (const report of opened) report.revision = inline.revision;
+    assert.ok(JSON.stringify(inline).length < 3000, "compact receipt independent of annotation text");
+    assert.equal(inline.annotations, undefined);
+    if (tool === "write_annotations") {
+      assert.equal(inline.changes.annotations.upserted_count, 102);
+      assert.equal(inline.changes.annotations.upserted_ids.length, 100);
+      assert.equal(inline.changes.annotations.ids_truncated, true);
+    }
+  }
+  assert.deepEqual(
+    JSON.parse(await fs.readFile(path.join(dir, "file/current.json"), "utf8")),
+    JSON.parse(await fs.readFile(path.join(dir, "inline/current.json"), "utf8")),
+  );
+  const inspect = (options = {}) => call(client, "inspect_report", { viewer_url: opened[1].url, ...options });
+  const overview = await inspect();
+  assert.equal(overview.counts.annotations, 102);
+  assert.ok(JSON.stringify(overview).length < 1000);
+  assert.deepEqual(overview.records.map((v) => v.label), ["¹H NMR", "Molecules"]);
+  const first = await inspect({ section: "annotations" });
+  assert.equal(first.records.length, 20);
+  assert.equal(first.total, 102);
+  assert.equal(first.next_offset, 20);
+  const ids = first.records.map((r) => r.id);
+  let offset = first.next_offset;
+  while (offset !== null) {
+    const page = await inspect({ section: "annotations", expected_revision: first.revision, offset });
+    ids.push(...page.records.map((r) => r.id));
+    offset = page.next_offset;
+  }
+  assert.deepEqual(ids, annotations.map((r) => r.id));
+  assert.deepEqual((await inspect({ section: "annotations", ids: ["peak-100"] })).records, [annotations[100]]);
+  await bad(client, "inspect_report", { viewer_url: opened[1].url, section: "annotations", ids: ["missing"] }, /Unknown ID/);
+  await bad(client, "inspect_report", { viewer_url: opened[1].url, limit: 101 }, /100/);
+  await bad(client, "inspect_report", { viewer_url: opened[1].url, offset: -1 }, /0/);
+  const invalidQuery = await fetch(opened[1].url + "api/inspect?limit=101");
+  assert.equal(invalidQuery.status, 400, "HTTP callers are also validated");
+  // Rendering feed still has the full report. Agent pagination does not change the browser contract.
+  const rendered = await (await fetch(opened[1].url + "api/session")).json();
+  assert.equal(rendered.annotations.length, 102);
+  assert.match(rendered.molecules.ethanol.svg, /<svg/);
+
+  const stateFile = path.join(dir, "file/current.json");
+  const before = await fs.readFile(stateFile, "utf8");
+  const file = path.join(dir, "invalid.json");
+  const failures = [
+    ["write_annotations", "{", {}, /JSON|property|position/i],
+    ["write_annotations", JSON.stringify({ annotations: [] }), {}, /small|1/i],
+    ["write_annotations", JSON.stringify({ annotations: [{ ...annotations[0], text: "" }] }), {}, /small|1/i],
+    ["write_annotations", JSON.stringify({ annotations: [annotations[0]], surprise: true }), {}, /Unrecognized|surprise/],
+    ["write_annotations", JSON.stringify({ annotations: [annotations[0]] }), { annotations: [annotations[0]] }, /OR inline/],
+    ["write_annotations", JSON.stringify({ annotations: [{ ...annotations[0], anchor: { ...annotations[0].anchor, dataset_id: "missing" } }] }), {}, /dataset/],
+    ["update_views", JSON.stringify({ views: [{ ...view, label: "Changed" }] }), { expected_revision: "stale" }, /Revision conflict/],
+    ["update_molecules", JSON.stringify({ molecules: { ethanol: { smiles: "CCC" } }, views: [{ ...view, label: "Must not apply" }] }), {}, /new molecule ID/],
+  ];
+  for (const [tool, contents, extra, pattern] of failures) {
+    await fs.writeFile(file, contents);
+    await bad(client, tool, { ...args(1), data_path: file, ...extra }, pattern);
+    assert.equal(await fs.readFile(stateFile, "utf8"), before, "failed input must not persist any change");
+    assert.equal((await inspect()).revision, opened[1].revision);
+  }
+  await bad(client, "write_annotations", { ...args(1), data_path: "relative.json" }, /absolute/);
+  await bad(client, "write_annotations", { ...args(1), data_path: path.join(dir, "missing.json") }, /ENOENT/);
+  await bad(client, "write_annotations", args(1), /annotations/);
+  // A changed report invalidates guarded continuation, without rewriting the accepted annotations.
+  const next = await call(client, "update_views", { ...args(1), views: [{ ...view, label: "New view name" }] });
+  opened[1].revision = next.revision;
+  await bad(client, "inspect_report", { viewer_url: opened[1].url, section: "annotations", offset: 20, expected_revision: first.revision }, /Revision conflict/);
+  assert.equal((await inspect({ section: "annotations", ids: ["peak-100"] })).records[0].text, annotations[100].text);
 });
