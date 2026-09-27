@@ -3,110 +3,94 @@
 SpecDeck2 is the development repository for the next SpecDeck: a local,
 vendor-independent experimental-data viewer. The release name remains SpecDeck.
 
-The first working plugin lives in `plugins/specdeck-dev`. Its development name
-keeps it separate from the existing SpecDeck installation. It contains a small
-CLI, a browser viewer, and one focused `view-spectral-data` skill. There is no
-MCP server and no chemistry checker admission step.
+The plugin in `plugins/specdeck-dev` bundles a local MCP server, browser viewer
+and `view-spectral-data` skill. All agent-facing viewer operations use MCP.
+Native preparation decodes explicitly selected processed Bruker datasets. Other formats and custom scientific processing use a separate managed Python launcher. There is no chemistry-checker admission step or viewer CLI.
 
-When experimental files or data paths are supplied, the skill prepares and opens
-a verified interactive view before scientific interpretation, including when the
-request only asks for analysis. Automatic invocation is enabled. Skill selection
-is model-driven; this is an agent workflow, not a host-level upload interceptor.
-An explicit request to skip the viewer or use another viewer takes precedence.
+## Use the plugin
 
-## Run
+Install from the configured marketplace and enable its `specdeck2` MCP server.
+Node 20+ is required. The official MCP SDK is bundled: installed users do not
+run npm. The portable entry points are `plugin.json` and `mcp.json`; Codex
+presentation metadata is also retained in `.codex-plugin/plugin.json`.
 
-Requires Node 20 or newer. There are no npm dependencies to install.
+Use `prepare_spectra` for exact supported datasets, or prepare a report externally, then call `open_report` with its absolute `package_path`, then
+open the returned full URL in the host's browser. Inline molecular-only reports
+are also supported. `inspect_report` returns a revision for subsequent updates.
+Use `add_datasets`, `update_molecules`, `update_views` and `write_annotations` for
+small changes, `publish_report` for complete replacement, `read_comments` for
+feedback and `close_viewer` to stop the viewer. See the
+[MCP workflow](plugins/specdeck-dev/skills/view-spectral-data/references/mcp.md).
 
-```sh
-node plugins/specdeck-dev/scripts/specdeck.mjs example --out /tmp/my-specdeck/report.json
-node plugins/specdeck-dev/scripts/specdeck.mjs validate --package /tmp/my-specdeck/report.json
-node plugins/specdeck-dev/scripts/specdeck.mjs launch --package /tmp/my-specdeck/report.json
-```
+The skill displays supplied experimental data before interpretation unless the
+user asks otherwise. Skill selection is model-driven, not an upload interceptor.
+The agent discovers files and chooses readers and scientific methods; native and external readers both supply the same arrays and provenance. See [native preparation](plugins/specdeck-dev/skills/view-spectral-data/references/preparation.md). Original experimental files are not modified.
 
-Open the complete returned `url`. The agent chooses the tab labels and order.
-The viewer supports line and stick plots, full-resolution signed 2D contours,
-heatmaps, reversed/logarithmic axes, and multiple trace channels. Drag to zoom,
-Shift-drag to pan, scroll horizontally to pan, and Ctrl/pinch-wheel to zoom.
-The +/- controls adjust signal display. Select the pencil to comment on a point
-or region. Comments survive restarts when the same state directory is retained.
+State defaults to the user's SpecDeck2 application-data directory; `state_dir`
+selects another location. Accepted arrays and comments survive restarts and MCP
+disconnection. MCP startup retains a content-addressed copy of its runtime outside the removable plugin cache, so active connections can continue after plugin updates. Reopen a session using its `current.json` and state directory.
+Reopening does not overwrite its accepted report.
 
-```sh
-node plugins/specdeck-dev/scripts/specdeck.mjs comments --url FULL_SESSION_URL
-node plugins/specdeck-dev/scripts/specdeck.mjs publish --url FULL_SESSION_URL --package revised.json
-node plugins/specdeck-dev/scripts/specdeck.mjs stop --url FULL_SESSION_URL
-```
+## Viewer
 
-`launch --state DIRECTORY` chooses a durable session directory. By default state
-is under the operating system's temporary directory; retain it to retain comments.
-Published reports are snapshotted there and remain the accepted revision across
-restarts. The original input and experimental files are not modified.
+The same surface supports lines, mass-spectrum sticks, signed 2D contours,
+heatmaps, reversed/logarithmic axes, overlays and integrals. Agent-authored labels
+and order define tabs. SMILES records are reused across collections, reactions,
+multistep schemes, tautomerism and equilibrium diagrams. Optional links connect
+spectral annotations to atoms or molecules. The shared eye and pencil work across
+all tabs; human comments remain separate from agent observations.
 
-See the [viewer contract](plugins/specdeck-dev/skills/view-spectral-data/references/contract.md)
-for JSON and binary array examples. The viewer accepts agent-prepared numerical
-projections, rather than claiming a universal parser for vendor binaries. Data
-processing methods and limitations travel with the datasets.
+See the [array contract](plugins/specdeck-dev/skills/view-spectral-data/references/contract.md),
+[molecular API](plugins/specdeck-dev/skills/view-spectral-data/references/molecules.md)
+and [integrals](plugins/specdeck-dev/skills/view-spectral-data/references/integrals.md).
 
-## Scientific runtime
-
-The plugin includes a reproducible scientific-runtime definition: Python 3.12.13,
-NumPy, SciPy, NMRGlue, NMR-ESPy, RDKit and Matplotlib, with all dependencies locked.
-The first scientific command downloads and verifies its own Python and packages.
-Nothing is installed into system Python or the original SpecDeck environment.
-Plugin installation alone does not run setup; the skill routes preparation through
-this launcher. Existing numerical reports still open using Node alone.
+## Scientific preparation outside MCP
 
 ```sh
-node plugins/specdeck-dev/scripts/specdeck.mjs runtime setup
-node plugins/specdeck-dev/scripts/specdeck.mjs python prepare.py
-node plugins/specdeck-dev/scripts/specdeck.mjs runtime doctor
+node plugins/specdeck-dev/scripts/science.mjs python prepare.py
+node plugins/specdeck-dev/scripts/science.mjs runtime setup
+node plugins/specdeck-dev/scripts/science.mjs runtime doctor
 ```
 
-See [runtime distribution and verification](docs/science-runtime.md) for platform
-support, storage, offline operation and dependency updates.
+The isolated runtime pins Python, NumPy, SciPy, NMRGlue, NMR-ESPy, RDKit and
+Matplotlib. The external launcher provisions verified dependencies. MCP tools return an actionable setup command if that runtime is not ready, keeping first-use installation outside tool deadlines. This does
+not change system Python or original SpecDeck. MCP does not execute arbitrary
+Python or shell code. Save prepared arrays to files and deposit them with MCP.
+See [runtime distribution](docs/science-runtime.md).
 
 ## Development
 
-See the [runtime code map](docs/code-map.md) for module ownership and state invariants.
-
 ```sh
-node --test tests/*.test.mjs
+npm ci
+npm run build:mcp
+node plugins/specdeck-dev/scripts/science.mjs runtime setup
+npm test
 node --check plugins/specdeck-dev/web/app.mjs
 ```
 
-The optional `scripts/build-development-gallery.py` reads the local development
-corpus using NumPy/NMRGlue and emits a portable gallery outside the repository.
-Run it through the plugin science launcher; neither the viewer nor the builder
-needs the original SpecDeck runtime:
+The build bundles the official SDK and emits third-party notices. Commit the
+bundle with its source so installed copies need no dependency setup. Tests cover
+numerical integrity, rendering geometry, lifecycle, real stdio MCP transport,
+installation without node_modules, conflicting edits, binary imports, human
+comments and restart recovery. Browser-check affected interactions on real data.
+See the [code map](docs/code-map.md).
+
+The optional gallery builder runs through the science launcher:
 
 ```sh
-node plugins/specdeck-dev/scripts/specdeck.mjs python scripts/build-development-gallery.py --out /tmp/specdeck2-gallery
+node plugins/specdeck-dev/scripts/science.mjs python scripts/build-development-gallery.py --out /tmp/specdeck2-gallery
 ```
 
-Its `--data`, `--supplement`, `--noesy`, and `--jeol-reader` options make the
-external inputs explicit. The gallery uses non-blind development data, including
-private NMR/LC–MS samples. Do not commit or publish those inputs or generated arrays.
+Development inputs are non-blind and may be private. Do not commit those inputs,
+generated arrays, browser captures or session directories.
 
-The plugin can be installed through a local marketplace. Its relative paths
-work from an installed cache snapshot; do not point its launcher at this checkout.
-The skill uses the plugin-local CLI rather than the old global `specdeck` command.
-A running server retains its frontend bundle in memory, so replacing the plugin
-cache cannot blank an existing viewer. Restart the server to pick up frontend
-code changes; `publish` updates report data without a restart.
+## Current boundaries
 
-## Boundaries of this first version
-
-- Agent annotations and separate human comments have coordinate anchors and
-  dataset fingerprints. Rich resonance/molecule relationships are future work.
-- Mass spectra and chromatograms can be separate tabs; automatic linked scan
-  navigation and fragment-to-molecule assignment are future work.
-- The browser Print action can print the current view. Composed, publication
-  quality multi-page PDF generation is the next milestone.
-- The portable numerical contract is ready for additional clients, but the
-  iPhone app has not been changed.
-- Touch gestures, huge out-of-core datasets and native vendor import commands
-  are not yet implemented. Large grids currently load fully into memory;
-  binary transport avoids converting their numerical arrays to browser JSON.
-
-See [development verification](docs/development-verification.md) for the first
-fixture and skill tests.
+- MCP controls a local browser viewer; embedded MCP Apps UI and hosted uploads
+  are not implemented. A URL response must be opened for the human to see it.
+- MolJSON, richer resonance/environment relationships, 3D and the iPhone client
+  remain future work. SMILES atom links do not establish chemical correctness.
+- Browser Print/PDF exports the current view. Automated multi-page reports are
+  not an MCP tool yet.
+- Large grids load into memory. Tool calls can reference binary files and return
+  compact metadata, but accepted snapshots still materialize arrays on disk.

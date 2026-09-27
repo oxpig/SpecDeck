@@ -410,3 +410,18 @@ test("repeated clicks reach coincident observations and comments while points re
   const other = { id: "other-region", anchor: { kind: "region" } };
   assert.equal(hitAnnotation([region, other], pointer, locate, 7, "region").id, "other-region");
 });
+
+test("URL dot-segment IDs are rejected while ordinary dotted IDs remain valid", async (t) => {
+  for (const id of [".", "..", "sample.v1"]) {
+    const doc = template();
+    doc.datasets[0].id = id;
+    doc.views[0].series[0].dataset_id = id;
+    const f = await fixture(t, doc);
+    if (id === "sample.v1") assert.ok((await loadPackage(f.filename)).datasets.has(id));
+    else await assert.rejects(loadPackage(f.filename), /id/i);
+  }
+  const { loadMolecules } = await import("../plugins/specdeck-dev/src/molecules.mjs");
+  for (const id of [".", ".."]) {
+    await assert.rejects(loadMolecules({ [id]: { smiles: "CCO" } }), /Invalid molecule ID/);
+  }
+});

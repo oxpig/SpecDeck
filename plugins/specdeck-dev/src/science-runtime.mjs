@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import os from "node:os";
+import { applicationDataRoot } from "./paths.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -11,12 +11,7 @@ const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 export function runtimeHome(env = process.env, platform = process.platform) {
   if (env.SPECDECK_SCIENCE_HOME) return path.resolve(env.SPECDECK_SCIENCE_HOME);
-  const base = platform === "darwin"
-    ? path.join(os.homedir(), "Library", "Application Support")
-    : platform === "win32"
-      ? env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local")
-      : env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share");
-  return path.join(base, "SpecDeck2", "science");
+  return path.join(applicationDataRoot(env, platform), "science");
 }
 
 export function scienceEnvironment(home, original = process.env) {

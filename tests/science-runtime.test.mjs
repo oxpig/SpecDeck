@@ -11,12 +11,14 @@ import { ensureRuntime, scienceEnvironment, runtimeHome, verifyArchive, runtimeD
 
 const exec = promisify(execFile);
 const definition = fileURLToPath(new URL("../plugins/specdeck-dev/runtime/", import.meta.url));
-const cli = fileURLToPath(new URL("../plugins/specdeck-dev/scripts/specdeck.mjs", import.meta.url));
+const cli = fileURLToPath(new URL("../plugins/specdeck-dev/scripts/science.mjs", import.meta.url));
 async function temporary(t) {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), "specdeck-runtime-test-"));
   t.after(() => fs.rm(home, { recursive: true, force: true }));
   return home;
 }
+// Fake provisioning tests explicitly enable their injected builder, independent of
+// the outer suite's offline setting. This builder performs no network access.
 const fakeBuild = async ({ python }) => {
   await fs.mkdir(path.dirname(python), { recursive: true });
   await fs.writeFile(python, "fixture interpreter");
@@ -50,12 +52,12 @@ test("cold offline setup does not create a partial runtime", async (t) => {
 
 test("activation follows successful checks and a failed repair preserves the active runtime", async (t) => {
   const home = await temporary(t);
-  const first = await ensureRuntime({ home, build: fakeBuild, check: fakeCheck });
+  const first = await ensureRuntime({ home, offline: false, build: fakeBuild, check: fakeCheck });
   assert.equal(first.reused, false);
   const pointer = path.join(path.dirname(first.directory), "active.json");
   const accepted = await fs.readFile(pointer, "utf8");
   for (const failure of ["build", "check"]) {
-    await assert.rejects(ensureRuntime({ home, repair: true,
+    await assert.rejects(ensureRuntime({ home, offline: false, repair: true,
       build: failure === "build" ? async () => { throw new Error("build failed"); } : fakeBuild,
       check: async () => { throw new Error("check failed"); },
     }), /failed/);
@@ -71,7 +73,7 @@ test("concurrent setups publish only complete candidates at their permanent path
   const home = await temporary(t);
   const completed = new Set();
   const check = async ({ directory }, _, full) => { if (full) completed.add(directory); };
-  const results = await Promise.all([1, 2, 3].map(() => ensureRuntime({ home, build: fakeBuild, check })));
+  const results = await Promise.all([1, 2, 3].map(() => ensureRuntime({ home, offline: false, build: fakeBuild, check })));
   const active = await ensureRuntime({ home, offline: true, check });
   assert.ok(completed.has(active.directory));
   assert.ok(results.some((result) => result.directory === active.directory));

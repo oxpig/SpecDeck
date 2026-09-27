@@ -1,3 +1,6 @@
+import { errorDetails } from "./errors.mjs";
+import { acquireSessionLock } from "./session-lock.mjs";
+import { checkMoleculeIdentity, validateTargets } from "./molecules.mjs";
 import http from "node:http";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -5,16 +8,20 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import {
   loadPackage,
+  loadDocument,
+  materializedDocument,
   summary,
   validateAnchor,
   requireValue,
 } from "./package.mjs";
 
+import { applyEdits, compactSummary } from "./report-operations.mjs";
+
 const web = fileURLToPath(new URL("../web/", import.meta.url));
 export async function atomic(filename, value) {
   const tmp = filename + "." + crypto.randomUUID() + ".tmp";
   try {
-    await fs.writeFile(tmp, JSON.stringify(value));
+    await fs.writeFile(tmp, JSON.stringify(value), { flag: "wx", mode: 0o600 });
     await fs.rename(tmp, filename);
   } finally {
     await fs.rm(tmp, { force: true });
@@ -28,14 +35,33 @@ export async function readJSON(filename, fallback) {
     throw e;
   }
 }
+function commentIdentity(anchor, pkg) {
+  if (anchor?.kind === "molecule") {
+    requireValue(
+      anchor.dataset_id === undefined && anchor.coordinates === undefined,
+      "Molecule comments use molecule_id and optional atom_ids",
+    );
+    validateTargets([anchor], pkg.molecules);
+    return {
+      molecule_fingerprint: pkg.molecules.get(anchor.molecule_id).fingerprint,
+    };
+  }
+  validateAnchor(anchor, pkg.datasets);
+  return {
+    dataset_fingerprint: pkg.datasets.get(anchor.dataset_id).fingerprint,
+  };
+}
 function checkComments(comments, pkg) {
   for (const c of comments) {
-    validateAnchor(c.anchor, pkg.datasets);
-    requireValue(
-      pkg.datasets.get(c.anchor.dataset_id).fingerprint ===
-        c.dataset_fingerprint,
-      `Dataset ${c.anchor.dataset_id} changed beneath comment ${c.id}; preserve its data or use a new dataset ID and retain the referenced dataset`,
-    );
+    const identity = commentIdentity(c.anchor, pkg);
+    for (const [key, value] of Object.entries(identity)) {
+      requireValue(
+        c[key] === value,
+        "Referenced structure or dataset changed beneath comment " +
+          c.id +
+          "; preserve the referenced content and ID",
+      );
+    }
   }
 }
 export async function startServer({ packagePath, stateDir, port = 0 }) {
@@ -49,6 +75,10 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
         "/geometry.mjs": "geometry.mjs",
         "/data-loader.mjs": "data-loader.mjs",
         "/integration.mjs": "integration.mjs",
+        "/molecules.mjs": "molecules.mjs",
+        "/molecule-stage.mjs": "molecule-stage.mjs",
+        "/paged-panel.mjs": "paged-panel.mjs",
+        "/molecules.css": "molecules.css",
         "/styles.css": "styles.css",
         "/viewer.css": "viewer.css",
       }).map(async ([route, filename]) => [
@@ -64,28 +94,8 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
       ]),
     ),
   );
-  await fs.mkdir(stateDir, { recursive: true });
-  const lock = path.join(stateDir, "server.lock");
-  let lockHandle;
-  try {
-    lockHandle = await fs.open(lock, "wx");
-    await lockHandle.writeFile(String(process.pid));
-  } catch (e) {
-    if (e.code !== "EEXIST") throw e;
-    const pid = Number(await fs.readFile(lock, "utf8"));
-    let alive = true;
-    try {
-      process.kill(pid, 0);
-    } catch (error) {
-      if (error.code === "ESRCH") alive = false;
-    }
-    requireValue(
-      !alive,
-      "A viewer already owns this state directory; use its URL or another --state directory",
-    );
-    await fs.unlink(lock);
-    return startServer({ packagePath, stateDir, port });
-  }
+  await fs.mkdir(stateDir, { recursive: true, mode: 0o700 });
+  const releaseLock = await acquireSessionLock(stateDir);
   let pkg, comments;
   try {
     const saved = await readJSON(path.join(stateDir, "current.json"), null);
@@ -102,8 +112,7 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
     comments = await readJSON(path.join(stateDir, "comments.json"), []);
     checkComments(comments, pkg);
   } catch (e) {
-    await lockHandle.close();
-    await fs.unlink(lock);
+    await releaseLock();
     throw e;
   }
   const token = crypto.randomBytes(24).toString("hex"),
@@ -126,6 +135,7 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
     return JSON.parse(Buffer.concat(parts).toString() || "{}");
   }
   const server = http.createServer(async (req, res) => {
+    res.setHeader("Referrer-Policy", "no-referrer");
     const json = (code, v) => {
       res.writeHead(code, {
         "Content-Type": "application/json",
@@ -146,6 +156,14 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
       const route = url.pathname.slice(prefix.length);
       if (req.method === "GET" && route === "/api/session")
         return json(200, { ...summary(pkg), comments });
+      if (req.method === "GET" && route === "/api/inspect")
+        return json(200, compactSummary({ ...summary(pkg), comments }));
+      if (req.method === "GET" && route.startsWith("/api/molecules/")) {
+        const molecule = pkg.molecules.get(decodeURIComponent(route.slice(15)));
+        requireValue(molecule, "Unknown molecule");
+        const { svg, width, height, ...record } = molecule;
+        return json(200, { revision: pkg.revision, molecule: record });
+      }
       if (req.method === "GET" && route === "/api/comments")
         return json(200, comments);
       if (req.method === "GET" && route.startsWith("/api/arrays/")) {
@@ -180,7 +198,7 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
             b.revision === pkg.revision,
             "Report changed; refresh before saving comment",
           );
-          validateAnchor(b.anchor, pkg.datasets);
+          const identity = commentIdentity(b.anchor, pkg);
           requireValue(
             typeof b.text === "string" &&
               b.text.trim() &&
@@ -193,8 +211,7 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
             anchor: b.anchor,
             text: b.text.trim(),
             created_at: new Date().toISOString(),
-            dataset_fingerprint: pkg.datasets.get(b.anchor.dataset_id)
-              .fingerprint,
+            ...identity,
           };
           await atomic(path.join(stateDir, "comments.json"), [...comments, c]);
           comments = [...comments, c];
@@ -234,28 +251,34 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
           json(200, { ok: true });
         });
       }
-      if (req.method === "POST" && route === "/api/publish") {
+      if (
+        req.method === "POST" &&
+        ["/api/publish", "/api/edit"].includes(route)
+      ) {
         const b = await body(req);
         return await serial(async () => {
           requireValue(
             b.base_revision === pkg.revision,
             "Revision conflict; inspect the current report before publishing",
           );
-          const temp = path.join(stateDir, crypto.randomUUID() + ".json");
-          await fs.writeFile(temp, JSON.stringify(b.package));
-          try {
-            const next = await loadPackage(temp);
-            requireValue(
-              next.doc.id === pkg.doc.id,
-              "Publish must retain package id",
-            );
-            checkComments(comments, next);
-            await fs.rename(temp, path.join(stateDir, "current.json"));
-            pkg = next;
-            json(200, summary(pkg));
-          } finally {
-            await fs.rm(temp, { force: true });
-          }
+          const doc =
+            route === "/api/edit" ? applyEdits(pkg, b.edit) : b.package;
+          const next = await loadDocument(doc, { base: stateDir });
+          requireValue(
+            next.doc.id === pkg.doc.id,
+            "Publish must retain package id",
+          );
+          checkComments(comments, next);
+          checkMoleculeIdentity(pkg, next);
+          // Freeze all arrays on acceptance, including the first report. Source files can move later.
+          const materialized = materializedDocument(next);
+          const accepted = await loadDocument(materialized, { base: stateDir });
+          await atomic(path.join(stateDir, "current.json"), materialized);
+          pkg = accepted;
+          json(
+            200,
+            route === "/api/edit" ? compactSummary(summary(pkg)) : summary(pkg),
+          );
         });
       }
       if (req.method === "POST" && route === "/api/stop") {
@@ -279,7 +302,7 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
       }
       json(404, { error: "Unknown route" });
     } catch (e) {
-      if (!res.headersSent) json(400, { error: e.message });
+      if (!res.headersSent) json(400, errorDetails(e));
       else res.end();
     }
   });
@@ -289,8 +312,7 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
       server.listen(port, "127.0.0.1", resolve);
     });
   } catch (e) {
-    await lockHandle.close();
-    await fs.unlink(lock);
+    await releaseLock();
     throw e;
   }
   origin = `http://127.0.0.1:${server.address().port}`;
@@ -298,22 +320,29 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
     url: origin + prefix + "/",
     pid: process.pid,
     state_dir: stateDir,
-    package: packagePath,
+    package: path.join(stateDir, "current.json"),
     revision: pkg.revision,
   };
   const closed = new Promise((resolve, reject) => {
     server.once("close", () => {
-      lockHandle
-        .close()
-        .then(() => fs.rm(lock, { force: true }))
-        .then(resolve, reject);
+      releaseLock().then(resolve, reject);
     });
   });
   // Callers may await closed to know that the session lock has been released.
   void closed.catch(console.error);
+  let createdSnapshot = false;
   try {
+    if (!(await readJSON(path.join(stateDir, "current.json"), null))) {
+      const snapshot = materializedDocument(pkg);
+      pkg = await loadDocument(snapshot, { base: stateDir });
+      info.revision = pkg.revision;
+      await atomic(path.join(stateDir, "current.json"), snapshot);
+      createdSnapshot = true;
+    }
     await atomic(path.join(stateDir, "server.json"), info);
   } catch (error) {
+    if (createdSnapshot)
+      await fs.rm(path.join(stateDir, "current.json"), { force: true });
     server.closeAllConnections();
     server.close();
     await closed;

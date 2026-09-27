@@ -1,7 +1,7 @@
 {
   "name": "specdeck-dev",
-  "version": "0.1.0+codex.20260925205916",
-  "description": "Load supplied experimental data into a local interactive viewer before interpretation, with source provenance, coordinate-based observations and human comments.",
+  "version": "0.1.0+codex.20260927195356",
+  "description": "Display prepared spectra, SMILES molecules and annotations through a local MCP server, with source provenance and human comments.",
   "author": {
     "name": "Nicholas Runcie",
     "url": "https://github.com/nichrun"
@@ -9,8 +9,8 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "SpecDeck2 development",
-    "shortDescription": "Explore experimental spectra",
-    "longDescription": "SpecDeck2 opens uploaded experimental files and supplied data paths in an interactive viewer before scientific interpretation. The agent prepares numerical arrays from different vendors, records source provenance and processing, and checks the displayed axes. Explore labelled tabs with zoom and pan, 1D traces, mass-spectrum sticks, signed 2D contours, heatmaps and overlays. Connect later observations to spectrum coordinates and leave point or region comments for the agent to review.",
+    "shortDescription": "Interactive spectra and molecules",
+    "longDescription": "Local MCP tools open prepared experimental data, add spectra and SMILES structures, arrange reaction schemes, publish observations and read human comments. Explore zoom, pan, signed contours, integrals and atom-to-spectrum links. Scientific Python preparation runs separately in a pinned environment.",
     "developerName": "Nicholas Runcie",
     "category": "Productivity",
     "capabilities": [
@@ -19,9 +19,9 @@
     ],
     "websiteURL": "https://github.com/oxpig/SpecDeck2",
     "defaultPrompt": [
-      "Here are my NMR files. Open them in SpecDeck2 first, then help me interpret them.",
-      "Show my infrared and mass spectra in labelled SpecDeck2 tabs.",
-      "Read my SpecDeck2 comments and inspect the marked spectral regions."
+      "Open these experimental files in SpecDeck2 before interpreting them.",
+      "Show these SMILES structures and the proposed reaction beside my spectra.",
+      "Read my SpecDeck2 comments and update the marked observations."
     ],
     "brandColor": "#0F766E",
     "composerIcon": "./assets/specdeck-icon.svg",

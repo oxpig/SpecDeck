@@ -1,0 +1,57 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import os from "node:os";
+import { fileURLToPath } from "node:url";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { applicationDataRoot } from "../plugins/specdeck-dev/src/paths.mjs";
+import { runtimeHome } from "../plugins/specdeck-dev/src/science-runtime.mjs";
+const exec = promisify(execFile);
+const repo = fileURLToPath(new URL("../", import.meta.url));
+
+test("all platform defaults and science storage share the application-data convention", () => {
+  const home = path.resolve("test-home");
+  for (const platform of ["darwin", "win32", "linux"]) {
+    const base = platform === "darwin" ? ["Library", "Application Support"] : platform === "win32" ? ["AppData", "Local"] : [".local", "share"];
+    assert.equal(applicationDataRoot({}, platform, home), path.join(home, ...base, "SpecDeck2"));
+    assert.equal(path.dirname(runtimeHome({}, platform)), applicationDataRoot({}, platform));
+  }
+  for (const [platform, key] of [["win32", "LOCALAPPDATA"], ["linux", "XDG_DATA_HOME"]]) {
+    const env = { [key]: path.resolve("custom-data") };
+    assert.equal(applicationDataRoot(env, platform), path.join(env[key], "SpecDeck2"));
+  }
+});
+
+test("self-contained MCP build works from a checkout with spaces and percent characters", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "specdeck build % "));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  await fs.cp(path.join(repo, "scripts"), path.join(dir, "scripts"), { recursive: true });
+  await fs.cp(path.join(repo, "plugins"), path.join(dir, "plugins"), { recursive: true });
+  await fs.symlink(path.join(repo, "node_modules"), path.join(dir, "node_modules"), process.platform === "win32" ? "junction" : "dir");
+  const result = await exec(process.execPath, [path.join(dir, "scripts/build-mcp.mjs")], { cwd: os.tmpdir() });
+  assert.match(result.stdout, /Built self-contained MCP server/);
+  await exec(process.execPath, [path.join(dir, "scripts/build-mcp.mjs"), "--check"]);
+  const output = path.join(dir, "plugins/specdeck-dev");
+  await fs.appendFile(path.join(output, "src/mcp-server.mjs"), "\n// stale fixture\n");
+  await assert.rejects(exec(process.execPath, [path.join(dir, "scripts/build-mcp.mjs"), "--check"]), /is stale/);
+  assert.ok((await fs.stat(path.join(output, "src/mcp-server.mjs"))).size > 0);
+  assert.match(await fs.readFile(path.join(output, "THIRD_PARTY_NOTICES.txt"), "utf8"), /@modelcontextprotocol\/sdk/);
+});
+
+
+test("portable plugin and Codex presentation metadata stay consistent", async () => {
+  const base = path.join(repo,"plugins/specdeck-dev");
+  const portable = JSON.parse(await fs.readFile(path.join(base,"plugin.json"),"utf8"));
+  const overlay = JSON.parse(await fs.readFile(path.join(base,".codex-plugin/plugin.json"),"utf8"));
+  assert.equal(portable.version,overlay.version);
+  assert.equal(portable.name,overlay.name);
+  assert.deepEqual(portable.extensions["com.openai"].interface,overlay.interface);
+  const config=JSON.parse(await fs.readFile(path.join(base,"mcp.json"),"utf8"));
+  assert.equal(config.mcpServers.specdeck2.type,"stdio");
+  assert.equal(config.mcpServers.specdeck2.command,"node");
+  const entry=config.mcpServers.specdeck2.args[0].replace("${PLUGIN_ROOT}",base);
+  await fs.access(entry);
+  for(const key of ["composerIcon","logo"]) await fs.access(path.resolve(base,overlay.interface[key]));
+});

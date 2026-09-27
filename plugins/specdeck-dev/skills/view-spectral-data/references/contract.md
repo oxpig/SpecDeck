@@ -1,6 +1,6 @@
 # Viewer package v1
 
-The package is UTF-8 JSON. Run `validate --package FILE` for numerical integrity before launching. All paths below refer to this plugin, not the original SpecDeck. The CLI provides `help`, `example`, `inspect`, `validate`, `launch`, `serve`, `comments`, `publish`, and `stop`.
+The package is UTF-8 JSON. Use `validate_report` for a separate numerical integrity check when useful; opening and updates validate automatically. All paths below refer to this plugin, not the original SpecDeck. Use the SpecDeck2 MCP tools described in [MCP workflow](mcp.md).
 
 ## Minimal signed trace
 
@@ -44,7 +44,7 @@ Supported binary types are little-endian float64 and float32 (`float64-le`, `flo
 
 ## Views
 
-Views appear in package order, with exactly the supplied `label`. IDs use letters, numbers, underscore, dot or hyphen. Labels may contain Unicode and need not be unique.
+Views appear in package order, with exactly the supplied `label`. IDs use letters, numbers, underscore, dot or hyphen; `.` and `..` alone are reserved URL segments and are not IDs. Labels may contain Unicode and need not be unique. The agent authors the display name independently of source filenames: prefer experiment-first labels such as `¹H NMR`, `NOESY · crude mixture` or `IR · product`, using only known context. For several samples, include a concise sample identifier; for repeated experiments, include a distinguishing condition or acquisition identifier when needed. Preserve full filenames and paths in source metadata. These are presentation guidelines, not validation rules.
 
 - `line`: continuous traces, including signed DEPT, IR, UV, chromatograms and cyclic voltammetry.
 - `sticks`: discrete centroid mass spectra.
@@ -71,7 +71,7 @@ Declare a known physical quantity in each dataset axis, for example:
 }
 ```
 
-The runtime resolves defaults once for CLI inspection and browser rendering (including browser print). Omit a view direction to use the convention. An explicit direction takes precedence, including a user-requested alternative. Tab names do not control scientific behaviour.
+The runtime resolves defaults once for MCP inspection and browser rendering (including browser print). Omit a view direction to use the convention. An explicit direction takes precedence, including a user-requested alternative. Tab names do not control scientific behaviour.
 
 | Axis meaning | Default direction | Expected display |
 | --- | --- | --- |
@@ -100,10 +100,17 @@ Region annotations on continuous traces can optionally define an `integral`; see
 
 With the pencil active, an amber dashed vertical guide previews x on ordinary traces. Grids and traces with xy navigation show a crosshair with both axis labels and units. Trace point previews and clicks share nearest-sample selection along the navigation axes in displayed coordinates; grids use the cursor coordinate. During a region drag the guide follows the region boundary without snapping. Guides are transient and excluded from print/PDF.
 
-Human comments are created/edited in the viewer. The server assigns their IDs, timestamps and data fingerprints. Read them via `comments --url FULL_URL`. They are persisted outside the package in the session state directory. CLI launch reports that directory; `--state DIR` chooses a durable location. Its `server.json` records the exact session URL for reopening or handing a view to another agent. Retain this directory to preserve comments across restarts.
+Human comments are created/edited in the viewer. The server assigns their IDs, timestamps and dataset or molecule fingerprints. Molecular comments use `anchor: {kind: "molecule", molecule_id, atom_ids?}`; see [molecules](molecules.md). Read them with `read_comments`. They are persisted outside the package in the session state directory. `open_report` returns that directory; `state_dir` chooses a location. Its `server.json` records the exact session URL for reopening or handing a view to another agent. Retain this directory to preserve comments across restarts.
 
-`launch --package FILE` starts a background server and returns JSON with a full `url`; open that URL including its session path. Repeating launch reuses an active server for the same state directory. It does not publish edits: use `publish` for that. `serve` runs in the foreground. `stop --url URL` stops the viewer without deleting comments. Only one server may own a state directory.
+`open_report` creates or reconnects to a viewer and returns its complete URL. Use MCP update tools for changes; reopening does not publish edits. `close_viewer` stops the HTTP server without deleting comments. Only one server may own a state directory. See [MCP workflow](mcp.md).
 
-After `publish`, a snapshot of the accepted package is stored in the state directory and reused on restart. Edits to the initial input file do not overwrite that accepted revision. To start a separate report use a new state directory. `publish --revision HASH` can require a known revision (obtained from `inspect --url FULL_URL`); an incompatible revision is rejected. Without this option, publish reads the live revision immediately before its update.
+Initial opening and accepted updates persist a self-contained snapshot in the state directory, reused on restart. Edits to the original input file do not overwrite that revision. Use a new state directory for a separate report. Every MCP update requires `expected_revision` from inspection or the last successful update; stale writes are rejected.
 
 The built-in browser Print / PDF action prints the active view. A composed multi-page report generator is a subsequent feature.
+
+## Molecular views
+
+Optional `molecules` records and `kind: "molecules"` or `kind: "scheme"` views use
+the [SMILES molecule contract](molecules.md). Molecular-only reports may omit
+`datasets`, `sources` and `views`; a molecular overview is generated when needed.
+Spectral annotations may have optional explicit molecular `targets`.

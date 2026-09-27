@@ -1,5 +1,15 @@
+import { createPagedPanel } from "./paged-panel.mjs";
+import {
+  createMoleculeViewer,
+  isMolecularView,
+  matchesTargets,
+} from "./molecules.mjs";
 import { createDatasetLoader } from "./data-loader.mjs";
-import { measureIntegrals, displayedIntegral, integralDistance } from "./integration.mjs";
+import {
+  measureIntegrals,
+  displayedIntegral,
+  integralDistance,
+} from "./integration.mjs";
 import {
   clamp,
   navigationAxes,
@@ -41,6 +51,55 @@ const state = {
   integrals: new Map(),
   integralHits: [],
 };
+const molecules = createMoleculeViewer({
+  compact: $("moleculePanel"),
+  overview: $("molecularView"),
+  onSelect: (targets) => {
+    state.selected = null;
+    if (state.comment && targets.length && !state.editing) {
+      state.pending = { kind: "molecule", ...targets[0] };
+      composer();
+    }
+    renderInspector();
+    draw();
+  },
+  commentActions,
+  onEvidence: (annotation) => showEvidence(annotation).catch(fail),
+});
+async function showEvidence(annotation) {
+  const view =
+    state.session.views.find(
+      (v) =>
+        v.id === state.view.id &&
+        v.series?.some((s) => s.dataset_id === annotation.anchor.dataset_id),
+    ) ||
+    state.session.views.find((v) =>
+      v.series?.some((s) => s.dataset_id === annotation.anchor.dataset_id),
+    );
+  if (!view) {
+    fail(new Error("This annotation's dataset has no spectral view."));
+    return;
+  }
+  if (view.id !== state.view.id) {
+    const pending = select(view.id);
+    const generation = state.generation;
+    await pending;
+    if (generation !== state.generation) return;
+  }
+  // Selection or publication can supersede an evidence click while data loads.
+  if (state.view !== view || !state.loaded.some((d) => d.id === annotation.anchor.dataset_id)) return;
+  state.visible = true;
+  $("annotationVisibilityButton").setAttribute(
+    "aria-label",
+    "Hide annotations",
+  );
+  $("annotationVisibilityButton").setAttribute("aria-pressed", "true");
+  state.selected = annotation.id;
+  renderInspector();
+  focusAnchor(annotation.anchor);
+  draw();
+}
+const inspector = createPagedPanel($("annotationList"));
 const dataLoader = createDatasetLoader();
 const C = {
   positive: "#171717",
@@ -118,6 +177,10 @@ function fullWindow() {
   return out;
 }
 function reset() {
+  if (isMolecularView(state.view)) {
+    molecules.fit();
+    return;
+  }
   if (!state.loaded.length) return;
   state.windows.set(state.view.id, fullWindow());
   draw();
@@ -148,6 +211,7 @@ function renderTabs() {
 }
 async function select(id) {
   const generation = ++state.generation;
+  dataLoader.cancel();
   state.view = state.session.views.find((v) => v.id === id);
   state.loaded = [];
   state.integrals.clear();
@@ -157,9 +221,19 @@ async function select(id) {
   state.selected = null;
   state.drag = null;
   setComment(false);
+  document.body.classList.toggle(
+    "molecular-view-active",
+    isMolecularView(state.view),
+  );
+  canvas.hidden = isMolecularView(state.view);
+  $("plotStatus").textContent = "";
+  $("displaySettingsPopover").hidden = true;
+  controls();
+  $("molecularView").hidden = !isMolecularView(state.view);
   renderTabs();
   renderInspector();
   draw();
+  if (isMolecularView(state.view)) return;
   $("plotStatus").textContent = "Loading spectrum…";
   let loaded;
   try {
@@ -171,15 +245,20 @@ async function select(id) {
   }
   if (!loaded || generation !== state.generation) return;
   state.loaded = loaded;
-  const ids = new Set(loaded.map(d => d.id));
-  state.integrals = measureIntegrals((state.session.annotations || []).filter(a => ids.has(a.anchor.dataset_id)), new Map(loaded.map(d => [d.id, d])));
+  const ids = new Set(loaded.map((d) => d.id));
+  state.integrals = measureIntegrals(
+    (state.session.annotations || []).filter((a) =>
+      ids.has(a.anchor.dataset_id),
+    ),
+    new Map(loaded.map((d) => [d.id, d])),
+  );
   if (!win()) reset();
   $("plotStatus").textContent = "";
   renderInspector();
   draw();
 }
 function records() {
-  if (!state.view) return [];
+  if (!state.view?.series) return [];
   const ids = new Set(state.view.series.map((s) => s.dataset_id));
   return [
     ...(state.session.annotations || []).map((r) => ({
@@ -199,13 +278,54 @@ function coordinateRows(anchor) {
   }));
 }
 function anchorText(anchor) {
+  if (anchor.kind === "molecule")
+    return (
+      state.session.molecules[anchor.molecule_id].label +
+      (anchor.atom_ids
+        ? " · " + anchor.atom_ids.join(", ")
+        : " · whole molecule")
+    );
   return coordinateRows(anchor)
     .map((row) => row.label + ": " + row.value)
     .join(" · ");
 }
+function commentActions(comment) {
+  const actions = el("div", "human-comment-actions");
+  const edit = el("button", "annotation-edit", "Edit");
+  edit.onclick = () => {
+    state.editing = comment.id;
+    state.pending = comment.anchor;
+    setComment(true);
+    $("commentBox").value = comment.text;
+    composer();
+  };
+  const remove = el("button", "annotation-delete", "Delete");
+  remove.onclick = async () => {
+    try {
+      await api("comments/" + comment.id, { method: "DELETE", body: "{}" });
+      state.session.comments = await api("comments");
+      state.selected = null;
+      renderInspector();
+      draw();
+    } catch (error) {
+      fail(error);
+    }
+  };
+  actions.append(edit, remove);
+  return actions;
+}
 function renderInspector() {
-  const target = $("annotationList");
+  molecules.setInteraction({ visible: state.visible, comment: state.comment });
+  molecules.update(state.session, state.view);
+  const selectedAnnotation = records().find((r) => r.id === state.selected);
+  if (selectedAnnotation)
+    molecules.selectTargets(selectedAnnotation.targets || []);
+  const target = inspector.content;
   target.replaceChildren();
+  if (isMolecularView(state.view)) {
+    molecules.renderEvidence(target);
+    return;
+  }
   if (!state.loaded.length) return;
   const rows = records(),
     selected = rows.find((r) => r.id === state.selected);
@@ -222,7 +342,11 @@ function renderInspector() {
         "span",
         "spectrum-compact-heading " +
           (human ? "human-comment-title" : "agent-observation-title"),
-        human ? "Human comment" : selected.integral ? "Integral" : "Agent observation",
+        human
+          ? "Human comment"
+          : selected.integral
+            ? "Integral"
+            : "Agent observation",
       ),
       el(
         "span",
@@ -240,30 +364,7 @@ function renderInspector() {
     focus.onclick = () => focusAnchor(selected.anchor);
     actions.append(back, focus);
     if (human) {
-      const edit = el("button", "annotation-edit", "Edit");
-      edit.onclick = () => {
-        state.editing = selected.id;
-        state.pending = selected.anchor;
-        setComment(true);
-        $("commentBox").value = selected.text;
-        composer();
-      };
-      const del = el("button", "annotation-delete", "Delete");
-      del.onclick = async () => {
-        try {
-          await api("comments/" + selected.id, {
-            method: "DELETE",
-            body: "{}",
-          });
-          state.session.comments = await api("comments");
-          state.selected = null;
-          renderInspector();
-          draw();
-        } catch (e) {
-          fail(e);
-        }
-      };
-      actions.append(edit, del);
+      actions.append(...commentActions(selected).children);
     }
     header.append(actions);
     const coordinates = el(
@@ -285,12 +386,30 @@ function renderInspector() {
     );
     if (selected.integral) {
       const result = state.integrals.get(selected.id);
-      const measurements = el("dl", "spectrum-detail-grid spectrum-compact-grid human-comment-coordinate-grid");
+      const measurements = el(
+        "dl",
+        "spectrum-detail-grid spectrum-compact-grid human-comment-coordinate-grid",
+      );
       for (const [label, value] of [
-        [result.origin === "provided" ? "Provided area" : "Measured area", format(result.area) + " " + (result.area_unit || "(signal × x)")],
-        [result.normalized_value === undefined ? "Scale" : result.normalization_origin === "provided" ? "Provided normalization" : "Normalized integral", result.normalized_value === undefined ? "Unnormalized" : integralLabel(result)],
+        [
+          result.origin === "provided" ? "Provided area" : "Measured area",
+          format(result.area) + " " + (result.area_unit || "(signal × x)"),
+        ],
+        [
+          result.normalized_value === undefined
+            ? "Scale"
+            : result.normalization_origin === "provided"
+              ? "Provided normalization"
+              : "Normalized integral",
+          result.normalized_value === undefined
+            ? "Unnormalized"
+            : integralLabel(result),
+        ],
         ["Method", result.method],
-        ["Baseline", selected.integral.baseline?.kind || "See method description"],
+        [
+          "Baseline",
+          selected.integral.baseline?.kind || "See method description",
+        ],
         ["Area units", result.area_unit || "Signal units unspecified"],
       ]) {
         const cell = el("div", "");
@@ -298,7 +417,14 @@ function renderInspector() {
         measurements.append(cell);
       }
       detail.append(measurements);
-      if (selected.integral.normalization) detail.append(el("p", "human-comment-body", selected.integral.normalization.description));
+      if (selected.integral.normalization)
+        detail.append(
+          el(
+            "p",
+            "human-comment-body",
+            selected.integral.normalization.description,
+          ),
+        );
     }
     target.append(detail);
   } else {
@@ -324,6 +450,10 @@ function renderInspector() {
       el("div", "spectrum-inspector-empty-count", count),
     );
     target.append(empty);
+    if (molecules.targets.length) {
+      target.replaceChildren();
+      molecules.renderEvidence(target);
+    }
   }
 }
 function focusAnchor(anchor) {
@@ -444,7 +574,11 @@ function grid(d) {
     return;
   }
   const fraction = state.thresholds.get(state.view.id) || 0.12;
-  const levels = contourLevels(d.bounds.z, state.view.contour_levels, fraction / 0.12);
+  const levels = contourLevels(
+    d.bounds.z,
+    state.view.contour_levels,
+    fraction / 0.12,
+  );
   const key = d.fingerprint + ":" + JSON.stringify(levels);
   let paths = state.contours.get(key);
   if (!paths) {
@@ -476,8 +610,8 @@ function heatmap(d, max) {
   const oc = off.getContext("2d"),
     im = oc.createImageData(w, h);
   im.data.fill(255);
-  const xb = gridBins(d.data.x, w, r.left, v => unproject(v, "x")),
-    yb = gridBins(d.data.y, h, r.top, v => unproject(v, "y")),
+  const xb = gridBins(d.data.x, w, r.left, (v) => unproject(v, "x")),
+    yb = gridBins(d.data.y, h, r.top, (v) => unproject(v, "y")),
     gain = 0.12 / (state.thresholds.get(state.view.id) || 0.12);
   // Preserve the strongest signed sample in each display cell, not every nth point.
   for (let j = 0; j < h; j++)
@@ -568,75 +702,142 @@ function overlay(anchor, color, selected = false) {
 function integralLabel(result) {
   if (result.normalized_value !== undefined)
     return result.normalized_value.toFixed(2) + " " + result.normalized_unit;
-  return format(result.area) + (result.area_unit ? " " + result.area_unit : " area");
+  return (
+    format(result.area) + (result.area_unit ? " " + result.area_unit : " area")
+  );
 }
 function integralDetail(row) {
   const result = state.integrals.get(row.id);
   if (!result) return "";
-  return (result.origin === "provided" ? "Provided area: " : "Measured area: ") + format(result.area) + " " + (result.area_unit || "(signal × x; signal units unspecified)") +
-    (result.normalized_value !== undefined ? " · Normalized: " + integralLabel(result) : "") +
-    " · Method: " + result.method;
+  return (
+    (result.origin === "provided" ? "Provided area: " : "Measured area: ") +
+    format(result.area) +
+    " " +
+    (result.area_unit || "(signal × x; signal units unspecified)") +
+    (result.normalized_value !== undefined
+      ? " · Normalized: " + integralLabel(result)
+      : "") +
+    " · Method: " +
+    result.method
+  );
 }
-const integralScaleKey = result => JSON.stringify([result.dataset_id,result.area_unit]);
+const integralScaleKey = (result) =>
+  JSON.stringify([result.dataset_id, result.area_unit]);
 function integralOverlays() {
-  const r = rect(), rows = records().filter(row => state.integrals.has(row.id));
+  const r = rect(),
+    rows = records().filter((row) => state.integrals.has(row.id));
   const maxima = new Map();
   for (const row of rows) {
-    const value = state.integrals.get(row.id), curve = displayedIntegral(value, cfg("x").direction === "descending");
+    const value = state.integrals.get(row.id),
+      curve = displayedIntegral(value, cfg("x").direction === "descending");
     for (const v of curve.cumulative)
-      maxima.set(integralScaleKey(value), Math.max(maxima.get(integralScaleKey(value)) || 0, Math.abs(v)));
+      maxima.set(
+        integralScaleKey(value),
+        Math.max(maxima.get(integralScaleKey(value)) || 0, Math.abs(v)),
+      );
   }
-  const labels=[];
+  const labels = [];
   ctx.font = "600 11px Inter, ui-sans-serif, system-ui, sans-serif";
-  return rows.map(row => {
-    const result=state.integrals.get(row.id), curve=displayedIntegral(result,cfg("x").direction === "descending");
-    const base=r.top+r.height*0.27, scale=Math.min(85,r.height*0.17)/(maxima.get(integralScaleKey(result))||1);
-    const points=curve.x.map((x,i)=>({x:project(x,"x"),y:base-curve.cumulative[i]*scale}));
-    const xs=row.anchor.coordinates.x.map(x=>project(x,"x"));
-    const left=Math.min(...xs), right=Math.max(...xs);
-    if(right<r.left || left>r.left+r.width) return null;
-    const label=integralLabel(result), width=ctx.measureText(label).width+10;
-    const center=clamp((left+right)/2,r.left+width/2,r.left+r.width-width/2);
-    let top=base+20;
-    while(labels.some(b=>Math.abs(b.top-top)<17 && center+width/2>b.left-4 && center-width/2<b.left+b.width+4)) top+=18;
-    const box={left:center-width/2,top,width,height:16}; labels.push(box);
-    return {row,points,label,box,base,left,right};
-  }).filter(Boolean);
+  return rows
+    .map((row) => {
+      const result = state.integrals.get(row.id),
+        curve = displayedIntegral(result, cfg("x").direction === "descending");
+      const base = r.top + r.height * 0.27,
+        scale =
+          Math.min(85, r.height * 0.17) /
+          (maxima.get(integralScaleKey(result)) || 1);
+      const points = curve.x.map((x, i) => ({
+        x: project(x, "x"),
+        y: base - curve.cumulative[i] * scale,
+      }));
+      const xs = row.anchor.coordinates.x.map((x) => project(x, "x"));
+      const left = Math.min(...xs),
+        right = Math.max(...xs);
+      if (right < r.left || left > r.left + r.width) return null;
+      const label = integralLabel(result),
+        width = ctx.measureText(label).width + 10;
+      const center = clamp(
+        (left + right) / 2,
+        r.left + width / 2,
+        r.left + r.width - width / 2,
+      );
+      let top = base + 20;
+      while (
+        labels.some(
+          (b) =>
+            Math.abs(b.top - top) < 17 &&
+            center + width / 2 > b.left - 4 &&
+            center - width / 2 < b.left + b.width + 4,
+        )
+      )
+        top += 18;
+      const box = { left: center - width / 2, top, width, height: 16 };
+      labels.push(box);
+      return { row, points, label, box, base, left, right };
+    })
+    .filter(Boolean);
 }
 function drawIntegrals() {
-  state.integralHits=integralOverlays();
-  for(const item of state.integralHits) {
-    const {row,points,label,box,base,left,right}=item;
-    if(row.id===state.selected) overlay(row.anchor,C.agent,true);
-    ctx.strokeStyle=C.agent; ctx.fillStyle=C.agent;
-    ctx.lineWidth=row.id===state.selected?1.8:1.25;
+  state.integralHits = integralOverlays();
+  for (const item of state.integralHits) {
+    const { row, points, label, box, base, left, right } = item;
+    if (row.id === state.selected || matchesTargets(row, molecules.targets))
+      overlay(row.anchor, C.agent, true);
+    ctx.strokeStyle = C.agent;
+    ctx.fillStyle = C.agent;
+    ctx.lineWidth = row.id === state.selected ? 1.8 : 1.25;
     if (points.length) {
-      ctx.beginPath(); ctx.moveTo(points[0].x,points[0].y);
-      for(const p of points.slice(1)) ctx.lineTo(p.x,p.y);
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+      for (const p of points.slice(1)) ctx.lineTo(p.x, p.y);
       ctx.stroke();
     }
     // The bracket identifies integration bounds without covering the spectrum.
-    ctx.globalAlpha=0.55;
-    ctx.beginPath();ctx.moveTo(left,base+6);ctx.lineTo(left,base+11);ctx.lineTo(right,base+11);ctx.lineTo(right,base+6);ctx.stroke();
-    ctx.globalAlpha=1;
-    ctx.fillStyle="rgba(255,255,255,.94)";
-    ctx.fillRect(box.left,box.top,box.width,box.height);
-    ctx.fillStyle=C.agent;ctx.textAlign="center";ctx.textBaseline="middle";
-    ctx.fillText(label,box.left+box.width/2,box.top+box.height/2);
+    ctx.globalAlpha = 0.55;
+    ctx.beginPath();
+    ctx.moveTo(left, base + 6);
+    ctx.lineTo(left, base + 11);
+    ctx.lineTo(right, base + 11);
+    ctx.lineTo(right, base + 6);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "rgba(255,255,255,.94)";
+    ctx.fillRect(box.left, box.top, box.width, box.height);
+    ctx.fillStyle = C.agent;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, box.left + box.width / 2, box.top + box.height / 2);
   }
 }
 function hitRecord(point, after = null) {
-  const rows=records(), ordinary=rows.filter(row=>!row.integral);
-  const diamond=hitAnnotation(ordinary.filter(row=>row.anchor.kind==='point'),point,anchorBox,7,after);
-  if(diamond) return diamond;
-  let closest=null, distance=8;
-  for(const item of state.integralHits) {
-    const b=item.box;
-    if(point.x>=b.left && point.x<=b.left+b.width && point.y>=b.top && point.y<=b.top+b.height) return item.row;
-    const d=integralDistance(item.points,point);
-    if(d<distance) {closest=item.row;distance=d;}
+  const rows = records(),
+    ordinary = rows.filter((row) => !row.integral);
+  const diamond = hitAnnotation(
+    ordinary.filter((row) => row.anchor.kind === "point"),
+    point,
+    anchorBox,
+    7,
+    after,
+  );
+  if (diamond) return diamond;
+  let closest = null,
+    distance = 8;
+  for (const item of state.integralHits) {
+    const b = item.box;
+    if (
+      point.x >= b.left &&
+      point.x <= b.left + b.width &&
+      point.y >= b.top &&
+      point.y <= b.top + b.height
+    )
+      return item.row;
+    const d = integralDistance(item.points, point);
+    if (d < distance) {
+      closest = item.row;
+      distance = d;
+    }
   }
-  return closest || hitAnnotation(ordinary,point,anchorBox,7,after);
+  return closest || hitAnnotation(ordinary, point, anchorBox, 7, after);
 }
 
 let drawing = false;
@@ -649,6 +850,7 @@ function draw() {
   });
 }
 function drawNow() {
+  if (isMolecularView(state.view)) return;
   const dpr = devicePixelRatio || 1,
     w = canvas.parentElement.clientWidth,
     h = canvas.parentElement.clientHeight;
@@ -685,8 +887,12 @@ function drawNow() {
   }
   state.integralHits = [];
   if (state.visible) {
-    for (const row of records().filter(row => !row.integral))
-      overlay(row.anchor, C[row.author], row.id === state.selected);
+    for (const row of records().filter((row) => !row.integral))
+      overlay(
+        row.anchor,
+        C[row.author],
+        row.id === state.selected || matchesTargets(row, molecules.targets),
+      );
     drawIntegrals();
   }
   if (state.pending) overlay(state.pending, C.human, true);
@@ -717,6 +923,7 @@ function setComment(on) {
     .querySelector(".annotation-panel")
     .classList.toggle("comment-mode", on);
   canvas.style.cursor = on ? "crosshair" : "";
+  molecules.setInteraction({ visible: state.visible, comment: on });
   if (!on) {
     state.pending = null;
     state.editing = null;
@@ -742,7 +949,9 @@ function composer() {
   $("seriesLabel").hidden = state.loaded.length < 2;
   $("commentTarget").textContent = state.pending
     ? anchorText(state.pending)
-    : "Click a point or drag a region on the spectrum.";
+    : isMolecularView(state.view)
+      ? "Select an atom, or select a molecule name to comment on the whole structure."
+      : "Click a point or drag a region on the spectrum.";
 }
 $("commentSeries").onchange = () => {
   setHover(null);
@@ -756,7 +965,10 @@ $("commentSeries").onchange = () => {
 $("commentComposer").onsubmit = async (e) => {
   e.preventDefault();
   try {
-    if (!state.pending) throw new Error("Select a point or region first.");
+    if (!state.pending)
+      throw new Error(
+        "Select a spectrum point/region or a molecular target first.",
+      );
     if (state.editing)
       await api("comments/" + state.editing, {
         method: "PATCH",
@@ -780,6 +992,7 @@ $("commentModeButton").onclick = () => setComment(!state.comment);
 $("resetViewButton").onclick = reset;
 $("annotationVisibilityButton").onclick = () => {
   state.visible = !state.visible;
+  $("annotationVisibilityButton").setAttribute("aria-pressed", state.visible);
   $("annotationTooltip").hidden = true;
   $("annotationVisibilityButton").setAttribute(
     "aria-label",
@@ -789,6 +1002,10 @@ $("annotationVisibilityButton").onclick = () => {
   draw();
 };
 function signal(factor) {
+  if (isMolecularView(state.view)) {
+    molecules.zoom(factor);
+    return;
+  }
   if (!state.loaded.length) return;
   if (isGrid()) {
     state.thresholds.set(
@@ -814,6 +1031,27 @@ try {
     localStorage.getItem("specdeck2.signal-controls") !== "false";
 } catch {}
 function controls() {
+  const molecular = isMolecularView(state.view);
+  for (const [id, label] of [
+    ["resetViewButton", molecular ? "Fit molecules" : "Reset view"],
+    [
+      "increaseSignalButton",
+      molecular ? "Enlarge molecules" : "Increase signal",
+    ],
+    [
+      "decreaseSignalButton",
+      molecular ? "Reduce molecules" : "Decrease signal",
+    ],
+  ]) {
+    $(id).setAttribute("aria-label", label);
+    $(id).title = label;
+  }
+  $("commentModeButton").title = molecular
+    ? "Comment: select an atom or molecule"
+    : "Comment: select a point or drag a region";
+  $("showSignalControls").previousElementSibling.textContent = molecular
+    ? "Show zoom controls"
+    : "Show signal controls";
   const show = $("showSignalControls").checked;
   $("increaseSignalButton").hidden = !show;
   $("decreaseSignalButton").hidden = !show;
@@ -840,13 +1078,18 @@ window.addEventListener("keydown", (e) => {
   }
 });
 function commentDataset() {
-  return state.loaded.find(d => d.id === $("commentSeries").value) || state.loaded[0];
+  return (
+    state.loaded.find((d) => d.id === $("commentSeries").value) ||
+    state.loaded[0]
+  );
 }
 function pointCoordinates(p, d) {
-  return d.kind === "trace" ? nearestTracePoint(d.data, p, project, navigationAxes(state.view)) : {
-    x: [clamp(unproject(p.x, "x"), ...d.bounds.x)],
-    y: [clamp(unproject(p.y, "y"), ...d.bounds.y)],
-  };
+  return d.kind === "trace"
+    ? nearestTracePoint(d.data, p, project, navigationAxes(state.view))
+    : {
+        x: [clamp(unproject(p.x, "x"), ...d.bounds.x)],
+        y: [clamp(unproject(p.y, "y"), ...d.bounds.y)],
+      };
 }
 let hoverFrame = false;
 function setHover(p) {
@@ -854,38 +1097,87 @@ function setHover(p) {
   if (!p) $("commentGuide").hidden = true;
   if (hoverFrame) return;
   hoverFrame = true;
-  requestAnimationFrame(() => { hoverFrame = false; renderCommentGuide(); });
+  requestAnimationFrame(() => {
+    hoverFrame = false;
+    renderCommentGuide();
+  });
 }
 function renderCommentGuide() {
-  const guide = $("commentGuide"), p = state.hover, d = commentDataset();
-  guide.hidden = !p || !state.comment || Boolean(state.editing) || !d || Boolean(state.drag?.pan);
+  const guide = $("commentGuide"),
+    p = state.hover,
+    d = commentDataset();
+  guide.hidden =
+    !p ||
+    !state.comment ||
+    Boolean(state.editing) ||
+    !d ||
+    Boolean(state.drag?.pan);
   if (guide.hidden) return;
-  const r = rect(), dragging = Boolean(state.drag);
-  const coordinates = dragging ? {
-    x: [clamp(unproject(p.x, "x"), ...d.bounds.x)],
-    y: [clamp(unproject(p.y, "y"), ...d.bounds.y)],
-  } : pointCoordinates(p, d);
-  if (!coordinates) { guide.hidden = true; return; }
-  const x = project(coordinates.x[0], "x"), y = project(coordinates.y[0], "y");
+  const r = rect(),
+    dragging = Boolean(state.drag);
+  const coordinates = dragging
+    ? {
+        x: [clamp(unproject(p.x, "x"), ...d.bounds.x)],
+        y: [clamp(unproject(p.y, "y"), ...d.bounds.y)],
+      }
+    : pointCoordinates(p, d);
+  if (!coordinates) {
+    guide.hidden = true;
+    return;
+  }
+  const x = project(coordinates.x[0], "x"),
+    y = project(coordinates.y[0], "y");
   const crosshair = navigatesY() || (isGrid() && !dragging);
   // A snapped sample may be outside a zoomed window; never invent an edge marker.
-  if (x < r.left || x > r.left + r.width || (crosshair && (y < r.top || y > r.top + r.height))) {
-    guide.hidden = true; return;
+  if (
+    x < r.left ||
+    x > r.left + r.width ||
+    (crosshair && (y < r.top || y > r.top + r.height))
+  ) {
+    guide.hidden = true;
+    return;
   }
-  $("commentGuideLines").setAttribute("d", `M${x},${r.top}V${r.top + r.height}` +
-    (crosshair ? `M${r.left},${y}H${r.left + r.width}` : ""));
+  $("commentGuideLines").setAttribute(
+    "d",
+    `M${x},${r.top}V${r.top + r.height}` +
+      (crosshair ? `M${r.left},${y}H${r.left + r.width}` : ""),
+  );
   const dot = $("commentGuidePoint");
-  dot.style.display = dragging || y < r.top || y > r.top + r.height ? "none" : "";
-  dot.setAttribute("cx", x); dot.setAttribute("cy", y);
+  dot.style.display =
+    dragging || y < r.top || y > r.top + r.height ? "none" : "";
+  dot.setAttribute("cx", x);
+  dot.setAttribute("cy", y);
   const label = $("commentGuideLabel");
-  label.textContent = (crosshair ? ["x", "y"] : ["x"]).map(a => {
-    const axis = d.axes[a];
-    return axis.label + ": " + format(coordinates[a][0]) + (axis.unit === null ? " (units unspecified)" : axis.unit ? " " + axis.unit : "");
-  }).join("\n");
+  label.textContent = (crosshair ? ["x", "y"] : ["x"])
+    .map((a) => {
+      const axis = d.axes[a];
+      return (
+        axis.label +
+        ": " +
+        format(coordinates[a][0]) +
+        (axis.unit === null
+          ? " (units unspecified)"
+          : axis.unit
+            ? " " + axis.unit
+            : "")
+      );
+    })
+    .join("\n");
   label.style.maxWidth = Math.max(1, r.width - 8) + "px";
-  const w = label.offsetWidth, h = label.offsetHeight;
-  label.style.left = clamp(p.x + 9 + w <= r.left + r.width - 4 ? p.x + 9 : p.x - w - 9, r.left + 4, r.left + r.width - w - 4) + "px";
-  label.style.top = clamp(p.y - h - 8 >= r.top + 4 ? p.y - h - 8 : p.y + 14, r.top + 4, r.top + r.height - h - 4) + "px";
+  const w = label.offsetWidth,
+    h = label.offsetHeight;
+  label.style.left =
+    clamp(
+      p.x + 9 + w <= r.left + r.width - 4 ? p.x + 9 : p.x - w - 9,
+      r.left + 4,
+      r.left + r.width - w - 4,
+    ) + "px";
+  label.style.top =
+    clamp(
+      p.y - h - 8 >= r.top + 4 ? p.y - h - 8 : p.y + 14,
+      r.top + 4,
+      r.top + r.height - h - 4,
+    ) + "px";
 }
 function pointer(e) {
   const b = canvas.getBoundingClientRect(),
@@ -911,9 +1203,18 @@ canvas.onpointermove = (e) => {
   if (!state.loaded.length) return;
   const p = pointer(e);
   if (state.comment && !state.editing) {
-    const bounds = canvas.getBoundingClientRect(), r = rect();
-    const x = e.clientX - bounds.left, y = e.clientY - bounds.top;
-    setHover(x >= r.left && x <= r.left + r.width && y >= r.top && y <= r.top + r.height ? p : null);
+    const bounds = canvas.getBoundingClientRect(),
+      r = rect();
+    const x = e.clientX - bounds.left,
+      y = e.clientY - bounds.top;
+    setHover(
+      x >= r.left &&
+        x <= r.left + r.width &&
+        y >= r.top &&
+        y <= r.top + r.height
+        ? p
+        : null,
+    );
   }
   if (state.drag) {
     state.drag.end = p;
@@ -936,7 +1237,10 @@ canvas.onpointermove = (e) => {
     draw();
     return;
   }
-  if (state.comment) { $("annotationTooltip").hidden = true; return; }
+  if (state.comment) {
+    $("annotationTooltip").hidden = true;
+    return;
+  }
   const found = state.visible && hitRecord(p);
   const tip = $("annotationTooltip");
   tip.hidden = !found;
@@ -945,11 +1249,17 @@ canvas.onpointermove = (e) => {
       el(
         "div",
         "tooltip-title",
-        found.author === "human" ? "Human comment" : found.integral ? "Integral" : "Agent observation",
+        found.author === "human"
+          ? "Human comment"
+          : found.integral
+            ? "Integral"
+            : "Agent observation",
       ),
       el("div", "tooltip-meta", anchorText(found.anchor)),
       el("div", "tooltip-note", found.text),
-      ...(found.integral ? [el("div", "tooltip-meta", integralDetail(found))] : []),
+      ...(found.integral
+        ? [el("div", "tooltip-meta", integralDetail(found))]
+        : []),
     );
     tip.className =
       "annotation-tooltip " +
@@ -989,9 +1299,11 @@ canvas.onpointerup = (e) => {
   };
   if (navigatesY() || (state.comment && isGrid()))
     coord.y = region
-      ? (navigatesY()
-        ? [unproject(drag.start.y, "y"), unproject(p.y, "y")].sort((a, b) => a - b)
-        : win().y.map(v => inverse(v, cfg("y").scale)))
+      ? navigatesY()
+        ? [unproject(drag.start.y, "y"), unproject(p.y, "y")].sort(
+            (a, b) => a - b,
+          )
+        : win().y.map((v) => inverse(v, cfg("y").scale))
       : [unproject(p.y, "y")];
   if (state.comment) {
     const d =
@@ -1058,7 +1370,9 @@ new ResizeObserver(draw).observe(canvas.parentElement);
 async function refresh() {
   const next = await api("session");
   if ($("plotStatus").textContent === "Viewer disconnected")
-    $("plotStatus").textContent = state.loaded.length ? "" : "Could not load spectrum";
+    $("plotStatus").textContent = state.loaded.length
+      ? ""
+      : "Could not load spectrum";
   if (!state.session) {
     state.session = next;
     document.title = next.title + " · SpecDeck";

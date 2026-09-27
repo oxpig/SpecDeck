@@ -4,14 +4,11 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { startServer } from "../plugins/specdeck-dev/src/server.mjs";
-const run = promisify(execFile);
 const plugin = fileURLToPath(
   new URL("../plugins/specdeck-dev/", import.meta.url),
 );
-const cli = path.join(plugin, "scripts/specdeck.mjs");
+import { openReport } from "../plugins/specdeck-dev/src/viewer-client.mjs";
 async function setup(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "specdeck-lifecycle-"));
   const doc = {
@@ -61,7 +58,19 @@ test("running viewer retains its frontend after plugin cache replacement", async
   );
   const running = await copiedStart(f);
   f.setRunning(running);
-  const routes = ["", "app.mjs", "geometry.mjs", "data-loader.mjs", "integration.mjs", "styles.css", "viewer.css"];
+  const routes = [
+    "",
+    "app.mjs",
+    "geometry.mjs",
+    "data-loader.mjs",
+    "integration.mjs",
+    "molecules.mjs",
+    "molecule-stage.mjs",
+    "paged-panel.mjs",
+    "styles.css",
+    "viewer.css",
+    "molecules.css",
+  ];
   const before = await Promise.all(
     routes.map(async (route) => {
       const r = await fetch(running.info.url + route);
@@ -79,7 +88,7 @@ test("running viewer retains its frontend after plugin cache replacement", async
   }
   assert.equal((await fetch(running.info.url + "not-an-asset")).status, 404);
 });
-test("CLI reuses only the same report and returns its current revision", async (t) => {
+test("Session launcher reuses only the same report and returns its current revision", async (t) => {
   const f = await setup(t),
     running = await startServer(f);
   f.setRunning(running);
@@ -96,22 +105,15 @@ test("CLI reuses only the same report and returns its current revision", async (
   assert.equal(r.status, 200);
   const published = await r.json();
   assert.notEqual(published.revision, running.info.revision);
-  const args = [
-    cli,
-    "launch",
-    "--package",
-    f.packagePath,
-    "--state",
-    f.stateDir,
-  ];
-  const result = JSON.parse((await run(process.execPath, args)).stdout);
+  const args = { package_path: f.packagePath, state_dir: f.stateDir };
+  const result = await openReport(args);
   assert.equal(result.reused, true);
   assert.equal(result.revision, published.revision);
   assert.equal(result.url, running.info.url);
   const other = { ...f.doc, id: "second" };
   await fs.writeFile(f.packagePath, JSON.stringify(other));
-  await assert.rejects(run(process.execPath, args), (e) => {
-    assert.match(e.stderr, /different report/);
+  await assert.rejects(openReport(args), (e) => {
+    assert.match(e.message, /different report/);
     return true;
   });
   assert.equal(
@@ -136,28 +138,21 @@ test("startup metadata failure releases socket and lock and cleans temporary fil
   );
 });
 
-test("failed CLI child startup exits and releases its state lock", async (t) => {
+test("failed viewer child startup exits and releases its state lock", async (t) => {
   const f = await setup(t),
     running = await startServer(f);
   f.setRunning(running);
   const otherState = path.join(f.dir, "occupied-port");
   await assert.rejects(
-    run(
-      process.execPath,
-      [
-        cli,
-        "launch",
-        "--package",
-        f.packagePath,
-        "--state",
-        otherState,
-        "--port",
-        new URL(running.info.url).port,
-      ],
-      { timeout: 5000 },
-    ),
+    openReport({
+      package_path: f.packagePath,
+      state_dir: otherState,
+      port: Number(new URL(running.info.url).port),
+    }),
     (e) => {
-      assert.match(e.stderr, /Viewer exited/);
+      assert.match(e.message, /Viewer startup failed:.*EADDRINUSE/);
+      assert.equal(e.code, "EADDRINUSE");
+      assert.equal(e.syscall, "listen");
       return true;
     },
   );
@@ -166,4 +161,113 @@ test("failed CLI child startup exits and releases its state lock", async (t) => 
     (e) => e.code === "ENOENT",
   );
   assert.equal((await fetch(running.info.url)).status, 200);
+});
+
+test("launcher cleans its temporary input when log creation fails", async (t) => {
+  const f = await setup(t);
+  await fs.mkdir(path.join(f.stateDir, "server.log"), { recursive: true });
+  await assert.rejects(
+    openReport({ package_path: f.packagePath, state_dir: f.stateDir }),
+  );
+  assert.deepEqual(await fs.readdir(f.stateDir), ["server.log"]);
+});
+
+
+test("invalid owner records are actionable and never interpreted as process groups", async (t) => {
+  const f = await setup(t);
+  await fs.mkdir(f.stateDir);
+  const lock = path.join(f.stateDir, "server.lock");
+  for (const owner of ["", "0", "-1", "not-a-pid"]) {
+    await fs.writeFile(lock, owner);
+    await assert.rejects(startServer(f), (e) => e.code === "invalid_viewer_lock" && e.path === lock);
+    assert.equal(await fs.readFile(lock, "utf8"), owner);
+  }
+});
+
+test("report snapshots and access tokens are private on POSIX", { skip: process.platform === "win32" }, async (t) => {
+  const f = await setup(t), running = await startServer(f);
+  f.setRunning(running);
+  for (const file of ["current.json", "server.json", "server.lock"]) {
+    assert.equal((await fs.stat(path.join(f.stateDir, file))).mode & 0o777, 0o600);
+  }
+  assert.equal((await fs.stat(f.stateDir)).mode & 0o777, 0o700);
+});
+
+test("simultaneous report opens converge on one healthy viewer", async (t) => {
+  const f = await setup(t);
+  const results = await Promise.allSettled(Array.from({ length: 6 }, () => openReport({ package_path: f.packagePath, state_dir: f.stateDir })));
+  const opened = results.filter((r) => r.status === "fulfilled").map((r) => r.value);
+  t.after(async () => {
+    for (const url of new Set(opened.map((r) => r.url))) {
+      await fetch(url + "api/stop", { method: "POST", body: "{}" });
+    }
+    for (let i = 0; i < 100; i++) {
+      try { await fs.access(path.join(f.stateDir, "server.lock")); }
+      catch (e) { if (e.code === "ENOENT") break; throw e; }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  });
+  assert.equal(opened.length, 6, results.map((r) => r.reason?.message).join("; "));
+  assert.equal(new Set(opened.map((r) => r.url)).size, 1);
+  assert.equal(opened.filter((r) => !r.reused).length, 1);
+  assert.equal((await fetch(opened[0].url)).status, 200);
+});
+
+
+test("simultaneous stale-lock recovery admits only one writer", async (t) => {
+  const f = await setup(t);
+  await fs.mkdir(f.stateDir);
+  // Obtain a genuine exited PID without relying on a guessed unused number.
+  const { spawn } = await import("node:child_process");
+  const child = spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
+  await new Promise((resolve, reject) => { child.once("exit", resolve); child.once("error", reject); });
+  await fs.writeFile(path.join(f.stateDir, "server.lock"), String(child.pid));
+  const results = await Promise.allSettled(Array.from({ length: 8 }, () => startServer(f)));
+  const running = results.filter((r) => r.status === "fulfilled");
+  for (const r of running) t.after(async () => { r.value.server.close(); await r.value.closed; });
+  assert.equal(running.length, 1);
+  assert.ok(results.filter((r) => r.status === "rejected").every((r) => r.reason.code === "viewer_state_locked"));
+  assert.equal((await fetch(running[0].value.info.url)).status, 200);
+  await assert.rejects(fs.access(path.join(f.stateDir, "server.lock.guard")), (e) => e.code === "ENOENT");
+});
+
+test("interrupted recovery guards are diagnosed without deleting ownership records", async (t) => {
+  const f = await setup(t);
+  await fs.mkdir(f.stateDir);
+  const guard = path.join(f.stateDir, "server.lock.guard");
+  const { spawn } = await import("node:child_process");
+  const child = spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
+  await new Promise((resolve, reject) => { child.once("exit", resolve); child.once("error", reject); });
+  await fs.writeFile(guard, String(child.pid));
+  await assert.rejects(startServer(f), (e) => e.code === "invalid_viewer_lock" && e.path === guard);
+  assert.equal(await fs.readFile(guard, "utf8"), String(child.pid));
+});
+
+test("viewer enforces local origin, host and capability boundaries", async (t) => {
+  const f = await setup(t), running = await startServer(f);
+  f.setRunning(running);
+  const page = await fetch(running.info.url);
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get("referrer-policy"), "no-referrer");
+  assert.match(page.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+  const base = new URL(running.info.url);
+  assert.equal((await fetch(base.origin + "/wrong-token/api/session")).status, 404);
+  const denied = await fetch(running.info.url + "api/publish", {
+    method: "POST",
+    headers: { Origin: "https://example.org", "Content-Type": "application/json" },
+    body: JSON.stringify({ base_revision: running.info.revision, package: { ...f.doc, title: "Forbidden" } }),
+  });
+  assert.equal(denied.status, 400);
+  assert.match((await denied.json()).error, /Cross-origin/);
+  const http = await import("node:http");
+  const hostile = await new Promise((resolve, reject) => {
+    http.get(running.info.url + "api/session", { headers: { Host: "example.org" } }, (res) => {
+      res.resume();
+      res.on("end", () => resolve(res.statusCode));
+    }).on("error", reject);
+  });
+  assert.equal(hostile, 400);
+  const session = await (await fetch(running.info.url + "api/session")).json();
+  assert.equal(session.revision, running.info.revision);
+  assert.equal(session.title, f.doc.title);
 });

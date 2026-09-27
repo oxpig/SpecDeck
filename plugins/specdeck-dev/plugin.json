@@ -1,0 +1,46 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "specdeck-dev",
+  "version": "0.1.0+codex.20260927195356",
+  "description": "Display prepared spectra, SMILES molecules and annotations through a local MCP server, with source provenance and human comments.",
+  "author": {
+    "name": "Nicholas Runcie",
+    "url": "https://github.com/nichrun"
+  },
+  "homepage": "https://github.com/oxpig/SpecDeck2",
+  "repository": "https://github.com/oxpig/SpecDeck2",
+  "keywords": [
+    "spectroscopy",
+    "nmr",
+    "mass-spectrometry",
+    "infrared",
+    "experimental-data",
+    "viewer",
+    "evidence",
+    "codex"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "SpecDeck2 development",
+        "shortDescription": "Interactive spectra and molecules",
+        "longDescription": "Local MCP tools open prepared experimental data, add spectra and SMILES structures, arrange reaction schemes, publish observations and read human comments. Explore zoom, pan, signed contours, integrals and atom-to-spectrum links. Scientific Python preparation runs separately in a pinned environment.",
+        "developerName": "Nicholas Runcie",
+        "category": "Productivity",
+        "capabilities": [
+          "Interactive",
+          "Write"
+        ],
+        "websiteURL": "https://github.com/oxpig/SpecDeck2",
+        "defaultPrompt": [
+          "Open these experimental files in SpecDeck2 before interpreting them.",
+          "Show these SMILES structures and the proposed reaction beside my spectra.",
+          "Read my SpecDeck2 comments and update the marked observations."
+        ],
+        "brandColor": "#0F766E",
+        "composerIcon": "./assets/specdeck-icon.svg",
+        "logo": "./assets/specdeck-icon.svg"
+      }
+    }
+  }
+}

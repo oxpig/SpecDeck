@@ -1,12 +1,12 @@
 # Scientific Python
 
-Use the absolute path to this plugin's CLI, including from an installed cache:
+Use the absolute path to this plugin's scientific launcher, including from an installed cache:
 
 ```sh
-node <plugin-root>/scripts/specdeck.mjs python prepare.py --input /path/to/data
-node <plugin-root>/scripts/specdeck.mjs python -c 'import numpy, scipy, nmrglue, nmrespy; from rdkit import Chem'
-node <plugin-root>/scripts/specdeck.mjs runtime setup
-node <plugin-root>/scripts/specdeck.mjs runtime doctor
+node <plugin-root>/scripts/science.mjs python prepare.py --input /path/to/data
+node <plugin-root>/scripts/science.mjs python -c 'import numpy, scipy, nmrglue, nmrespy; from rdkit import Chem'
+node <plugin-root>/scripts/science.mjs runtime setup
+node <plugin-root>/scripts/science.mjs runtime doctor
 ```
 
 `python` automatically prepares the locked runtime before executing ordinary Python arguments. It preserves the working directory, stdin, stdout, stderr and exit status; `python -- ...` is also accepted. Quote paths containing spaces. Use this for preparation, analysis and plotting with the supplied libraries. No activation, global Python, old SpecDeck installation, pip or npm installation is needed.
@@ -14,6 +14,8 @@ node <plugin-root>/scripts/specdeck.mjs runtime doctor
 The plugin ships exact Python/package versions and wheel hashes in `runtime/`. NumPy, SciPy, NMRGlue, NMR-ESPy (`import nmrespy`), RDKit and Matplotlib are supplied, including their locked dependencies. This provides tools, not a required scientific algorithm. Run custom scripts and choose processing, fitting and integration methods appropriate to the experiment. Report those choices with the data. Additional specialist software may use a separate explicit environment; do not change packages inside the managed environment or silently substitute its numerical stack.
 
 ## Provisioning and diagnosis
+
+MCP tools only use an already prepared runtime. On `runtime_unavailable`, execute the returned `setup_command` using the host execution tool, then retry the tool; setup remains subject to the host’s normal permissions. This keeps cold dependency downloads outside MCP call deadlines.
 
 Plugin download alone does not execute the installer. The first `python` invocation provisions it; `runtime setup` can prepare it in advance. Node 20+ and system `tar` are required. Setup downloads a checksum-verified pinned uv, managed CPython, and the locked packages into a user-owned directory. It does not change shell profiles, system Python or the original SpecDeck runtime. A full scientific check must pass before activation. A running Python process keeps its environment when another one is prepared.
 

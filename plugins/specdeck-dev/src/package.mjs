@@ -2,6 +2,13 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
 import { measureIntegrals } from "../web/integration.mjs";
+import {
+  loadMolecules,
+  isMolecularView,
+  moleculeIDs,
+  validateMolecularView,
+  validateTargets,
+} from "./molecules.mjs";
 import { resolveView } from "./presentation.mjs";
 
 export const hash = (value) =>
@@ -9,7 +16,7 @@ export const hash = (value) =>
 export function requireValue(ok, message) {
   if (!ok) throw new Error(message);
 }
-const idOK = (id) => typeof id === "string" && /^[\w.-]+$/.test(id);
+const idOK = (id) => typeof id === "string" && /^(?!\.{1,2}$)[\w.-]+$/.test(id);
 function unique(items, label) {
   requireValue(Array.isArray(items), `${label} must be an array`);
   const seen = new Set();
@@ -42,7 +49,10 @@ async function readArray(value, base, field) {
   const filename = await fs.realpath(path.resolve(base, value.file));
   const relative = path.relative(base, filename);
   requireValue(
-    relative && relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative),
+    relative &&
+      relative !== ".." &&
+      !relative.startsWith(".." + path.sep) &&
+      !path.isAbsolute(relative),
     `${field}: array file must stay inside package directory`,
   );
   requireValue(
@@ -200,12 +210,14 @@ function validateView(v, datasets) {
     `${v.id}: series required`,
   );
   for (const s of v.series) {
-    requireValue(s && typeof s === "object", `${v.id}: series entries must be objects`);
+    requireValue(
+      s && typeof s === "object",
+      `${v.id}: series entries must be objects`,
+    );
     const d = datasets.get(s.dataset_id);
     requireValue(
       d &&
-        d.kind ===
-          (["contour", "heatmap"].includes(v.kind) ? "grid" : "trace"),
+        d.kind === (["contour", "heatmap"].includes(v.kind) ? "grid" : "trace"),
       `${v.id}: series dataset incompatible with plot type`,
     );
   }
@@ -218,15 +230,22 @@ function validateView(v, datasets) {
     `${v.id}: navigation must be x or xy`,
   );
   requireValue(
-    v.contour_levels === undefined || (v.kind === "contour" &&
-      Array.isArray(v.contour_levels) && v.contour_levels.length > 0 &&
-      v.contour_levels.every(Number.isFinite)),
+    v.contour_levels === undefined ||
+      (v.kind === "contour" &&
+        Array.isArray(v.contour_levels) &&
+        v.contour_levels.length > 0 &&
+        v.contour_levels.every(Number.isFinite)),
     `${v.id}: contour_levels requires a nonempty finite array on a contour view`,
   );
   for (const a of ["x", "y"]) {
-    requireValue(v[a] === undefined || (v[a] && typeof v[a] === "object" && !Array.isArray(v[a])), `${v.id}: ${a} settings must be an object`);
     requireValue(
-      v[a]?.include_zero === undefined || typeof v[a].include_zero === "boolean",
+      v[a] === undefined ||
+        (v[a] && typeof v[a] === "object" && !Array.isArray(v[a])),
+      `${v.id}: ${a} settings must be an object`,
+    );
+    requireValue(
+      v[a]?.include_zero === undefined ||
+        typeof v[a].include_zero === "boolean",
       `${v.id}: ${a}.include_zero must be boolean`,
     );
     requireValue(
@@ -262,8 +281,17 @@ export async function loadPackage(filename) {
   filename = await fs.realpath(filename);
   const base = path.dirname(filename);
   const raw = await fs.readFile(filename, "utf8");
-  const doc = JSON.parse(raw);
-  requireValue(doc && typeof doc === "object" && !Array.isArray(doc), "Package must be a JSON object");
+  return loadDocument(JSON.parse(raw), { base, filename, raw });
+}
+
+export async function loadDocument(
+  doc,
+  { base = process.cwd(), filename = null, raw = JSON.stringify(doc) } = {},
+) {
+  requireValue(
+    doc && typeof doc === "object" && !Array.isArray(doc),
+    "Package must be a JSON object",
+  );
   requireValue(
     doc.format === "specdeck-viewer-v1",
     "format must be specdeck-viewer-v1",
@@ -274,25 +302,55 @@ export async function loadPackage(filename) {
     "Package title required",
   );
   const sources = unique(doc.sources ?? [], "sources");
-  unique(doc.datasets, "datasets");
-  unique(doc.views, "views");
+  unique(doc.datasets ?? [], "datasets");
+  unique(doc.views ?? [], "views");
   unique(doc.annotations ?? [], "annotations");
-  requireValue(doc.views.length > 0, "At least one view is required");
+  const molecules = await loadMolecules(doc.molecules);
+  const requestedViews = [...(doc.views ?? [])];
+  if (molecules.size && !requestedViews.some(isMolecularView)) {
+    let id = "molecules";
+    while (requestedViews.some((v) => v.id === id)) id += "-overview";
+    requestedViews.push({
+      id,
+      kind: "molecules",
+      label: "Molecules",
+      molecule_ids: [...molecules.keys()],
+    });
+  }
+  requireValue(
+    requestedViews.length > 0,
+    "At least one view or molecule is required",
+  );
   const datasets = new Map();
-  for (const record of doc.datasets)
+  for (const record of doc.datasets ?? [])
     datasets.set(record.id, await loadDataset(record, sources, doc, base));
-  for (const view of doc.views) validateView(view, datasets);
-  const views = doc.views.map((v) => resolveView(v, datasets));
+  for (const view of requestedViews) {
+    requireValue(
+      typeof view.label === "string" && view.label.trim(),
+      view.id + ": a tab label is required",
+    );
+    if (isMolecularView(view)) validateMolecularView(view, molecules);
+    else {
+      validateView(view, datasets);
+      if (view.molecule_ids !== undefined)
+        moleculeIDs(view.molecule_ids, molecules, view.id, true);
+    }
+  }
+  const views = requestedViews.map((v) =>
+    isMolecularView(v) ? v : resolveView(v, datasets),
+  );
   for (const a of doc.annotations ?? []) {
     requireValue(
       typeof a.text === "string" && a.text.trim(),
       "Annotation text required",
     );
     validateAnchor(a.anchor, datasets);
+    validateTargets(a.targets, molecules);
   }
   const integrals = measureIntegrals(doc.annotations ?? [], datasets);
   return {
     integrals,
+    molecules,
     filename,
     doc,
     views,
@@ -306,7 +364,10 @@ export function summary(pkg) {
   return {
     ...pkg.doc,
     views: pkg.views,
-    integrals: [...pkg.integrals.values()].map(({ x, cumulative, absoluteArea, ...result }) => result),
+    molecules: Object.fromEntries(pkg.molecules),
+    integrals: [...pkg.integrals.values()].map(
+      ({ x, cumulative, absoluteArea, ...result }) => result,
+    ),
     revision: pkg.revision,
     datasets: [...pkg.datasets.values()].map(({ data, ...d }) => ({
       ...d,
@@ -314,5 +375,32 @@ export function summary(pkg) {
         Object.entries(data).map(([k, a]) => [k, a.length]),
       ),
     })),
+  };
+}
+
+// Resolve only numerical file inputs. Vendor files remain provenance, never executed.
+export async function resolveDatasetFiles(records, base) {
+  const directory = await fs.realpath(base);
+  return Promise.all(
+    records.map(async (record) => ({
+      ...record,
+      data: Object.fromEntries(
+        await Promise.all(
+          Object.entries(record.data ?? {}).map(async ([key, value]) => [
+            key,
+            await readArray(value, directory, record.id + "." + key),
+          ]),
+        ),
+      ),
+    })),
+  );
+}
+
+export function materializedDocument(pkg) {
+  return {
+    ...pkg.doc,
+    datasets: [...pkg.datasets.values()].map(
+      ({ bounds, fingerprint, ...d }) => d,
+    ),
   };
 }

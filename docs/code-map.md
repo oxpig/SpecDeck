@@ -1,14 +1,26 @@
 # Runtime code map
 
-The product is in plugins/specdeck-dev. Node's standard library is sufficient for the viewer; scientific Python is provisioned separately; the browser uses native ES modules without a build step.
+The product is in plugins/specdeck-dev. The official MCP SDK is bundled for agent transport; the viewer uses Node standard libraries; scientific Python is provisioned separately; the browser uses native ES modules without a build step.
 
 | File | Responsibility |
 | --- | --- |
-| scripts/specdeck.mjs | CLI arguments, launch/reuse, inspection and publication |
+| src/mcp-launch.mjs | Snapshot the running implementation before loading the MCP server; survive cache removal |
+| src/preparation.mjs, readers/ | Explicit dataset decoding, per-source outcomes, common document assembly |
+| src/mcp.mjs, mcp-server.mjs | Focused MCP tools/resources and generated SDK bundle |
+| src/viewer-client.mjs, viewer-process.mjs | Local transport client and detached viewer lifecycle |
+| src/report-operations.mjs | Targeted edits and model-facing metadata |
+| scripts/science.mjs | External scientific Python and runtime management |
+| src/ready-runtime.mjs | Offline runtime admission for MCP workers; actionable external setup command |
 | src/science-runtime.mjs | Isolated Python provisioning, verified activation, repair and process execution |
 | runtime/ | Exact dependency lock, bootstrap hashes and independent scientific checks |
 | src/package.mjs | Array-file loading, dataset validation, view validation, anchors and metadata projection |
+| src/molecules.mjs, draw_molecules.py | SMILES validation, cached RDKit drawings, stable atom IDs and reference validation |
+| web/molecules.mjs, molecules.css | Compact selector, collections, reaction rows and atom/evidence selection |
+| web/molecule-stage.mjs | Molecular camera and pointer handling; exposes fit/zoom to the shared toolbar |
+| web/paged-panel.mjs | Fixed-height details, with CSS text fragmentation and page controls instead of scrolling |
 | src/presentation.mjs | Resolve optional display settings from axis quantities |
+| src/paths.mjs | Shared platform application-data defaults; component overrides remain independent |
+| src/session-lock.mjs | Guarded session ownership and stale-owner recovery |
 | src/server.mjs | Local HTTP routes, serialized writes, atomic persistence and session ownership |
 | web/data-loader.mjs | Decode little-endian arrays, cancel superseded selections, cache complete datasets by report revision |
 | web/geometry.mjs | Coordinate transforms, trace reduction, contours and selection geometry |
@@ -23,6 +35,24 @@ The dataset loader owns its cache and request cancellation. A view change cancel
 
 The server snapshots its frontend assets on startup so an installed-plugin cache update cannot break an existing session. Add new browser modules to that asset list and to the cache-replacement regression test. Restart the server for code updates; publish for data updates.
 
-Human comments retain dataset fingerprints across publication and restart. Original experimental files are provenance inputs, not files the viewer rewrites. Browser-only hover, windows and display gain are transient state. A new report revision clears display windows and gains. X-only point annotations with no signal sample at their nearest coordinate are marked at the plot edge; no zero intensity is invented.
+Human comments retain dataset or molecule fingerprints across publication and restart. Molecular anchors name a molecule and optionally atom IDs; spectral anchors retain their original coordinate contract. Both use the same comment persistence and editing routes. Original experimental files are provenance inputs, not files the viewer rewrites. Browser-only hover, windows and display gain are transient state. A new report revision clears display windows and gains. X-only point annotations with no signal sample at their nearest coordinate are marked at the plot edge; no zero intensity is invented.
 
-Tests are grouped by package/geometry behaviour, axis conventions, integration, asynchronous dataset loading and server/CLI lifecycle. Run node --test tests/*.test.mjs, then browser-check affected interactions on real data. The refactor regression suite includes stale successes and failures, revision cache invalidation, corrupt transport values, valid hidden filenames, and symlink containment.
+Tests are grouped by package/geometry behaviour, axis conventions, integration, asynchronous dataset loading and server/MCP lifecycle. Run `npm test` with the prepared scientific runtime, then browser-check affected interactions on real data. The refactor regression suite includes stale successes and failures, revision cache invalidation, corrupt transport values, valid hidden filenames, and symlink containment.
+
+Molecule records are keyed by ID and reused by collection/scheme views. RDKit generates atom hit coordinates and SVG together from the input SMILES. Optional annotation targets link spectra to molecule/atom IDs; no chemical assignments are inferred. Live publication rejects changed SMILES under an existing molecule ID to prevent atom references moving silently. Run `node --test tests/molecules.integration.mjs` with the prepared scientific runtime and local socket permission to test depiction and publication.
+
+All tabs share the toolbar in `index.html` and the `.canvas-wrap` positioning context. `app.mjs` routes its actions to either the spectral renderer or molecular stage; renderers do not create their own buttons. The eye controls authored annotations and human comment markers. The pencil selects a spectral coordinate or a molecular target, with one shared comment editor and edit/delete controls.
+
+MCP and browser requests converge on one serialized report publication path. Upserts preserve unrelated records; final validation protects atom/coordinate references and human comments. Mutations require the inspected revision. Accepted reports freeze array files into a self-contained snapshot, including initial open. MCP disconnection does not close the detached viewer.
+
+Portable plugin.json discovers mcp.json and skills/. Build the committed SDK bundle with npm run build:mcp; dependencies and third-party notices are pinned. No scientific execution tools are exposed through MCP.
+
+MCP initialization advertises the solid diamond through `serverInfo.icons` as an embedded PNG from `assets/specdeck-icon.png` (128 × 128, rendered from the adjacent SVG). Plugin manifests retain that SVG for `composerIcon` and `logo`. Keep both assets visually identical when updating the brand; no hosted icon URL or per-tool override is needed.
+
+Native preparation uses the shared array/view contract and writes unique float64 array files. The Bruker reader consumes one selected processed directory, never an archive or experiment tree. Unsupported and failed sources have explicit outcomes; only validated successes enter the prepared document. Neither this layer nor its tool manages viewer state. Agent-authored processing remains external.
+
+MCP startup snapshots packaged src, web, runtime, assets, skills and scripts into a content-addressed application-data directory before importing the server. It never deletes previous snapshots while they may be in use. The copied interpreter definition and reader/renderer files therefore survive installed-cache removal. Child startup errors are returned through IPC. A regression test deletes the original plugin after initialization, then prepares data and launches a new viewer.
+
+Session acquisition uses a short exclusive guard around reading, reclaiming and creating the owner lock. A dead owner can be recovered automatically; an interrupted recovery guard is reported with its path and requires checking that no opener is active before removal. Concurrent openers wait for the winning viewer to finish startup. New POSIX session directories use mode 0700 and persisted JSON/locks use mode 0600.
+
+`npm run check:package` verifies the shipped MCP bundle and third-party notices against source without writing. `scripts/test.mjs` supplies explicit test paths across shells. The manual-only GitHub verification workflow exercises the configured platform matrix with runtime provisioning followed by offline tests.

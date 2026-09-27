@@ -6,6 +6,7 @@
     <title>SpecDeck</title>
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="viewer.css" />
+    <link rel="stylesheet" href="molecules.css" />
   </head>
   <body class="spectrum-view-active">
     <div class="app-shell">
@@ -15,7 +16,7 @@
             id="spectraList"
             class="spectra-list"
             role="tablist"
-            aria-label="Spectra"
+            aria-label="Views"
           ></div>
         </header>
         <div class="viewer-layout">
@@ -57,6 +58,7 @@
                 id="annotationVisibilityButton"
                 class="plot-nav-button plot-visibility-button"
                 aria-label="Hide annotations"
+                aria-pressed="true"
                 title="Show / hide annotations"
               >
                 <svg
@@ -95,13 +97,21 @@
               >
                 −
               </button>
+              <section
+                id="molecularView"
+                aria-label="Molecular overview"
+                hidden
+              ></section>
               <canvas
                 id="plotCanvas"
                 tabindex="0"
                 aria-label="Spectrum: drag to zoom, shift-drag to pan, Ctrl-wheel to zoom"
               ></canvas>
               <div id="commentGuide" hidden aria-hidden="true">
-                <svg><path id="commentGuideLines"/><circle id="commentGuidePoint" r="2.8"/></svg>
+                <svg>
+                  <path id="commentGuideLines" />
+                  <circle id="commentGuidePoint" r="2.8" />
+                </svg>
                 <div id="commentGuideLabel"></div>
               </div>
               <div id="plotStatus" role="status"></div>
@@ -113,6 +123,11 @@
             </div>
           </section>
           <aside class="annotation-panel" aria-label="Evidence and comments">
+            <section
+              id="moleculePanel"
+              aria-label="Molecular structure"
+              hidden
+            ></section>
             <div id="annotationList" class="annotation-list"></div>
             <form id="commentComposer" class="comment-composer" hidden>
               <label class="comment-target-title" for="commentBox"

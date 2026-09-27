@@ -2,14 +2,16 @@
 
 SpecDeck ships a small runtime definition and a first-use provisioner, rather than
 committing platform-specific Python installations into its plugin. The Node viewer
-remains independent. Scientific scripts run through the same plugin-local CLI:
+remains independent. Scientific scripts run through the separate plugin-local scientific launcher:
 
 ```sh
-node plugins/specdeck-dev/scripts/specdeck.mjs python prepare.py
-node plugins/specdeck-dev/scripts/specdeck.mjs runtime setup
-node plugins/specdeck-dev/scripts/specdeck.mjs runtime doctor
-node plugins/specdeck-dev/scripts/specdeck.mjs runtime repair
+node plugins/specdeck-dev/scripts/science.mjs python prepare.py
+node plugins/specdeck-dev/scripts/science.mjs runtime setup
+node plugins/specdeck-dev/scripts/science.mjs runtime doctor
+node plugins/specdeck-dev/scripts/science.mjs runtime repair
 ```
+
+Native `prepare_spectra` and molecule rendering use the prepared runtime through fixed packaged workers; MCP does not expose arbitrary Python execution.
 
 The first `python` command installs automatically when necessary. `setup` prepares
 it explicitly. `doctor` checks an existing runtime without downloading; `repair`
@@ -73,12 +75,17 @@ See the [agent runtime reference](../plugins/specdeck-dev/skills/view-spectral-d
 for storage, custom location, offline operation and additional specialist software.
 Libraries and downloaded tools retain their own upstream licenses and notices.
 
+## MCP execution boundary
+
+Native preparation and molecule depiction require a ready runtime and never install dependencies inside an MCP request. Missing or unhealthy runtimes return `runtime_unavailable` with a structured external `setup_command`. The agent runs that command with host execution permissions, then retries. A prepared environment is verified before use.
+
 ## Platform verification
 
 | Target | Bootstrap prerequisites | Native verification in this change |
 | --- | --- | --- |
 | Apple Silicon macOS | macOS 12+, Node 20+, system tar | Cold install, science checks and CLI integration passed |
-| Linux x64 / arm64 | glibc 2.28+, Node 20+, tar | Release archives configured; native execution not yet tested |
+| Linux arm64 | glibc 2.28+, Node 20+, tar | Docker runtime doctor, offline native reading and Luna viewer trials passed using a preprovisioned runtime |
+| Linux x64 | glibc 2.28+, Node 20+, tar | Release archives configured; native execution not yet tested |
 | Windows x64 | Windows 10/11, Node 20+, tar.exe | Release archive configured; native execution not yet tested |
 
 The pinned scientific stack has wheels for these targets. An unsupported platform
