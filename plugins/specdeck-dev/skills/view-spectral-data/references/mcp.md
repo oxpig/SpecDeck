@@ -52,7 +52,7 @@ Updates return current metadata and a new `revision`. A stale revision or invali
 
 `remove_records` accepts `remove` with optional `sources`, `datasets`, `molecules`, `views`, and `annotations` ID arrays. Related records can be removed together, but dangling references and orphaned human comments are rejected. Human comment edits/deletions remain human browser actions.
 
-`close_viewer` stops the local HTTP server without deleting accepted report data or comments. MCP disconnection does not stop an open viewer. Reopening returns a new URL when the HTTP server has restarted.
+`close_viewer` stops the local HTTP server without deleting accepted report data, comments or saved drafts. Loaded browser pages keep their viewer alive, including background tabs; MCP disconnection does not close them. After the last page disconnects, the viewer finishes in-flight work and stops after a 90-second reconnection grace period. A viewer that is never opened stops after ten minutes without requests. There is no reading/inactivity limit on connected pages. Reopening a stopped report returns a new URL; reuse its state directory and saved current.json. Drafts are private, unsubmitted human text, separate from comments and scientific evidence.
 
 ## Scientific preparation
 

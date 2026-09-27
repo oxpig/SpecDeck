@@ -8,6 +8,7 @@ export function errorDetails(error) {
     EROFS: "The destination is read-only. Select a writable output/state directory, separate from the original data.",
     EADDRINUSE: "The localhost port is occupied. Reopen with the open_report tool, which selects an available port automatically.",
     ECONNREFUSED: "Reopen the saved report with open_report and use its returned URL. Reuse the existing state_dir to retain accepted data and comments.",
+    viewer_closing: "Wait for the viewer to finish closing, then reopen with open_report using the same state_dir.",
     viewer_startup_timeout: "Inspect the indicated server log for the startup cause before retrying.",
     viewer_exited: "Inspect the indicated server log for the startup cause before retrying.",
   }[code];

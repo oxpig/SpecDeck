@@ -1,3 +1,4 @@
+import { createViewerSession } from "./viewer-session.mjs";
 import { createPagedPanel } from "./paged-panel.mjs";
 import {
   createMoleculeViewer,
@@ -33,6 +34,11 @@ import {
 const $ = (id) => document.getElementById(id),
   canvas = $("plotCanvas"),
   ctx = canvas.getContext("2d");
+let viewerSession;
+function draftSnapshot() {
+  if (!state.comment || !$("commentBox").value) return null;
+  return { text: $("commentBox").value, view_id: state.view.id, anchor: state.pending, editing: state.editing };
+}
 const state = {
   session: null,
   view: null,
@@ -210,6 +216,8 @@ function renderTabs() {
   }
 }
 async function select(id) {
+  if (draftSnapshot()) await viewerSession?.save();
+  setComment(false);
   const generation = ++state.generation;
   dataLoader.cancel();
   state.view = state.session.views.find((v) => v.id === id);
@@ -220,7 +228,6 @@ async function select(id) {
   state.pending = null;
   state.selected = null;
   state.drag = null;
-  setComment(false);
   document.body.classList.toggle(
     "molecular-view-active",
     isMolecularView(state.view),
@@ -914,6 +921,7 @@ function drawNow() {
   renderCommentGuide();
 }
 function setComment(on) {
+  if (!on && draftSnapshot()) void viewerSession?.save();
   state.comment = on;
   setHover(null);
   $("annotationTooltip").hidden = true;
@@ -952,13 +960,16 @@ function composer() {
     : isMolecularView(state.view)
       ? "Select an atom, or select a molecule name to comment on the whole structure."
       : "Click a point or drag a region on the spectrum.";
+  if (draftSnapshot()) void viewerSession?.save();
 }
+$("commentBox").oninput = () => { void viewerSession?.save(); };
 $("commentSeries").onchange = () => {
   setHover(null);
   if (state.pending) {
     state.pending = null;
     $("commentTarget").textContent =
       "Channel changed. Select a point or region on that trace.";
+    void viewerSession?.save();
     draw();
   }
 };
@@ -981,14 +992,27 @@ $("commentComposer").onsubmit = async (e) => {
         text: $("commentBox").value,
       });
     state.session.comments = await api("comments");
+    await viewerSession?.clear();
+    $("commentBox").value = "";
     setComment(false);
     renderInspector();
   } catch (err) {
     fail(err);
   }
 };
-$("cancelComment").onclick = () => setComment(false);
-$("commentModeButton").onclick = () => setComment(!state.comment);
+$("cancelComment").onclick = async () => {
+  try {
+    await viewerSession?.clear();
+    $("commentBox").value = "";
+    setComment(false);
+  } catch (e) { fail(e); }
+};
+$("commentModeButton").onclick = async () => {
+  try {
+    if (state.comment) setComment(false);
+    else if (!(await viewerSession?.restore())) setComment(true);
+  } catch (e) { fail(e); }
+};
 $("resetViewButton").onclick = reset;
 $("annotationVisibilityButton").onclick = () => {
   state.visible = !state.visible;
@@ -1395,7 +1419,25 @@ async function refresh() {
     draw();
   }
 }
+viewerSession = createViewerSession({
+  request: api,
+  snapshot: draftSnapshot,
+  status: (message) => { $("draftStatus").textContent = message; },
+  error: fail,
+  restore: async (draft) => {
+    if (!state.session) return;
+    const view = state.session.views.find(v => v.id === draft.view_id);
+    if (view && view.id !== state.view?.id) await select(view.id);
+    state.pending = view ? draft.anchor : null;
+    state.editing = view ? draft.editing : null;
+    setComment(true);
+    $("commentBox").value = draft.text;
+    composer();
+    draw();
+  },
+});
 await refresh().catch(fail);
+void viewerSession.start().catch(fail);
 let refreshing = false;
 setInterval(async () => {
   if (refreshing || document.hidden) return;

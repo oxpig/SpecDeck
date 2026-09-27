@@ -9,7 +9,7 @@ try {
   });
   process.send?.(running.info);
   for (const signal of ["SIGINT", "SIGTERM"])
-    process.on(signal, () => running.server.close());
+    process.on(signal, () => running.shutdown());
 } catch (error) {
   process.send?.({ ...errorDetails(error), syscall: error.syscall });
   console.error(error.stack);

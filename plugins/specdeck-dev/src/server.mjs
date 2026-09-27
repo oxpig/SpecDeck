@@ -1,3 +1,5 @@
+import { createViewerLifecycle } from "./viewer-lifecycle.mjs";
+import { createCommentDrafts } from "./comment-drafts.mjs";
 import { errorDetails } from "./errors.mjs";
 import { acquireSessionLock } from "./session-lock.mjs";
 import { checkMoleculeIdentity, validateTargets } from "./molecules.mjs";
@@ -64,7 +66,7 @@ function checkComments(comments, pkg) {
     }
   }
 }
-export async function startServer({ packagePath, stateDir, port = 0 }) {
+export async function startServer({ packagePath, stateDir, port = 0, lifecycleOptions = {} }) {
   // A plugin update may remove the running version's cache directory.
   // Keep the small frontend bundle with this server's code for its lifetime.
   const assets = new Map(
@@ -72,6 +74,7 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
       Object.entries({
         "/": "index.html",
         "/app.mjs": "app.mjs",
+        "/viewer-session.mjs": "viewer-session.mjs",
         "/geometry.mjs": "geometry.mjs",
         "/data-loader.mjs": "data-loader.mjs",
         "/integration.mjs": "integration.mjs",
@@ -96,7 +99,7 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
   );
   await fs.mkdir(stateDir, { recursive: true, mode: 0o700 });
   const releaseLock = await acquireSessionLock(stateDir);
-  let pkg, comments;
+  let pkg, comments, draftRecords;
   try {
     const saved = await readJSON(path.join(stateDir, "current.json"), null);
     if (saved) {
@@ -111,6 +114,7 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
     );
     comments = await readJSON(path.join(stateDir, "comments.json"), []);
     checkComments(comments, pkg);
+    draftRecords = await readJSON(path.join(stateDir, "drafts.json"), {});
   } catch (e) {
     await releaseLock();
     throw e;
@@ -134,8 +138,20 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
     }
     return JSON.parse(Buffer.concat(parts).toString() || "{}");
   }
+  const lifecycle = createViewerLifecycle({ ...lifecycleOptions, stop: () => server.close() });
+  const drafts = createCommentDrafts({
+    records: draftRecords,
+    persist: (value) => atomic(path.join(stateDir, "drafts.json"), value),
+    connected: (id) => lifecycle.hasClient(id),
+    identity: (anchor) => commentIdentity(anchor, pkg),
+    validEdit: (id) => comments.some(c => c.id === id),
+  });
   const server = http.createServer(async (req, res) => {
     res.setHeader("Referrer-Policy", "no-referrer");
+    res.once("finish", () => {
+      // A presence stream can finish just after server.close() scans idle sockets.
+      if (lifecycle.stopping) setImmediate(() => server.closeIdleConnections());
+    });
     const json = (code, v) => {
       res.writeHead(code, {
         "Content-Type": "application/json",
@@ -144,6 +160,7 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
       });
       res.end(JSON.stringify(v));
     };
+    let finish;
     try {
       requireValue(req.headers.host === new URL(origin).host, "Invalid host");
       requireValue(
@@ -154,6 +171,21 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
       if (!url.pathname.startsWith(prefix + "/"))
         return json(404, { error: "Unknown session" });
       const route = url.pathname.slice(prefix.length);
+      if (lifecycle.stopping) return json(503, { error: "Viewer is closing; reopen the saved report", code: "viewer_closing" });
+      finish = lifecycle.begin();
+      if (req.method === "GET" && route === "/api/presence") {
+        const client = url.searchParams.get("client");
+        requireValue(/^[a-f0-9-]{36}$/.test(client ?? ""), "Invalid viewer client ID");
+        lifecycle.attach(client, res);
+        return;
+      }
+      if (["GET", "POST"].includes(req.method) && route === "/api/draft") {
+        const client = url.searchParams.get("client");
+        requireValue(lifecycle.knowsClient(client), "Draft access requires an attached viewer");
+        if (req.method === "GET") return await serial(() => json(200, drafts.read(client)));
+        const value = await body(req);
+        return await serial(async () => json(200, await drafts.write(client, value)));
+      }
       if (req.method === "GET" && route === "/api/session")
         return json(200, { ...summary(pkg), comments });
       if (req.method === "GET" && route === "/api/inspect")
@@ -283,7 +315,7 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
       }
       if (req.method === "POST" && route === "/api/stop") {
         json(200, { ok: true });
-        setTimeout(() => server.close(), 20);
+        lifecycle.shutdown();
         return;
       }
       if (req.method === "GET") {
@@ -304,6 +336,8 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
     } catch (e) {
       if (!res.headersSent) json(400, errorDetails(e));
       else res.end();
+    } finally {
+      finish?.();
     }
   });
   try {
@@ -325,6 +359,7 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
   };
   const closed = new Promise((resolve, reject) => {
     server.once("close", () => {
+      lifecycle.dispose();
       releaseLock().then(resolve, reject);
     });
   });
@@ -348,5 +383,6 @@ export async function startServer({ packagePath, stateDir, port = 0 }) {
     await closed;
     throw error;
   }
-  return { server, info, closed };
+  lifecycle.start();
+  return { server, info, closed, shutdown: () => lifecycle.shutdown() };
 }
