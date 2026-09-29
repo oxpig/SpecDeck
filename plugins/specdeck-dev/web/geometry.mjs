@@ -356,3 +356,72 @@ export function createTracePointIndex(data, project) {
     return best ? { x: [data.x[best.i]], y: [data.y[best.i]] } : null;
   };
 }
+
+
+// SpecDeck1 palette, CSS-pixel radii and opacity, shared by all spectral markers.
+export function annotationAppearance(marker, selected = false) {
+  return { color: marker?.tone === "warning" ? "#dc2626" : "#0f766e",
+    radius: selected ? 7 : 5.5, opacity: 1 };
+}
+
+// Labels sit above the visible curve. Hide only when no non-overlapping slot fits.
+export function integralLabelBox(points, left, right, width, rect, occupied = []) {
+  const visible = points.filter(p => p.x >= rect.left && p.x <= rect.left + rect.width);
+  if (!visible.length || width > rect.width - 8) return null;
+  const top = visible.reduce((value, p) => Math.min(value, p.y), Infinity);
+  const center = clamp((left + right) / 2, rect.left + width / 2 + 4, rect.left + rect.width - width / 2 - 4);
+  for (let y = top - 24; y >= rect.top + 4; y -= 18) {
+    const box = {left: center - width / 2, top:y, width, height:16};
+    if (!occupied.some(b => b && box.left < b.left + b.width + 4 && box.left + box.width > b.left - 4 && box.top < b.top + b.height + 2 && box.top + box.height > b.top - 2)) return box;
+  }
+  return null;
+}
+
+// Match the installed SpecDeck1 marker, including its non-colour warning cue.
+export function drawDiamondMarker(ctx, point, marker, selected = false, color) {
+  const style = annotationAppearance(marker, selected), r = style.radius;
+  ctx.save();
+  ctx.globalAlpha = style.opacity;
+  ctx.fillStyle = marker?.tone === "warning" ? style.color : (color ?? style.color);
+  ctx.translate(point.x, point.y);
+  ctx.beginPath();
+  ctx.moveTo(0, -r); ctx.lineTo(r, 0); ctx.lineTo(0, r); ctx.lineTo(-r, 0);
+  ctx.closePath(); ctx.fill();
+  if (marker?.tone === "warning") {
+    ctx.rotate(-Math.PI / 4);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(-0.44 * r, -0.11 * r, 0.88 * r, 0.22 * r);
+  }
+  ctx.restore();
+}
+
+// Selection is a display overlay only; source bounds and marker hit targets stay intact.
+export function annotationSelectionShape(anchor, grid, project, rect) {
+  const c = anchor.coordinates, x = c.x.map(v => project(v, "x"));
+  if (!x.every(Number.isFinite)) return null;
+  const width = Math.max(Math.abs(x.at(-1) - x[0]), 8 * 1.35);
+  const left = (x[0] + x.at(-1)) / 2 - width / 2;
+  if (!grid) return {kind: "rect", left, top: rect.top, width, height: rect.height};
+  const y = c.y?.map(v => project(v, "y"));
+  if (!y?.every(Number.isFinite)) return null;
+  if (anchor.kind === "point") return {kind: "halo", x: x[0], y: y[0]};
+  return {kind: "rect", left, top: Math.min(...y), width, height: Math.max(1, Math.abs(y.at(-1) - y[0]))};
+}
+
+export function drawAnnotationSelection(ctx, shape, color) {
+  if (!shape) return;
+  ctx.save();
+  ctx.fillStyle = color;
+  // Original region fill is painted twice at alpha .12 (effective alpha .2256).
+  ctx.globalAlpha = shape.kind === "halo" ? .24 : .2256;
+  if (shape.kind === "rect") ctx.fillRect(shape.left, shape.top, shape.width, shape.height);
+  else {
+    ctx.translate(shape.x, shape.y);
+    ctx.beginPath();
+    for (const r of [12.5, 7]) {
+      ctx.moveTo(0, -r); ctx.lineTo(r, 0); ctx.lineTo(0, r); ctx.lineTo(-r, 0); ctx.closePath();
+    }
+    ctx.fill("evenodd");
+  }
+  ctx.restore();
+}

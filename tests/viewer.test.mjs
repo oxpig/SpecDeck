@@ -533,3 +533,81 @@ test("integral hit index agrees with all-segment distance without changing the c
     assert.deepEqual(points,before);
   }
 });
+
+
+test("warning markers retain SpecDeck1 colour and dimensions without changing evidence", async t => {
+  const { annotationAppearance } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  assert.deepEqual(annotationAppearance(), {color:"#0f766e",radius:5.5,opacity:1});
+  assert.deepEqual(annotationAppearance({tone:"warning"}), {color:"#dc2626",radius:5.5,opacity:1});
+  assert.deepEqual(annotationAppearance({tone:"warning"},true), {color:"#dc2626",radius:7,opacity:1});
+  const doc=template();
+  const anchor={dataset_id:"trace",kind:"point",coordinates:{x:[1]}};
+  doc.annotations=[{id:"warning",text:"Solvent contribution",anchor,marker:{tone:"warning",placement:"below"}}];
+  const f=await fixture(t,doc), pkg=await loadPackage(f.filename);
+  assert.deepEqual(pkg.doc.annotations[0].anchor,anchor);
+  assert.deepEqual(pkg.doc.annotations[0].marker,doc.annotations[0].marker);
+  doc.annotations[0].marker.tone="invented";
+  await fs.writeFile(f.filename,JSON.stringify(doc));
+  await assert.rejects(loadPackage(f.filename),/tone/);
+});
+
+test("integral labels remain above visible curves, avoid each other and do not spill outside", async () => {
+  const { integralLabelBox } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  const rect={left:18,top:0,width:400,height:300}, points=[{x:80,y:110},{x:100,y:90},{x:120,y:100}];
+  const first=integralLabelBox(points,80,120,50,rect);
+  assert.ok(first.top+first.height<90);
+  const second=integralLabelBox(points,80,120,50,rect,[first]);
+  assert.ok(second.top+second.height<first.top);
+  const reversed=integralLabelBox([...points].reverse(),120,80,50,rect);
+  assert.deepEqual(reversed,first);
+  const edge=integralLabelBox(points,0,30,50,rect);
+  assert.ok(edge.left>=rect.left && edge.left+edge.width<=rect.left+rect.width);
+  assert.equal(integralLabelBox(points,80,120,450,rect),null);
+  assert.equal(integralLabelBox([{x:90,y:10}],80,120,50,rect),null);
+  assert.equal(integralLabelBox([{x:-90,y:90}],-100,-80,50,rect),null);
+  const many=Array.from({length:150000},(_,i)=>({x:80+i/10000,y:90}));
+  assert.ok(integralLabelBox(many,80,95,50,rect));
+});
+
+
+test("red warning diamonds reproduce the opaque SpecDeck1 core and inset white slash", async () => {
+  const { drawDiamondMarker } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  for (const warning of [false,true]) for (const selected of [false,true]) {
+    const calls=[],ctx={};
+    for(const name of ["save","restore","translate","beginPath","moveTo","lineTo","closePath","fill","rotate","fillRect"])
+      ctx[name]=(...args)=>calls.push({name,args,color:ctx.fillStyle,alpha:ctx.globalAlpha});
+    drawDiamondMarker(ctx,{x:100,y:200},warning?{tone:"warning"}:undefined,selected);
+    const fill=calls.find(c=>c.name==="fill");
+    assert.equal(fill.alpha,1); assert.equal(fill.color,warning?"#dc2626":"#0f766e");
+    const slash=calls.find(c=>c.name==="fillRect"),r=selected?7:5.5;
+    if(warning) {
+      assert.equal(slash.color,"#ffffff"); assert.equal(slash.alpha,1);
+      assert.deepEqual(slash.args,[-.44*r,-.11*r,.88*r,.22*r]);
+      assert.deepEqual(calls.find(c=>c.name==="rotate").args,[-Math.PI/4]);
+    } else assert.equal(slash,undefined);
+    assert.equal(calls.at(-1).name,"restore");
+  }
+});
+
+
+test("selected annotations use source regions, reversed axes and localized 2D targets", async () => {
+  const {annotationSelectionShape, drawAnnotationSelection} = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  const project=(v,a)=>a==="x"?100-v*10:v*20, rect={left:0,top:3,width:100,height:200};
+  const anchor={kind:"region",coordinates:{x:[2,5],y:[3,1]}};
+  assert.deepEqual(annotationSelectionShape(anchor,false,project,rect),{kind:"rect",left:50,top:3,width:30,height:200});
+  assert.deepEqual(annotationSelectionShape(anchor,true,project,rect),{kind:"rect",left:50,top:20,width:30,height:40});
+  const point={kind:"point",coordinates:{x:[2],y:[3]}};
+  const band=annotationSelectionShape(point,false,project,rect);
+  assert.equal(band.height,200); assert.equal(band.width,10.8);
+  assert.deepEqual(annotationSelectionShape(point,true,project,rect),{kind:"halo",x:80,y:60});
+  assert.equal(annotationSelectionShape(point,false,()=>NaN,rect),null);
+  const calls=[],ctx={};
+  for(const name of ["save","restore","translate","beginPath","moveTo","lineTo","closePath","fill","fillRect"])
+    ctx[name]=(...args)=>calls.push({name,args,alpha:ctx.globalAlpha,color:ctx.fillStyle});
+  drawAnnotationSelection(ctx,band,"#dc2626");
+  assert.equal(calls.find(c=>c.name==="fillRect").color,"#dc2626");
+  assert.equal(calls.find(c=>c.name==="fillRect").alpha,.2256);
+  drawAnnotationSelection(ctx,annotationSelectionShape(point,true,project,rect),"#0f766e");
+  assert.deepEqual(calls.find(c=>c.name==="fill").args,["evenodd"]);
+  assert.deepEqual(anchor.coordinates,{x:[2,5],y:[3,1]});
+});

@@ -347,9 +347,10 @@ export async function loadDocument(
     validateAnchor(a.anchor, datasets);
     if (a.marker !== undefined) {
       requireValue(a.marker !== null && typeof a.marker === "object" && !Array.isArray(a.marker) &&
-        Object.keys(a.marker).every(key => key === "placement") &&
+        Object.keys(a.marker).every(key => ["placement", "tone"].includes(key)) &&
+        (a.marker.tone === undefined || ["default", "warning"].includes(a.marker.tone)) &&
         (a.marker.placement === undefined || ["auto", "above", "below", "at"].includes(a.marker.placement)),
-        "Annotation marker placement must be auto, above, below or at");
+        "Annotation marker placement must be auto, above, below or at; tone must be default or warning");
     }
     validateTargets(a.targets, molecules);
   }

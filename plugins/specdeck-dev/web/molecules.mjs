@@ -46,7 +46,10 @@ export function createMoleculeViewer({
     rendered = "",
     stage,
     visible = true,
-    commenting = false;
+    commenting = false,
+    showLinks = true,
+    includeWarnings = true,
+    linkedSelection = false;
   function card(id, small = false) {
     const molecule = session.molecules[id];
     const box = element("section", "molecule-card" + (small ? " compact" : ""));
@@ -130,7 +133,7 @@ export function createMoleculeViewer({
     for (const root of [compact, overview]) {
       for (const atom of root.querySelectorAll(".atom-target")) {
         const selected =
-          (visible || commenting) &&
+          (visible || commenting) && (!linkedSelection || showLinks || commenting) &&
           targets.some(
             (t) =>
               t.molecule_id === atom.dataset.moleculeId &&
@@ -189,7 +192,7 @@ export function createMoleculeViewer({
       ),
     );
     const links = (session.annotations || []).filter((a) =>
-      matchesTargets(a, targets),
+      (includeWarnings || a.marker?.tone !== "warning") && matchesTargets(a, targets),
     );
     if (!links.length)
       details.append(
@@ -327,6 +330,7 @@ export function createMoleculeViewer({
   }
   function pick(id, atom) {
     current = id;
+    linkedSelection = false;
     targets = [{ molecule_id: id, ...(atom ? { atom_ids: [atom] } : {}) }];
     // Updating highlights in place preserves keyboard focus on the selected atom.
     highlight();
@@ -350,13 +354,16 @@ export function createMoleculeViewer({
       render();
     },
     selectTargets(next) {
+      linkedSelection = true;
       targets = next || [];
       if (targets.length) current = targets[0].molecule_id;
-      render();
+      if (session && view) render();
     },
     setInteraction(options) {
       visible = options.visible;
       commenting = options.comment;
+      showLinks = options.showLinks ?? true;
+      includeWarnings = options.includeWarnings ?? true;
       for (const root of [compact, overview])
         root.classList.toggle("molecule-comment-mode", commenting);
       if (session) highlight();

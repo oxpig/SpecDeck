@@ -33,6 +33,11 @@ import {
   createAnnotationMarkerLayout,
   tooltipLayout,
   scaleSignalWindow,
+  annotationAppearance,
+  drawDiamondMarker,
+  annotationSelectionShape,
+  drawAnnotationSelection,
+  integralLabelBox,
 } from "./geometry.mjs";
 const $ = (id) => document.getElementById(id),
   canvas = $("plotCanvas"),
@@ -49,6 +54,7 @@ const state = {
   loaded: [],
   generation: 0,
   visible: true,
+  debug: false,
   comment: false,
   pending: null,
   editing: null,
@@ -193,30 +199,78 @@ function el(tag, klass, text) {
   if (text !== undefined) n.textContent = text;
   return n;
 }
+function appendTab(strip, label, selected, activate) {
+  const item = el("div", "spectrum-item" + (selected ? " active" : ""));
+  const button = el("button", "spectrum-button");
+  button.append(el("span", "spectrum-label", label));
+  button.title = label;
+  button.setAttribute("role", "tab"); button.setAttribute("aria-selected", selected);
+  button.onclick = activate;
+  item.append(button); strip.append(item);
+}
 function renderTabs() {
   const strip = $("spectraList");
   strip.replaceChildren();
-  for (const v of state.session.views) {
-    const item = el(
-        "div",
-        "spectrum-item" + (v.id === state.view?.id ? " active" : ""),
-      ),
-      b = el("button", "spectrum-button");
-    b.append(el("span", "spectrum-label", v.label));
-    b.title = v.label;
-    b.setAttribute("role", "tab");
-    b.setAttribute("aria-selected", v.id === state.view?.id);
-    b.onclick = () => select(v.id).catch(fail);
-    item.append(b);
-    strip.append(item);
-  }
+  for (const view of state.session.views)
+    appendTab(strip, view.label, !state.debug && view.id === state.view?.id,
+      () => select(view.id).catch(fail));
+  if ($("showDebugTab").checked)
+    appendTab(strip, "Debug", state.debug, () => select(state.view.id, true).catch(fail));
 }
-async function select(id) {
-  if (draftSnapshot()) await viewerSession?.save();
-  setComment(false);
+function renderDebug() {
+  $("debugView").hidden = !state.debug;
+  document.body.classList.toggle("debug-view-active", state.debug);
+  for (const id of ["resetViewButton", "annotationVisibilityButton", "commentModeButton", "increaseSignalButton", "decreaseSignalButton"])
+    $(id).disabled = state.debug;
+  if (!state.debug) return;
+  $("annotationTooltip").hidden = true;
+  $("commentGuide").hidden = true;
+  const overview = $("debugOverview");
+  overview.replaceChildren();
+  const facts = el("dl", "debug-facts");
+  for (const [label, value] of [
+    ["Report", state.session.title], ["Revision", state.session.revision],
+    ["Datasets", state.session.datasets.length], ["Views", state.session.views.length],
+    ["Observations", state.session.annotations?.length || 0],
+    ["Molecules", Object.keys(state.session.molecules || {}).length],
+  ]) {
+    const item = el("div"); item.append(el("dt", "", label), el("dd", "", String(value))); facts.append(item);
+  }
+  overview.append(facts);
+  const datasets = el("div", "debug-datasets");
+  for (const dataset of state.session.datasets) {
+    const item = el("section", "debug-dataset"), view = state.session.views.find(v => v.series?.some(s => s.dataset_id === dataset.id));
+    item.append(el("h2", "", view?.label || dataset.id));
+    item.append(el("p", "", dataset.kind === "grid"
+      ? dataset.lengths.x + " × " + dataset.lengths.y + " points" : dataset.lengths.x + " points"));
+    for (const axis of ["x", "y"]) {
+      const meta = dataset.axes[axis];
+      item.append(el("p", "", meta.label + ": " + dataset.bounds[axis].map(format).join(" – ") +
+        (meta.unit ? " " + meta.unit : meta.unit === null ? " (units unspecified)" : "")));
+    }
+    datasets.append(item);
+  }
+  overview.append(datasets);
+  if ($("debugMetadata").open) renderDebugMetadata();
+}
+function renderDebugMetadata() {
+  // Metadata only; never stringify full numerical arrays or molecular SVG.
+  const { molecules: mols, annotations, ...metadata } = state.session;
+  $("debugContent").textContent = JSON.stringify({ ...metadata,
+    annotations: (annotations || []).map(a => a.integral?.curve ? {...a, integral: {...a.integral, curve: "Numerical curve omitted"}} : a),
+    molecules: Object.fromEntries(Object.entries(mols || {}).map(([id, {svg, ...m}]) => [id, m])) }, null, 2);
+}
+$("debugMetadata").ontoggle = () => { if ($("debugMetadata").open && state.session) renderDebugMetadata(); };
+
+async function select(id, debug = false) {
   const generation = ++state.generation;
+  if (draftSnapshot()) await viewerSession?.save();
+  if (generation !== state.generation) return;
+  setComment(false);
   dataLoader.cancel();
+  state.debug = debug;
   state.view = state.session.views.find((v) => v.id === id);
+  renderDebug();
   state.loaded = [];
   markerLayout = null;
   spectrumFrameKey = null;
@@ -225,7 +279,7 @@ async function select(id) {
   state.integralHits = [];
   $("annotationTooltip").hidden = true;
   state.pending = null;
-  state.selected = null;
+  clearSelection();
   state.drag = null;
   document.body.classList.toggle(
     "molecular-view-active",
@@ -233,13 +287,13 @@ async function select(id) {
   );
   canvas.hidden = isMolecularView(state.view);
   $("plotStatus").textContent = "";
-  $("displaySettingsPopover").hidden = true;
+  setSettings(false);
   controls();
   $("molecularView").hidden = !isMolecularView(state.view);
   renderTabs();
   renderInspector();
   draw();
-  if (isMolecularView(state.view)) return;
+  if (state.debug || isMolecularView(state.view)) return;
   $("plotStatus").textContent = "Loading spectrum…";
   let loaded;
   try {
@@ -272,7 +326,7 @@ function records() {
       author: "agent",
     })),
     ...state.session.comments.map((r) => ({ ...r, author: "human" })),
-  ].filter((r) => ids.has(r.anchor.dataset_id));
+  ].filter((r) => ids.has(r.anchor.dataset_id) && ($("includeWarningAnnotations").checked || r.marker?.tone !== "warning"));
 }
 function coordinateRows(anchor) {
   const d = state.loaded.find((d) => d.id === anchor.dataset_id);
@@ -310,7 +364,7 @@ function commentActions(comment) {
     try {
       await api("comments/" + comment.id, { method: "DELETE", body: "{}" });
       state.session.comments = await api("comments");
-      state.selected = null;
+      clearSelection();
       renderInspector();
       draw();
     } catch (error) {
@@ -320,8 +374,17 @@ function commentActions(comment) {
   actions.append(edit, remove);
   return actions;
 }
+function syncInteraction() {
+  molecules.setInteraction({ visible: state.visible, comment: state.comment, showLinks: $("showMoleculeLinks").checked, includeWarnings: $("includeWarningAnnotations").checked });
+}
+function clearSelection() {
+  state.selected = null;
+  molecules.selectTargets([]);
+  setHover(null);
+  $("annotationTooltip").hidden = true;
+}
 function renderInspector() {
-  molecules.setInteraction({ visible: state.visible, comment: state.comment });
+  syncInteraction();
   molecules.update(state.session, state.view);
   const selectedAnnotation = records().find((r) => r.id === state.selected);
   if (selectedAnnotation)
@@ -362,7 +425,7 @@ function renderInspector() {
     );
     const back = el("button", "annotation-edit", "Back");
     back.onclick = () => {
-      state.selected = null;
+      clearSelection();
       renderInspector();
       draw();
     };
@@ -667,18 +730,7 @@ function markerFor(anchor, marker) {
   return markerLayout?.(anchor, marker) ?? { x: NaN, y: NaN };
 }
 function overlay(anchor, color, selected = false, marker) {
-  const p = markerFor(anchor, marker), radius = selected ? 7 : 5.5;
-  ctx.save();
-  ctx.globalAlpha = selected ? 0.95 : 0.74;
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(p.x, p.y - radius);
-  ctx.lineTo(p.x + radius, p.y);
-  ctx.lineTo(p.x, p.y + radius);
-  ctx.lineTo(p.x - radius, p.y);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
+  drawDiamondMarker(ctx, markerFor(anchor, marker), marker, selected, color);
 }
 function integralLabel(result) {
   if (result.normalized_value !== undefined)
@@ -718,7 +770,7 @@ function integralOverlays() {
       );
   }
   const labels = [];
-  ctx.font = "600 11px Inter, ui-sans-serif, system-ui, sans-serif";
+  ctx.font = "600 9px Inter, ui-sans-serif, system-ui, sans-serif";
   return rows
     .map((row) => {
       const result = state.integrals.get(row.id),
@@ -737,22 +789,7 @@ function integralOverlays() {
       if (right < r.left || left > r.left + r.width) return null;
       const label = integralLabel(result),
         width = ctx.measureText(label).width + 10;
-      const center = clamp(
-        (left + right) / 2,
-        r.left + width / 2,
-        r.left + r.width - width / 2,
-      );
-      let top = base + 20;
-      while (
-        labels.some(
-          (b) =>
-            Math.abs(b.top - top) < 17 &&
-            center + width / 2 > b.left - 4 &&
-            center - width / 2 < b.left + b.width + 4,
-        )
-      )
-        top += 18;
-      const box = { left: center - width / 2, top, width, height: 16 };
+      const box = integralLabelBox(points, left, right, width, r, labels);
       labels.push(box);
       const path = new Path2D();
       if (points.length) {
@@ -764,21 +801,25 @@ function integralOverlays() {
     .filter(Boolean);
 }
 function drawIntegrals() {
-  ctx.font = "600 11px Inter, ui-sans-serif, system-ui, sans-serif";
+  ctx.font = "600 9px Inter, ui-sans-serif, system-ui, sans-serif";
   if (!integralLayout) integralLayout = integralOverlays();
   state.integralHits = integralLayout;
   for (const item of state.integralHits) {
     const { row, path, label, box } = item;
     const emphasized = row.id === state.selected || matchesTargets(row, molecules.targets);
-    ctx.strokeStyle = C.agent;
-    ctx.fillStyle = C.agent;
+    const color = annotationAppearance(row.marker, emphasized).color;
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
     ctx.lineWidth = emphasized ? 1.8 : 1.25;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
+    ctx.globalAlpha = emphasized ? 0.92 : 0.72;
     ctx.stroke(path);
+    ctx.globalAlpha = 1;
+    if (!$("showIntegralLabels").checked || !box) continue;
     ctx.fillStyle = "rgba(255,255,255,.94)";
     ctx.fillRect(box.left, box.top, box.width, box.height);
-    ctx.fillStyle = C.agent;
+    ctx.fillStyle = color;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(label, box.left + box.width / 2, box.top + box.height / 2);
@@ -800,6 +841,7 @@ function hitRecord(point, after = null) {
   for (const item of state.integralHits) {
     const b = item.box;
     if (
+      $("showIntegralLabels").checked && b &&
       point.x >= b.left &&
       point.x <= b.left + b.width &&
       point.y >= b.top &&
@@ -828,7 +870,7 @@ function draw() {
   });
 }
 function drawNow() {
-  if (isMolecularView(state.view)) return;
+  if (state.debug || isMolecularView(state.view)) return;
   const dpr = devicePixelRatio || 1,
     w = canvas.parentElement.clientWidth,
     h = canvas.parentElement.clientHeight;
@@ -848,7 +890,7 @@ function drawNow() {
   if (!state.loaded.length || !win()) return;
   const r = rect();
   const key = JSON.stringify([state.session.revision, state.session.comments, state.view, win(),
-    state.thresholds.get(state.view.id), w, h, dpr]);
+    state.thresholds.get(state.view.id), $("includeWarningAnnotations").checked, w, h, dpr]);
   if (key !== spectrumFrameKey) {
     projection = createPlotProjection(r, win(), { x: cfg("x"), y: cfg("y") });
     markerLayout = createAnnotationMarkerLayout(state.loaded, project, r);
@@ -876,7 +918,16 @@ function drawNow() {
   ctx.beginPath(); ctx.rect(r.left, r.top, r.width, r.height); ctx.clip();
   state.integralHits = [];
   if (state.visible) {
-    for (const row of records().filter((row) => !row.integral))
+    const annotations = records().filter(row => !row.integral);
+    const emphasized = row => row.id === state.selected || matchesTargets(row, molecules.targets);
+    // Paint all selection regions first so none obscure the opaque marker cores.
+    for (const row of annotations.filter(emphasized)) {
+      const dataset = state.loaded.find(d => d.id === row.anchor.dataset_id);
+      drawAnnotationSelection(ctx,
+        annotationSelectionShape(row.anchor, dataset?.kind === "grid", project, r),
+        row.marker?.tone === "warning" ? annotationAppearance(row.marker).color : C[row.author]);
+    }
+    for (const row of annotations)
       overlay(
         row.anchor,
         C[row.author],
@@ -912,7 +963,7 @@ function setComment(on) {
     .querySelector(".annotation-panel")
     .classList.toggle("comment-mode", on);
   canvas.style.cursor = on ? "crosshair" : "";
-  molecules.setInteraction({ visible: state.visible, comment: on });
+  syncInteraction();
   if (!on) {
     state.pending = null;
     state.editing = null;
@@ -1029,8 +1080,32 @@ function signal(factor) {
 }
 $("increaseSignalButton").onclick = () => signal(1.3);
 $("decreaseSignalButton").onclick = () => signal(1 / 1.3);
-$("displaySettingsButton").onclick = () =>
-  ($("displaySettingsPopover").hidden = !$("displaySettingsPopover").hidden);
+function setSettings(open) {
+  if (open) $("annotationTooltip").hidden = true;
+  $("displaySettingsPopover").hidden = !open;
+  $("displaySettingsButton").setAttribute("aria-expanded", String(open));
+}
+$("displaySettingsButton").onclick = () => setSettings($("displaySettingsPopover").hidden);
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && !$("displaySettingsPopover").hidden) {
+    setSettings(false); $("displaySettingsButton").focus();
+  }
+});
+document.addEventListener("pointerdown", event => {
+  if (!$("displaySettingsPopover").contains(event.target) && !$("displaySettingsButton").contains(event.target)) setSettings(false);
+});
+for (const id of ["includeWarningAnnotations", "showMoleculeLinks", "showIntegralLabels", "showDebugTab"]) {
+  try { const saved = localStorage.getItem("specdeck2." + id); if (saved !== null) $(id).checked = saved === "true"; } catch {}
+  $(id).onchange = () => {
+    try { localStorage.setItem("specdeck2." + id, $(id).checked); } catch {}
+    if (id === "includeWarningAnnotations") { integralLayout = null; clearSelection(); }
+    if (id === "showDebugTab" && !$(id).checked && state.debug) {
+      void select(state.view.id).catch(fail);
+      return;
+    }
+    renderTabs(); renderInspector(); draw();
+  };
+}
 try {
   $("showSignalControls").checked =
     localStorage.getItem("specdeck2.signal-controls") !== "false";
@@ -1054,7 +1129,7 @@ function controls() {
   $("commentModeButton").title = molecular
     ? "Comment: select an atom or molecule"
     : "Comment: select a point or drag a region";
-  $("showSignalControls").previousElementSibling.textContent = molecular
+  $("showSignalControls").previousElementSibling.querySelector(".display-setting-title").textContent = molecular
     ? "Show zoom controls"
     : "Show signal controls";
   const show = $("showSignalControls").checked;
@@ -1067,19 +1142,20 @@ function controls() {
 $("showSignalControls").onchange = controls;
 controls();
 $("printView").onclick = () => {
-  $("displaySettingsPopover").hidden = true;
+  setSettings(false);
   window.print();
 };
 window.addEventListener("keydown", (e) => {
   if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName))
     return;
   if (e.key === "Escape") {
+    setSettings(false);
     state.drag = null;
     setComment(false);
   }
   if ((e.metaKey || e.ctrlKey) && ["ArrowUp", "ArrowDown"].includes(e.key)) {
     e.preventDefault();
-    signal(e.key === "ArrowUp" ? 1.3 : 1 / 1.3);
+    if (!state.debug) signal(e.key === "ArrowUp" ? 1.3 : 1 / 1.3);
   }
 });
 function commentDataset() {
@@ -1339,12 +1415,11 @@ canvas.onpointerup = (e) => {
         coord[a].map((v) => forward(v, cfg(a).scale)),
         full[a],
       );
-  } else if (state.visible) {
-    const found = hitRecord(p, state.selected);
-    if (found) {
-      state.selected = found.id;
-      renderInspector();
-    }
+  } else {
+    const found = state.visible ? hitRecord(p, state.selected) : null;
+    clearSelection();
+    state.selected = found?.id ?? null;
+    renderInspector();
   }
   draw();
 };
@@ -1399,11 +1474,12 @@ async function refresh() {
     state.thresholds.clear();
     state.contours.clear();
     state.windows.clear();
-    await select(next.views.some((v) => v.id === id) ? id : next.views[0].id);
+    await select(next.views.some((v) => v.id === id) ? id : next.views[0].id, state.debug);
   } else if (
     JSON.stringify(next.comments) !== JSON.stringify(state.session.comments)
   ) {
     state.session.comments = next.comments;
+    if (state.debug) renderDebug();
     renderInspector();
     draw();
   }
@@ -1429,7 +1505,7 @@ await refresh().catch(fail);
 void viewerSession.start().catch(fail);
 let refreshing = false;
 setInterval(async () => {
-  if (refreshing || document.hidden) return;
+  if (refreshing || document.hidden || viewerSession.closed) return;
   refreshing = true;
   try {
     await refresh();

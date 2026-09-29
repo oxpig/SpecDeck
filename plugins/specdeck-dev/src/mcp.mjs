@@ -65,6 +65,7 @@ const annotation = z
       }),
     }),
     marker: z.object({
+      tone: z.enum(["default", "warning"]).optional().describe("Warning uses a red solid diamond, e.g. non-analyte signals. Presentation only; explain the reason in text."),
       placement: z.enum(["auto", "above", "below", "at"]).optional(),
     }).strict().optional().describe("Optional diamond placement relative to the trace or explicit anchor coordinates; changes presentation only."),
     targets: z.array(target).min(1).optional(),
