@@ -9,12 +9,13 @@ import { createDatasetLoader } from "./data-loader.mjs";
 import {
   measureIntegrals,
   displayedIntegral,
-  integralDistance,
+  createIntegralHitTest,
 } from "./integration.mjs";
 import {
   clamp,
   navigationAxes,
-  nearestTracePoint,
+  createTracePointIndex,
+  createPlotProjection,
   contourLevels,
   axisFraction,
   axisValue,
@@ -29,6 +30,8 @@ import {
   contours,
   gridBins,
   hitAnnotation,
+  createAnnotationMarkerLayout,
+  tooltipLayout,
   scaleSignalWindow,
 } from "./geometry.mjs";
 const $ = (id) => document.getElementById(id),
@@ -151,16 +154,9 @@ const axisLabel = (a) => {
     (x.unit === null ? " (units unspecified)" : x.unit ? ` (${x.unit})` : "")
   );
 };
-function project(v, a) {
-  const r = rect(),
-    f = axisFraction(v, win()[a], a, cfg(a));
-  return a === "x" ? r.left + f * r.width : r.top + f * r.height;
-}
-function unproject(v, a) {
-  const r = rect(),
-    f = a === "x" ? (v - r.left) / r.width : (v - r.top) / r.height;
-  return axisValue(f, win()[a], a, cfg(a));
-}
+let projection;
+function project(v, a) { return projection.project(v, a); }
+function unproject(v, a) { return projection.unproject(v, a); }
 function fullWindow() {
   const out = {};
   for (const a of ["x", "y"]) {
@@ -222,6 +218,9 @@ async function select(id) {
   dataLoader.cancel();
   state.view = state.session.views.find((v) => v.id === id);
   state.loaded = [];
+  markerLayout = null;
+  spectrumFrameKey = null;
+  tracePointIndexes.clear();
   state.integrals.clear();
   state.integralHits = [];
   $("annotationTooltip").hidden = true;
@@ -663,48 +662,23 @@ function legend() {
     ctx.setLineDash([]);
   });
 }
-function anchorBox(anchor) {
-  const c = anchor.coordinates,
-    r = rect();
-  const xs = c.x.map((v) => project(v, "x"));
-  let ys;
-  if (c.y) ys = c.y.map((v) => project(v, "y"));
-  else if (anchor.kind === "point") {
-    const d = state.loaded.find((d) => d.id === anchor.dataset_id);
-    let best = 0;
-    for (let i = 1; i < d.data.x.length; i++)
-      if (Math.abs(d.data.x[i] - c.x[0]) < Math.abs(d.data.x[best] - c.x[0]))
-        best = i;
-    // An x-only anchor at a gap has no signal ordinate; mark the plot edge.
-    ys = [d.data.y[best] === null ? r.top : project(d.data.y[best], "y")];
-  } else ys = [r.top, r.top + r.height];
-  return {
-    left: Math.min(...xs),
-    top: Math.min(...ys),
-    width: Math.max(...xs) - Math.min(...xs),
-    height: Math.max(...ys) - Math.min(...ys),
-  };
+let markerLayout;
+function markerFor(anchor, marker) {
+  return markerLayout?.(anchor, marker) ?? { x: NaN, y: NaN };
 }
-function overlay(anchor, color, selected = false) {
-  const b = anchorBox(anchor);
-  ctx.strokeStyle = color;
+function overlay(anchor, color, selected = false, marker) {
+  const p = markerFor(anchor, marker), radius = selected ? 7 : 5.5;
+  ctx.save();
+  ctx.globalAlpha = selected ? 0.95 : 0.74;
   ctx.fillStyle = color;
-  ctx.lineWidth = selected ? 2 : 1;
-  if (anchor.kind === "point") {
-    const radius = selected ? 7 : 5.5;
-    ctx.beginPath();
-    ctx.moveTo(b.left, b.top - radius);
-    ctx.lineTo(b.left + radius, b.top);
-    ctx.lineTo(b.left, b.top + radius);
-    ctx.lineTo(b.left - radius, b.top);
-    ctx.closePath();
-    ctx.fill();
-  } else {
-    ctx.globalAlpha = 0.07;
-    ctx.fillRect(b.left, b.top, b.width, b.height);
-    ctx.globalAlpha = 1;
-    ctx.strokeRect(b.left, b.top, b.width, b.height);
-  }
+  ctx.beginPath();
+  ctx.moveTo(p.x, p.y - radius);
+  ctx.lineTo(p.x + radius, p.y);
+  ctx.lineTo(p.x, p.y + radius);
+  ctx.lineTo(p.x - radius, p.y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
 }
 function integralLabel(result) {
   if (result.normalized_value !== undefined)
@@ -780,34 +754,28 @@ function integralOverlays() {
         top += 18;
       const box = { left: center - width / 2, top, width, height: 16 };
       labels.push(box);
-      return { row, points, label, box, base, left, right };
+      const path = new Path2D();
+      if (points.length) {
+        path.moveTo(points[0].x, points[0].y);
+        for (let i = 1; i < points.length; i++) path.lineTo(points[i].x, points[i].y);
+      }
+      return { row, path, label, box, hit: createIntegralHitTest(points) };
     })
     .filter(Boolean);
 }
 function drawIntegrals() {
-  state.integralHits = integralOverlays();
+  ctx.font = "600 11px Inter, ui-sans-serif, system-ui, sans-serif";
+  if (!integralLayout) integralLayout = integralOverlays();
+  state.integralHits = integralLayout;
   for (const item of state.integralHits) {
-    const { row, points, label, box, base, left, right } = item;
-    if (row.id === state.selected || matchesTargets(row, molecules.targets))
-      overlay(row.anchor, C.agent, true);
+    const { row, path, label, box } = item;
+    const emphasized = row.id === state.selected || matchesTargets(row, molecules.targets);
     ctx.strokeStyle = C.agent;
     ctx.fillStyle = C.agent;
-    ctx.lineWidth = row.id === state.selected ? 1.8 : 1.25;
-    if (points.length) {
-      ctx.beginPath();
-      ctx.moveTo(points[0].x, points[0].y);
-      for (const p of points.slice(1)) ctx.lineTo(p.x, p.y);
-      ctx.stroke();
-    }
-    // The bracket identifies integration bounds without covering the spectrum.
-    ctx.globalAlpha = 0.55;
-    ctx.beginPath();
-    ctx.moveTo(left, base + 6);
-    ctx.lineTo(left, base + 11);
-    ctx.lineTo(right, base + 11);
-    ctx.lineTo(right, base + 6);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
+    ctx.lineWidth = emphasized ? 1.8 : 1.25;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.stroke(path);
     ctx.fillStyle = "rgba(255,255,255,.94)";
     ctx.fillRect(box.left, box.top, box.width, box.height);
     ctx.fillStyle = C.agent;
@@ -820,9 +788,9 @@ function hitRecord(point, after = null) {
   const rows = records(),
     ordinary = rows.filter((row) => !row.integral);
   const diamond = hitAnnotation(
-    ordinary.filter((row) => row.anchor.kind === "point"),
+    ordinary,
     point,
-    anchorBox,
+    markerFor,
     7,
     after,
   );
@@ -838,15 +806,18 @@ function hitRecord(point, after = null) {
       point.y <= b.top + b.height
     )
       return item.row;
-    const d = integralDistance(item.points, point);
+    const d = item.hit(point, distance);
     if (d < distance) {
       closest = item.row;
       distance = d;
     }
   }
-  return closest || hitAnnotation(ordinary, point, anchorBox, 7, after);
+  return closest;
 }
 
+let spectrumFrameKey = null, integralLayout = null;
+const spectrumFrame = document.createElement("canvas");
+const tracePointIndexes = new Map();
 let drawing = false;
 function draw() {
   if (drawing) return;
@@ -875,23 +846,34 @@ function drawNow() {
   ctx.fillStyle = "white";
   ctx.fillRect(0, 0, w, h);
   if (!state.loaded.length || !win()) return;
-  axes();
   const r = rect();
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(r.left, r.top, r.width, r.height);
-  ctx.clip();
-  if (isGrid()) grid(state.loaded[0]);
-  else {
-    if (cfg("y").scale !== "log" && win().y[0] < 0) {
-      ctx.strokeStyle = "#e7e5e1";
-      ctx.beginPath();
-      ctx.moveTo(r.left, project(0, "y"));
-      ctx.lineTo(r.left + r.width, project(0, "y"));
-      ctx.stroke();
+  const key = JSON.stringify([state.session.revision, state.session.comments, state.view, win(),
+    state.thresholds.get(state.view.id), w, h, dpr]);
+  if (key !== spectrumFrameKey) {
+    projection = createPlotProjection(r, win(), { x: cfg("x"), y: cfg("y") });
+    markerLayout = createAnnotationMarkerLayout(state.loaded, project, r);
+    tracePointIndexes.clear();
+    integralLayout = null;
+    axes();
+    ctx.save();
+    ctx.beginPath(); ctx.rect(r.left, r.top, r.width, r.height); ctx.clip();
+    if (isGrid()) grid(state.loaded[0]);
+    else {
+      if (cfg("y").scale !== "log" && win().y[0] < 0) {
+        ctx.strokeStyle = "#e7e5e1"; ctx.beginPath();
+        ctx.moveTo(r.left, project(0, "y")); ctx.lineTo(r.left + r.width, project(0, "y")); ctx.stroke();
+      }
+      state.loaded.forEach(line);
     }
-    state.loaded.forEach(line);
-  }
+    ctx.restore();
+    if (state.view.kind === "heatmap") axes();
+    legend();
+    spectrumFrame.width = canvas.width; spectrumFrame.height = canvas.height;
+    spectrumFrame.getContext("2d").drawImage(canvas, 0, 0);
+    spectrumFrameKey = key;
+  } else ctx.drawImage(spectrumFrame, 0, 0, w, h);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(r.left, r.top, r.width, r.height); ctx.clip();
   state.integralHits = [];
   if (state.visible) {
     for (const row of records().filter((row) => !row.integral))
@@ -899,6 +881,7 @@ function drawNow() {
         row.anchor,
         C[row.author],
         row.id === state.selected || matchesTargets(row, molecules.targets),
+        row.marker,
       );
     drawIntegrals();
   }
@@ -916,8 +899,6 @@ function drawNow() {
     ctx.setLineDash([]);
   }
   ctx.restore();
-  if (state.view.kind === "heatmap") axes();
-  legend();
   renderCommentGuide();
 }
 function setComment(on) {
@@ -1107,9 +1088,13 @@ function commentDataset() {
     state.loaded[0]
   );
 }
+function tracePointIndex(d) {
+  if (!tracePointIndexes.has(d.id)) tracePointIndexes.set(d.id, createTracePointIndex(d.data, project));
+  return tracePointIndexes.get(d.id);
+}
 function pointCoordinates(p, d) {
   return d.kind === "trace"
-    ? nearestTracePoint(d.data, p, project, navigationAxes(state.view))
+    ? tracePointIndex(d)(p, navigationAxes(state.view))
     : {
         x: [clamp(unproject(p.x, "x"), ...d.bounds.x)],
         y: [clamp(unproject(p.y, "y"), ...d.bounds.y)],
@@ -1288,10 +1273,14 @@ canvas.onpointermove = (e) => {
     tip.className =
       "annotation-tooltip " +
       (found.author === "human" ? "source-comment" : "source-observation");
-    tip.style.left =
-      Math.max(0, Math.min(p.x + 12, canvas.clientWidth - tip.offsetWidth)) +
-      "px";
-    tip.style.top = Math.max(10, p.y - 35) + "px";
+    const bounds = rect();
+    tip.style.maxWidth = Math.max(1, Math.min(270, bounds.width - 12)) + "px";
+    tip.style.maxHeight = "none";
+    const target = found.integral ? p : markerFor(found.anchor, found.marker);
+    const layout = tooltipLayout(target, { width: tip.offsetWidth, height: tip.offsetHeight }, bounds);
+    tip.style.maxHeight = layout.maxHeight + "px";
+    tip.style.left = layout.left + "px";
+    tip.style.top = layout.top + "px";
   }
 };
 canvas.onpointerleave = () => {

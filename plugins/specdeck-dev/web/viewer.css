@@ -386,7 +386,11 @@ button:focus-visible {
   font-family: var(--ui-font-family);
 }
 #annotationTooltip {
-  max-width: 350px;
+  max-width: min(270px, calc(100% - 16px));
+  box-sizing: border-box;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 14px 34px rgba(17, 24, 39, 0.14);
   pointer-events: none;
   font-family: var(--ui-font-family);
   font-size: var(--detail-text-size);

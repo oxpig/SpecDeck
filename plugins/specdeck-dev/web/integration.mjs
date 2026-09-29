@@ -131,3 +131,37 @@ export function integralDistance(points, point) {
   }
   return best;
 }
+
+// Exact segment distance with a bounding hierarchy; no curve decimation.
+export function createIntegralHitTest(points) {
+  function build(start, end) {
+    if (end <= start) return null;
+    if (end - start <= 16) {
+      const node = { start, end, x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
+      for (let i = start; i <= end; i++) {
+        node.x0 = Math.min(node.x0, points[i].x); node.x1 = Math.max(node.x1, points[i].x);
+        node.y0 = Math.min(node.y0, points[i].y); node.y1 = Math.max(node.y1, points[i].y);
+      }
+      return node;
+    }
+    const mid = (start + end) >>> 1, left = build(start, mid), right = build(mid, end);
+    return { left, right, x0: Math.min(left.x0, right.x0), x1: Math.max(left.x1, right.x1),
+      y0: Math.min(left.y0, right.y0), y1: Math.max(left.y1, right.y1) };
+  }
+  const root = build(0, points.length - 1);
+  return (point, tolerance = 8) => {
+    let best = tolerance, found = false;
+    function visit(node) {
+      if (!node || Math.hypot(Math.max(node.x0 - point.x, 0, point.x - node.x1),
+          Math.max(node.y0 - point.y, 0, point.y - node.y1)) > best) return;
+      if (node.left) { visit(node.left); visit(node.right); return; }
+      for (let i = node.start; i < node.end; i++) {
+        const a = points[i], b = points[i + 1], dx = b.x - a.x, dy = b.y - a.y;
+        const t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+        const distance = Math.hypot(point.x - a.x - t * dx, point.y - a.y - t * dy);
+        if (distance <= best) { best = distance; found = true; }
+      }
+    }
+    visit(root); return found ? best : Infinity;
+  };
+}

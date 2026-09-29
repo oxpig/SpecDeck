@@ -64,6 +64,9 @@ const annotation = z
         y: z.array(z.number()).min(1).max(2).optional(),
       }),
     }),
+    marker: z.object({
+      placement: z.enum(["auto", "above", "below", "at"]).optional(),
+    }).strict().optional().describe("Optional diamond placement relative to the trace or explicit anchor coordinates; changes presentation only."),
     targets: z.array(target).min(1).optional(),
   })
   .passthrough();

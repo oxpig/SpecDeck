@@ -288,39 +288,30 @@ test("comments survive rename, reorder, publish and restart; unsafe publication 
   assert.equal(evil.status, 400);
 });
 
-test("point selection wins overlapping regions and chooses the closest diamond", async () => {
-  const { hitAnnotation } = await import(
-    "../plugins/specdeck-dev/web/geometry.mjs"
-  );
-  const box = (left, top, width = 0, height = 0) => ({
-    left,
-    top,
-    width,
-    height,
-  });
-  const region = {
-    id: "region",
-    anchor: { kind: "region", box: box(0, 0, 100, 100) },
-  };
-  const broad = {
-    id: "broad",
-    anchor: { kind: "region", box: box(0, 0, 200, 200) },
-  };
-  const a = { id: "a", anchor: { kind: "point", box: box(50, 50) } };
-  const b = { id: "b", anchor: { kind: "point", box: box(55, 50) } };
-  const locate = (anchor) => anchor.box;
-  assert.equal(
-    hitAnnotation([broad, region, a, b], { x: 54, y: 50 }, locate).id,
-    "b",
-  );
-  assert.equal(
-    hitAnnotation([broad, region, a, b], { x: 80, y: 80 }, locate).id,
-    "region",
-  );
-  assert.equal(
-    hitAnnotation([region, a, b], { x: 200, y: 200 }, locate),
-    undefined,
-  );
+test("annotation selection uses diamonds, never invisible region interiors", async () => {
+  const { hitAnnotation } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  const region = { id: "region", anchor: { kind: "region", marker: { x: 50, y: 50 } } };
+  const point = { id: "point", anchor: { kind: "point", marker: { x: 55, y: 50 } } };
+  const locate = anchor => anchor.marker;
+  assert.equal(hitAnnotation([region, point], { x: 54, y: 50 }, locate).id, "point");
+  assert.equal(hitAnnotation([region, point], { x: 80, y: 80 }, locate), undefined);
+});
+
+test("region markers preserve coordinates on reversed axes, signed traces and gaps", async () => {
+  const { annotationMarker } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  const rect = { top: 0, height: 200 };
+  const project = (v, axis) => axis === "x" ? 100 - 10 * v : 100 - v;
+  const dataset = { data: { x: [1, 2, 3, 4], y: [1, -30, 20, null] } };
+  const anchor = { kind: "region", coordinates: { x: [3, 1] } };
+  assert.deepEqual(annotationMarker(anchor, dataset, project, rect), { x: 80, y: 149 });
+  anchor.coordinates.x = [3, 3.5];
+  assert.deepEqual(annotationMarker(anchor, dataset, project, rect), { x: 67.5, y: 61 });
+  anchor.coordinates = { x: [1, 3], y: [20, 40] };
+  assert.deepEqual(annotationMarker(anchor, dataset, project, rect), { x: 80, y: 70 });
+  anchor.coordinates = { x: [4, 5] };
+  assert.deepEqual(annotationMarker(anchor, dataset, project, rect), { x: 55, y: 9 });
+  anchor.kind = "point"; anchor.coordinates.x = [4];
+  assert.deepEqual(annotationMarker(anchor, dataset, project, rect), { x: 60, y: 9 });
 });
 test("signal scaling retains the log lower bound and scales signed traces about zero", async () => {
   const { scaleSignalWindow } = await import(
@@ -392,23 +383,17 @@ test("malformed package and view objects produce actionable validation errors", 
   await assert.rejects(loadPackage(f.filename), /series entries must be objects/);
 });
 
-test("repeated clicks reach coincident observations and comments while points retain priority", async () => {
+test("repeated clicks reach coincident point, region and comment diamonds", async () => {
   const { hitAnnotation } = await import("../plugins/specdeck-dev/web/geometry.mjs");
-  const observation = { id: "observation", anchor: { kind: "point" } };
-  const comment = { id: "comment", anchor: { kind: "point" } };
-  const region = { id: "region", anchor: { kind: "region" } };
-  const locate = anchor => anchor.kind === "point"
-    ? { left: 50, top: 50, width: 0, height: 0 }
-    : { left: 20, top: 20, width: 60, height: 60 };
-  const rows = [region, observation, comment], pointer = { x: 50, y: 50 };
+  const rows = ["observation", "region", "comment"].map(id => ({
+    id, anchor: { kind: id === "region" ? "region" : "point" },
+  }));
+  const locate = () => ({ x: 50, y: 50 }), pointer = { x: 50, y: 50 };
   assert.equal(hitAnnotation(rows, pointer, locate).id, "observation");
-  assert.equal(hitAnnotation(rows, pointer, locate, 7, "observation").id, "comment");
+  assert.equal(hitAnnotation(rows, pointer, locate, 7, "observation").id, "region");
+  assert.equal(hitAnnotation(rows, pointer, locate, 7, "region").id, "comment");
   assert.equal(hitAnnotation(rows, pointer, locate, 7, "comment").id, "observation");
-  assert.equal(hitAnnotation(rows, pointer, locate, 7, "absent").id, "observation");
-  assert.equal(hitAnnotation(rows, { x: 80, y: 80 }, locate, 7, "comment").id, "region");
-  assert.equal(hitAnnotation(rows, { x: 200, y: 200 }, locate, 7, "comment"), undefined);
-  const other = { id: "other-region", anchor: { kind: "region" } };
-  assert.equal(hitAnnotation([region, other], pointer, locate, 7, "region").id, "other-region");
+  assert.equal(hitAnnotation(rows, { x: 80, y: 80 }, locate), undefined);
 });
 
 test("URL dot-segment IDs are rejected while ordinary dotted IDs remain valid", async (t) => {
@@ -423,5 +408,128 @@ test("URL dot-segment IDs are rejected while ordinary dotted IDs remain valid", 
   const { loadMolecules } = await import("../plugins/specdeck-dev/src/molecules.mjs");
   for (const id of [".", ".."]) {
     await assert.rejects(loadMolecules({ [id]: { smiles: "CCO" } }), /Invalid molecule ID/);
+  }
+});
+
+ test("marker placement is presentation-only and hit testing follows it", async (t) => {
+  const { annotationMarker, hitAnnotation } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  const project = (v, axis) => axis === "x" ? v * 10 : 100 - v;
+  const rect = { top: 0, height: 200 }, data = { data: { x: [1, 2, 3], y: [-30, 20, 0] } };
+  const anchor = { kind: "region", coordinates: { x: [1, 3] } };
+  assert.deepEqual(annotationMarker(anchor, data, project, rect, "above"), { x: 20, y: 61 });
+  assert.deepEqual(annotationMarker(anchor, data, project, rect, "below"), { x: 20, y: 149 });
+  assert.deepEqual(annotationMarker(anchor, data, project, rect, "at"), { x: 20, y: 130 });
+  const point = { kind: "point", coordinates: { x: [2], y: [20] } };
+  assert.deepEqual(annotationMarker(point, data, project, rect), { x: 20, y: 80 });
+  assert.deepEqual(annotationMarker(point, data, project, rect, "below"), { x: 20, y: 99 });
+  const row = { id: "a", anchor, marker: { placement: "above" } };
+  const locate = (a, m) => annotationMarker(a, data, project, rect, m?.placement);
+  assert.equal(hitAnnotation([row], { x: 20, y: 61 }, locate)?.id, "a");
+  assert.equal(hitAnnotation([row], { x: 20, y: 149 }, locate), undefined);
+  const doc = template();
+  doc.annotations = [{ id: "a", text: "Region", anchor: { ...anchor, dataset_id: "trace", coordinates: { x: [0, 2] } }, marker: row.marker }];
+  const f = await fixture(t, doc);
+  const loaded = await loadPackage(f.filename);
+  assert.deepEqual(loaded.doc.annotations[0].marker, row.marker);
+  assert.deepEqual(loaded.doc.annotations[0].anchor, doc.annotations[0].anchor);
+  for (const invalid of [null, [], { placement: "sideways" }, { x: 10 }]) {
+    doc.annotations[0].marker = invalid;
+    await fs.writeFile(f.filename, JSON.stringify(doc));
+    await assert.rejects(loadPackage(f.filename), /marker placement/);
+  }
+});
+
+ test("tooltips stay inside the plot without covering the hovered diamond", async () => {
+  const { tooltipLayout } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  for (const bounds of [{ left: 18, top: 40, width: 460, height: 500 }, { left: 18, top: 40, width: 900, height: 600 }]) {
+    for (const rx of [.02, .25, .5, .75, .98]) for (const ry of [.02, .5, .98]) {
+      const point = { x: bounds.left + bounds.width * rx, y: bounds.top + bounds.height * ry };
+      const size = { width: 270, height: 800 };
+      const layout = tooltipLayout(point, size, bounds);
+      const width = Math.min(size.width, layout.maxWidth), height = Math.min(size.height, layout.maxHeight);
+      assert.ok(layout.left >= bounds.left && layout.left + width <= bounds.left + bounds.width);
+      assert.ok(layout.top >= bounds.top && layout.top + height <= bounds.top + bounds.height);
+      const coversMarker = layout.left < point.x + 7 && layout.left + width > point.x - 7 &&
+        layout.top < point.y + 7 && layout.top + height > point.y - 7;
+      assert.equal(coversMarker, false, JSON.stringify({ point, layout }));
+    }
+  }
+});
+
+test("hover reuses rendered marker geometry; a new frame refreshes zoom and data", async () => {
+  const { createAnnotationMarkerLayout } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  const dataset = { id: "d", data: { x: [0, 1, 2], y: [0, 10, -20] } };
+  const anchor = { dataset_id: "d", kind: "region", coordinates: { x: [0, 2] } };
+  const rect = { top: 0, height: 200 }; let calls = 0;
+  const project = (value, axis) => { calls++; return axis === "x" ? value * 10 : 100 - value; };
+  const layout = createAnnotationMarkerLayout([dataset], project, rect);
+  const original = layout(anchor), initialCalls = calls;
+  for (let i = 0; i < 1000; i++) assert.equal(layout(anchor), original);
+  assert.equal(calls, initialCalls, "hover must not project or scan arrays again");
+  assert.notDeepEqual(layout(anchor, { placement: "above" }), original);
+  dataset.data.y = [0, 50, 0];
+  const nextFrame = createAnnotationMarkerLayout([dataset], project, rect);
+  assert.notDeepEqual(nextFrame(anchor), original);
+  const zoomed = createAnnotationMarkerLayout([dataset], (v, a) => 2 * project(v, a), rect);
+  assert.notDeepEqual(zoomed(anchor), nextFrame(anchor));
+});
+
+
+test("indexed pencil selection preserves exact samples for signed, descending, returning and log traces", async () => {
+  const { createTracePointIndex, createPlotProjection } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  for (const direction of ["ascending", "descending"]) for (const scale of ["linear", "log"]) {
+    const projection = createPlotProjection({ left: 18, top: 0, width: 800, height: 500 },
+      { x: [0, scale === "log" ? 2 : 100], y: [-100, 100] }, { x: { direction, scale }, y: {} });
+    for (const x of [Array.from({length: 200}, (_,i) => 1 + i/2),
+      Array.from({length: 200}, (_,i) => 100 - i/2),
+      Array.from({length: 200}, (_,i) => 1 + (i*37)%99)]) {
+      const data = { x, y: x.map((_, i) => i % 17 === 0 ? null : Math.sin(i)*90) };
+      const before = structuredClone(data), index = createTracePointIndex(data, projection.project);
+      for (const axes of [["x"], ["x", "y"]]) for (let i=0; i<80; i++) {
+        const pointer = { x: (i*79)%1000-50, y: (i*31)%600-50 };
+        assert.deepEqual(index(pointer, axes), nearestTracePoint(data, pointer, projection.project, axes));
+      }
+      assert.deepEqual(data, before);
+    }
+  }
+  const identity = v => v;
+  const ties = { x: [1,1,3,3], y: [2,-2,2,-2] };
+  const index = createTracePointIndex(ties, identity);
+  assert.deepEqual(index({x:2,y:0}), {x:[1],y:[2]});
+  assert.equal(createTracePointIndex({x:[1],y:[null]},identity)({x:0,y:0}), null);
+});
+
+test("large trace pencil queries do not reproject the source arrays", async () => {
+  const { createTracePointIndex } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  const data = {x:Array.from({length:131072},(_,i)=>i), y:Array.from({length:131072},(_,i)=>Math.sin(i))};
+  let calls=0;
+  const index=createTracePointIndex(data,v=>{calls++;return v;});
+  const prepared=calls;
+  for(let i=0;i<1000;i++) assert.equal(index({x:i+.1,y:0},["x"]).x[0],i);
+  assert.equal(calls,prepared);
+});
+
+test("plot projection snapshots geometry and roundtrips both directions and log scales", async () => {
+  const { createPlotProjection } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  for(const direction of ["ascending","descending"]) for(const scale of ["linear","log"]) {
+    const r={left:18,top:5,width:800,height:400}, w={x:[0,3],y:[0,3]}, settings={x:{direction,scale},y:{direction,scale}};
+    const p=createPlotProjection(r,w,settings);
+    for(const axis of ["x","y"]) for(const value of [.1,1,2]) assert.ok(Math.abs(p.unproject(p.project(value,axis),axis)-value)<1e-12);
+    const initial=p.project(1,"x");
+    r.width=1;w.x[1]=100;settings.x.direction=direction==="ascending"?"descending":"ascending";
+    assert.equal(p.project(1,"x"),initial);
+  }
+});
+
+test("integral hit index agrees with all-segment distance without changing the curve", async () => {
+  const { createIntegralHitTest, integralDistance } = await import("../plugins/specdeck-dev/web/integration.mjs");
+  for(const points of [[],[{x:0,y:0}],Array.from({length:300},(_,i)=>({x:i,y:20*Math.sin(i/20)})),
+    Array.from({length:300},(_,i)=>({x:(i*71)%300,y:(i*43)%100})),Array.from({length:40},()=>({x:0,y:0}))]) {
+    const before=structuredClone(points), hit=createIntegralHitTest(points);
+    for(let i=0;i<100;i++) for(const tolerance of [0,8,1000]) {
+      const p={x:(i*31)%350-20,y:(i*23)%150-30}, exact=integralDistance(points,p);
+      assert.equal(hit(p,tolerance),exact<=tolerance?exact:Infinity);
+    }
+    assert.deepEqual(points,before);
   }
 });

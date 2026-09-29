@@ -345,6 +345,12 @@ export async function loadDocument(
       "Annotation text required",
     );
     validateAnchor(a.anchor, datasets);
+    if (a.marker !== undefined) {
+      requireValue(a.marker !== null && typeof a.marker === "object" && !Array.isArray(a.marker) &&
+        Object.keys(a.marker).every(key => key === "placement") &&
+        (a.marker.placement === undefined || ["auto", "above", "below", "at"].includes(a.marker.placement)),
+        "Annotation marker placement must be auto, above, below or at");
+    }
     validateTargets(a.targets, molecules);
   }
   const integrals = measureIntegrals(doc.annotations ?? [], datasets);

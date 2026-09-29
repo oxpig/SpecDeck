@@ -169,30 +169,66 @@ export function contours(x, y, z, levels) {
   return result;
 }
 
-// Prefer the closest point over containing regions; small regions win overlaps.
-export function hitAnnotation(items, point, boxFor, tolerance = 7, after = null) {
-  const hits = items
-    .map((item) => ({ item, box: boxFor(item.anchor) }))
-    .filter(
-      ({ box: b }) =>
-        point.x >= b.left - tolerance &&
-        point.x <= b.left + b.width + tolerance &&
-        point.y >= b.top - tolerance &&
-        point.y <= b.top + b.height + tolerance,
-    );
-  hits.sort((a, b) => {
-    const ap = a.item.anchor.kind === "point",
-      bp = b.item.anchor.kind === "point";
-    if (ap !== bp) return ap ? -1 : 1;
-    const score = ({ box: b }) =>
-      ap ? Math.hypot(point.x - b.left, point.y - b.top) : b.width * b.height;
-    return score(a) - score(b);
-  });
-  // Repeated selection reaches coincident records without letting a containing
-  // region steal a point click. Hover still returns the nearest record.
-  const candidates = hits.filter(hit => hit.item.anchor.kind === hits[0]?.item.anchor.kind);
-  const previous = after === null ? -1 : candidates.findIndex(hit => hit.item.id === after);
-  return candidates.length ? candidates[(previous + 1) % candidates.length].item : undefined;
+// Region bounds stay in the record; the display and hit target share one marker.
+export function annotationMarker(anchor, dataset, project, rect, placement = "auto") {
+  const c = anchor.coordinates;
+  const center = values => values.reduce((sum, v) => sum + v, 0) / values.length;
+  const x = project(center(c.x), "x");
+  const positioned = (y, side) => {
+    if (!Number.isFinite(y)) return { x, y: rect.top + 9 };
+    if (side === "at") return { x, y };
+    return { x, y: clamp(y + (side === "below" ? 19 : -19),
+      rect.top + 9, rect.top + rect.height - 9) };
+  };
+  if (c.y) return positioned(project(center(c.y), "y"), placement === "auto" ? "at" : placement);
+  const data = dataset.data;
+  let sample = null, projected = NaN;
+  if (anchor.kind === "point") {
+    let index = 0;
+    for (let i = 1; i < data.x.length; i++)
+      if (Math.abs(data.x[i] - c.x[0]) < Math.abs(data.x[index] - c.x[0])) index = i;
+    sample = data.y[index];
+    projected = sample === null ? NaN : project(sample, "y");
+  } else {
+    const lo = Math.min(...c.x), hi = Math.max(...c.x);
+    for (let i = 0; i < data.x.length; i++) {
+      if (data.x[i] < lo || data.x[i] > hi) continue;
+      const value = data.y[i], y = value === null ? NaN : project(value, "y");
+      if (!Number.isFinite(y)) continue;
+      // Explicit sides clear the entire region; auto follows its strongest signal.
+      const better = placement === "above" ? y < projected
+        : placement === "below" ? y > projected : Math.abs(value) > Math.abs(sample);
+      if (sample === null || better) { sample = value; projected = y; }
+    }
+  }
+  const zero = project(0, "y");
+  const side = placement === "auto"
+    ? (Number.isFinite(zero) && projected > zero ? "below" : "above") : placement;
+  return positioned(projected, side);
+}
+
+// One layout per rendered frame: hovering reuses exactly the drawn positions.
+export function createAnnotationMarkerLayout(datasets, project, rect) {
+  const byID = new Map(datasets.map(dataset => [dataset.id, dataset]));
+  const cache = new WeakMap();
+  return (anchor, marker) => {
+    let positions = cache.get(anchor);
+    if (!positions) { positions = new Map(); cache.set(anchor, positions); }
+    const placement = marker?.placement ?? "auto";
+    if (!positions.has(placement)) positions.set(placement,
+      annotationMarker(anchor, byID.get(anchor.dataset_id), project, rect, placement));
+    return positions.get(placement);
+  };
+}
+
+export function hitAnnotation(items, point, markerFor, tolerance = 7, after = null) {
+  const hits = items.map(item => {
+    const marker = markerFor(item.anchor, item.marker);
+    return { item, distance: Math.hypot(point.x - marker.x, point.y - marker.y) };
+  }).filter(hit => hit.distance <= tolerance).sort((a, b) => a.distance - b.distance);
+  // Repeated clicks can reach coincident point and region markers alike.
+  const previous = after === null ? -1 : hits.findIndex(hit => hit.item.id === after);
+  return hits.length ? hits[(previous + 1) % hits.length].item : undefined;
 }
 export function scaleSignalWindow(bounds, factor, scale = "linear") {
   return scale === "log"
@@ -255,4 +291,68 @@ export function gridBins(coordinates, count, offset, unproject) {
     const b = nearestIndex(coordinates, clamp(last, lo, hi));
     return [Math.min(a, b), Math.max(a, b)];
   });
+}
+
+// Keep the hovered marker clear even when a tooltip cannot fit beside it.
+export function tooltipLayout(point, size, bounds) {
+  const pad = 6, gap = 14;
+  const left = bounds.left + pad, top = bounds.top + pad;
+  const right = bounds.left + bounds.width - pad, bottom = bounds.top + bounds.height - pad;
+  const maxWidth = Math.max(1, right - left), width = Math.min(size.width, maxWidth);
+  const fitsRight = point.x + gap + width <= right;
+  const fitsLeft = point.x - gap - width >= left;
+  if (fitsRight || fitsLeft) {
+    const maxHeight = Math.max(1, bottom - top), height = Math.min(size.height, maxHeight);
+    return { left: fitsRight ? point.x + gap : point.x - gap - width,
+      top: clamp(point.y + gap, top, bottom - height), maxWidth, maxHeight };
+  }
+  const above = Math.max(0, point.y - gap - top), below = Math.max(0, bottom - point.y - gap);
+  const useBelow = size.height <= below || below >= above;
+  const maxHeight = Math.max(1, useBelow ? below : above), height = Math.min(size.height, maxHeight);
+  return { left: clamp(point.x + gap, left, right - width),
+    top: useBelow ? point.y + gap : point.y - gap - height, maxWidth, maxHeight };
+}
+
+// Capture DOM-independent geometry once; all samples use the same viewport.
+export function createPlotProjection(rect, windows, settings) {
+  const r = { ...rect }, w = { x: [...windows.x], y: [...windows.y] };
+  const cfg = { x: { ...settings.x }, y: { ...settings.y } };
+  return {
+    project(value, axis) {
+      const f = axisFraction(value, w[axis], axis, cfg[axis]);
+      return axis === "x" ? r.left + f * r.width : r.top + f * r.height;
+    },
+    unproject(value, axis) {
+      const f = axis === "x" ? (value - r.left) / r.width : (value - r.top) / r.height;
+      return axisValue(f, w[axis], axis, cfg[axis]);
+    },
+  };
+}
+
+// Sort only this search index, never the acquired samples or displayed path.
+export function createTracePointIndex(data, project) {
+  const points = [];
+  for (let i = 0; i < data.x.length; i++) {
+    if (data.y[i] === null) continue;
+    const x = project(data.x[i], "x"), y = project(data.y[i], "y");
+    if (Number.isFinite(x) && Number.isFinite(y)) points.push({ x, y, i });
+  }
+  points.sort((a, b) => a.x - b.x || a.i - b.i);
+  return (pointer, axes = ["x", "y"]) => {
+    let lo = 0, hi = points.length;
+    while (lo < hi) { const mid = (lo + hi) >>> 1; if (points[mid].x < pointer.x) lo = mid + 1; else hi = mid; }
+    let best, distance = Infinity, vertical = Infinity;
+    const xy = axes.includes("y");
+    const visit = p => {
+      const dx = p.x - pointer.x, dy = p.y - pointer.y, next = dx * dx + (xy ? dy * dy : 0);
+      if (next < distance || (next === distance && (dy * dy < vertical ||
+          (dy * dy === vertical && p.i < best.i)))) {
+        best = p; distance = next; vertical = dy * dy;
+      }
+    };
+    // X distance is a lower bound on either metric; retain exact ties.
+    for (let i = lo; i < points.length && (points[i].x - pointer.x) ** 2 <= distance; i++) visit(points[i]);
+    for (let i = lo - 1; i >= 0 && (points[i].x - pointer.x) ** 2 <= distance; i--) visit(points[i]);
+    return best ? { x: [data.x[best.i]], y: [data.y[best.i]] } : null;
+  };
 }
