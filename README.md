@@ -5,7 +5,7 @@ vendor-independent experimental-data viewer. The release name remains SpecDeck.
 
 The plugin in `plugins/specdeck-dev` bundles a local MCP server, browser viewer
 and `view-spectral-data` skill. All agent-facing viewer operations use MCP.
-Native preparation decodes explicitly selected processed Bruker datasets. Other formats and custom scientific processing use a separate managed Python launcher. There is no chemistry-checker admission step or viewer CLI.
+Native preparation decodes explicitly selected processed Bruker datasets and the supported SpectralWorks SWX/SWRX layouts. One input may produce multiple datasets and editable suggested views. Other formats and custom scientific processing use a separate managed Python launcher. There is no chemistry-checker admission step or viewer CLI.
 
 ## Use the plugin
 
@@ -52,8 +52,8 @@ node plugins/specdeck-dev/scripts/science.mjs runtime setup
 node plugins/specdeck-dev/scripts/science.mjs runtime doctor
 ```
 
-The isolated runtime pins Python, NumPy, SciPy, NMRGlue, NMR-ESPy, RDKit and
-Matplotlib. The external launcher provisions verified dependencies. MCP tools return an actionable setup command if that runtime is not ready, keeping first-use installation outside tool deadlines. This does
+The isolated runtime pins Python, NumPy, SciPy, NMRGlue, NMR-ESPy, RDKit,
+Matplotlib and MessagePack. The external launcher provisions verified dependencies. MCP tools return an actionable setup command if that runtime is not ready, keeping first-use installation outside tool deadlines. This does
 not change system Python or original SpecDeck. MCP does not execute arbitrary
 Python or shell code. Save prepared arrays to files and deposit them with MCP.
 See [runtime distribution](docs/science-runtime.md).

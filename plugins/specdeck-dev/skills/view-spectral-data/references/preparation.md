@@ -28,10 +28,28 @@ For `partial`, show the loaded spectra and report each omitted input's reason. F
 
 For unsupported formats or custom processing, write a document using the [array contract](contract.md) in a separate writable directory with the [scientific launcher](science-runtime.md), then enter the same sequence at `open_report`. Native decoding is an optional convenience. To extend an already open report, use `add_datasets` with the prepared path and current revision instead of opening another viewer.
 
-## Current reader: bruker-pdata
+## Reader: bruker-pdata
 
 Select the exact processed directory containing 1r or 2rr, procs and (for 2D) proc2s. Acquisition parameters at the conventional ../../acqus and ../../acqu2s locations are optional and used for labels. The reader records checksums for every consumed file. It supports int32 and float64, both byte orders, and regular submatrix layouts reconstructed by nmrglue. It applies the recorded NC_proc scale, preserves signs, and derives ppm from OFFSET, SW_p, SF and SI with the endpoint excluded. It returns the real component only. Other components remain in the originals.
 
 Raw fid/ser, 3D, inconsistent sizes, ambiguous or unsupported partial/padded layouts, and missing calibration metadata receive explicit failures. They can be processed externally; native coverage does not restrict the common viewer contract. No phasing, baseline correction, normalization, referencing change or Fourier transform is performed. Pulse-program-based names are suggestions, not proof of experiment identity. Override labels as needed.
 
 Check the visible plot against the source: successful decoding proves representation checks, not scientific correctness. Use view settings for presentation issues; correct decoding or processing separately and record the derivation. Preserve existing annotation/comment coordinates when replacing data, or publish a distinct derived dataset.
+
+## SpectralWorks LC–MS
+
+Use exact files with format `spectralworks-swx` or `spectralworks-swrx`. Select both explicitly when both are supplied; no companion search or archive extraction occurs.
+
+`spectralworks-swx` supports the checked directory-based header layout and compressed float64 centroid scans. It preserves all nonempty scans, per-channel TIC/BPC, retention times in minutes, and channel labels. Suggested views show each channel's chromatograms and a scan at its highest stored TIC; this is a display default, not a component assignment. Empty scans are recorded in diagnostics without invented points. Section 9 auxiliary vectors are retained with unknown units/identity. Other uninterpreted sections remain in the source and are reported.
+
+`spectralworks-swrx` supports the checked MessagePack root/channel/peak array layout. Stored chromatograms and peak-associated spectrum fields 27/31 are preserved. They are vendor-processed results, potentially selected subsets; do not describe them as complete raw scans or infer processing algorithms. The reader does not automatically match these files to SWX scans. Unknown layouts receive explicit unsupported results. These are layout-scoped readers, not a claim of support for every vendor version.
+
+Results include `dataset_count`, `view_count`, a compact `summary`, `warnings` and `diagnostics_path` per loaded input. The diagnostics file lists dataset IDs, channel/scan metadata, array hashes and validation results. SWX TIC/BPC comparisons are representation-specific consistency checks; differences are reported without altering either stored chromatograms or scans. Files larger than 512 MiB, more than 20,000 scans or 20 million centroid pairs need external preparation.
+
+Suggested views are ordinary editable view records. Inspect the prepared report/diagnostics to find other datasets, then use `update_views` to display them, change labels, overlay compatible series, or choose another supported plot style. `publish_report` can replace/reorder the complete view list. No chromatogram-to-scan interactive selector is implied by storing the scans.
+
+Example input:
+
+```json
+{"sources":[{"format":"spectralworks-swx","path":"/data/sample.swx"},{"format":"spectralworks-swrx","path":"/data/sample.swrx"}],"title":"Sample · LC–MS"}
+```

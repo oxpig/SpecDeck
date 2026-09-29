@@ -278,7 +278,7 @@ function tool(
 tool(
   "prepare_spectra",
   "Prepare selected spectra",
-  "Decode explicitly selected datasets into a prepared report without opening or modifying a viewer. Native support: bruker-pdata, processed 1D/2D real components only. Each path names one exact pdata directory; no archive extraction or recursive discovery. Other formats return unsupported; prepare them externally. Review every per-source outcome. Open package_path with open_report, or pass it as data_path to add_datasets in an existing report.",
+  "Decode explicitly selected datasets into a prepared report without opening or modifying a viewer. Native formats: bruker-pdata (processed real 1D/2D), spectralworks-swx (supported centroid layout), spectralworks-swrx (supported processed-results layout). Each path names one exact dataset or file; no archive extraction or recursive discovery. One input can yield many datasets and editable suggested views. Other formats return unsupported; consider external preparation. Review every per-source outcome. Open package_path with open_report, or pass it as data_path to add_datasets in an existing report.",
   {
     sources: z
       .array(
@@ -287,7 +287,7 @@ tool(
             .string()
             .min(1)
             .describe(
-              "Supported: bruker-pdata. Other identifiers receive an explicit unsupported result.",
+              "Supported: bruker-pdata, spectralworks-swx, spectralworks-swrx. Use separate entries for SWX and SWRX files. Other identifiers receive an explicit unsupported result.",
             ),
           path: z
             .string()
@@ -300,7 +300,7 @@ tool(
             .min(1)
             .optional()
             .describe(
-              "Optional human-readable tab label; otherwise a metadata-based suggestion is used.",
+              "Optional tab label, or prefix for multiple suggested views. Suggested views remain editable.",
             ),
         }),
       )
@@ -332,8 +332,10 @@ tool(
           dataset_id: z.string().optional(),
           view_id: z.string().optional(),
           label: z.string().optional(),
-          shape: z.array(z.number()).optional(),
-          intensity_range: z.array(z.number()).optional(),
+          dataset_count: z.number().int().optional(),
+          view_count: z.number().int().optional(),
+          summary: z.record(z.string(), z.unknown()).optional(),
+          diagnostics_path: z.string().optional(),
           warnings: z.array(z.string()).optional(),
         }),
       ),
@@ -347,7 +349,7 @@ const edit = (args, changes) =>
   });
 tool(
   "open_report",
-  "Open SpecDeck report",
+  "Open SpecDeck",
   "Create or reconnect to a local persistent viewer. Supply package_path OR inline report. Reopening preserves the accepted report; use publish_report or update tools to change it. Return URL must be opened with the host browser tool; this call alone does not make it visible.",
   {
     ...input,

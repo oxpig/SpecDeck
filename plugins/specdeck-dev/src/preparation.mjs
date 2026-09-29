@@ -10,7 +10,7 @@ import {
 import { readyRuntime } from "./ready-runtime.mjs";
 import { loadDocument } from "./package.mjs";
 
-function readBruker(runtime, input) {
+function readNative(runtime, input) {
   return new Promise((resolve, reject) => {
     const child = spawn(
       runtime.python,
@@ -49,9 +49,11 @@ function readBruker(runtime, input) {
   });
 }
 
+const formats = ["bruker-pdata", "spectralworks-swx", "spectralworks-swrx"];
+
 export async function prepareSpectra(
   { sources, title = "Spectra", output_dir },
-  { reader = readBruker, runtime = readyRuntime } = {},
+  { reader = readNative, runtime = readyRuntime } = {},
 ) {
   const parent =
     output_dir ?? path.join(path.dirname(runtimeHome()), "prepared");
@@ -75,13 +77,13 @@ export async function prepareSpectra(
       const outcome = { index, path: source.path, format: source.format };
       const item = path.join(directory, "source-" + (index + 1));
       try {
-        if (source.format !== "bruker-pdata") {
+        if (!formats.includes(source.format)) {
           results.push({
             ...outcome,
             status: "unsupported",
             code: "unsupported_format",
             message:
-              "Native support: bruker-pdata (processed 1D/2D real). Prepare other formats externally and use open_report or add_datasets.",
+              `Native formats: ${formats.join(", ")}. Prepare other formats externally and use open_report or add_datasets.`,
           });
           continue;
         }
@@ -107,6 +109,7 @@ export async function prepareSpectra(
         await fs.mkdir(item);
         const result = await reader(scientificRuntime, {
           path: source.path,
+          format: source.format,
           output_dir: item,
         });
         if (!result.ok) {
@@ -121,44 +124,39 @@ export async function prepareSpectra(
           await fs.rm(item, { recursive: true, force: true });
           continue;
         }
-        const d = result.decoded,
-          id = report.id + "-" + (index + 1),
-          label = source.label ?? d.label;
+        const d = result.decoded;
+        const prefix = report.id + "-" + (index + 1);
         const origin = {
-          id: id + "-source",
-          path: source.path,
-          format: source.format,
-          files: d.files,
+          id: prefix + "-source", path: source.path,
+          format: source.format, files: d.files,
         };
-        const dataset = {
-          id,
-          kind: d.kind,
-          source_ids: [origin.id],
-          axes: d.axes,
-          data: d.data,
-          processing: d.processing,
-        };
-        const view = {
-          id: id + "-view",
-          label,
-          kind: d.kind === "grid" ? "contour" : "line",
-          series: [{ dataset_id: id }],
-        };
-        await loadDocument(
-          { ...report, sources: [origin], datasets: [dataset], views: [view] },
-          { base: directory },
-        );
+        const datasetIds = new Map(d.datasets.map((v) => [v.id, prefix + "-" + v.id]));
+        const datasets = d.datasets.map((v) => ({
+          ...v, id: datasetIds.get(v.id), source_ids: [origin.id],
+        }));
+        const views = d.views.map((v) => ({
+          ...v, id: prefix + "-view-" + v.id,
+          label: source.label ? (d.views.length === 1 ? source.label : source.label + " · " + v.label) : v.label,
+          series: v.series.map((s) => ({ ...s, dataset_id: datasetIds.get(s.dataset_id) })),
+        }));
+        // Validate the complete per-input fragment before accepting any of it.
+        await loadDocument({ ...report, sources: [origin], datasets, views }, { base: directory });
+        const diagnosticsPath = path.join(item, "diagnostics.json");
+        await fs.writeFile(diagnosticsPath, JSON.stringify({
+          source: origin, summary: d.summary, validation: d.validation,
+          warnings: d.warnings, datasets: datasets.map(({ data, ...v }) => ({
+            ...v, arrays: Object.fromEntries(Object.entries(data).map(([k, a]) => [k, { length: a.length, sha256: a.sha256 }])),
+          })),
+        }, null, 2), { flag: "wx", mode: 0o600 });
         report.sources.push(origin);
-        report.datasets.push(dataset);
-        report.views.push(view);
+        report.datasets.push(...datasets);
+        report.views.push(...views);
         results.push({
-          ...outcome,
-          status: "loaded",
-          dataset_id: id,
-          view_id: view.id,
-          label,
-          ...d.summary,
-          warnings: d.warnings,
+          ...outcome, status: "loaded",
+          dataset_count: datasets.length, view_count: views.length,
+          ...(datasets.length === 1 ? { dataset_id: datasets[0].id } : {}),
+          ...(views.length === 1 ? { view_id: views[0].id, label: views[0].label } : {}),
+          summary: d.summary, diagnostics_path: diagnosticsPath, warnings: d.warnings,
         });
       } catch (e) {
         await fs.rm(item, { recursive: true, force: true });
@@ -174,14 +172,15 @@ export async function prepareSpectra(
       await fs.rm(directory, { recursive: true, force: true });
       return { status: "failed", package_path: null, results };
     }
-    await loadDocument(report, { base: directory });
+    // Each fragment was validated before admission; namespaced IDs prevent
+    // cross-input collisions. Do not decode the entire collection a second time.
     const packagePath = path.join(directory, "report.json");
     await fs.writeFile(packagePath, JSON.stringify(report), {
       flag: "wx",
       mode: 0o600,
     });
     return {
-      status: report.datasets.length === sources.length ? "ready" : "partial",
+      status: results.every((r) => r.status === "loaded") ? "ready" : "partial",
       package_path: packagePath,
       results,
     };

@@ -11,7 +11,7 @@ node <plugin-root>/scripts/science.mjs runtime doctor
 
 `python` automatically prepares the locked runtime before executing ordinary Python arguments. It preserves the working directory, stdin, stdout, stderr and exit status; `python -- ...` is also accepted. Quote paths containing spaces. Use this for preparation, analysis and plotting with the supplied libraries. No activation, global Python, old SpecDeck installation, pip or npm installation is needed.
 
-The plugin ships exact Python/package versions and wheel hashes in `runtime/`. NumPy, SciPy, NMRGlue, NMR-ESPy (`import nmrespy`), RDKit and Matplotlib are supplied, including their locked dependencies. This provides tools, not a required scientific algorithm. Run custom scripts and choose processing, fitting and integration methods appropriate to the experiment. Report those choices with the data. Additional specialist software may use a separate explicit environment; do not change packages inside the managed environment or silently substitute its numerical stack.
+The plugin ships exact Python/package versions and wheel hashes in `runtime/`. NumPy, SciPy, NMRGlue, NMR-ESPy (`import nmrespy`), RDKit, Matplotlib and MessagePack are supplied, including their locked dependencies. This provides tools, not a required scientific algorithm. Run custom scripts and choose processing, fitting and integration methods appropriate to the experiment. Report those choices with the data. Additional specialist software may use a separate explicit environment; do not change packages inside the managed environment or silently substitute its numerical stack.
 
 ## Provisioning and diagnosis
 

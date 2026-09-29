@@ -14,12 +14,14 @@ if sys.version.split()[0] != expected_python:
     raise RuntimeError(f"Expected Python {expected_python}, got {sys.version}")
 locked = {p["name"]: p["version"] for p in tomllib.loads((root / "uv.lock").read_text())["package"]}
 versions = {}
-for name in ("numpy", "scipy", "nmrglue", "nmrespy", "rdkit", "matplotlib"):
+for name in ("numpy", "scipy", "nmrglue", "nmrespy", "rdkit", "matplotlib", "msgpack"):
     versions[name] = importlib.metadata.version(name)
     if versions[name] != locked[name]:
         raise RuntimeError(f"{name}: expected {locked[name]}, got {versions[name]}")
 
 if "--versions" not in sys.argv:
+    import msgpack
+    assert msgpack.unpackb(msgpack.packb([1, 2.5, "spectrum"])) == [1, 2.5, "spectrum"]
     import numpy as np
     import scipy.linalg
     import nmrglue as ng

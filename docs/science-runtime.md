@@ -41,7 +41,7 @@ The plugin's `runtime/` directory contains:
 - `check.py`: offline version and numerical/scientific checks.
 
 The initial stack uses Python 3.12.13, NumPy 2.4.6, SciPy 1.18.0, NMRGlue 0.11,
-NMR-ESPy 2.1.0, RDKit 2026.3.4 and Matplotlib 3.11.0. The six primary library pins
+NMR-ESPy 2.1.0, RDKit 2026.3.4, Matplotlib 3.11.0 and MessagePack 1.1.2. The six original scientific library pins
 were selected from the working original SpecDeck environment; transitive versions
 are resolved and tested independently here. Neither code nor runtime from that
 repository is imported. The lock is the authoritative complete list.
