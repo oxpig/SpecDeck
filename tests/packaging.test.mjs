@@ -34,6 +34,17 @@ test("self-contained MCP build works from a checkout with spaces and percent cha
   assert.match(result.stdout, /Built self-contained MCP server/);
   await exec(process.execPath, [path.join(dir, "scripts/build-mcp.mjs"), "--check"]);
   const output = path.join(dir, "plugins/specdeck-dev");
+  const manifestPath = path.join(output, 'plugin.json');
+  const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+  manifest.version = '0.2.0';
+  manifest.extensions['com.openai'].interface.shortDescription = 'Updated metadata';
+  await fs.writeFile(manifestPath, JSON.stringify(manifest));
+  await assert.rejects(exec(process.execPath, [path.join(dir, 'scripts/build-mcp.mjs'), '--check']), /plugin.json is stale/);
+  await exec(process.execPath, [path.join(dir, 'scripts/build-mcp.mjs')]);
+  const generated = JSON.parse(await fs.readFile(path.join(output, '.codex-plugin/plugin.json'), 'utf8'));
+  assert.equal(generated.version, manifest.version);
+  assert.deepEqual(generated.interface, manifest.extensions['com.openai'].interface);
+  await exec(process.execPath, [path.join(dir, 'scripts/build-mcp.mjs'), '--check']);
   await fs.appendFile(path.join(output, "src/mcp-server.mjs"), "\n// stale fixture\n");
   await assert.rejects(exec(process.execPath, [path.join(dir, "scripts/build-mcp.mjs"), "--check"]), /is stale/);
   assert.ok((await fs.stat(path.join(output, "src/mcp-server.mjs"))).size > 0);

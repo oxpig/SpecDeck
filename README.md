@@ -64,6 +64,11 @@ npm test
 node --check plugins/specdeck-dev/web/app.mjs
 ```
 
+Edit plugin identity, version and presentation in `plugins/specdeck-dev/plugin.json`.
+The build derives `.codex-plugin/plugin.json` from that canonical manifest; do not
+edit the generated overlay separately. `npm run check:package` detects stale metadata
+and bundles without rewriting files.
+
 The build bundles the official MCP and MCP Apps SDKs, emits a self-contained UI resource and records third-party notices. Commit the
 bundle with its source so installed copies need no dependency setup. Tests cover
 numerical integrity, rendering geometry, lifecycle, real stdio MCP transport,

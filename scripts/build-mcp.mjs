@@ -66,7 +66,14 @@ for (const name of [...packages].sort()) {
       ).join("\n").replace(/[ \t]+$/gm, ""),
   );
 }
+// Portable identity and OpenAI metadata have one source of truth. The older
+// Codex manifest remains a generated installation entry point, never a second edit.
+const { $schema, extensions, ...identity } = JSON.parse(
+  await fs.readFile(path.join(rootPath, product, 'plugin.json'), 'utf8'),
+);
+const codexManifest = {...identity, skills: './skills/', ...extensions['com.openai']};
 const outputs = [
+  [path.join(rootPath, product, '.codex-plugin/plugin.json'), Buffer.from(JSON.stringify(codexManifest, null, 2) + '\n')],
   [path.join(rootPath,product,'web/native.html'),Buffer.from(html)],
   ...result.outputFiles.map((file) => [file.path, file.contents]),
   [fileURLToPath(new URL(product + "THIRD_PARTY_NOTICES.txt", root)), Buffer.from(notices.join("\n\n--------\n\n"))],

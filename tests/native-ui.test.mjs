@@ -113,3 +113,90 @@ test('hosts without selection context can still open data without sending a mess
   await bridge.context({selected_anchor:{kind:'point'}});
   await bridge.dispose();
 });
+
+function deferred() {
+  let resolve;
+  const promise = new Promise(done => { resolve = done; });
+  return {promise, resolve};
+}
+
+test('a stale resource cannot overwrite a reopened report with the same ID', async () => {
+  const response = deferred();
+  const bridge = createNativeTransport({getHostCapabilities: () => ({}),
+    readServerResource: () => response.promise});
+  await bridge.activate('same');
+  const old = bridge.request('session');
+  await bridge.activate('other');
+  await bridge.activate('same');
+  response.resolve({contents: [{text: JSON.stringify({version: 'old'})}]});
+  await assert.rejects(old, /Report selection changed/);
+});
+
+test('teardown stops polling even when both draft persistence and context delivery fail', async () => {
+  const bridge = createNativeTransport({getHostCapabilities: () => ({updateModelContext: {}}),
+    updateModelContext: async () => {throw new Error('host unavailable');},
+    callServerTool: async () => {throw new Error('save unavailable');}});
+  await bridge.activate('report');
+  const session = bridge.session({snapshot: () => ({text: 'Unsent'}), status() {}, error() {}});
+  const closing = bridge.dispose();
+  assert.equal(session.closed, true);
+  await assert.rejects(closing, /unavailable/);
+  assert.equal(bridge.closed, true);
+});
+
+for (const change of ['report', 'typing', 'pause']) {
+  test('late draft recovery cannot replace the current panel after ' + change, async () => {
+    const choice = deferred(), offered = deferred(), calls = [], restored = [];
+    let snapshot = null;
+    const bridge = createNativeTransport({getHostCapabilities: () => ({}),
+      callServerTool: async request => {
+        calls.push(request.arguments);
+        return {structuredContent: {result: request.arguments.value ? {ok: true} : [{id:'old',text:'Old draft',updated_at:'then'}]}};
+      }});
+    await bridge.activate('first');
+    const session = bridge.session({snapshot: () => snapshot, restore: value => restored.push(value), status() {}, error() {}});
+    bridge.chooseDraft = async drafts => {offered.resolve(); return choice.promise;};
+    const recovery = session.restore();
+    await offered.promise;
+    if (change === 'report') await bridge.activate('second');
+    if (change === 'typing') snapshot = {text: 'New typing'};
+    if (change === 'pause') await bridge.pause();
+    choice.resolve({id:'old',updated_at:'then'});
+    assert.equal(await recovery, false);
+    assert.deepEqual(restored, []);
+    assert.ok(calls.every(call => !call.recovery));
+  });
+}
+
+test('draft recovery applies to the original report when the panel is unchanged', async () => {
+  const draft = {text: 'Recovered', view_id:'v', anchor:null, editing:null};
+  let restored;
+  const calls=[];
+  const bridge = createNativeTransport({getHostCapabilities: () => ({}), callServerTool: async request => {
+    calls.push(request.arguments);
+    return {structuredContent:{result:request.arguments.recovery ? draft : [{id:'old',text:draft.text,updated_at:'then'}]}};
+  }});
+  await bridge.activate('first');
+  bridge.chooseDraft = async drafts => drafts[0];
+  const session=bridge.session({snapshot:()=>null,restore:value=>{restored=value;},status(){},error(){}});
+  assert.equal(await session.restore(),true);
+  assert.deepEqual(restored,draft);
+  assert.equal(calls[1].report_id,'first');
+  assert.equal(calls[1].client,calls[0].client);
+});
+
+test('an activation waiting on a draft save cannot reopen a disposed viewer', async () => {
+  const save = deferred();
+  const bridge = createNativeTransport({getHostCapabilities: () => ({}),
+    callServerTool: () => save.promise});
+  await bridge.activate('first');
+  bridge.session({snapshot: () => null, status() {}, error() {}});
+  const opening = bridge.activate('second');
+  const closing = bridge.dispose();
+  save.resolve({structuredContent:{result:{ok:true}}});
+  await assert.rejects(opening, /Viewer has closed/);
+  await closing;
+  assert.equal(bridge.reportId, 'first');
+  assert.equal(bridge.closed, true);
+  await assert.rejects(bridge.activate('third'), /Viewer has closed/);
+});

@@ -2,7 +2,7 @@
 // global OpenAI object or host-name branching is used by the viewer.
 export function createNativeTransport(app, {status, selectionCleared, icon} = {}) {
   let reportId, cached, contextJSON, contextWrite = Promise.resolve(), closed = false;
-  let session;
+  let session, generation = 0, disposed = false;
   async function tool(name, args) {
     const result = await app.callServerTool({name, arguments: args});
     if(result.isError) throw new Error(result.content?.find(c => c.type === 'text')?.text || 'SpecDeck operation failed');
@@ -14,9 +14,9 @@ export function createNativeTransport(app, {status, selectionCleared, icon} = {}
     return result.contents[0];
   }
   async function state() {
-    const id = reportId;
+    const id = reportId, selectedGeneration = generation;
     const value = JSON.parse((await resource(`specdeck://reports/${id}/state${cached?.version ? '/'+cached.version : ''}`)).text);
-    if(id !== reportId) throw new Error('Report selection changed');
+    if(selectedGeneration !== generation || closed) throw new Error('Report selection changed');
     if(!value.unchanged) cached = value;
     return cached;
   }
@@ -50,8 +50,11 @@ export function createNativeTransport(app, {status, selectionCleared, icon} = {}
     get closed() {return closed;},
     async pause() {
       await session?.save();
-      await context(null)?.catch(() => {});
+      const clearing = context(null);
       closed = true;
+      generation++;
+      transport.cancelDraftChoice?.();
+      await clearing?.catch(() => {});
     },
     hostContext(value) {
       // A supporting host tells us when the human removes the composer attachment.
@@ -64,7 +67,11 @@ export function createNativeTransport(app, {status, selectionCleared, icon} = {}
       }
     },
     async activate(id) {
+      if (disposed) throw new Error('Viewer has closed');
       await session?.save();
+      if (disposed) throw new Error('Viewer has closed');
+      generation++;
+      transport.cancelDraftChoice?.();
       closed=false;reportId = id; cached = undefined; contextJSON = undefined;
       session?.reset();
       await context(null)?.catch(() => {});
@@ -115,12 +122,18 @@ export function createNativeTransport(app, {status, selectionCleared, icon} = {}
         async start() {return false;},
         // Recovery is explicit: do not silently overwrite a new panel's text.
         async restore() {
-          const drafts = await tool('viewer_draft',{report_id:reportId,client});
+          const selected = {report_id: reportId, client}, selectedGeneration = generation;
+          const initialSequence = sequence, initialSnapshot = JSON.stringify(snapshot());
+          const current = () => !closed && generation === selectedGeneration &&
+            sequence === initialSequence && JSON.stringify(snapshot()) === initialSnapshot;
+          const drafts = await tool('viewer_draft', selected);
+          if (!current()) return false;
           const recoverable = drafts.filter(d => d.text);
           if(!recoverable.length) return false;
           const choice = await transport.chooseDraft?.(recoverable);
-          if(!choice) return false;
-          const restored=await tool('viewer_draft',{report_id:reportId,client,recovery:{id:choice.id,updated_at:choice.updated_at}});
+          if(!choice || !current()) return false;
+          const restored=await tool('viewer_draft',{...selected,recovery:{id:choice.id,updated_at:choice.updated_at}});
+          if (!current()) return false;
           last=JSON.stringify(restored);
           await restore(restored);
           return true;
@@ -140,9 +153,16 @@ export function createNativeTransport(app, {status, selectionCleared, icon} = {}
       return session;
     },
     async dispose() {
-      await session?.save();
-      await contextWrite;
+      disposed = true;
+      // Stop polling immediately, even if the host disconnects during a save.
       closed = true;
+      generation++;
+      transport.cancelDraftChoice?.();
+      const results = await Promise.allSettled([
+        Promise.resolve().then(() => session?.save()), contextWrite,
+      ]);
+      const failure = results.find(result => result.status === 'rejected');
+      if (failure) throw failure.reason;
     },
     list: args => tool('list_reports',args || {}),
   };

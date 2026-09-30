@@ -298,3 +298,16 @@
 .molecular-view-active #plotStatus {
   pointer-events: none;
 }
+
+/* Stack the molecule and paginated details inside the wide-screen sidebar. */
+@media screen and (min-width: 1000px) and (min-height: 500px) {
+  .annotation-panel.has-molecules {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(170px, 40%) minmax(0, 1fr);
+  }
+
+  #moleculePanel {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+}

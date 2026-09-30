@@ -7,7 +7,7 @@ The product is in plugins/specdeck-dev. The official MCP SDK is bundled for agen
 | src/report-library.mjs | Persistent report IDs, short cross-process transactions, bounded array resources and private drafts |
 | src/report-state.mjs | Shared persistence, comment integrity and report publication validation |
 | src/native-ui.mjs | MCP App resource, OpenAI entrypoints and human-interface tools |
-| web/native-entry.mjs, native-transport.mjs | Host bridge, report library, selection context and explicit user messages |
+| web/native-entry.mjs, native-transport.mjs | Host bridge, report library, selection context and draft recovery |
 | web/transport.mjs | Host-independent renderer transport boundary |
 | src/mcp-launch.mjs | Snapshot the running implementation before loading the MCP server; survive cache removal |
 | src/preparation.mjs, readers/ | Explicit dataset decoding, per-source outcomes, common document assembly |
@@ -52,7 +52,7 @@ Native MCP operations use the report library; the standalone reference server us
 
 Portable plugin.json discovers mcp.json and skills/. Build the committed SDK bundle with npm run build:mcp; dependencies and third-party notices are pinned. No scientific execution tools are exposed through MCP.
 
-MCP initialization advertises the solid diamond through `serverInfo.icons` as an embedded PNG from `assets/specdeck-icon.png` (128 × 128, rendered from the adjacent SVG). Plugin manifests retain that SVG for `composerIcon` and `logo`. Keep both assets visually identical when updating the brand; no hosted icon URL or per-tool override is needed.
+MCP initialization advertises the solid diamond through `serverInfo.icons` as an embedded PNG from `assets/specdeck-icon.png` (128 × 128, rendered from the adjacent SVG). Plugin manifests use the same PNG for `composerIcon` and `logo`. Keep both assets visually identical when updating the brand; no hosted icon URL or per-tool override is needed.
 
 Native preparation uses the shared array/view contract and writes unique float64 array files. A small Python reader registry dispatches Bruker pdata and SpectralWorks SWX/SWRX. Each selected input can produce multiple datasets and editable views; file decoding, common array packaging and viewer publication remain separate. Inputs are exact processed directories or files, never archives or experiment trees. Compact results link to detailed diagnostics. Unsupported and failed sources have explicit outcomes; only validated successes enter the prepared document. Neither this layer nor its tool manages viewer state. Agent-authored processing remains external.
 

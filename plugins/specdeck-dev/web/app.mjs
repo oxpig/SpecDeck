@@ -822,10 +822,9 @@ function drawIntegrals() {
   }
 }
 function hitRecord(point, after = null) {
-  const rows = records(),
-    ordinary = rows.filter((row) => !row.integral);
+  const rows = records();
   const diamond = hitAnnotation(
-    ordinary,
+    rows,
     point,
     markerFor,
     7,
@@ -916,7 +915,7 @@ function drawNow() {
   ctx.beginPath(); ctx.rect(r.left, r.top, r.width, r.height); ctx.clip();
   state.integralHits = [];
   if (state.visible) {
-    const annotations = records().filter(row => !row.integral);
+    const annotations = records();
     const emphasized = row => row.id === state.selected || matchesTargets(row, molecules.targets);
     // Paint all selection regions first so none obscure the opaque marker cores.
     for (const row of annotations.filter(emphasized)) {
@@ -925,6 +924,8 @@ function drawNow() {
         annotationSelectionShape(row.anchor, dataset?.kind === "grid", project, r),
         row.marker?.tone === "warning" ? annotationAppearance(row.marker).color : C[row.author]);
     }
+    // An integral supplements its observation; paint curves before its diamond.
+    drawIntegrals();
     for (const row of annotations)
       overlay(
         row.anchor,
@@ -932,7 +933,6 @@ function drawNow() {
         row.id === state.selected || matchesTargets(row, molecules.targets),
         row.marker,
       );
-    drawIntegrals();
   }
   if (state.pending) overlay(state.pending, C.human, true);
   if (state.drag && !state.drag.pan) {
@@ -1354,7 +1354,9 @@ canvas.onpointermove = (e) => {
     const bounds = rect();
     tip.style.maxWidth = Math.max(1, Math.min(270, bounds.width - 12)) + "px";
     tip.style.maxHeight = "none";
-    const target = found.integral ? p : markerFor(found.anchor, found.marker);
+    const marker = markerFor(found.anchor, found.marker);
+    const overDiamond = marker && Math.hypot(p.x - marker.x, p.y - marker.y) <= 7;
+    const target = found.integral && !overDiamond ? p : marker;
     const layout = tooltipLayout(target, { width: tip.offsetWidth, height: tip.offsetHeight }, bounds);
     tip.style.maxHeight = layout.maxHeight + "px";
     tip.style.left = layout.left + "px";

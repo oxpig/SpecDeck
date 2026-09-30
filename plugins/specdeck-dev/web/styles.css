@@ -577,3 +577,19 @@ button {
   border-radius: 8px;
   box-shadow: var(--shadow);
 }
+
+/* Use the available viewport, including native-host full screen and wide windows.
+   Small or short panels keep the compact spectrum-above-details layout. */
+@media screen and (min-width: 1000px) and (min-height: 500px) {
+  .spectrum-view-active .viewer-layout {
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 28vw, 380px);
+    grid-template-rows: minmax(0, 1fr);
+    transition: none;
+  }
+
+  .spectrum-view-active .annotation-panel {
+    min-width: 0;
+    border-top: 0;
+    border-left: 1px solid var(--border);
+  }
+}

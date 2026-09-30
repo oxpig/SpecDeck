@@ -265,7 +265,7 @@ export function createMoleculeViewer({
       const heading = element("div", "molecule-controls");
       if (ids.length > 1) {
         const selector = element("select", "molecule-selector");
-        selector.setAttribute("aria-label", "Molecule beneath spectrum");
+        selector.setAttribute("aria-label", "Displayed molecule");
         for (const id of ids) {
           const option = element("option", "", session.molecules[id].label);
           option.value = id;
