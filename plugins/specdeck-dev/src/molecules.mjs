@@ -1,21 +1,17 @@
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import {
-  scienceEnvironment,
-  runtimeHome,
-} from "./science-runtime.mjs";
+import { scienceEnvironment, runtimeHome } from "./science-runtime.mjs";
 
 import { readyRuntime } from "./ready-runtime.mjs";
 
 const cache = new Map();
 const script = fileURLToPath(new URL("./draw_molecules.py", import.meta.url));
-const check = (ok, message) => {
-  if (!ok) throw new Error(message);
+const check = (ok, message, details = {}) => {
+  if (!ok) throw Object.assign(new Error(message), details);
 };
 export const isMolecularView = (v) => ["molecules", "scheme"].includes(v?.kind);
 
-async function depict(smiles) {
+async function depict(records) {
   const home = runtimeHome(),
     runtime = await readyRuntime();
   return new Promise((resolve, reject) => {
@@ -52,7 +48,7 @@ async function depict(smiles) {
         reject(new Error("Invalid molecule renderer response"));
       }
     });
-    child.stdin.end(JSON.stringify(smiles));
+    child.stdin.end(JSON.stringify(records));
   });
 }
 
@@ -67,34 +63,49 @@ export async function loadMolecules(records = {}) {
     check(
       r && typeof r.smiles === "string" && r.smiles.trim(),
       `${id}: nonempty smiles required`,
+      {
+        code: "invalid_smiles",
+        molecule_id: id,
+        recovery: "Supply a nonempty SMILES/CXSMILES for this molecule.",
+      },
     );
     check(
       r.label === undefined || (typeof r.label === "string" && r.label.trim()),
       `${id}: label must be nonempty text`,
     );
   }
-  const missing = [...new Set(entries.map(([, r]) => r.smiles))].filter(
-    (s) => !cache.has(s),
+  const keys = entries.map(([, r]) =>
+    JSON.stringify([
+      r.smiles,
+      r.graph,
+      r.geometry,
+      r.hydrogen_reference,
+      r.groups,
+    ]),
   );
-  const results = missing.length ? await depict(missing) : [];
-  // Hold this batch locally too: large collections may exceed the bounded cache.
+  const missing = [...new Set(keys)].filter((key) => !cache.has(key));
+  const results = missing.length
+    ? await depict(missing.map((key) => entries[keys.indexOf(key)][1]))
+    : [];
   const batch = new Map(
-    entries
-      .filter(([, r]) => cache.has(r.smiles))
-      .map(([, r]) => [r.smiles, cache.get(r.smiles)]),
+    keys.filter((key) => cache.has(key)).map((key) => [key, cache.get(key)]),
   );
-  missing.forEach((s, i) => {
-    batch.set(s, results[i]);
-    if (!results[i].error) cache.set(s, results[i]);
+  missing.forEach((key, i) => {
+    batch.set(key, results[i]);
+    if (!results[i]?.error) cache.set(key, results[i]);
   });
   while (cache.size > 128) cache.delete(cache.keys().next().value);
   return new Map(
-    entries.map(([id, r]) => {
-      const drawing = batch.get(r.smiles);
-      check(!drawing.error, `${id}: ${drawing.error}`);
-      // Atom identity follows the supplied SMILES traversal, never a later canonicalisation.
-      const fingerprint = createHash("sha256").update(r.smiles).digest("hex");
-      return [id, { ...r, id, label: r.label ?? id, fingerprint, ...drawing }];
+    entries.map(([id, r], i) => {
+      const drawing = batch.get(keys[i]);
+      check(drawing && !drawing.error, id + ": " + drawing?.error, {
+        code: r.geometry ? "invalid_geometry" : "invalid_smiles",
+        molecule_id: id,
+        recovery: r.geometry
+          ? "Use the inspected molecule and preserve its atom IDs and stereochemical correspondence. No changes were saved."
+          : "Correct the SMILES/CXSMILES or molecular group references; no records in this update were saved.",
+      });
+      return [id, { ...r, id, label: r.label ?? id, ...drawing }];
     }),
   );
 }
@@ -103,14 +114,36 @@ export function moleculeIDs(ids, molecules, context, allowEmpty = false) {
   check(
     Array.isArray(ids) &&
       (allowEmpty || ids.length > 0) &&
-      ids.every((id) => typeof id === "string" && molecules.has(id)),
+      ids.every((id) => typeof id === "string"),
     `${context}: molecule_ids must reference existing molecules`,
   );
+  for (const id of ids)
+    check(
+      molecules.has(id),
+      `${context}: molecule_ids reference unknown molecule ${id}`,
+      {
+        code: "unknown_molecule",
+        molecule_id: id,
+        recovery:
+          "Add this molecule in the same update, or use an existing molecule ID from inspect_report.",
+      },
+    );
 }
 
 export function validateMolecularView(v, molecules) {
-  if (v.kind === "molecules") moleculeIDs(v.molecule_ids, molecules, v.id);
-  else {
+  if (v.kind === "molecules") {
+    moleculeIDs(v.molecule_ids, molecules, v.id);
+    check(
+      v.representation === undefined || ["2d", "3d"].includes(v.representation),
+      "representation must be 2d or 3d",
+    );
+    if (v.representation === "3d")
+      for (const id of v.molecule_ids)
+        check(
+          molecules.get(id).geometry,
+          id + ": 3D view requires coordinates",
+        );
+  } else {
     check(
       Array.isArray(v.steps) && v.steps.length > 0,
       `${v.id}: scheme steps required`,
@@ -140,15 +173,40 @@ export function validateTargets(targets, molecules) {
   );
   for (const t of targets) {
     const m = molecules.get(t?.molecule_id);
-    check(m, "Annotation target references an unknown molecule");
+    check(
+      m,
+      `Annotation target references an unknown molecule: ${t?.molecule_id}`,
+      {
+        code: "unknown_molecule",
+        molecule_id: t?.molecule_id,
+        recovery:
+          "Use an existing molecule ID from inspect_report, or add the molecule before linking it.",
+      },
+    );
+    check(!(t.atom_ids && t.group_id), "Use atom_ids OR group_id");
+    check(
+      !t.group_id || Object.hasOwn(m.groups ?? {}, t.group_id),
+      t.molecule_id + ": unknown group " + t.group_id,
+    );
     check(
       t.atom_ids === undefined ||
         (Array.isArray(t.atom_ids) &&
           t.atom_ids.length > 0 &&
-          new Set(t.atom_ids).size === t.atom_ids.length &&
-          t.atom_ids.every((id) => m.atoms.some((a) => a.id === id))),
+          new Set(t.atom_ids).size === t.atom_ids.length),
       `${t.molecule_id}: target atom_ids must reference distinct existing atoms`,
     );
+    for (const atom_id of t.atom_ids ?? [])
+      check(
+        m.atoms.some((a) => a.id === atom_id),
+        `${t.molecule_id}: target atom_ids reference unknown atom ${atom_id}`,
+        {
+          code: "unknown_atom",
+          molecule_id: t.molecule_id,
+          atom_id,
+          recovery:
+            "Call inspect_molecule and use its atom IDs; do not use atom-map numbers or canonical SMILES indices.",
+        },
+      );
   }
 }
 
@@ -157,8 +215,46 @@ export function checkMoleculeIdentity(previous, next) {
   for (const [id, m] of previous.molecules) {
     const updated = next.molecules.get(id);
     check(
+      !updated ||
+        !m.hydrogen_reference ||
+        JSON.stringify(updated.hydrogen_reference) ===
+          JSON.stringify(m.hydrogen_reference),
+      id + ": retain the established hydrogen correspondence",
+      { code: "invalid_geometry", molecule_id: id },
+    );
+    check(
       !updated || updated.fingerprint === m.fingerprint,
       `Molecule ${id} changed: use a new molecule ID so atom references cannot silently move`,
+      {
+        code: "molecule_identity_changed",
+        molecule_id: id,
+        recovery:
+          "Keep the exact original SMILES for metadata-only updates. For a revised structure, add a new molecule ID and update references explicitly.",
+      },
     );
   }
+}
+
+export function storedMolecule(molecule) {
+  const {
+    svg,
+    width,
+    height,
+    atoms,
+    bonds,
+    canonical_smiles,
+    formula,
+    fingerprint,
+    stereo_notes,
+    id,
+    ...record
+  } = molecule;
+  return record;
+}
+export function resolvedTarget(t, molecules) {
+  const m = molecules.get(t.molecule_id);
+  return {
+    ...t,
+    ...(t.group_id ? { atom_ids: [...m.groups[t.group_id].atom_ids] } : {}),
+  };
 }

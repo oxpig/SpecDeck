@@ -1,5 +1,8 @@
 /* Shared shell, colours and controls come directly from SpecDeck styles.css. */
 #plotCanvas {
+  /* CSS owns layout; the backing bitmap is resized independently before paint. */
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;

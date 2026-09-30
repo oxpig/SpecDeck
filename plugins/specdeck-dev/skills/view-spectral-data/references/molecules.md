@@ -1,119 +1,129 @@
-# SMILES molecules and schemes
+# Molecules, groups and 3D
 
-Add structures when useful to the requested task. Spectral display never requires
-a molecular hypothesis. This is a presentation API: it does not infer assignments,
-identify mixture components, balance reactions, or establish an equilibrium.
-
-## Smallest molecular report
+Submit structures as **SMILES or CXSMILES**, using `open_report` for a new report
+or `update_molecules` for an existing report. No spectral data is required:
 
 ```json
-{
-  "format": "specdeck-viewer-v1",
-  "id": "structures",
-  "title": "Proposed structure",
-  "molecules": {
-    "ethanol": {"smiles": "CCO", "label": "Ethanol"}
-  }
-}
+{"format":"specdeck-viewer-v1","id":"structures","title":"Proposed product",
+ "molecules":{"product":{"smiles":"CC[C@H](O)[C@H](C)O |o1:2,4|","label":"Relative diol"}}}
 ```
 
-Use `open_report` for a new report and `update_molecules` for an existing viewer. With molecules and no molecular view, the viewer appends a **Molecules**
-tab. No arrays or artificial spectra are needed for a molecular-only report.
-Drawings are generated locally with RDKit in the plugin's scientific runtime;
-first use can provision that runtime. Do not supply SVG or drawing coordinates.
+Ordinary stereochemical SMILES specifies configurations. CXSMILES `OR` stereo
+groups express an unresolved single stereoisomer with the relative relationships
+preserved; `AND` groups express mixtures, not an unknown single enantiomer. The
+indices in the CX block are zero-based **input SMILES indices**, not SpecDeck IDs.
+Do not invent absolute configuration. CX coordinates and non-tetrahedral/atropisomer
+stereo are not supported in this first version; submit ordinary molecular topology,
+supported stereo and separately labelled coordinates. Trailing molecule names are
+not accepted. Reaction SMILES must be split into molecule records and scheme steps.
 
-The `molecules` object is keyed by stable IDs. Each record needs `smiles`; `label`
-defaults to its ID. Use separate records for separately selectable components.
-A disconnected SMILES is supported as one record (e.g. a salt). Preserve input
-charges, isotopes, atom maps and stereochemistry; do not invent unspecified
-stereochemistry. Only ordinary molecular SMILES is accepted, without trailing
-names or CXSMILES extensions. Represent reaction SMILES as molecular records and
-explicit steps below. MolJSON and 3D coordinates are not implemented yet.
+## Stable atom identities
 
-## Views and the compact panel
+SpecDeck expands hydrogen atoms once and stores an explicit graph. Call
+`inspect_molecule({report_id,molecule_id})` to retrieve its atom table, graph,
+stereo notes, groups and any geometry. All atom IDs, including hydrogens, are
+scoped to the molecule. The table includes `bonded_to` and 2D drawing positions;
+those drawing coordinates are not physical 3D coordinates. Hidden 2D hydrogens
+remain separately selectable through the atom inspector and 3D view.
 
-Add any of these to the existing `views` array. IDs are unique, and `label` is the
-agent-chosen tab title. Array order controls tab order; normally place molecular
-views after spectral views.
+Do not submit authored graph/atom/bond tables as molecular input. SMILES/CXSMILES
+creates the graph; use returned atom IDs for subsequent groups and coordinates.
+Do not rebuild from canonical SMILES and assume that atom numbers still match.
+The stored graph preserves tetrahedral configuration relative to its bond order,
+double-bond stereo and enhanced stereo groups; it is produced by the runtime.
+
+For computation, use `inspect_molecule` with an absolute `export_path` naming a
+**new** JSON file. The result contains the saved path and a compact receipt rather
+than the complete graph. Optional `expected_revision` guards the export. Existing
+files are not overwritten. Use the supplied Python helper below to read the file.
+
+## Updating a molecule
+
+A new molecule requires `smiles`. For an existing molecule, omit `smiles` to patch
+only the supplied fields, preserving the graph and other metadata. Each supplied
+`groups` or `geometry` field replaces that field in full; `geometry:null` hides
+3D while retaining the established hydrogen correspondence. If `smiles` is supplied,
+the authored record is replaced: include metadata you want to retain. Its structure
+must remain unchanged under that ID. Use a new ID for a different hypothesis.
 
 ```json
-{"id":"structures", "label":"Components", "kind":"molecules",
- "molecule_ids":["reactant", "intermediate", "product"]}
+{"report_id":"<report_id>","expected_revision":"<revision>",
+ "molecules":{"product":{"groups":{
+   "methylene":{"label":"CH2 protons","atom_ids":["a10","a11"]}
+ }}}}
 ```
 
-One ID draws one structure; multiple IDs draw a collection. Molecules can appear
-in several views without copying their records. The panel below each spectrum
-shows one molecule, with a selector and previous/next buttons when needed. By
-default, it offers all records. Set a spectral view's optional `molecule_ids` to
-restrict that list, or `[]` to hide the panel. Selecting an annotation may also
-bring its explicitly linked molecules into the selector. A structure in a scheme
-is context; its presence does not assert that it is present in the measured sample.
+The example IDs are illustrative: inspect the actual molecule first. Groups are
+named atom selections, not automatic symmetry/equivalence claims. Resonances can
+reference individual atoms or groups; see [evidence](evidence.md).
 
-## Reactions, multistep schemes, tautomerism and equilibrium
+For large payloads, pass an absolute `data_path` to JSON containing `molecules`
+and optionally `views`, rather than reading and resending the JSON through chat.
+
+## One 3D conformer
+
+Geometry contains `unit:"angstrom"`, a descriptive `method`, and `coordinates`
+keyed by atom ID with `[x,y,z]` values for every atom, including H. Calculate it
+externally using the inspected graph. No conformer calculation runs inside MCP.
+
+```python
+import sys
+sys.path.insert(0, "<absolute-plugin-root>/scripts")
+from molecule_io import load_molecule, write_geometry
+from rdkit.Chem import AllChem
+
+record, mol = load_molecule("/work/product.json")
+if mol.GetNumConformers() == 0:
+    assert AllChem.EmbedMolecule(mol, randomSeed=42) == 0
+status = AllChem.MMFFOptimizeMolecule(mol)
+# Assess convergence/parameters; choose a different scientific method if needed.
+write_geometry(record, mol, "/work/geometry-update.json",
+               method=f"ETKDG / MMFF94; optimisation status {status}")
+```
+
+Run through `node <plugin-root>/scripts/science.mjs python script.py`, then pass
+`geometry-update.json` to `update_molecules`. The helper exports only a geometry
+update, preserving labels, groups and assignments. Do not remove/recreate hydrogens
+or reorder the graph. The method is an example, not a mandated analysis method.
+
+Coordinates must respect specified absolute/relative and alkene stereochemistry.
+The first geometry fixes a reference correspondence for individually labelled CH2
+hydrogens. Later geometry updates must preserve it; a swapped mapping is rejected.
+A geometry does not resolve an uncertain experimental assignment. Review any earlier
+individual-H assignments when first establishing geometry. Unspecified absolute
+configuration remains unspecified, even when one representative geometry is shown.
+No populations, exchange states or ensemble interface is implemented.
+
+## Views, mixtures and schemes
+
+Without an authored molecular view, a Molecules tab appears automatically. The
+agent chooses labels and order through `update_views`. A collection reuses records:
 
 ```json
-{"id":"pathway", "label":"Proposed sequence", "kind":"scheme", "steps":[
-  {"from":["reactant"], "to":["intermediate"], "label":"Step 1 · conditions"},
-  {"from":["intermediate", "reagent"], "to":["product"], "label":"Step 2"}
+{"id":"structures","label":"Components","kind":"molecules",
+ "molecule_ids":["reactant","product"]}
+```
+
+Set `representation:"3d"` to initially show coordinates; every listed molecule
+must have geometry. Each molecule with geometry also has a 2D/3D switch. Drag 3D
+atoms/background to rotate and use the wheel to zoom. Selection, eye/pencil tools
+and source navigation use the same molecular IDs in both displays.
+
+```json
+{"id":"reaction","label":"Proposed sequence","kind":"scheme","steps":[
+ {"from":["reactant"],"to":["intermediate"],"label":"Step 1"},
+ {"from":["intermediate","reagent"],"to":["product"],"label":"Step 2"}
 ]}
 ```
 
-Each step has nonempty `from` and `to` arrays referencing molecular records, an
-optional free-text `label` above the arrow, and optional `arrow`:
+Use `arrow:"forward"` (default), `"equilibrium"` or `"reversible"` as appropriate.
+Branches can share intermediates. A scheme asserts no presence, mechanism or atom
+mapping by itself. The spectrum-side panel offers all molecules by default; a
+spectral view's `molecule_ids` restricts them, and `[]` hides the panel. Selected
+linked evidence can bring its target molecule into an enabled selector.
 
-- `forward` (default): one directional arrow.
-- `equilibrium`: opposing half-headed arrows.
-- `reversible`: opposing full-headed arrows.
-
-Use `equilibrium` for tautomer or equilibrium diagrams when scientifically
-appropriate. Steps are displayed as ordered rows. Reuse an intermediate ID across
-steps; branches can be separate rows sharing that intermediate. Multiple entries
-on either side are separated by plus signs. Reagents/conditions can instead be
-free text in the label when no separate molecular drawing is useful. This first
-version does not infer atom correspondence across different structures.
-
-## Optional links from spectra to atoms
-
-After preparing structures, `inspect_molecule` with `report_id` and `molecule_id` returns derived
-`molecules[ID].atoms` (ID, element, charge, isotope, atom map, attached hydrogen
-count, drawing coordinates), bonds, formula and canonical SMILES without SVG. Use this
-atom table to author links. Atom IDs are `a1`, `a2`, ... in the **supplied SMILES
-parse order**, including explicitly written hydrogen atoms. They are scoped to a
-molecule ID, and are not atom-map numbers or canonical-SMILES indices.
-
-Add optional `targets` to an ordinary coordinate-anchored annotation:
-
-```json
-{
-  "id":"ethyl-methyl", "text":"Assignment to the ethanol methyl group",
-  "anchor":{"dataset_id":"proton", "kind":"region",
-            "coordinates":{"x":[1.1,1.3]}},
-  "targets":[{"molecule_id":"ethanol", "atom_ids":["a1"]}]
-}
-```
-
-Omit `atom_ids` to link a whole molecule. Several targets may describe several
-atoms, components or candidates; explain the interpretation and uncertainty in
-annotation text. Selecting a peak highlights the supplied targets. Selecting an
-atom lists matching annotations, and selecting a listed annotation opens/focuses
-its source spectrum. An empty evidence list means no authored links, not absence
-of scientific evidence. These links are optional references, not the old NMR
-resonance/environment assignment system. Implicit hydrogens have no independent
-atom IDs: target the attached atom/group and describe the assignment in text.
-
-Keep the exact SMILES string unchanged under an existing molecule ID during live
-publication. Reordering an equivalent SMILES can renumber atoms. To revise a
-structure, use a new ID and update references explicitly. Labels and view layout
-can change freely. Validation checks references and drawing integrity, not
-chemical claims.
-
-Before delivery, open the viewer, check stereochemical bonds/charges, all scheme
-steps and labels, and any authored peak↔atom links. Print/save the active view
-from its print control when requested.
-
-Molecular views occupy the same fixed plot area as spectra. Collections and
-schemes fit automatically; use the plus/minus controls to zoom, drag to pan and
-reset to fit the whole diagram. Long evidence/details are paged with previous/next
-controls so the viewer does not scroll or discard content.
-
-The shared eye control shows/hides annotations and human comment markers. With the pencil selected, click an atom or molecule name and write a human comment. These remain separate from agent annotations and are returned by `read_comments`. Their anchors are `{ "kind": "molecule", "molecule_id": "ethanol", "atom_ids": ["a1"] }`; omit `atom_ids` for the whole molecule. The server stores a molecule fingerprint and rejects updates that would invalidate a saved target.
+Human molecular comments remain separate from agent observations. The viewer
+stores them through `viewer_comment`; `read_comments` retrieves them. Molecular
+views use the same plot area and toolbar as spectra; long details are paginated.
+Check real rendering and selection, especially stereo labels and 3D hydrogen
+links. The report contract validates representation, not scientific truth.

@@ -1,3 +1,4 @@
+import { createConformerDrawing } from "./conformer.mjs";
 import {
   collectionLayout,
   schemeLayout,
@@ -31,7 +32,7 @@ export function matchesTargets(annotation, selected) {
 }
 
 // Drawings and coordinates come from the same RDKit operation. Atom IDs refer to
-// the input SMILES, never SVG path order or a browser-generated molecule graph.
+// the persisted graph, never SVG path order or a browser-generated molecule graph.
 export function createMoleculeViewer({
   compact,
   overview,
@@ -39,6 +40,8 @@ export function createMoleculeViewer({
   onEvidence,
   commentActions,
 }) {
+  const representations = new Map();
+  let conformers = [];
   let session,
     view,
     current,
@@ -56,6 +59,55 @@ export function createMoleculeViewer({
     box.dataset.moleculeId = id;
     const title = element("button", "molecule-name", molecule.label);
     title.onclick = () => pick(id);
+    const representation =
+      representations.get(id) ?? view.representation ?? "2d";
+    if (molecule.geometry) {
+      const toggle = element(
+        "button",
+        "molecule-dimension",
+        representation === "3d" ? "2D" : "3D",
+      );
+      toggle.setAttribute(
+        "aria-label",
+        "Show " +
+          molecule.label +
+          " in " +
+          (representation === "3d" ? "2D" : "3D"),
+      );
+      toggle.onclick = () => {
+        representations.set(id, representation === "3d" ? "2d" : "3d");
+        rendered = "";
+        render();
+      };
+      const bar = element("div", "molecule-title-row");
+      bar.append(title, toggle);
+      box.append(bar);
+    } else box.append(title);
+    const notices = [
+      ...(molecule.stereo_notes ?? []),
+      ...(representation === "3d" && molecule.geometry?.method
+        ? [molecule.geometry.method]
+        : []),
+    ];
+    if (notices.length)
+      box.append(element("div", "molecule-stereo-note", notices.join(" · ")));
+    if (representation === "3d" && molecule.geometry) {
+      const drawing = createConformerDrawing(molecule, {
+        onPick: (atom) => {
+          if (atom) pick(id, atom);
+          else {
+            targets = [];
+            linkedSelection = false;
+            highlight();
+            onSelect(targets);
+          }
+        },
+        onRender: () => highlight(),
+      });
+      conformers.push(drawing);
+      box.append(drawing.element);
+      return box;
+    }
     const graphic = new DOMParser().parseFromString(
       molecule.svg,
       "image/svg+xml",
@@ -67,7 +119,7 @@ export function createMoleculeViewer({
     svg.setAttribute("role", "group");
     svg.setAttribute("aria-label", molecule.label + ": select an atom");
     const layer = svgElement("g", { class: "atom-targets" });
-    for (const atom of molecule.atoms) {
+    for (const atom of molecule.atoms.filter((a) => a.visible !== false)) {
       const hit = svgElement("circle", {
         cx: atom.x,
         cy: atom.y,
@@ -77,6 +129,14 @@ export function createMoleculeViewer({
         role: "button",
         "data-molecule-id": id,
         "data-atom-id": atom.id,
+        "data-projected-atoms": JSON.stringify([
+          atom.id,
+          ...molecule.atoms
+            .filter(
+              (a) => a.visible === false && a.bonded_to?.includes(atom.id),
+            )
+            .map((a) => a.id),
+        ]),
         "aria-label": `${molecule.label}: ${atom.element} ${atom.id}${atom.map_number ? ` (map ${atom.map_number})` : ""}`,
       });
       const hint = svgElement("title", {});
@@ -92,7 +152,7 @@ export function createMoleculeViewer({
       layer.append(hit);
     }
     svg.append(layer);
-    box.append(title, svg);
+    box.append(svg);
     return box;
   }
   function arrow(step) {
@@ -133,11 +193,18 @@ export function createMoleculeViewer({
     for (const root of [compact, overview]) {
       for (const atom of root.querySelectorAll(".atom-target")) {
         const selected =
-          (visible || commenting) && (!linkedSelection || showLinks || commenting) &&
+          (visible || commenting) &&
+          (!linkedSelection || showLinks || commenting) &&
           targets.some(
             (t) =>
               t.molecule_id === atom.dataset.moleculeId &&
-              (!t.atom_ids || t.atom_ids.includes(atom.dataset.atomId)),
+              (!t.atom_ids ||
+                t.atom_ids.some((id) =>
+                  JSON.parse(
+                    atom.dataset.projectedAtoms ||
+                      JSON.stringify([atom.dataset.atomId]),
+                  ).includes(id),
+                )),
           );
         const atomTarget = [
           {
@@ -157,6 +224,23 @@ export function createMoleculeViewer({
         atom.setAttribute("aria-pressed", selected);
       }
     }
+  }
+  // A selected heavy atom projects its attached protons in 2D. Explicit H
+  // selections remain exact, including in 3D and human context attachments.
+  function evidenceTargets() {
+    return targets.map((t) => {
+      if (!t.atom_ids) return t;
+      const atoms = session.molecules[t.molecule_id].atoms;
+      const hydrogens = atoms.filter(
+        (a) =>
+          a.element === "H" &&
+          a.bonded_to?.some((id) => t.atom_ids.includes(id)),
+      );
+      return {
+        ...t,
+        atom_ids: [...new Set([...t.atom_ids, ...hydrogens.map((a) => a.id)])],
+      };
+    });
   }
   function renderEvidence(details) {
     details.append(
@@ -191,8 +275,28 @@ export function createMoleculeViewer({
           .join("; "),
       ),
     );
-    const links = (session.annotations || []).filter((a) =>
-      (includeWarnings || a.marker?.tone !== "warning") && matchesTargets(a, targets),
+    for (const target of targets) {
+      const m = session.molecules[target.molecule_id];
+      const selected = new Set(target.atom_ids || []);
+      const hydrogens = m.atoms.filter(
+        (a) => a.element === "H" && a.bonded_to?.some((id) => selected.has(id)),
+      );
+      if (hydrogens.length) {
+        const row = element("div", "molecular-site-options");
+        row.append(element("span", "", "Individual hydrogens: "));
+        for (const h of hydrogens) {
+          const button = element("button", "molecule-evidence-link", h.id);
+          button.onclick = () => pick(m.id, h.id);
+          row.append(button);
+        }
+        details.append(row);
+      }
+    }
+    const searchTargets = evidenceTargets();
+    const links = (session.annotations || []).filter(
+      (a) =>
+        (includeWarnings || a.marker?.tone !== "warning") &&
+        matchesTargets(a, searchTargets),
     );
     if (!links.length)
       details.append(
@@ -200,6 +304,28 @@ export function createMoleculeViewer({
       );
     for (const a of links) {
       const entry = element("section", "molecule-evidence-entry");
+      entry.append(
+        element(
+          "div",
+          "molecule-evidence-source",
+          session.views.find((v) =>
+            v.series?.some((s) => s.dataset_id === a.anchor.dataset_id),
+          )?.label || a.anchor.dataset_id,
+        ),
+      );
+      if (a.evidence?.length)
+        entry.append(
+          element(
+            "div",
+            "molecule-evidence-mode",
+            a.evidence
+              .map(
+                (e) =>
+                  e.label + " · " + e.mode + (e.axis ? " · " + e.axis : ""),
+              )
+              .join("; "),
+          ),
+        );
       entry.append(element("p", "human-comment-body", a.text));
       const dataset = session.datasets.find(
         (d) => d.id === a.anchor.dataset_id,
@@ -254,6 +380,8 @@ export function createMoleculeViewer({
       return;
     }
     rendered = signature;
+    for (const c of conformers) c.destroy();
+    conformers = [];
     compact.replaceChildren();
     stage?.destroy();
     stage = null;
@@ -368,9 +496,15 @@ export function createMoleculeViewer({
         root.classList.toggle("molecule-comment-mode", commenting);
       if (session) highlight();
     },
-    fit: () => stage?.fit(),
+    fit: () => {
+      stage?.fit();
+      for (const c of conformers) c.fit();
+    },
     zoom: (factor) => stage?.zoom(factor),
     renderEvidence,
+    get evidenceTargets() {
+      return evidenceTargets();
+    },
     get targets() {
       return targets;
     },

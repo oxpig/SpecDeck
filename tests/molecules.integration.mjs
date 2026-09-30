@@ -26,8 +26,8 @@ let molecules;
 test("SMILES drawings preserve stereochemistry, explicit H, charge, maps and atom hit coordinates", async () => {
   molecules = await loadMolecules(structures);
   assert.equal(molecules.get("alcohol").formula, "C2H6O");
-  assert.equal(molecules.get("alcohol").atoms.length, 3);
-  assert.equal(molecules.get("hydrogen").atoms.length, 3);
+  assert.equal(molecules.get("alcohol").atoms.length, 9);
+  assert.equal(molecules.get("hydrogen").atoms.length, 6);
   assert.equal(molecules.get("hydrogen").atoms[0].element, "H");
   assert.equal(molecules.get("mapped").atoms[0].map_number, 7);
   assert.match(molecules.get("stereo").canonical_smiles, /@/);
@@ -213,7 +213,7 @@ test("spectral reports gain optional molecules without changing axes; invalid li
   assert.equal(p.views[1].id, "molecules-overview");
   assert.equal(p.views[0].x.direction, "descending");
   assert.deepEqual(p.views[0].molecule_ids, []);
-  doc.annotations[0].targets[0].atom_ids = ["a9"];
+  doc.annotations[0].targets[0].atom_ids = ["a999"];
   await assert.rejects(read(), /atom_ids/);
   delete doc.annotations[0].targets;
   doc.views[0].molecule_ids = ["absent"];

@@ -572,3 +572,101 @@ test('native file entrypoint advertises exact extensions and preserves host meta
  const mismatched=await client.callTool({name:'viewer_open_file',arguments:{file},_meta:{'openai/resource':{path:'/tmp/example.zip'}}});
  assert.equal(JSON.parse(mismatched.content[0].text).code,'unsupported_format');
 });
+
+test('molecule contracts expose view variants, preserve atomicity and report undisplayed additions', async t => {
+  const {client} = await clientAt();
+  t.after(() => client.close());
+  const tools = (await client.listTools()).tools;
+  const variants = tools.find(t => t.name === 'update_views').inputSchema.properties.views.items.anyOf;
+  assert.ok(variants.find(v => v.properties.kind.const === 'molecules').required.includes('molecule_ids'));
+  assert.ok(variants.find(v => v.properties.kind.const === 'scheme').required.includes('steps'));
+  const inspectMolecule = tools.find(t => t.name === 'inspect_molecule');
+  assert.equal(inspectMolecule.annotations.readOnlyHint, false);
+  assert.equal(inspectMolecule.annotations.destructiveHint, false);
+  assert.equal(inspectMolecule.annotations.idempotentHint, false);
+  const atomSchema = inspectMolecule.outputSchema.properties.result.properties.molecule.properties.atoms.items;
+  assert.ok(atomSchema.required.includes('map_number'));
+  assert.ok(atomSchema.required.includes('hydrogens'));
+  const initial = await call(client, 'open_report', {report: {
+    ...fixture, id:'molecule-contracts',
+    molecules:{ethanol:{smiles:'CCO',label:'Ethanol',provenance:{source:'test'}}},
+    views:[{...view,molecule_ids:[]},{id:'structures',label:'Structures',kind:'molecules',molecule_ids:['ethanol']}],
+  }});
+  let revision = initial.revision;
+  const args = () => ({report_id:initial.report_id,expected_revision:revision});
+  const update = async payload => {
+    const receipt = await call(client,'update_molecules',{...args(),...payload});
+    revision=receipt.revision;
+    return receipt;
+  };
+  let receipt = await update({molecules:{acid:{smiles:'CC(=O)O'}}});
+  assert.equal(receipt.warnings.length,1);
+  assert.match(receipt.warnings[0], /acid/);
+  // Renaming an already-hidden record is not a repeated unsolicited warning.
+  receipt = await update({molecules:{acid:{smiles:'CC(=O)O',label:'Acetic acid'}}});
+  assert.deepEqual(receipt.warnings,[]);
+  // Explicit scheme placement counts as displayed and remains agent controlled.
+  receipt = await update({molecules:{enol:{smiles:'C=CO'}},views:[{
+    id:'scheme',label:'Equilibrium',kind:'scheme',steps:[{from:['acid'],to:['enol'],arrow:'equilibrium'}],
+  }]});
+  assert.deepEqual(receipt.warnings,[]);
+  // An unrestricted spectrum-side selector offers newly added molecules.
+  receipt = await update({molecules:{water:{smiles:'O'}},views:[view]});
+  assert.deepEqual(receipt.warnings,[]);
+  // Complete replacement removes omitted metadata, without changing atom IDs.
+  await update({molecules:{ethanol:{smiles:'CCO',label:'Renamed'}}});
+  const molecule = await call(client,'inspect_molecule',{report_id:initial.report_id,molecule_id:'ethanol'});
+  assert.equal(molecule.molecule.provenance,undefined);
+  assert.equal(molecule.molecule.atoms[0].id,'a1');
+  const failures = [
+    ['inspect_molecule',{molecule_id:'absent'},'unknown_molecule','absent'],
+    ['update_molecules',{molecules:{bad:{smiles:'C1('}}},'invalid_smiles','bad'],
+    ['update_molecules',{molecules:{ethanol:{smiles:'OCC'}}},'molecule_identity_changed','ethanol'],
+    ['update_views',{views:[{id:'missing',label:'Missing',kind:'molecules',molecule_ids:['absent']}]},'unknown_molecule','absent'],
+    ['write_annotations',{annotations:[{id:'wrong',text:'Invalid atom',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},targets:[{molecule_id:'ethanol',atom_ids:['a999']}]}]},'unknown_atom','ethanol'],
+  ];
+  for (const [name,payload,code,molecule_id] of failures) {
+    const result = await client.callTool({name,arguments:{...args(),...payload}});
+    assert.equal(result.isError,true);
+    const error=JSON.parse(result.content[0].text);
+    assert.equal(error.code,code);
+    assert.equal(error.molecule_id,molecule_id);
+    assert.ok(error.recovery);
+    assert.equal((await call(client,'inspect_report',{report_id:initial.report_id})).revision,revision);
+  }
+  // Both inline and file input enforce scheme requirements before mutation.
+  await bad(client,'update_views',{...args(),views:[{id:'broken',label:'Broken',kind:'scheme'}]},/steps|Invalid input/i);
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-molecule-schema-'));
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  const data_path=path.join(dir,'update.json');
+  await fs.writeFile(data_path,JSON.stringify({molecules:{salt:{smiles:'[Na+].[Cl-]'}},views:[{id:'bad-scheme',label:'Bad scheme',kind:'scheme'}]}));
+  await bad(client,'update_molecules',{...args(),data_path},/steps|Invalid input/i);
+  assert.equal((await call(client,'inspect_report',{report_id:initial.report_id})).revision,revision);
+});
+
+test('MCP exposes persisted CX stereo, groups, file export and atomic resonance evidence', async t => {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-stereo-mcp-'));
+  const {client}=await clientAt(plugin,{SPECDECK_LIBRARY_HOME:path.join(dir,'library')});
+  t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
+  let current=await call(client,'open_report',{report:{...fixture,id:'stereo-evidence',molecules:{product:{smiles:'CC[C@H](O)[C@H](C)O |o1:2,4|'}}}});
+  const args=()=>({report_id:current.report_id,expected_revision:current.revision});
+  const update=async(name,payload)=>{const r=await call(client,name,{...args(),...payload});current.revision=r.revision;return r;};
+  const {molecule:m}=await call(client,'inspect_molecule',{report_id:current.report_id,molecule_id:'product'});
+  assert.equal(m.graph.stereo_groups[0].type,'or');
+  const c=m.atoms.find(a=>a.hydrogens===3),ids=m.atoms.filter(a=>a.element==='H'&&a.bonded_to.includes(c.id)).map(a=>a.id);
+  await update('update_molecules',{molecules:{product:{groups:{methyl:{atom_ids:ids}}}}});
+  await update('write_resonances',{resonances:[{id:'r1',assignment:{mode:'collective',targets:[{molecule_id:'product',group_id:'methyl'}]}}],annotations:[{
+    id:'multiplet',text:'Synthetic test methyl',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},resonances:[{resonance_id:'r1',axis:'x'}],
+  }]});
+  const inspected=await call(client,'inspect_report',{report_id:current.report_id,section:'resonances'});
+  assert.equal(inspected.records[0].assignment.mode,'collective');
+  const state=JSON.parse((await client.readResource({uri:`specdeck://reports/${current.report_id}/state`})).contents[0].text);
+  assert.deepEqual(state.annotations[0].targets[0].atom_ids,ids);
+  const output=path.join(dir,'molecule.json');
+  const exported=await call(client,'inspect_molecule',{...args(),molecule_id:'product',export_path:output});
+  assert.equal(exported.molecule,undefined);assert.equal(JSON.parse(await fs.readFile(output,'utf8')).molecule.graph.atoms.length,m.atoms.length);
+  await bad(client,'remove_records',{...args(),remove:{resonances:['r1']}},/unknown resonance/);
+  await bad(client,'update_molecules',{...args(),molecules:{product:{graph:m.graph}}},/Structural input/);
+  const doc=await client.readResource({uri:'specdeck://docs/evidence'});assert.match(doc.contents[0].text,/Paired CH2/);
+  await update('remove_records',{remove:{resonances:['r1'],annotations:['multiplet']}});
+});

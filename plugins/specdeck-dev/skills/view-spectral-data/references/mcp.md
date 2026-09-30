@@ -24,7 +24,7 @@ Results are in `structuredContent.result`. Opening returns `report_id`, `id` (do
 
 Saved reports live under the user's SpecDeck2 application-data library, outside the plugin cache. They survive MCP exit and panel closure. Reopen with `open_report({report_id})`; `list_reports` finds saved work. Importing the same path or inline document ID reopens accepted work rather than replacing it. Use explicit update tools to change it. An old browser session can be imported from its saved current.json as a new library report; its source session remains unchanged.
 
-`inspect_report` with `report_id` returns the current `revision`, report identity/title, collection `counts`, and a short tab catalogue in `records`. For details choose `section`: `sources`, `datasets`, `views`, `molecules`, `annotations` or `integrals`. The default section is `overview`.
+`inspect_report` with `report_id` returns the current `revision`, report identity/title, collection `counts`, and a short tab catalogue in `records`. For details choose `section`: `sources`, `datasets`, `views`, `molecules`, `annotations`, `integrals`, `resonances` or `assignment_alternatives`. The default section is `overview`.
 
 `ids` optionally selects records in that section (up to 100 IDs; unknown IDs are errors). Overview IDs are view IDs; integral IDs are their annotation IDs. Results retain report order. Every section is paginated: `offset` defaults to 0, `limit` to 20 (maximum 100); `total` counts matching records and `next_offset` is null at the end. To keep multiple reads consistent, supply the first result's revision as `expected_revision`; a changed report returns a conflict.
 
@@ -40,17 +40,17 @@ Or read another page of annotations:
 {"report_id":"REPORT_ID","section":"annotations","offset":20,"limit":20,"expected_revision":"REVISION"}
 ```
 
-Dataset metadata includes `lengths` (grid shape is [y length, x length]), `axes` (labels/units) and `bounds` (min/max for each array: y is signal for a trace, z for a grid). Dataset sample arrays, molecule SVG and atom tables are excluded. Annotation records retain their authored metadata, including optional integral curves. The `integrals` section returns calculated or provided measurement summaries without curve arrays. Resolved view `x.direction` and `y.direction` describe display orientation independently of array storage order. These are descriptive facts, not scientific validation. `inspect_molecule` takes `report_id` and `molecule_id` and returns atoms/bonds plus the revision. `read_comments` returns saved human feedback.
+Dataset metadata includes `lengths` (grid shape is [y length, x length]), `axes` (labels/units) and `bounds` (min/max for each array: y is signal for a trace, z for a grid). Dataset sample arrays, molecule SVG and atom tables are excluded. Annotation records retain their authored metadata, including optional integral curves. The `integrals` section returns calculated or provided measurement summaries without curve arrays. Resolved view `x.direction` and `y.direction` describe display orientation independently of array storage order. These are descriptive facts, not scientific validation. `inspect_molecule` takes `report_id` and `molecule_id` and returns the persistent explicit graph, atom/bond table, stereo and geometry plus the revision. Optional `export_path` writes this to a new local JSON file with a compact response; see [molecule computation](molecules.md). `read_comments` returns saved human feedback.
 
 ## Small updates
 
-Use the latest inspected or returned revision. Here `REVISION` and `URL` stand for actual tool results:
+Use the latest inspected or returned revision. Here `REVISION` and `REPORT_ID` stand for actual tool results:
 
 ```json
 {"report_id":"REPORT_ID","expected_revision":"REVISION","molecules":{"ethanol":{"smiles":"CCO","label":"Ethanol"}}}
 ```
 
-This is an `update_molecules` call. Optional `views` can accompany it so a reaction diagram and its participants arrive atomically. `update_views` accepts a `views` array. `write_annotations` accepts an `annotations` array. All upsert full records by ID: existing records are replaced in their existing position and new records append. Omitted collections remain unchanged. Preserve extra metadata when replacing a record.
+This is an `update_molecules` call. Optional `views` can accompany it so a reaction diagram and its participants arrive atomically. `update_views` accepts a `views` array. `write_annotations` accepts an `annotations` array. View and annotation upserts replace full records by ID, preserving their position; new records append. Molecular updates that omit `smiles` patch the existing record; supplying `smiles` replaces its authored metadata. Omitted collections remain unchanged. Preserve extra metadata when replacing a full record. `write_resonances` atomically upserts resonances, assignment alternatives and optional observations; see [evidence](evidence.md).
 
 For generated batches, all three update tools also accept `data_path` instead of inline payload fields. The file contains `{"molecules":{...},"views":[...]}` (views optional), `{"views":[...]}`, or `{"annotations":[...]}` respectively. Do not include viewer URL/revision in the file, or mix file and inline payload fields. Files and inline records receive the same schema and reference validation; failed updates apply nothing.
 
@@ -80,7 +80,7 @@ Every report mutation returns a compact acknowledgement: `id`, new `revision`, t
 
 `publish_report` accepts the same file/inline report input as opening, plus `report_id` and `expected_revision`. It atomically replaces the complete report and is useful for changing tab order or coordinated removals/replacements. Keep the report ID and all data/structures referenced by human comments.
 
-`remove_records` accepts `remove` with optional `sources`, `datasets`, `molecules`, `views`, and `annotations` ID arrays. Related records can be removed together, but dangling references and orphaned human comments are rejected. Human comment edits/deletions remain human browser actions.
+`remove_records` accepts `remove` with optional `sources`, `datasets`, `molecules`, `views`, `annotations`, `resonances` and `assignment_alternatives` ID arrays. Related records can be removed together, but dangling references and orphaned human comments are rejected. Human comment edits/deletions remain human browser actions.
 
 The host owns panel lifetime. There is no detached HTTP viewer process in the native path and no close_viewer tool. Tools work with closed reports. Human comments are saved through app-visible MCP operations; selecting data supplies compact context through ui/update-model-context. The human asks questions in the host composer with a deliberate point, region, diamond or atom selection attached; no saved comment is required. Selection never starts an agent turn. Zooming and panning do not replace attached context. Unsent drafts are stored separately and never enter model context.
 

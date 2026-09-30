@@ -611,3 +611,42 @@ test("selected annotations use source regions, reversed axes and localized 2D ta
   assert.deepEqual(calls.find(c=>c.name==="fill").args,["evenodd"]);
   assert.deepEqual(anchor.coordinates,{x:[2,5],y:[3,1]});
 });
+
+test('trace resize cache reuses source samples but invalidates on zoom and dataset replacement', async () => {
+  const {createTraceRenderCache} = await import('../plugins/specdeck-dev/web/geometry.mjs');
+  let reads = 0;
+  const values = [0, -4, 6, 2, null];
+  const data = {x:[0, 1, 2, 1, 0], get y() {reads++; return values;}};
+  const render = createTraceRenderCache();
+  const first = render(data, 0, 2, 6000), initialReads = reads;
+  assert.strictEqual(render(data, 0, 2, 6000), first);
+  assert.equal(reads, initialReads);
+  assert.deepEqual(render(data, 0, 2, 8000), first);
+  assert.equal(reads, initialReads); // A different pixel budget reuses the selected source window.
+  render(data, 1.5, 2, 6000);
+  assert.ok(reads > initialReads);
+  const replacement = {x:data.x, y:[0, -8, 12, 4, null]};
+  assert.notDeepEqual(render(replacement, 0, 2, 6000), first);
+});
+
+test('resized marker layouts reuse source selection and match direct geometry for signed and log axes', async () => {
+  const {createAnnotationSampleCache,createAnnotationMarkerLayout,annotationMarker,createPlotProjection} =
+    await import('../plugins/specdeck-dev/web/geometry.mjs');
+  for (const scale of ['linear','log']) for (const direction of ['ascending','descending']) {
+    let reads=0;
+    const values=[-7,null,3,12,2];
+    const dataset={id:'a',kind:'trace',data:{x:[5,4,3,2,1],get y(){reads++;return values;}}};
+    const anchor={dataset_id:'a',kind:'region',coordinates:{x:[1,5]}};
+    const window={x:[1,5],y:scale==='log'?[0,2]:[-10,15]}, settings={x:{direction:'descending'},y:{direction,scale}};
+    const small={left:18,top:0,width:420,height:400},wide={...small,width:960,height:720};
+    const p1=createPlotProjection(small,window,settings).project,p2=createPlotProjection(wide,window,settings).project;
+    const samples=createAnnotationSampleCache([dataset],p1);
+    for (const placement of ['auto','above','below','at']) {
+      createAnnotationMarkerLayout([dataset],p1,small,samples)(anchor,{placement});
+      const before=reads;
+      const actual=createAnnotationMarkerLayout([dataset],p2,wide,samples)(anchor,{placement});
+      assert.equal(reads,before);
+      assert.deepEqual(actual,annotationMarker(anchor,dataset,p2,wide,placement));
+    }
+  }
+});

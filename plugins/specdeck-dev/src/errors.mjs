@@ -16,6 +16,8 @@ export function errorDetails(error) {
   return {
     error: error.message ?? String(error),
     code,
+    ...(error.molecule_id !== undefined ? { molecule_id: error.molecule_id } : {}),
+    ...(error.atom_id !== undefined ? { atom_id: error.atom_id } : {}),
     ...(error.path ? { path: error.path } : {}),
     ...(error.log_path ? { log_path: error.log_path } : {}),
     ...(error.setup_command ? { setup_command: error.setup_command } : {}),

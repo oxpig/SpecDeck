@@ -170,7 +170,7 @@ export function contours(x, y, z, levels) {
 }
 
 // Region bounds stay in the record; the display and hit target share one marker.
-export function annotationMarker(anchor, dataset, project, rect, placement = "auto") {
+export function annotationMarker(anchor, dataset, project, rect, placement = "auto", sampleFor) {
   const c = anchor.coordinates;
   const center = values => values.reduce((sum, v) => sum + v, 0) / values.length;
   const x = project(center(c.x), "x");
@@ -181,6 +181,16 @@ export function annotationMarker(anchor, dataset, project, rect, placement = "au
       rect.top + 9, rect.top + rect.height - 9) };
   };
   if (c.y) return positioned(project(center(c.y), "y"), placement === "auto" ? "at" : placement);
+  const sample = sampleFor ? sampleFor(anchor, placement) : annotationSample(anchor, dataset, project, placement);
+  const projected = sample === null ? NaN : project(sample, 'y');
+  const zero = project(0, "y");
+  const side = placement === "auto"
+    ? (Number.isFinite(zero) && projected > zero ? "below" : "above") : placement;
+  return positioned(projected, side);
+}
+
+function annotationSample(anchor, dataset, project, placement) {
+  const c = anchor.coordinates;
   const data = dataset.data;
   let sample = null, projected = NaN;
   if (anchor.kind === "point") {
@@ -201,14 +211,24 @@ export function annotationMarker(anchor, dataset, project, rect, placement = "au
       if (sample === null || better) { sample = value; projected = y; }
     }
   }
-  const zero = project(0, "y");
-  const side = placement === "auto"
-    ? (Number.isFinite(zero) && projected > zero ? "below" : "above") : placement;
-  return positioned(projected, side);
+  return sample;
+}
+// Reuse source-space selections while only the viewport dimensions change.
+// Replace this cache when data, anchors, axis semantics or the data window change.
+export function createAnnotationSampleCache(datasets, project) {
+  const byID = new Map(datasets.map(dataset => [dataset.id, dataset]));
+  const cache = new WeakMap();
+  return (anchor, placement) => {
+    let values = cache.get(anchor);
+    if (!values) { values = new Map(); cache.set(anchor, values); }
+    if (!values.has(placement)) values.set(placement,
+      annotationSample(anchor, byID.get(anchor.dataset_id), project, placement));
+    return values.get(placement);
+  };
 }
 
 // One layout per rendered frame: hovering reuses exactly the drawn positions.
-export function createAnnotationMarkerLayout(datasets, project, rect) {
+export function createAnnotationMarkerLayout(datasets, project, rect, sampleFor) {
   const byID = new Map(datasets.map(dataset => [dataset.id, dataset]));
   const cache = new WeakMap();
   return (anchor, marker) => {
@@ -216,7 +236,7 @@ export function createAnnotationMarkerLayout(datasets, project, rect) {
     if (!positions) { positions = new Map(); cache.set(anchor, positions); }
     const placement = marker?.placement ?? "auto";
     if (!positions.has(placement)) positions.set(placement,
-      annotationMarker(anchor, byID.get(anchor.dataset_id), project, rect, placement));
+      annotationMarker(anchor, byID.get(anchor.dataset_id), project, rect, placement, sampleFor));
     return positions.get(placement);
   };
 }
@@ -424,4 +444,22 @@ export function drawAnnotationSelection(ctx, shape, color) {
     ctx.fill("evenodd");
   }
   ctx.restore();
+}
+
+// Cache source selection separately from pixel projection. Resizing does not
+// change the visible samples; a zoom or new dataset still recomputes them.
+export function createTraceRenderCache() {
+  const cache = new WeakMap();
+  return (data, lo, hi, budget) => {
+    let entry = cache.get(data);
+    if (!entry || entry.lo !== lo || entry.hi !== hi) {
+      entry = {lo, hi, visible: visibleTrace(data.x, data.y, lo, hi)};
+      cache.set(data, entry);
+    }
+    if (entry.budget !== budget) {
+      entry.points = reduceTrace(...entry.visible, budget);
+      entry.budget = budget;
+    }
+    return entry.points;
+  };
 }

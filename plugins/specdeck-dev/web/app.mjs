@@ -26,12 +26,12 @@ import {
   normalize,
   ticks,
   format,
-  reduceTrace,
-  visibleTrace,
   contours,
   gridBins,
   hitAnnotation,
   createAnnotationMarkerLayout,
+  createAnnotationSampleCache,
+  createTraceRenderCache,
   tooltipLayout,
   scaleSignalWindow,
   annotationAppearance,
@@ -449,6 +449,7 @@ function renderInspector() {
       coordinates,
       el("p", "human-comment-body", selected.text),
     );
+    if (selected.evidence?.length) detail.append(el('p','molecule-evidence-mode',selected.evidence.map(e=>e.label+' · '+e.mode+(e.axis?' · '+e.axis:'')).join('; ')));
     if (selected.integral) {
       const result = state.integrals.get(selected.id);
       const measurements = el(
@@ -594,16 +595,12 @@ function axes() {
   ctx.strokeStyle = "#c9c3ba";
   ctx.strokeRect(r.left + 0.5, r.top + 0.5, r.width - 1, r.height - 1);
 }
+const traceRender = createTraceRenderCache();
 function line(d, index) {
-  const { x, y } = d.data,
-    r = rect();
-  const [vx, vy] = visibleTrace(
-    x,
-    y,
-    inverse(win().x[0], cfg("x").scale),
-    inverse(win().x[1], cfg("x").scale),
-  );
-  const points = reduceTrace(vx, vy, Math.max(6000, Math.round(r.width * 6)));
+  const r = rect();
+  const points = traceRender(d.data,
+    inverse(win().x[0], cfg('x').scale), inverse(win().x[1], cfg('x').scale),
+    Math.max(6000, Math.ceil(r.width / 256) * 1536));
   ctx.lineWidth = 0.85;
   ctx.setLineDash(index ? [4 + index, 3] : []);
   ctx.strokeStyle = index ? "#6b6b6b" : C.positive;
@@ -792,7 +789,9 @@ function integralOverlays() {
         path.moveTo(points[0].x, points[0].y);
         for (let i = 1; i < points.length; i++) path.lineTo(points[i].x, points[i].y);
       }
-      return { row, path, label, box, hit: createIntegralHitTest(points) };
+      let hit;
+      return { row, path, label, box,
+        hit: (point, distance) => (hit ??= createIntegralHitTest(points))(point, distance) };
     })
     .filter(Boolean);
 }
@@ -802,7 +801,7 @@ function drawIntegrals() {
   state.integralHits = integralLayout;
   for (const item of state.integralHits) {
     const { row, path, label, box } = item;
-    const emphasized = row.id === state.selected || matchesTargets(row, molecules.targets);
+    const emphasized = row.id === state.selected || matchesTargets(row, molecules.evidenceTargets);
     const color = annotationAppearance(row.marker, emphasized).color;
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
@@ -852,19 +851,18 @@ function hitRecord(point, after = null) {
   return closest;
 }
 
-let spectrumFrameKey = null, integralLayout = null;
+let spectrumFrameKey = null, integralLayout = null, sampleFrameKey = null, sampleFor;
 const spectrumFrame = document.createElement("canvas");
 const tracePointIndexes = new Map();
-let drawing = false;
+let drawFrame = null;
 function draw() {
-  if (drawing) return;
-  drawing = true;
-  requestAnimationFrame(() => {
-    drawing = false;
-    drawNow();
-  });
+  if (drawFrame !== null) return;
+  drawFrame = requestAnimationFrame(drawNow);
 }
 function drawNow() {
+  // ResizeObserver draws after layout and before paint, at the actual size.
+  if (drawFrame !== null) cancelAnimationFrame(drawFrame);
+  drawFrame = null;
   if (!state.session || !state.view) return;
   if (state.debug || isMolecularView(state.view)) return;
   const dpr = devicePixelRatio || 1,
@@ -877,8 +875,6 @@ function drawNow() {
   ) {
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
-    canvas.style.width = w + "px";
-    canvas.style.height = h + "px";
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
@@ -890,7 +886,12 @@ function drawNow() {
     state.thresholds.get(state.view.id), $("includeWarningAnnotations").checked, w, h, dpr]);
   if (key !== spectrumFrameKey) {
     projection = createPlotProjection(r, win(), { x: cfg("x"), y: cfg("y") });
-    markerLayout = createAnnotationMarkerLayout(state.loaded, project, r);
+    const sampleKey = JSON.stringify([state.generation, state.session.revision, state.view, win()]);
+    if (sampleKey !== sampleFrameKey) {
+      sampleFor = createAnnotationSampleCache(state.loaded, project);
+      sampleFrameKey = sampleKey;
+    }
+    markerLayout = createAnnotationMarkerLayout(state.loaded, project, r, sampleFor);
     tracePointIndexes.clear();
     integralLayout = null;
     axes();
@@ -916,7 +917,7 @@ function drawNow() {
   state.integralHits = [];
   if (state.visible) {
     const annotations = records();
-    const emphasized = row => row.id === state.selected || matchesTargets(row, molecules.targets);
+    const emphasized = row => row.id === state.selected || matchesTargets(row, molecules.evidenceTargets);
     // Paint all selection regions first so none obscure the opaque marker cores.
     for (const row of annotations.filter(emphasized)) {
       const dataset = state.loaded.find(d => d.id === row.anchor.dataset_id);
@@ -930,7 +931,7 @@ function drawNow() {
       overlay(
         row.anchor,
         C[row.author],
-        row.id === state.selected || matchesTargets(row, molecules.targets),
+        row.id === state.selected || matchesTargets(row, molecules.evidenceTargets),
         row.marker,
       );
   }
@@ -1348,6 +1349,8 @@ canvas.onpointermove = (e) => {
         ? [el("div", "tooltip-meta", integralDetail(found))]
         : []),
     );
+    tip.style.setProperty("--annotation-color",
+      found.author === "human" ? C.human : annotationAppearance(found.marker).color);
     tip.className =
       "annotation-tooltip " +
       (found.author === "human" ? "source-comment" : "source-observation");
@@ -1461,7 +1464,15 @@ canvas.addEventListener(
   },
   { passive: false },
 );
-new ResizeObserver(draw).observe(canvas.parentElement);
+new ResizeObserver(drawNow).observe(canvas.parentElement);
+// A pointer event can arrive before the resize notification. Hit-test only after
+// refreshing the projection for the actual element dimensions.
+for (const type of ['pointerdown', 'pointermove', 'pointerup', 'wheel'])
+  canvas.addEventListener(type, () => {
+    const dpr = devicePixelRatio || 1;
+    if (canvas.width !== Math.round(canvas.clientWidth * dpr) ||
+        canvas.height !== Math.round(canvas.clientHeight * dpr)) drawNow();
+  }, {capture: true, passive: true});
 async function refresh() {
   const next = await api("session");
   if ($("plotStatus").textContent === "Viewer disconnected")

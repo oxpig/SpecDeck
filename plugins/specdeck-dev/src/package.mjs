@@ -1,3 +1,5 @@
+import { validateEvidence, projectedAnnotations } from "./evidence.mjs";
+import { storedMolecule } from "./molecules.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -354,6 +356,7 @@ export async function loadDocument(
     }
     validateTargets(a.targets, molecules);
   }
+  validateEvidence(doc, molecules, datasets);
   const integrals = measureIntegrals(doc.annotations ?? [], datasets);
   return {
     integrals,
@@ -371,6 +374,7 @@ export function summary(pkg) {
   return {
     ...pkg.doc,
     views: pkg.views,
+    annotations: projectedAnnotations(pkg),
     molecules: Object.fromEntries(pkg.molecules),
     integrals: [...pkg.integrals.values()].map(
       ({ x, cumulative, absoluteArea, ...result }) => result,
@@ -406,6 +410,7 @@ export async function resolveDatasetFiles(records, base) {
 export function materializedDocument(pkg) {
   return {
     ...pkg.doc,
+    molecules: Object.fromEntries([...pkg.molecules].map(([id,m]) => [id, storedMolecule(m)])),
     datasets: [...pkg.datasets.values()].map(
       ({ bounds, fingerprint, ...d }) => d,
     ),

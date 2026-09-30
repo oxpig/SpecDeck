@@ -1,5 +1,5 @@
-import { specdeckIcon } from './branding.mjs';
-import { library, registerNativeUI, renderMetadata } from './native-ui.mjs';
+import { specdeckIcon } from "./branding.mjs";
+import { library, registerNativeUI, renderMetadata } from "./native-ui.mjs";
 import { errorDetails } from "./errors.mjs";
 import { prepareSpectra } from "./preparation.mjs";
 import fs from "node:fs/promises";
@@ -7,9 +7,7 @@ import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/server";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
-import {
-  readReportInput,
-} from "./viewer-client.mjs";
+import { readReportInput } from "./viewer-client.mjs";
 import {
   materializedDocument,
   resolveDatasetFiles,
@@ -46,12 +44,77 @@ const dataset = z
   })
   .passthrough();
 const molecule = z
-  .object({ smiles: z.string().min(1), label: z.string().optional() })
+  .object({
+    smiles: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "SMILES/CXSMILES required for new molecules. Omit for metadata, group or geometry updates.",
+      ),
+    label: z.string().optional(),
+    groups: z
+      .record(
+        id,
+        z.object({
+          label: z.string().optional(),
+          atom_ids: z.array(id).min(1),
+        }),
+      )
+      .optional(),
+    geometry: z
+      .object({
+        unit: z.literal("angstrom"),
+        method: z.string().min(1),
+        coordinates: z.record(
+          id,
+          z.tuple([z.number(), z.number(), z.number()]),
+        ),
+      })
+      .nullable()
+      .optional(),
+  })
   .passthrough();
+const moleculeUpdate = molecule.refine(
+  (m) =>
+    !["graph", "atoms", "bonds", "hydrogen_reference"].some((k) =>
+      Object.hasOwn(m, k),
+    ),
+  "Structural input is SMILES/CXSMILES; use inspected IDs only for groups and geometry",
+);
 const target = z.object({
   molecule_id: id,
   atom_ids: z.array(id).min(1).optional(),
+  group_id: id
+    .optional()
+    .describe("Named atom group; use instead of atom_ids."),
 });
+const resonanceLink = z.object({
+  resonance_id: id,
+  axis: z.enum(["x", "y", "z"]).optional(),
+});
+const resonance = z
+  .object({
+    id,
+    label: z.string().optional(),
+    nucleus: z.string().optional(),
+    assignment: z
+      .object({
+        mode: z.enum(["exact", "collective", "ambiguous"]),
+        targets: z.array(target).min(1),
+      })
+      .optional(),
+  })
+  .passthrough();
+const assignmentAlternative = z
+  .object({
+    id,
+    label: z.string().optional(),
+    alternatives: z
+      .array(z.array(z.object({ resonance_id: id, target })).min(1))
+      .min(2),
+  })
+  .passthrough();
 const annotation = z
   .object({
     id,
@@ -64,11 +127,23 @@ const annotation = z
         y: z.array(z.number()).min(1).max(2).optional(),
       }),
     }),
-    marker: z.object({
-      tone: z.enum(["default", "warning"]).optional().describe("Warning uses a red solid diamond, e.g. non-analyte signals. Presentation only; explain the reason in text."),
-      placement: z.enum(["auto", "above", "below", "at"]).optional(),
-    }).strict().optional().describe("Optional diamond placement relative to the trace or explicit anchor coordinates; changes presentation only."),
+    marker: z
+      .object({
+        tone: z
+          .enum(["default", "warning"])
+          .optional()
+          .describe(
+            "Warning uses a red solid diamond, e.g. non-analyte signals. Presentation only; explain the reason in text.",
+          ),
+        placement: z.enum(["auto", "above", "below", "at"]).optional(),
+      })
+      .strict()
+      .optional()
+      .describe(
+        "Optional diamond placement relative to the trace or explicit anchor coordinates; changes presentation only.",
+      ),
     targets: z.array(target).min(1).optional(),
+    resonances: z.array(resonanceLink).min(1).optional(),
   })
   .passthrough();
 const displayAxis = z
@@ -79,43 +154,66 @@ const displayAxis = z
     include_zero: z.boolean().optional(),
   })
   .passthrough();
-const view = z
-  .object({
-    id,
-    label: z
-      .string()
-      .min(1)
-      .describe(
-        "Short human-readable tab name. Lead spectral labels with the experiment, e.g. ¹H NMR or NOESY; add known sample/condition details only to distinguish views. Keep source filenames in provenance; do not invent identities.",
-      ),
-    kind: z.enum([
-      "line",
-      "sticks",
-      "contour",
-      "heatmap",
-      "molecules",
-      "scheme",
-    ]),
-    series: z
-      .array(z.object({ dataset_id: id, label: z.string().optional() }))
-      .optional(),
-    molecule_ids: z.array(id).optional(),
-    steps: z
-      .array(
-        z.object({
-          from: z.array(id).min(1),
-          to: z.array(id).min(1),
-          label: z.string().optional(),
-          arrow: z.enum(["forward", "equilibrium", "reversible"]).optional(),
-        }),
-      )
-      .optional(),
-    x: displayAxis.optional(),
-    y: displayAxis.optional(),
-    navigation: z.enum(["x", "xy"]).optional(),
-    contour_levels: z.array(z.number()).optional(),
-  })
-  .passthrough();
+const viewBase = {
+  id,
+  label: z
+    .string()
+    .min(1)
+    .describe(
+      "Short human-readable tab name. Lead spectral labels with the experiment, e.g. ¹H NMR or NOESY; add known sample/condition details only to distinguish views. Keep source filenames in provenance; do not invent identities.",
+    ),
+};
+const view = z.union([
+  z
+    .object({
+      ...viewBase,
+      kind: z.enum(["line", "sticks", "contour", "heatmap"]),
+      series: z
+        .array(z.object({ dataset_id: id, label: z.string().optional() }))
+        .min(1),
+      molecule_ids: z
+        .array(id)
+        .optional()
+        .describe(
+          "Molecules offered beside this spectrum; omitted means all, [] hides the panel.",
+        ),
+      x: displayAxis.optional(),
+      y: displayAxis.optional(),
+      navigation: z.enum(["x", "xy"]).optional(),
+      contour_levels: z.array(z.number()).optional(),
+    })
+    .passthrough(),
+  z
+    .object({
+      ...viewBase,
+      kind: z.literal("molecules"),
+      representation: z.enum(["2d", "3d"]).optional(),
+      molecule_ids: z
+        .array(id)
+        .min(1)
+        .describe("Existing molecule IDs to display, in order."),
+    })
+    .passthrough(),
+  z
+    .object({
+      ...viewBase,
+      kind: z.literal("scheme"),
+      steps: z
+        .array(
+          z.object({
+            from: z.array(id).min(1),
+            to: z.array(id).min(1),
+            label: z.string().optional(),
+            arrow: z.enum(["forward", "equilibrium", "reversible"]).optional(),
+          }),
+        )
+        .min(1)
+        .describe(
+          "Ordered drawing steps referencing existing molecule IDs; no reaction inference or balancing.",
+        ),
+    })
+    .passthrough(),
+]);
 const report = z
   .object({
     format: z.literal("specdeck-viewer-v1"),
@@ -126,6 +224,8 @@ const report = z
     molecules: z.record(z.string(), molecule).optional(),
     views: z.array(view).optional(),
     annotations: z.array(annotation).optional(),
+    resonances: z.array(resonance).optional(),
+    assignment_alternatives: z.array(assignmentAlternative).optional(),
   })
   .passthrough();
 const input = {
@@ -144,7 +244,12 @@ const input = {
     .describe("Absolute base for inline array file descriptors."),
 };
 const session = {
-  report_id: z.string().regex(/^[a-f0-9]{24}$/).describe('Persistent report_id returned by open_report or list_reports; independent of any viewer.'),
+  report_id: z
+    .string()
+    .regex(/^[a-f0-9]{24}$/)
+    .describe(
+      "Persistent report_id returned by open_report or list_reports; independent of any viewer.",
+    ),
 };
 const mutation = {
   ...session,
@@ -154,6 +259,46 @@ const mutation = {
       "Revision from the most recent inspection or successful update; stale updates are rejected.",
     ),
 };
+const atomResult = z
+  .object({
+    id,
+    element: z.string(),
+    charge: z.number(),
+    isotope: z.number(),
+    map_number: z.number(),
+    hydrogens: z.number(),
+    bonded_to: z.array(id),
+    x: z.number(),
+    y: z.number(),
+    visible: z.boolean(),
+  })
+  .passthrough();
+const moleculeResult = z
+  .object({
+    id,
+    smiles: z.string(),
+    label: z.string(),
+    fingerprint: z.string(),
+    formula: z.string(),
+    canonical_smiles: z.string(),
+    graph: z
+      .object({
+        atoms: z.array(z.object({ id, element: z.string() }).passthrough()),
+        bonds: z.array(
+          z
+            .object({ atoms: z.array(id).length(2), order: z.string() })
+            .passthrough(),
+        ),
+      })
+      .passthrough(),
+    atoms: z.array(atomResult),
+    bonds: z.array(
+      z
+        .object({ atoms: z.array(id).length(2), order: z.string() })
+        .passthrough(),
+    ),
+  })
+  .passthrough();
 const reportResult = z
   .object({
     id: z.string(),
@@ -173,36 +318,73 @@ const reportResult = z
   .passthrough();
 const counts = z.record(z.string(), z.number().int().nonnegative());
 const mutationResult = z.object({
-  id: z.string(), revision: z.string(), counts,
-  changes: z.record(z.string(), z.object({
-    upserted_ids: z.array(z.string()), removed_ids: z.array(z.string()),
-    upserted_count: z.number().int(), removed_count: z.number().int(), ids_truncated: z.boolean(),
-  })),
+  id: z.string(),
+  revision: z.string(),
+  counts,
+  changes: z.record(
+    z.string(),
+    z.object({
+      upserted_ids: z.array(z.string()),
+      removed_ids: z.array(z.string()),
+      upserted_count: z.number().int(),
+      removed_count: z.number().int(),
+      ids_truncated: z.boolean(),
+    }),
+  ),
   warnings: z.array(z.string()),
 });
 const inspectionResult = z.object({
-  id: z.string(), title: z.string(), revision: z.string(), counts,
-  section: z.enum(inspectionSections), records: z.array(z.record(z.string(), z.unknown())),
-  total: z.number().int(), offset: z.number().int(), limit: z.number().int(),
+  id: z.string(),
+  title: z.string(),
+  revision: z.string(),
+  counts,
+  section: z.enum(inspectionSections),
+  records: z.array(z.record(z.string(), z.unknown())),
+  total: z.number().int(),
+  offset: z.number().int(),
+  limit: z.number().int(),
   next_offset: z.number().int().nullable(),
 });
-const dataPath = z.string().min(1).optional().describe(
-  "Absolute local JSON fragment path, alternative to inline records. Put the same payload fields in the file; omit report_id and expected_revision. Do not combine with inline payload fields.",
-);
-const moleculePayload = z.object({
-  molecules: z.record(z.string(), molecule).refine((v) => Object.keys(v).length > 0, "Nonempty molecules required"),
-  views: z.array(view).optional(),
-}).strict();
+const dataPath = z
+  .string()
+  .min(1)
+  .optional()
+  .describe(
+    "Absolute local JSON fragment path, alternative to inline records. Put the same payload fields in the file; omit report_id and expected_revision. Do not combine with inline payload fields.",
+  );
+const moleculePayload = z
+  .object({
+    molecules: z
+      .record(z.string(), moleculeUpdate)
+      .refine((v) => Object.keys(v).length > 0, "Nonempty molecules required"),
+    views: z.array(view).optional(),
+  })
+  .strict();
+const evidencePayload = z
+  .object({
+    resonances: z.array(resonance).optional(),
+    assignment_alternatives: z.array(assignmentAlternative).optional(),
+    annotations: z.array(annotation).optional(),
+  })
+  .strict();
 const viewPayload = z.object({ views: z.array(view).min(1) }).strict();
-const annotationPayload = z.object({ annotations: z.array(annotation).min(1) }).strict();
+const annotationPayload = z
+  .object({ annotations: z.array(annotation).min(1) })
+  .strict();
 
 // File and inline payloads take exactly the same validation path before any viewer mutation.
 async function readUpdate(args, schema) {
-  const inline = Object.fromEntries(Object.keys(schema.shape)
-    .filter((key) => args[key] !== undefined).map((key) => [key, args[key]]));
+  const inline = Object.fromEntries(
+    Object.keys(schema.shape)
+      .filter((key) => args[key] !== undefined)
+      .map((key) => [key, args[key]]),
+  );
   let payload = inline;
   if (args.data_path !== undefined) {
-    requireValue(Object.keys(inline).length === 0, "Supply data_path OR inline records, not both");
+    requireValue(
+      Object.keys(inline).length === 0,
+      "Supply data_path OR inline records, not both",
+    );
     requireValue(path.isAbsolute(args.data_path), "data_path must be absolute");
     payload = JSON.parse(await fs.readFile(args.data_path, "utf8"));
   }
@@ -320,7 +502,9 @@ tool(
           code: z.string().optional(),
           message: z.string().optional(),
           recovery: z.string().optional(),
-          setup_command: z.object({ command: z.string(), args: z.array(z.string()) }).optional(),
+          setup_command: z
+            .object({ command: z.string(), args: z.array(z.string()) })
+            .optional(),
           dataset_id: z.string().optional(),
           view_id: z.string().optional(),
           label: z.string().optional(),
@@ -334,25 +518,63 @@ tool(
     }),
   },
 );
-const edit = (args, changes) => library.mutate(args.report_id, {base_revision: args.expected_revision, edit: changes});
+const edit = (args, changes) =>
+  library.mutate(args.report_id, {
+    base_revision: args.expected_revision,
+    edit: changes,
+  });
 tool(
-  'list_reports', 'List saved reports', 'Find saved SpecDeck reports to inspect or reopen. No viewer needs to be running.',
-  {offset: z.number().int().nonnegative().optional(), limit: z.number().int().min(1).max(100).optional()},
-  a => library.list(a), {read: true, resultSchema: z.object({reports:z.array(z.object({report_id:z.string(),id:z.string(),title:z.string(),revision:z.string()})),total:z.number()})}
+  "list_reports",
+  "List saved reports",
+  "Find saved SpecDeck reports to inspect or reopen. No viewer needs to be running.",
+  {
+    offset: z.number().int().nonnegative().optional(),
+    limit: z.number().int().min(1).max(100).optional(),
+  },
+  (a) => library.list(a),
+  {
+    read: true,
+    resultSchema: z.object({
+      reports: z.array(
+        z.object({
+          report_id: z.string(),
+          id: z.string(),
+          title: z.string(),
+          revision: z.string(),
+        }),
+      ),
+      total: z.number(),
+    }),
+  },
 );
 tool(
-  'open_report', 'Open SpecDeck',
-  'Display a report in the native SpecDeck panel. Supply report_id to reopen saved work, OR package_path / inline report to import. Reopening preserves accepted data and comments. Returns a durable report_id for later tools; no browser URL is needed. In hosts without MCP Apps the report remains available through tools.',
-  {...input, report_id: session.report_id.optional()},
-  async a => {
-    if(a.report_id) {
-      requireValue(!a.package_path && !a.report && !a.base_dir, 'Supply report_id OR new report input');
-      const state = await library.access(a.report_id, s => library.reference(a.report_id, s));
-      return {...state, reused:true};
+  "open_report",
+  "Open SpecDeck",
+  "Display a report in the native SpecDeck panel. Supply report_id to reopen saved work, OR package_path / inline report to import. Reopening preserves accepted data and comments. Returns a durable report_id for later tools; no browser URL is needed. In hosts without MCP Apps the report remains available through tools.",
+  { ...input, report_id: session.report_id.optional() },
+  async (a) => {
+    if (a.report_id) {
+      requireValue(
+        !a.package_path && !a.report && !a.base_dir,
+        "Supply report_id OR new report input",
+      );
+      const state = await library.access(a.report_id, (s) =>
+        library.reference(a.report_id, s),
+      );
+      return { ...state, reused: true };
     }
     return library.open(a);
   },
-  {meta:renderMetadata, resultSchema:z.object({report_id:z.string(),id:z.string(),title:z.string(),revision:z.string(),reused:z.boolean()})}
+  {
+    meta: renderMetadata,
+    resultSchema: z.object({
+      report_id: z.string(),
+      id: z.string(),
+      title: z.string(),
+      revision: z.string(),
+      reused: z.boolean(),
+    }),
+  },
 );
 tool(
   "validate_report",
@@ -368,34 +590,60 @@ tool(
   "Read a concise report overview and tab catalogue by default. Select a section for records, optionally filter by IDs, and page with offset/limit. Use expected_revision to keep pages consistent. Numerical dataset arrays, SVG and atom tables are excluded. Metadata does not establish scientific correctness.",
   {
     ...session,
-    section: z.enum(inspectionSections).optional().describe("Default overview returns short tab records; other sections return their metadata."),
-    ids: z.array(id).min(1).max(100).optional().describe("Filter the selected section by IDs; integrals use annotation IDs, overview uses view IDs."),
+    section: z
+      .enum(inspectionSections)
+      .optional()
+      .describe(
+        "Default overview returns short tab records; other sections return their metadata.",
+      ),
+    ids: z
+      .array(id)
+      .min(1)
+      .max(100)
+      .optional()
+      .describe(
+        "Filter the selected section by IDs; integrals use annotation IDs, overview uses view IDs.",
+      ),
     offset: z.number().int().nonnegative().optional(),
-    limit: z.number().int().min(1).max(100).optional().describe("Records per page, default 20, maximum 100."),
-    expected_revision: z.string().optional().describe("Optional revision guard, useful when paging or reading related records."),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .optional()
+      .describe("Records per page, default 20, maximum 100."),
+    expected_revision: z
+      .string()
+      .optional()
+      .describe(
+        "Optional revision guard, useful when paging or reading related records.",
+      ),
   },
   ({ report_id, ...query }) => library.inspect(report_id, query),
   { read: true, resultSchema: inspectionResult },
 );
 tool(
   "inspect_molecule",
-  "Inspect molecule atoms",
-  "Get atom and bond IDs for optional spectrum links. Atom IDs follow the supplied SMILES order, not canonical SMILES indices. No SVG output.",
-  { ...session, molecule_id: id },
-  (a) => library.molecule(a.report_id, a.molecule_id),
+  "Inspect molecule",
+  "Retrieve the stored explicit-atom graph with stable atom IDs, groups, stereochemistry and optional geometry. For computation set export_path to a new absolute JSON file; the response stays compact. Atom IDs are scoped to this molecule and are not SMILES indices. Structural input is SMILES/CXSMILES, not an authored graph.",
   {
-    read: true,
+    ...session,
+    molecule_id: id,
+    export_path: z.string().optional(),
+    expected_revision: z.string().optional(),
+  },
+  (a) => library.molecule(a.report_id, a.molecule_id, a),
+  {
+    // Optional export creates a local file, though the report stays unchanged.
+    read: false,
+    idempotent: false,
     resultSchema: z.object({
       revision: z.string(),
-      molecule: z
-        .object({
-          id: z.string(),
-          atoms: z.array(
-            z.object({ id: z.string(), element: z.string() }).passthrough(),
-          ),
-          bonds: z.array(z.unknown()),
-        })
-        .passthrough(),
+      molecule: moleculeResult.optional(),
+      export_path: z.string().optional(),
+      molecule_id: id.optional(),
+      atom_count: z.number().optional(),
+      fingerprint: z.string().optional(),
     }),
   },
 );
@@ -404,16 +652,21 @@ tool(
   "Replace complete report",
   "Atomically replace a report from package_path OR inline report. Retains human comments and validates their references. Preserve report ID and exact SMILES under existing molecule IDs. Prefer targeted tools for small edits.",
   { ...input, ...mutation },
-  async (a) => library.mutate(a.report_id, {
-    base_revision: a.expected_revision,
-    package: materializedDocument(await readReportInput(a)),
-  }, false),
+  async (a) =>
+    library.mutate(
+      a.report_id,
+      {
+        base_revision: a.expected_revision,
+        package: materializedDocument(await readReportInput(a)),
+      },
+      false,
+    ),
   { destructive: true, resultSchema: mutationResult },
 );
 tool(
   "update_molecules",
   "Add or update molecules",
-  "Upsert SMILES records keyed by stable IDs. Labels and provenance can change; changed SMILES require a new molecule ID. Optional views are upserted in the same transaction. If no molecular view exists, a Molecules tab is automatic. Supply inline molecules and optional views OR data_path containing those fields.",
+  "Create molecules from SMILES/CXSMILES; atom IDs and the expanded graph are persisted. For an existing molecule omit smiles to patch labels, groups or geometry while retaining other fields. Each supplied groups or geometry field replaces that field completely. Supplying smiles replaces the complete authored record. Changed structure requires a new molecule ID. Never submit graph or atom tables as structural input. Optional views are upserted in the same transaction. If no molecular view exists, a Molecules tab is automatic. Supply inline molecules and optional views OR data_path containing those fields.",
   {
     ...mutation,
     data_path: dataPath,
@@ -435,8 +688,30 @@ tool(
   "write_annotations",
   "Add or update observations",
   "Upsert full annotation records by ID. Supply data coordinates, text and optional atom targets or integral metadata. The agent chooses scientific methods; this tool checks representation. Human comments stay separate. Supply annotations OR data_path containing an annotations array; prefer the file for large generated batches.",
-  { ...mutation, data_path: dataPath, annotations: z.array(annotation).min(1).optional() },
+  {
+    ...mutation,
+    data_path: dataPath,
+    annotations: z.array(annotation).min(1).optional(),
+  },
   async (a) => edit(a, await readUpdate(a, annotationPayload)),
+  { destructive: true, resultSchema: mutationResult },
+);
+tool(
+  "write_resonances",
+  "Record resonance evidence",
+  "Upsert authored resonances and optional paired assignment alternatives. Observations link with resonances:[{resonance_id,axis?}]. Assignment modes: exact (one atom), collective (all selected atoms contribute), ambiguous (one of the selected atoms). Paired alternatives explicitly enumerate one-to-one mappings for unresolved CH2 assignments. Include annotations for an atomic evidence update. No automatic equivalence, peak fitting or chemical-shift alignment rules.",
+  {
+    ...mutation,
+    data_path: dataPath,
+    ...Object.fromEntries(
+      Object.entries(evidencePayload.shape).map(([k, v]) => [k, v.optional()]),
+    ),
+  },
+  async (a) => {
+    const payload = await readUpdate(a, evidencePayload);
+    requireValue(Object.keys(payload).length > 0, "Supply resonance evidence");
+    return edit(a, payload);
+  },
   { destructive: true, resultSchema: mutationResult },
 );
 tool(
@@ -470,7 +745,10 @@ tool(
       base = path.dirname(file);
     } else {
       data = { datasets: a.datasets, sources: a.sources, views: a.views };
-      requireValue(!a.base_dir || path.isAbsolute(a.base_dir), "base_dir must be absolute");
+      requireValue(
+        !a.base_dir || path.isAbsolute(a.base_dir),
+        "base_dir must be absolute",
+      );
       base = a.base_dir ?? process.cwd();
     }
     requireValue(
@@ -498,6 +776,8 @@ tool(
       molecules: z.array(id).optional(),
       views: z.array(id).optional(),
       annotations: z.array(id).optional(),
+      resonances: z.array(id).optional(),
+      assignment_alternatives: z.array(id).optional(),
     }),
   },
   (a) => edit(a, { remove: a.remove }),
@@ -526,7 +806,8 @@ registerNativeUI(server);
 for (const [name, title] of Object.entries({
   contract: "Array and view contract",
   preparation: "Native preparation and external fallback",
-  molecules: "SMILES, schemes and atom links",
+  molecules: "SMILES/CXSMILES, groups and 3D",
+  evidence: "Resonances and molecular assignments",
   integrals: "Integral overlay methods",
   "science-runtime": "External scientific runtime",
   mcp: "MCP workflow and examples",

@@ -19,7 +19,10 @@ The product is in plugins/specdeck-dev. The official MCP SDK is bundled for agen
 | src/science-runtime.mjs | Isolated Python provisioning, verified activation, repair and process execution |
 | runtime/ | Exact dependency lock, bootstrap hashes and independent scientific checks |
 | src/package.mjs | Array-file loading, dataset validation, view validation, anchors and metadata projection |
-| src/molecules.mjs, draw_molecules.py | SMILES validation, cached RDKit drawings, stable atom IDs and reference validation |
+| src/molecules.mjs, molecule_model.py, draw_molecules.py | Persistent explicit graph, stereo/geometry validation and derived RDKit drawings |
+| src/evidence.mjs | Resonance references, exact/collective/ambiguous assignments and viewer evidence projection |
+| scripts/molecule_io.py | Exported graph → external RDKit computation → ID-keyed coordinates |
+| web/conformer.mjs | Rotatable single-conformer display and individual hydrogen selection |
 | web/molecules.mjs, molecules.css | Compact selector, collections, reaction rows and atom/evidence selection |
 | web/molecule-stage.mjs | Molecular camera and pointer handling; exposes fit/zoom to the shared toolbar |
 | web/paged-panel.mjs | Fixed-height details, with CSS text fragmentation and page controls instead of scrolling |
@@ -44,7 +47,7 @@ Human comments retain dataset or molecule fingerprints across publication and re
 
 Tests are grouped by package/geometry behaviour, axis conventions, integration, asynchronous dataset loading and server/MCP lifecycle. Run `npm test` with the prepared scientific runtime, then browser-check affected interactions on real data. The refactor regression suite includes stale successes and failures, revision cache invalidation, corrupt transport values, valid hidden filenames, and symlink containment.
 
-Molecule records are keyed by ID and reused by collection/scheme views. RDKit generates atom hit coordinates and SVG together from the input SMILES. Optional annotation targets link spectra to molecule/atom IDs; no chemical assignments are inferred. Live publication rejects changed SMILES under an existing molecule ID to prevent atom references moving silently. Run `node --test tests/molecules.integration.mjs` with the prepared scientific runtime and local socket permission to test depiction and publication.
+Molecule records are keyed by ID and reused by collection/scheme views. SMILES/CXSMILES creates an explicit graph once, including stable IDs for individual hydrogens. Graph order and tetrahedral parity persist together; RDKit generates 2D hit coordinates and SVG from that graph. One optional geometry supplies ID-keyed coordinates in angstroms. The first geometry records CH2 hydrogen correspondence; later geometries must retain it and the declared stereo. It does not establish an experimental stereospecific assignment. Ordinary 2D drawings project hidden protons onto their parent atom; 3D selects them individually. Optional generic targets and resonance-bound observations share evidence navigation. Resonances support exact, collective and ambiguous assignments, with explicit paired alternatives when two protons are not individually resolved. No equivalence, assignment or conformer is inferred. Live publication rejects graph identity changes under an existing molecule ID. See the skill references [molecules](../plugins/specdeck-dev/skills/view-spectral-data/references/molecules.md) and [evidence](../plugins/specdeck-dev/skills/view-spectral-data/references/evidence.md) for the agent contract. Run `node --test tests/molecules.integration.mjs` with the prepared scientific runtime and local socket permission to test depiction and publication.
 
 All tabs share the toolbar in `index.html` and the `.canvas-wrap` positioning context. `app.mjs` routes its actions to either the spectral renderer or molecular stage; renderers do not create their own buttons. The eye controls authored annotations and human comment markers. The pencil selects a spectral coordinate or a molecular target, with one shared comment editor and edit/delete controls.
 

@@ -68,6 +68,8 @@ export function createMoleculeStage(host, scene, layout) {
     drag,
     dragged = false;
   function apply() {
+    // Keep labels at UI scale when fitting a small molecule to a large stage.
+    scene.style.setProperty("--molecule-label-scale", Math.min(1, 1 / camera.scale));
     scene.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`;
   }
   function fit() {

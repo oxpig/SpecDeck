@@ -311,3 +311,94 @@
     border-bottom: 1px solid var(--border);
   }
 }
+
+/* Share the same progress as the outer layout, including during reversal. */
+@media screen {
+  .spectrum-view-active .annotation-panel.has-molecules:not(.comment-mode) {
+    display: block;
+  }
+  .spectrum-view-active
+    .annotation-panel.has-molecules:not(.comment-mode)
+    #moleculePanel {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: calc(42.5% + 57.5% * var(--details-progress));
+    height: calc(100% - 60% * var(--details-progress));
+  }
+  .spectrum-view-active
+    .annotation-panel.has-molecules:not(.comment-mode)
+    .annotation-list {
+    position: absolute;
+    left: calc(42.5% * (1 - var(--details-progress)));
+    top: calc(40% * var(--details-progress));
+    width: calc(100% - 42.5% * (1 - var(--details-progress)));
+    height: calc(100% - 40% * var(--details-progress));
+  }
+}
+
+.molecule-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.molecule-dimension {
+  font: inherit;
+  font-size: 11px;
+  color: var(--teal, #0f766e);
+  background: white;
+  border: 1px solid var(--border, #e7e5e1);
+  border-radius: 5px;
+  padding: 3px 6px;
+  cursor: pointer;
+}
+.molecule-stereo-note {
+  font-size: 10px;
+  color: var(--muted, #78716c);
+  text-align: center;
+  max-width: 340px;
+  padding: 0 8px 3px;
+}
+.molecule-3d {
+  touch-action: none;
+  cursor: grab;
+  overflow: hidden;
+}
+.molecule-3d:active {
+  cursor: grabbing;
+}
+.molecule-evidence-source {
+  font-size: 11px;
+  font-weight: 600;
+  color: #57534e;
+  margin-bottom: 4px;
+}
+.molecule-evidence-mode {
+  font-size: 11px;
+  color: #0f766e;
+  margin: 4px 0 6px;
+}
+.molecular-site-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  font-size: 11px;
+  margin-bottom: 8px;
+}
+
+/* Molecular drawings enlarge to fit; interface labels remain readable UI text. */
+.molecular-scene .molecule-name {
+  font-size: calc(14px * var(--molecule-label-scale, 1));
+}
+.molecular-scene .molecule-stereo-note {
+  font-size: calc(11px * var(--molecule-label-scale, 1));
+}
+.molecular-scene .molecule-dimension {
+  font-size: calc(11px * var(--molecule-label-scale, 1));
+  padding: calc(3px * var(--molecule-label-scale, 1))
+    calc(6px * var(--molecule-label-scale, 1));
+}
+.molecular-scene .scheme-condition {
+  font-size: calc(12px * var(--molecule-label-scale, 1));
+}
