@@ -17,3 +17,9 @@ The scientific document contract and rendering geometry are unchanged. This migr
 The regression suite covers report persistence across MCP restarts, concurrent edits, resource precision and revision rejection, draft recovery, and context/message separation. A temporary browser harness using the official AppBridge renders the real NMR/IR/molecule report and exercises interactions against the actual stdio server. That proves the standard bridge, not installation-specific Codex or Claude UI availability.
 
 The Codex native UI cannot currently be controlled with the available computer-use tool. Verify the diamond sidebar entry and conversation panel in an updated local installation before claiming complete live-host support. Other hosts have not yet been verified. No hosted service, file handler, composer mentions or cloud account system is included in this change.
+
+## Opening experimental files
+
+The app-visible specdeck_file entrypoint registers .swx and .swrx. It passes the opaque host resource to the component; viewer_open_file obtains the local path from host-injected openai/resource request metadata. This local integration requires that host capability and never interprets a resource URI as a path. Preparation reuses the existing explicit readers, snapshots the result in the report library, preserves warnings and never edits the input. It does not auto-refresh or re-import a changing source.
+
+Bruker processed files (1r, 2rr, procs) have no filename extension and require companion files. The extension-only host API cannot register them reliably. Continue using prepare_spectra with one exact pdata directory through the agent. No generic ZIP or JSON associations are registered.

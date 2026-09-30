@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { fileFormats, createFileOpener } from './file-opening.mjs';
 import { specdeckNavigationIcon } from './branding.mjs';
 import crypto from 'node:crypto';
 import { ResourceTemplate } from '@modelcontextprotocol/server';
@@ -11,11 +12,26 @@ const uiHTML = await fs.readFile(new URL('../web/native.html', import.meta.url),
 export const UI_URI = 'ui://specdeck/viewer-' + crypto.createHash('sha256').update(uiHTML).digest('hex').slice(0,16) + '.html';
 const reportId = z.string().regex(/^[a-f0-9]{24}$/);
 export const renderMetadata = {ui: {resourceUri: UI_URI}};
-const safe = handler => async args => {
-  try { return {structuredContent: {result: await handler(args)}, content: []}; }
+const safe = handler => async (args, context) => {
+  try { return {structuredContent: {result: await handler(args, context)}, content: []}; }
   catch(e) { return {isError: true, content: [{type: 'text', text: JSON.stringify(errorDetails(e))}]}; }
 };
 export function registerNativeUI(server) {
+  const fileSchema = z.object({name:z.string().min(1),resourceUri:z.string().min(1)});
+  const openFile = createFileOpener(library);
+  server.registerTool('specdeck_file', {
+    title:'Open file in SpecDeck', description:'Display a supported experimental file selected in the host.',
+    inputSchema:{file:fileSchema}, outputSchema:z.object({result:z.object({file:fileSchema})}),
+    icons:[specdeckNavigationIcon], annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false},
+    _meta:{ui:{resourceUri:UI_URI,visibility:['app']},'openai/ui':{entrypoints:[{type:'file',extensions:Object.keys(fileFormats)}]}},
+  }, safe(({file})=>({file})));
+  server.registerTool('viewer_open_file', {
+    title:'Load selected experimental file', description:'Prepare the file supplied by the native file host and save its report. Originals are unchanged.',
+    inputSchema:{file:fileSchema},
+    outputSchema:z.object({result:z.object({report_id:z.string(),id:z.string(),title:z.string(),revision:z.string(),reused:z.boolean(),warnings:z.array(z.string())})}),
+    annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:false},
+    _meta:{ui:{visibility:['app']}},
+  }, safe(({file},context)=>openFile(file,context.mcpReq._meta)));
   for (const [name, title, type] of [['specdeck_home','SpecDeck','global'],['specdeck_panel','Spectra and molecules','thread']]) {
     server.registerTool(name, {
       title, description: 'Open the SpecDeck report library.', inputSchema: {}, icons: [specdeckNavigationIcon],

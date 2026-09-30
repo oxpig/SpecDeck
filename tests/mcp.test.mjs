@@ -560,3 +560,15 @@ test('native entrypoints expose icons and a self-contained versioned MCP App', a
   assert.ok(!resource.text.includes('src="./app.mjs"'));
   assert.equal(tools.find(tool => tool.name === 'write_annotations')._meta?.ui, undefined);
 });
+
+test('native file entrypoint advertises exact extensions and preserves host metadata errors',async t=>{
+ const {client}=await clientAt();t.after(()=>client.close());
+ const file={name:'example.swx',resourceUri:'host-resource://example'};
+ const entry=(await client.listTools()).tools.find(t=>t.name==='specdeck_file');
+ assert.deepEqual(entry._meta['openai/ui'].entrypoints,[{type:'file',extensions:['.swx','.swrx']}]);
+ assert.deepEqual((await call(client,'specdeck_file',{file})).file,file);
+ const result=await client.callTool({name:'viewer_open_file',arguments:{file}});
+ assert.equal(result.isError,true);assert.equal(JSON.parse(result.content[0].text).code,'file_access_unavailable');
+ const mismatched=await client.callTool({name:'viewer_open_file',arguments:{file},_meta:{'openai/resource':{path:'/tmp/example.zip'}}});
+ assert.equal(JSON.parse(mismatched.content[0].text).code,'unsupported_format');
+});

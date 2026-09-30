@@ -69,7 +69,20 @@ async function activate(id) {
   return selecting;
 }
 async function display(value) {
-  if(value?.report_id) await activate(value.report_id);
+  if(value?.file) {
+    $('nativeStatus').textContent='Loading experimental file…';
+    const response=await app.callServerTool({name:'viewer_open_file',arguments:{file:value.file}});
+    if(response.isError) {
+      let problem;
+      try { problem=JSON.parse(response.content?.find(c=>c.type==='text')?.text); } catch {}
+      throw new Error([problem?.error ?? 'Could not open experimental file.',problem?.recovery].filter(Boolean).join(' '));
+    }
+    const loaded=response.structuredContent?.result;
+    if(!loaded?.report_id) throw new Error('The file loader returned no report.');
+    await activate(loaded.report_id);
+    if(loaded.warnings?.length) fail(new Error(loaded.warnings.join(' ')));
+  }
+  else if(value?.report_id) await activate(value.report_id);
   else await showReports(value);
 }
 $('refreshLibrary').onclick=()=>void showReports().catch(fail);
