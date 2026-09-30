@@ -1,0 +1,47 @@
+import fs from 'node:fs/promises';
+import { specdeckNavigationIcon } from './branding.mjs';
+import crypto from 'node:crypto';
+import { ResourceTemplate } from '@modelcontextprotocol/server';
+import { z } from 'zod';
+import { errorDetails } from './errors.mjs';
+import { ReportLibrary } from './report-library.mjs';
+
+export const library = new ReportLibrary();
+const uiHTML = await fs.readFile(new URL('../web/native.html', import.meta.url), 'utf8');
+export const UI_URI = 'ui://specdeck/viewer-' + crypto.createHash('sha256').update(uiHTML).digest('hex').slice(0,16) + '.html';
+const reportId = z.string().regex(/^[a-f0-9]{24}$/);
+export const renderMetadata = {ui: {resourceUri: UI_URI}};
+const safe = handler => async args => {
+  try { return {structuredContent: {result: await handler(args)}, content: []}; }
+  catch(e) { return {isError: true, content: [{type: 'text', text: JSON.stringify(errorDetails(e))}]}; }
+};
+export function registerNativeUI(server) {
+  for (const [name, title, type] of [['specdeck_home','SpecDeck','global'],['specdeck_panel','Spectra and molecules','thread']]) {
+    server.registerTool(name, {
+      title, description: 'Open the SpecDeck report library.', inputSchema: {}, icons: [specdeckNavigationIcon],
+      annotations: {readOnlyHint: true, destructiveHint: false, openWorldHint: false},
+      _meta: {ui: {resourceUri: UI_URI, visibility: ['app']}, 'openai/ui': {entrypoints: [{type}]}},
+    }, safe(() => library.list()));
+  }
+  server.registerResource('specdeck-viewer', UI_URI, {title: 'SpecDeck', mimeType: 'text/html;profile=mcp-app'}, async () => ({contents: [{
+    uri: UI_URI, mimeType: 'text/html;profile=mcp-app',
+    text: uiHTML,
+    _meta: {ui: {prefersBorder: false, csp: {connectDomains: [], resourceDomains: []}},
+      'openai/ui': {preferredDisplayMode: 'fullscreen', availableDisplayModes: ['inline','fullscreen']}},
+  }]}));
+  for(const [name,uri] of [['report-state','specdeck://reports/{report_id}/state'],['report-changes','specdeck://reports/{report_id}/state/{known}']]) server.registerResource(name, new ResourceTemplate(uri, {list: undefined}),
+    {mimeType: 'application/json'}, async (uri, v) => ({contents: [{uri: uri.href, mimeType: 'application/json', text: JSON.stringify(await library.state(v.report_id, v.known))}]}));
+  server.registerResource('report-array', new ResourceTemplate('specdeck://reports/{report_id}/arrays/{dataset_id}/{axis}/{revision}/{offset}/{count}', {list: undefined}),
+    {mimeType: 'application/octet-stream'}, async (uri, v) => ({contents: [{uri: uri.href, mimeType: 'application/octet-stream',
+      blob: (await library.array(v.report_id, v.dataset_id, v.axis, v.revision, Number(v.offset), Number(v.count))).toString('base64')}]}));
+  server.registerTool('viewer_comment', {
+    title: 'Save human comment', description: 'Human interface comment operation; separate from agent observations.',
+    inputSchema: {report_id: reportId, action: z.enum(['create','update','delete']), comment_id: z.string().optional(), revision: z.string(), anchor: z.record(z.string(),z.unknown()).optional(), text: z.string().max(20000).optional()},
+    _meta: {ui: {visibility: ['app']}}, annotations: {readOnlyHint: false, destructiveHint: true, openWorldHint: false},
+  }, safe(({report_id, ...value}) => library.comment(report_id, value)));
+  server.registerTool('viewer_draft', {
+    title: 'Save comment draft', description: 'Persist unsent text privately; never publish it as an observation.',
+    inputSchema: {report_id: reportId, client: z.string().uuid(), recovery:z.object({id:z.string().uuid(),updated_at:z.string()}).optional(), value: z.object({sequence:z.number().int().positive(),draft:z.object({text:z.string().max(20000),view_id:z.string(),anchor:z.record(z.string(),z.unknown()).nullable(),editing:z.string().nullable()}).nullable()}).optional()},
+    _meta: {ui: {visibility: ['app']}}, annotations: {readOnlyHint: false, destructiveHint: true, openWorldHint: false},
+  }, safe(({report_id, client, value, recovery}) => library.draft(report_id, client, value, recovery)));
+}

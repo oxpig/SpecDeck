@@ -3,7 +3,7 @@
 SpecDeck2 is the development repository for the next SpecDeck: a local,
 vendor-independent experimental-data viewer. The release name remains SpecDeck.
 
-The plugin in `plugins/specdeck-dev` bundles a local MCP server, browser viewer
+The plugin in `plugins/specdeck-dev` bundles a local MCP server, embedded MCP Apps viewer
 and `view-spectral-data` skill. All agent-facing viewer operations use MCP.
 Native preparation decodes explicitly selected processed Bruker datasets and the supported SpectralWorks SWX/SWRX layouts. One input may produce multiple datasets and editable suggested views. Other formats and custom scientific processing use a separate managed Python launcher. There is no chemistry-checker admission step or viewer CLI.
 
@@ -14,22 +14,18 @@ Node 20+ is required. The official MCP SDK is bundled: installed users do not
 run npm. The portable entry points are `plugin.json` and `mcp.json`; Codex
 presentation metadata is also retained in `.codex-plugin/plugin.json`.
 
-Use `prepare_spectra` for exact supported datasets, or prepare a report externally, then call `open_report` with its absolute `package_path`, then
-open the returned full URL in the host's browser. Inline molecular-only reports
+Use `prepare_spectra` for exact supported datasets, or prepare a report externally, then call `open_report` with its absolute `package_path`. A compatible host renders the embedded viewer. Inline molecular-only reports
 are also supported. `inspect_report` returns a revision for subsequent updates.
 Use `add_datasets`, `update_molecules`, `update_views` and `write_annotations` for
 small changes, `publish_report` for complete replacement, `read_comments` for
-feedback and `close_viewer` to stop the viewer. See the
+feedback. Use the returned persistent `report_id` for all report operations. See the
 [MCP workflow](plugins/specdeck-dev/skills/view-spectral-data/references/mcp.md).
 
 The skill displays supplied experimental data before interpretation unless the
 user asks otherwise. Skill selection is model-driven, not an upload interceptor.
 The agent discovers files and chooses readers and scientific methods; native and external readers both supply the same arrays and provenance. See [native preparation](plugins/specdeck-dev/skills/view-spectral-data/references/preparation.md). Original experimental files are not modified.
 
-State defaults to the user's SpecDeck2 application-data directory; `state_dir`
-selects another location. Accepted arrays and comments survive restarts and MCP
-disconnection. MCP startup retains a content-addressed copy of its runtime outside the removable plugin cache, so active connections can continue after plugin updates. Reopen a session using its `current.json` and state directory.
-Reopening does not overwrite its accepted report.
+Saved reports live in the user's SpecDeck2 application-data library, outside the plugin cache. Use `list_reports` to find them and `open_report({report_id})` to reopen accepted data. Panel closure does not remove reports or comments. The native path has no detached localhost viewer process. MCP startup retains a content-addressed runtime snapshot so installed-cache updates do not break an active connection.
 
 ## Viewer
 
@@ -68,7 +64,7 @@ npm test
 node --check plugins/specdeck-dev/web/app.mjs
 ```
 
-The build bundles the official SDK and emits third-party notices. Commit the
+The build bundles the official MCP and MCP Apps SDKs, emits a self-contained UI resource and records third-party notices. Commit the
 bundle with its source so installed copies need no dependency setup. Tests cover
 numerical integrity, rendering geometry, lifecycle, real stdio MCP transport,
 installation without node_modules, conflicting edits, binary imports, human
@@ -86,8 +82,7 @@ generated arrays, browser captures or session directories.
 
 ## Current boundaries
 
-- MCP controls a local browser viewer; embedded MCP Apps UI and hosted uploads
-  are not implemented. A URL response must be opened for the human to see it.
+- Native MCP Apps resources and OpenAI sidebar/conversation entrypoints are implemented. The standard bridge has been browser-tested; live Codex sidebar rendering and Claude presentation still require host verification. Hosted uploads and accounts are not implemented.
 - MolJSON, richer resonance/environment relationships, 3D and the iPhone client
   remain future work. SMILES atom links do not establish chemical correctness.
 - Browser Print/PDF exports the current view. Automated multi-page reports are

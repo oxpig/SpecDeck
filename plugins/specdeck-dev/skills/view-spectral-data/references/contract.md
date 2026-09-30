@@ -102,7 +102,7 @@ With the pencil active, an amber dashed vertical guide previews x on ordinary tr
 
 Human comments are created/edited in the viewer. The server assigns their IDs, timestamps and dataset or molecule fingerprints. Molecular comments use `anchor: {kind: "molecule", molecule_id, atom_ids?}`; see [molecules](molecules.md). Read them with `read_comments`. They are persisted outside the package in the session state directory. `open_report` returns that directory; `state_dir` chooses a location. Its `server.json` records the exact session URL for reopening or handing a view to another agent. Retain this directory to preserve comments across restarts.
 
-`open_report` creates or reconnects to a viewer and returns its complete URL. Use MCP update tools for changes; reopening does not publish edits. `close_viewer` stops the HTTP server without deleting comments. Only one server may own a state directory. See [MCP workflow](mcp.md).
+`open_report` opens the native MCP App and returns a persistent `report_id`. Use MCP update tools with that ID and the current revision; reopening does not publish edits. The host owns panel lifetime. Reports and human comments persist when panels close, and multiple MCP connections share the same report library. See [MCP workflow](mcp.md).
 
 Initial opening and accepted updates persist a self-contained snapshot in the state directory, reused on restart. Edits to the original input file do not overwrite that revision. Use a new state directory for a separate report. Every MCP update requires `expected_revision` from inspection or the last successful update; stale writes are rejected.
 

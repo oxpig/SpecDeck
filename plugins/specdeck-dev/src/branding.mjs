@@ -1,0 +1,16 @@
+import fs from 'node:fs/promises';
+
+// Full-colour branding for server activity and chat-context thumbnails.
+export const specdeckIcon = {
+  src: 'data:image/png;base64,' + (await fs.readFile(new URL('../assets/specdeck-icon.png', import.meta.url))).toString('base64'),
+  mimeType: 'image/png',
+  sizes: ['128x128'],
+};
+
+// Codex masks navigation icons to monochrome. Keep the background transparent
+// so the host retains the diamond silhouette, not the square PNG canvas.
+export const specdeckNavigationIcon = {
+  src: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M10 2 18 10 10 18 2 10Z" fill="#0F766E"/></svg>'),
+  mimeType: 'image/svg+xml',
+  sizes: ['20x20'],
+};

@@ -1,9 +1,14 @@
 # Runtime code map
 
-The product is in plugins/specdeck-dev. The official MCP SDK is bundled for agent transport; the viewer uses Node standard libraries; scientific Python is provisioned separately; the browser uses native ES modules without a build step.
+The product is in plugins/specdeck-dev. The official MCP SDK is bundled for agent transport; the viewer uses Node standard libraries; scientific Python is provisioned separately; the reusable renderer uses ES modules and the MCP App build bundles them into a self-contained HTML resource.
 
 | File | Responsibility |
 | --- | --- |
+| src/report-library.mjs | Persistent report IDs, short cross-process transactions, bounded array resources and private drafts |
+| src/report-state.mjs | Shared persistence, comment integrity and report publication validation |
+| src/native-ui.mjs | MCP App resource, OpenAI entrypoints and human-interface tools |
+| web/native-entry.mjs, native-transport.mjs | Host bridge, report library, selection context and explicit user messages |
+| web/transport.mjs | Host-independent renderer transport boundary |
 | src/mcp-launch.mjs | Snapshot the running implementation before loading the MCP server; survive cache removal |
 | src/preparation.mjs, readers/ | Explicit dataset decoding, per-source outcomes, common document assembly |
 | src/mcp.mjs, mcp-server.mjs | Focused MCP tools/resources and generated SDK bundle |
@@ -43,7 +48,7 @@ Molecule records are keyed by ID and reused by collection/scheme views. RDKit ge
 
 All tabs share the toolbar in `index.html` and the `.canvas-wrap` positioning context. `app.mjs` routes its actions to either the spectral renderer or molecular stage; renderers do not create their own buttons. The eye controls authored annotations and human comment markers. The pencil selects a spectral coordinate or a molecular target, with one shared comment editor and edit/delete controls.
 
-MCP and browser requests converge on one serialized report publication path. Upserts preserve unrelated records; final validation protects atom/coordinate references and human comments. Mutations require the inspected revision. MCP fragment files and inline updates share schema validation before this path. Mutations return bounded acknowledgements; `inspect_report` selects and paginates metadata sections, with an optional revision guard for consistent reads. The browser keeps its complete `/api/session` rendering feed. Accepted reports freeze array files into a self-contained snapshot, including initial open. MCP disconnection does not close the detached viewer.
+Native MCP operations use the report library; the standalone reference server uses the same publication validation in report-state.mjs. Upserts preserve unrelated records; final validation protects atom/coordinate references and human comments. Mutations require the inspected revision. MCP fragment files and inline updates share schema validation before this path. Mutations return bounded acknowledgements; `inspect_report` selects and paginates metadata sections, with an optional revision guard for consistent reads. The browser keeps its complete `/api/session` rendering feed. Accepted reports freeze array files into a self-contained snapshot, including initial open. Native MCP disconnection leaves durable reports on disk. The old standalone reference transport retains its independent lifecycle.
 
 Portable plugin.json discovers mcp.json and skills/. Build the committed SDK bundle with npm run build:mcp; dependencies and third-party notices are pinned. No scientific execution tools are exposed through MCP.
 
@@ -57,7 +62,7 @@ Session acquisition uses a short exclusive guard around reading, reclaiming and 
 
 `npm run check:package` verifies the shipped MCP bundle and third-party notices against source without writing. `scripts/test.mjs` supplies explicit test paths across shells. The manual-only GitHub verification workflow exercises the configured platform matrix with runtime provisioning followed by offline tests.
 
-## Viewer ownership and cleanup
+## Standalone browser reference: ownership and cleanup
 
 `src/viewer-lifecycle.mjs` owns the browser-presence streams, operation accounting and automatic shutdown. `web/viewer-session.mjs` connects each page using native EventSource and closes its stream on pagehide; ordinary hidden tabs retain it. No MCP Apps bridge or host-specific hooks are required. Browser crashes close the local TCP connection; TCP keepalive, periodic stream writes and bounded buffering cover broken/blocked connections. The server never infers abandonment from mouse inactivity or paused update polling.
 
@@ -76,3 +81,7 @@ Display settings retain the SpecDeck1 sliders icon and switch styling. Warning t
 Spectrum, molecule and Debug tabs use the same tab-label renderer. Debug presents a compact dataset/axis summary, keeps JSON behind a disclosure, and hides the unrelated spectrum inspector. Its text uses the existing inspector typography tokens.
 
 All tab activations share one cancellable transition, including Debug. Selection clearing resets both the spectrum and linked atom targets; interaction preferences are synchronized from one place. Browser-session tests cover idempotent startup, pending writes, failed-save retry, pagehide/reconnect and stale draft recovery. Closing a viewer stops browser report polling.
+
+## Native MCP App
+
+See [native architecture](native-mcp-app.md) for the active host integration. MCP tools use report_id, not viewer_url. The native panel never starts the standalone server. Browser-reference modules remain for standalone regression tests and visual comparison; they are not an agent-facing fallback or a second CLI.

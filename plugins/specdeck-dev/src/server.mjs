@@ -2,7 +2,6 @@ import { createViewerLifecycle } from "./viewer-lifecycle.mjs";
 import { createCommentDrafts } from "./comment-drafts.mjs";
 import { errorDetails } from "./errors.mjs";
 import { acquireSessionLock } from "./session-lock.mjs";
-import { checkMoleculeIdentity, validateTargets } from "./molecules.mjs";
 import http from "node:http";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -13,59 +12,14 @@ import {
   loadDocument,
   materializedDocument,
   summary,
-  validateAnchor,
   requireValue,
 } from "./package.mjs";
 
-import { applyEdits, inspectPage, mutationReceipt } from "./report-operations.mjs";
+import { inspectPage } from "./report-operations.mjs";
 
 const web = fileURLToPath(new URL("../web/", import.meta.url));
-export async function atomic(filename, value) {
-  const tmp = filename + "." + crypto.randomUUID() + ".tmp";
-  try {
-    await fs.writeFile(tmp, JSON.stringify(value), { flag: "wx", mode: 0o600 });
-    await fs.rename(tmp, filename);
-  } finally {
-    await fs.rm(tmp, { force: true });
-  }
-}
-export async function readJSON(filename, fallback) {
-  try {
-    return JSON.parse(await fs.readFile(filename, "utf8"));
-  } catch (e) {
-    if (e.code === "ENOENT") return fallback;
-    throw e;
-  }
-}
-function commentIdentity(anchor, pkg) {
-  if (anchor?.kind === "molecule") {
-    requireValue(
-      anchor.dataset_id === undefined && anchor.coordinates === undefined,
-      "Molecule comments use molecule_id and optional atom_ids",
-    );
-    validateTargets([anchor], pkg.molecules);
-    return {
-      molecule_fingerprint: pkg.molecules.get(anchor.molecule_id).fingerprint,
-    };
-  }
-  validateAnchor(anchor, pkg.datasets);
-  return {
-    dataset_fingerprint: pkg.datasets.get(anchor.dataset_id).fingerprint,
-  };
-}
-function checkComments(comments, pkg) {
-  for (const c of comments) {
-    const identity = commentIdentity(c.anchor, pkg);
-    for (const [key, value] of Object.entries(identity)) {
-      requireValue(
-        c[key] === value,
-        "Referenced structure or dataset changed beneath comment " +
-          c.id +
-          "; preserve the referenced content and ID",
-      );
-    }
-  }
-}
+export { atomic, readJSON } from './report-state.mjs';
+import { atomic, readJSON, commentIdentity, checkComments, acceptReport } from './report-state.mjs';
 export async function startServer({ packagePath, stateDir, port = 0, lifecycleOptions = {} }) {
   // A plugin update may remove the running version's cache directory.
   // Keep the small frontend bundle with this server's code for its lifetime.
@@ -74,6 +28,7 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
       Object.entries({
         "/": "index.html",
         "/app.mjs": "app.mjs",
+        "/transport.mjs": "transport.mjs",
         "/viewer-session.mjs": "viewer-session.mjs",
         "/geometry.mjs": "geometry.mjs",
         "/data-loader.mjs": "data-loader.mjs",
@@ -299,24 +254,8 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
       ) {
         const b = await body(req);
         return await serial(async () => {
-          requireValue(
-            b.base_revision === pkg.revision,
-            "Revision conflict; inspect the current report before publishing",
-          );
-          const doc =
-            route === "/api/edit" ? applyEdits(pkg, b.edit) : b.package;
-          const next = await loadDocument(doc, { base: stateDir });
-          requireValue(
-            next.doc.id === pkg.doc.id,
-            "Publish must retain package id",
-          );
-          checkComments(comments, next);
-          checkMoleculeIdentity(pkg, next);
-          // Freeze all arrays on acceptance, including the first report. Source files can move later.
-          const materialized = materializedDocument(next);
-          const accepted = await loadDocument(materialized, { base: stateDir });
-          const receipt = mutationReceipt(pkg, accepted, route === "/api/edit" ? b.edit : undefined);
-          await atomic(path.join(stateDir, "current.json"), materialized);
+          const {document, accepted, receipt} = await acceptReport(pkg, comments, b, stateDir, route === '/api/edit');
+          await atomic(path.join(stateDir, 'current.json'), document);
           pkg = accepted;
           json(200, receipt);
         });

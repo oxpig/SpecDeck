@@ -33,13 +33,17 @@ const fixture = {
   views: [view],
 };
 async function clientAt(root = plugin, env = {}) {
+  const ephemeral = !env.SPECDECK_LIBRARY_HOME;
+  const libraryHome = env.SPECDECK_LIBRARY_HOME || await fs.mkdtemp(path.join(os.tmpdir(), 'sd-library-'));
   const client = new Client({ name: "specdeck-test", version: "1" });
+  const close = client.close.bind(client);
+  client.close = async () => {await close(); if(ephemeral) await fs.rm(libraryHome,{recursive:true,force:true});};
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [path.join(root, "src/mcp-server.mjs")],
     cwd: os.tmpdir(),
     stderr: "pipe",
-    env: { ...process.env, SPECDECK_SCIENCE_OFFLINE: "1", ...env },
+    env: { ...process.env, SPECDECK_SCIENCE_OFFLINE: "1", SPECDECK_LIBRARY_HOME:libraryHome, ...env },
   });
   let stderr = "";
   transport.stderr.on("data", (c) => (stderr += c));
@@ -56,27 +60,6 @@ async function bad(client, name, args, pattern) {
   assert.equal(r.isError, true);
   assert.match(r.content[0].text, pattern);
 }
-async function stop(url) {
-  if (!url) return;
-  try {
-    await fetch(url + "api/stop", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{}",
-    });
-  } catch {}
-}
-async function waitStopped(url) {
-  for (let i = 0; i < 100; i++) {
-    try {
-      await fetch(url + "api/inspect");
-    } catch {
-      return;
-    }
-    await new Promise((r) => setTimeout(r, 20));
-  }
-  throw new Error("Viewer did not stop");
-}
 
 test(
   "bundled MCP installs without node_modules and supports complete report lifecycle",
@@ -86,9 +69,9 @@ test(
     const copy = path.join(dir, "plugin");
     await fs.cp(plugin, copy, { recursive: true });
     let current,
-      c = (await clientAt(copy)).client;
+      c = (await clientAt(copy, {SPECDECK_LIBRARY_HOME:path.join(dir,"library")})).client;
     t.after(async () => {
-      await stop(current?.url);
+
       await c.close();
       await fs.rm(dir, { recursive: true, force: true });
     });
@@ -121,21 +104,22 @@ test(
         .text,
       /SMILES/,
     );
-    const state = path.join(dir, "state");
+    let state;
     current = await call(c, "open_report", {
       report: fixture,
-      state_dir: state,
+
     });
-    assert.ok(current.url.startsWith("http://127.0.0.1:"));
+    assert.match(current.report_id,/^[a-f0-9]{24}$/);
+    state=path.join(dir,"library",current.report_id);
     const accepted = () => ({
-      viewer_url: current.url,
+      report_id: current.report_id,
       expected_revision: current.revision,
     });
-    let result = await call(c, "inspect_report", { viewer_url: current.url });
+    let result = await call(c, "inspect_report", { report_id: current.report_id });
     assert.equal(result.records[0].label, "Signed trace");
-    const views = await call(c, "inspect_report", { viewer_url: current.url, section: "views" });
+    const views = await call(c, "inspect_report", { report_id: current.report_id, section: "views" });
     assert.equal(views.records[0].x.direction, "descending");
-    const datasets = await call(c, "inspect_report", { viewer_url: current.url, section: "datasets" });
+    const datasets = await call(c, "inspect_report", { report_id: current.report_id, section: "datasets" });
     assert.equal(datasets.records[0].data, undefined);
     assert.deepEqual(datasets.records[0].lengths, { x: 3, y: 3 });
     assert.deepEqual(datasets.records[0].bounds, { x: [1, 3], y: [-2, 3] });
@@ -153,11 +137,11 @@ test(
     current.revision = result.revision;
     assert.equal(result.counts.views, 2);
     assert.equal(result.changes.views.upserted_count, 1);
-    const molecules = await call(c, "inspect_report", { viewer_url: current.url, section: "molecules", ids: ["ethanol"] });
+    const molecules = await call(c, "inspect_report", { report_id: current.report_id, section: "molecules", ids: ["ethanol"] });
     assert.equal(molecules.records[0].svg, undefined);
     assert.equal(molecules.records[0].atoms, undefined);
     const atoms = await call(c, "inspect_molecule", {
-      viewer_url: current.url,
+      report_id: current.report_id,
       molecule_id: "ethanol",
     });
     assert.equal(atoms.molecule.atoms[0].id, "a1");
@@ -189,7 +173,7 @@ test(
       /atom_ids/,
     );
     assert.equal(
-      (await call(c, "inspect_report", { viewer_url: current.url })).revision,
+      (await call(c, "inspect_report", { report_id: current.report_id })).revision,
       before,
     );
     await bad(
@@ -198,19 +182,10 @@ test(
       { ...accepted(), molecules: { ethanol: { smiles: "OCC" } } },
       /new molecule ID/,
     );
-    // Human feedback uses the browser HTTP channel, then the agent reads it over MCP.
-    const comment = await fetch(current.url + "api/comments", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        revision: current.revision,
-        text: "Please check this atom",
-        anchor: { kind: "molecule", molecule_id: "ethanol", atom_ids: ["a1"] },
-      }),
-    });
-    assert.equal(comment.status, 201);
+    // Human feedback is app-visible MCP, not agent-authored observations.
+    await call(c, 'viewer_comment', {report_id:current.report_id, action:'create',revision:current.revision,text:'Please check this atom',anchor:{kind:'molecule',molecule_id:'ethanol',atom_ids:['a1']}});
     assert.equal(
-      (await call(c, "read_comments", { viewer_url: current.url }))[0].text,
+      (await call(c, "read_comments", { report_id: current.report_id }))[0].text,
       "Please check this atom",
     );
     await bad(
@@ -269,7 +244,7 @@ test(
     ]);
     assert.equal(updates.filter((r) => r.isError).length, 1);
     current.revision = (
-      await call(c, "inspect_report", { viewer_url: current.url })
+      await call(c, "inspect_report", { report_id: current.report_id })
     ).revision;
     await bad(
       c,
@@ -280,41 +255,29 @@ test(
     await fs.rm(data, { recursive: true });
     // MCP disconnect leaves the human viewer alive.
     await c.close();
-    assert.equal((await fetch(current.url)).status, 200);
-    c = (await clientAt(copy)).client;
+
+    c = (await clientAt(copy, {SPECDECK_LIBRARY_HOME:path.join(dir,"library")})).client;
     assert.equal(
-      (await call(c, "inspect_report", { viewer_url: current.url })).revision,
+      (await call(c, "inspect_report", { report_id: current.report_id })).revision,
       current.revision,
     );
     const reopened = await call(c, "open_report", {
       report: fixture,
-      state_dir: state,
+
     });
     assert.equal(reopened.reused, true);
     assert.equal(reopened.revision, current.revision);
-    await call(c, "close_viewer", { viewer_url: current.url });
-    await waitStopped(current.url);
-    const disconnected = await c.callTool({ name: "inspect_report", arguments: { viewer_url: current.url } });
-    assert.equal(disconnected.isError, true);
-    const diagnostic = JSON.parse(disconnected.content[0].text);
-    assert.equal(diagnostic.code, "ECONNREFUSED");
-    assert.match(diagnostic.recovery, /open_report.*state_dir/);
-    current = await call(c, "open_report", {
-      package_path: path.join(state, "current.json"),
-      state_dir: state,
-    });
+    current = await call(c, 'open_report', {report_id:current.report_id});
     assert.equal(
-      (await call(c, "inspect_report", { viewer_url: current.url })).counts.datasets,
+      (await call(c, "inspect_report", { report_id: current.report_id })).counts.datasets,
       2,
     );
     assert.equal(
-      (await call(c, "read_comments", { viewer_url: current.url })).length,
+      (await call(c, "read_comments", { report_id: current.report_id })).length,
       1,
     );
-    const y = new DataView(
-      await (await fetch(current.url + "api/arrays/ir/y")).arrayBuffer(),
-    );
-    assert.equal(y.getFloat64(8, true), 4);
+    const array = await c.readResource({uri:`specdeck://reports/${current.report_id}/arrays/ir/y/${current.revision}/0/3`});
+    assert.equal(Buffer.from(array.contents[0].blob,'base64').readDoubleLE(8),4);
     // Exported report is replaceable through the protocol without losing comments.
     const doc = JSON.parse(
       await fs.readFile(path.join(state, "current.json"), "utf8"),
@@ -322,7 +285,7 @@ test(
     doc.title = "Revised";
     result = await call(c, "publish_report", { ...accepted(), report: doc });
     current.revision = result.revision;
-    assert.equal((await call(c, "inspect_report", { viewer_url: current.url })).title, "Revised");
+    assert.equal((await call(c, "inspect_report", { report_id: current.report_id })).title, "Revised");
     result = await call(c, "remove_records", {
       ...accepted(),
       remove: { annotations: ["peak"] },
@@ -332,8 +295,8 @@ test(
     await bad(
       c,
       "open_report",
-      { report: { ...fixture, id: "other" }, state_dir: state },
-      /different report/,
+      { report: fixture, report_id: current.report_id },
+      /OR new report/,
     );
   },
 );
@@ -350,8 +313,8 @@ test("MCP rejects invalid representations and remote viewer URLs", async (t) => 
   await bad(
     client,
     "inspect_report",
-    { viewer_url: "https://example.com/" },
-    /local HTTP/,
+    { report_id: "https://example.com/" },
+    /report_id|validation/i,
   );
   await bad(
     client,
@@ -373,7 +336,7 @@ test("MCP rejects invalid representations and remote viewer URLs", async (t) => 
   await bad(
     client,
     "update_views",
-    { viewer_url: "http://127.0.0.1:1/abc/", views: [view] },
+    { report_id: "http://127.0.0.1:1/abc/", views: [view] },
     /expected_revision|validation/i,
   );
 });
@@ -389,7 +352,7 @@ test(
     const client = new Client({ name: "cache-lifetime", version: "1" });
     let opened;
     t.after(async () => {
-      await stop(opened?.url);
+
       await client.close();
       await fs.rm(dir, { recursive: true, force: true });
     });
@@ -399,6 +362,7 @@ test(
         args: [path.join(copy, "src/mcp-launch.mjs")],
         env: {
           ...process.env,
+          SPECDECK_LIBRARY_HOME:path.join(dir,"library"),
           SPECDECK_MCP_HOME: path.join(dir, "durable"),
           SPECDECK_SCIENCE_OFFLINE: "1",
         },
@@ -415,10 +379,10 @@ test(
     assert.equal(prepared.status, "ready", JSON.stringify(prepared));
     opened = await call(client, "open_report", {
       package_path: prepared.package_path,
-      state_dir: path.join(dir, "viewer"),
+
     });
     const inspected = await call(client, "inspect_report", {
-      viewer_url: opened.url,
+      report_id: opened.report_id,
     });
     assert.equal(inspected.records[0].label, "Signed trace");
     const second = await call(client, "prepare_spectra", {
@@ -426,12 +390,12 @@ test(
       output_dir: dir,
     });
     const added = await call(client, "add_datasets", {
-      viewer_url: opened.url,
+      report_id: opened.report_id,
       expected_revision: inspected.revision,
       data_path: second.package_path,
     });
     assert.equal(added.counts.datasets, 2);
-    assert.equal((await call(client, "inspect_report", { viewer_url: opened.url })).records[1].label, "Second trace");
+    assert.equal((await call(client, "inspect_report", { report_id: opened.report_id })).records[1].label, "Second trace");
     const docs = await client.readResource({ uri: "specdeck://docs/contract" });
     assert.ok(docs.content ?? docs.contents);
   },
@@ -443,7 +407,7 @@ test("tool annotations describe overwrites and a cold runtime fails promptly wit
   const home = path.join(dir, "science");
   const { client } = await clientAt(plugin, { SPECDECK_SCIENCE_HOME: home, SPECDECK_SCIENCE_OFFLINE: "0" });
   let opened;
-  t.after(async () => { await stop(opened?.url); await client.close(); await fs.rm(dir, { recursive: true, force: true }); });
+  t.after(async () => {  await client.close(); await fs.rm(dir, { recursive: true, force: true }); });
   const list = (await client.listTools()).tools;
   for (const name of ["publish_report", "update_molecules", "update_views", "write_annotations", "add_datasets", "remove_records"]) {
     assert.equal(list.find((x) => x.name === name).annotations.destructiveHint, true, name);
@@ -463,28 +427,29 @@ test("tool annotations describe overwrites and a cold runtime fails promptly wit
   assert.deepEqual(preparation.results[0].setup_command, failure.setup_command);
   await assert.rejects(fs.access(home), (e) => e.code === "ENOENT");
   // The same actionable diagnostic must survive HTTP and detached-child boundaries.
-  opened = await call(client, "open_report", {report: fixture, state_dir: path.join(dir,"viewer")});
-  const updated = await client.callTool({name:"update_molecules",arguments:{viewer_url:opened.url,expected_revision:opened.revision,molecules:{ethanol:{smiles:"CCO"}}}});
+  opened = await call(client, "open_report", {report: fixture});
+  const updated = await client.callTool({name:"update_molecules",arguments:{report_id:opened.report_id,expected_revision:opened.revision,molecules:{ethanol:{smiles:"CCO"}}}});
   assert.equal(updated.isError,true);
   assert.equal(JSON.parse(updated.content[0].text).code,"runtime_unavailable");
   assert.ok(JSON.parse(updated.content[0].text).setup_command);
-  assert.equal((await call(client,"inspect_report",{viewer_url:opened.url})).revision,opened.revision);
-  await bad(client,"add_datasets",{viewer_url:opened.url,expected_revision:opened.revision,datasets:[trace],base_dir:"relative"},/base_dir must be absolute/);
+  assert.equal((await call(client,"inspect_report",{report_id:opened.report_id})).revision,opened.revision);
+  await bad(client,"add_datasets",{report_id:opened.report_id,expected_revision:opened.revision,datasets:[trace],base_dir:"relative"},/base_dir must be absolute/);
   await bad(client,"validate_report",{package_path:path.join(dir,"unused.json"),base_dir:dir},/base_dir applies only/);
 });
 
 test("file updates match inline updates; receipts and inspection stay bounded and revision-safe", { timeout: 60000 }, async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "sd-file-updates-"));
-  const { client } = await clientAt();
+  const { client } = await clientAt(plugin, {SPECDECK_LIBRARY_HOME:path.join(dir,"library")});
   const opened = [];
   t.after(async () => {
-    await Promise.all(opened.map((report) => stop(report.url)));
+
     await client.close();
     await fs.rm(dir, { recursive: true, force: true });
   });
-  for (const name of ["inline", "file"]) opened.push(await call(client, "open_report", {
-    report: fixture, state_dir: path.join(dir, name),
-  }));
+  for (const name of ['inline','file']) {
+    const file=path.join(dir,name+'.json');await fs.writeFile(file,JSON.stringify(fixture));
+    opened.push(await call(client,'open_report',{package_path:file}));
+  }
   const annotations = Array.from({ length: 102 }, (_, i) => ({
     id: "peak-" + i, text: "Detailed evidence ".repeat(100),
     anchor: { kind: "point", dataset_id: "proton", coordinates: { x: [1 + i / 102] } },
@@ -494,7 +459,7 @@ test("file updates match inline updates; receipts and inspection stay bounded an
     ["update_views", { views: [{ ...view, label: "¹H NMR" }] }],
     ["write_annotations", { annotations }],
   ];
-  const args = (i) => ({ viewer_url: opened[i].url, expected_revision: opened[i].revision });
+  const args = (i) => ({ report_id: opened[i].report_id, expected_revision: opened[i].revision });
   for (const [tool, payload] of cases) {
     const data_path = path.join(dir, tool + ".json");
     await fs.writeFile(data_path, JSON.stringify(payload));
@@ -511,10 +476,10 @@ test("file updates match inline updates; receipts and inspection stay bounded an
     }
   }
   assert.deepEqual(
-    JSON.parse(await fs.readFile(path.join(dir, "file/current.json"), "utf8")),
-    JSON.parse(await fs.readFile(path.join(dir, "inline/current.json"), "utf8")),
+    JSON.parse(await fs.readFile(path.join(dir,"library",opened[1].report_id,"current.json"), "utf8")),
+    JSON.parse(await fs.readFile(path.join(dir,"library",opened[0].report_id,"current.json"), "utf8")),
   );
-  const inspect = (options = {}) => call(client, "inspect_report", { viewer_url: opened[1].url, ...options });
+  const inspect = (options = {}) => call(client, "inspect_report", { report_id: opened[1].report_id, ...options });
   const overview = await inspect();
   assert.equal(overview.counts.annotations, 102);
   assert.ok(JSON.stringify(overview).length < 1000);
@@ -532,17 +497,15 @@ test("file updates match inline updates; receipts and inspection stay bounded an
   }
   assert.deepEqual(ids, annotations.map((r) => r.id));
   assert.deepEqual((await inspect({ section: "annotations", ids: ["peak-100"] })).records, [annotations[100]]);
-  await bad(client, "inspect_report", { viewer_url: opened[1].url, section: "annotations", ids: ["missing"] }, /Unknown ID/);
-  await bad(client, "inspect_report", { viewer_url: opened[1].url, limit: 101 }, /100/);
-  await bad(client, "inspect_report", { viewer_url: opened[1].url, offset: -1 }, /0/);
-  const invalidQuery = await fetch(opened[1].url + "api/inspect?limit=101");
-  assert.equal(invalidQuery.status, 400, "HTTP callers are also validated");
-  // Rendering feed still has the full report. Agent pagination does not change the browser contract.
-  const rendered = await (await fetch(opened[1].url + "api/session")).json();
+  await bad(client, "inspect_report", { report_id: opened[1].report_id, section: "annotations", ids: ["missing"] }, /Unknown ID/);
+  await bad(client, "inspect_report", { report_id: opened[1].report_id, limit: 101 }, /100/);
+  await bad(client, "inspect_report", { report_id: opened[1].report_id, offset: -1 }, /0/);
+  // The UI resource retains complete rendering data without model response bloat.
+  const rendered = JSON.parse((await client.readResource({uri:`specdeck://reports/${opened[1].report_id}/state`})).contents[0].text);
   assert.equal(rendered.annotations.length, 102);
   assert.match(rendered.molecules.ethanol.svg, /<svg/);
 
-  const stateFile = path.join(dir, "file/current.json");
+  const stateFile = path.join(dir,"library",opened[1].report_id,"current.json");
   const before = await fs.readFile(stateFile, "utf8");
   const file = path.join(dir, "invalid.json");
   const failures = [
@@ -567,6 +530,33 @@ test("file updates match inline updates; receipts and inspection stay bounded an
   // A changed report invalidates guarded continuation, without rewriting the accepted annotations.
   const next = await call(client, "update_views", { ...args(1), views: [{ ...view, label: "New view name" }] });
   opened[1].revision = next.revision;
-  await bad(client, "inspect_report", { viewer_url: opened[1].url, section: "annotations", offset: 20, expected_revision: first.revision }, /Revision conflict/);
+  await bad(client, "inspect_report", { report_id: opened[1].report_id, section: "annotations", offset: 20, expected_revision: first.revision }, /Revision conflict/);
   assert.equal((await inspect({ section: "annotations", ids: ["peak-100"] })).records[0].text, annotations[100].text);
+});
+
+test('native entrypoints expose icons and a self-contained versioned MCP App', async t => {
+  const {client} = await clientAt();
+  t.after(() => client.close());
+  const tools = (await client.listTools()).tools;
+  const render = tools.find(tool => tool.name === 'open_report');
+  const uri = render._meta.ui.resourceUri;
+  assert.match(uri, /^ui:\/\/specdeck\/viewer-[a-f0-9]{16}\.html$/);
+  for (const [name, type] of [['specdeck_home', 'global'], ['specdeck_panel', 'thread']]) {
+    const tool = tools.find(tool => tool.name === name);
+    assert.deepEqual(tool._meta['openai/ui'].entrypoints, [{type}]);
+    assert.deepEqual(tool._meta.ui.visibility, ['app']);
+    assert.equal(tool._meta.ui.resourceUri, uri);
+    assert.equal(tool.icons[0].mimeType, 'image/svg+xml');
+    const svg = decodeURIComponent(tool.icons[0].src.split(',')[1]);
+    assert.match(svg, /fill="#0F766E"/);
+    assert.doesNotMatch(svg, /<rect/);
+    assert.deepEqual((await call(client, name, {})).reports, []);
+  }
+  const resource = (await client.readResource({uri})).contents[0];
+  assert.equal(resource.mimeType, 'text/html;profile=mcp-app');
+  assert.deepEqual(resource._meta.ui.csp, {connectDomains: [], resourceDomains: []});
+  assert.ok(!resource.text.includes('class="native-header"'));
+  assert.ok(!resource.text.includes('id="askAgent"'));
+  assert.ok(!resource.text.includes('src="./app.mjs"'));
+  assert.equal(tools.find(tool => tool.name === 'write_annotations')._meta?.ui, undefined);
 });

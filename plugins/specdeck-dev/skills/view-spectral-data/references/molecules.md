@@ -74,7 +74,7 @@ version does not infer atom correspondence across different structures.
 
 ## Optional links from spectra to atoms
 
-After preparing structures, `inspect_molecule` with `viewer_url` and `molecule_id` returns derived
+After preparing structures, `inspect_molecule` with `report_id` and `molecule_id` returns derived
 `molecules[ID].atoms` (ID, element, charge, isotope, atom map, attached hydrogen
 count, drawing coordinates), bonds, formula and canonical SMILES without SVG. Use this
 atom table to author links. Atom IDs are `a1`, `a2`, ... in the **supplied SMILES

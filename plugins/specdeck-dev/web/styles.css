@@ -253,7 +253,7 @@ button {
   border-radius: 8px;
   background: #ffffff;
   color: var(--text);
-  padding: 4px 11px;
+  padding: 5px 12px;
   cursor: pointer;
 }
 
@@ -268,7 +268,7 @@ button {
 }
 
 .spectrum-label {
-  font-size: 0.74rem;
+  font-size: 0.78rem;
   font-weight: 600;
   min-width: 0;
   overflow-wrap: anywhere;

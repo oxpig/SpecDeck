@@ -37,7 +37,7 @@ test("self-contained MCP build works from a checkout with spaces and percent cha
   await fs.appendFile(path.join(output, "src/mcp-server.mjs"), "\n// stale fixture\n");
   await assert.rejects(exec(process.execPath, [path.join(dir, "scripts/build-mcp.mjs"), "--check"]), /is stale/);
   assert.ok((await fs.stat(path.join(output, "src/mcp-server.mjs"))).size > 0);
-  assert.match(await fs.readFile(path.join(output, "THIRD_PARTY_NOTICES.txt"), "utf8"), /@modelcontextprotocol\/sdk/);
+  assert.match(await fs.readFile(path.join(output, "THIRD_PARTY_NOTICES.txt"), "utf8"), /@modelcontextprotocol\/server/);
 });
 
 

@@ -1,4 +1,5 @@
-import { createViewerSession } from "./viewer-session.mjs";
+import { getTransport } from "./transport.mjs";
+const transport = getTransport();
 import { createPagedPanel } from "./paged-panel.mjs";
 import {
   createMoleculeViewer,
@@ -71,11 +72,12 @@ const molecules = createMoleculeViewer({
   overview: $("molecularView"),
   onSelect: (targets) => {
     state.selected = null;
-    if (state.comment && targets.length && !state.editing) {
-      state.pending = { kind: "molecule", ...targets[0] };
+    if (state.comment && !state.editing) {
+      state.pending = targets.length ? { kind: "molecule", ...targets[0] } : null;
       composer();
     }
     renderInspector();
+    shareContext();
     draw();
   },
   commentActions,
@@ -112,10 +114,11 @@ async function showEvidence(annotation) {
   state.selected = annotation.id;
   renderInspector();
   focusAnchor(annotation.anchor);
+  shareContext();
   draw();
 }
 const inspector = createPagedPanel($("annotationList"));
-const dataLoader = createDatasetLoader();
+const dataLoader = createDatasetLoader((...args) => transport.fetch(...args));
 const C = {
   positive: "#171717",
   negative: "#be123c",
@@ -128,15 +131,7 @@ function fail(e) {
   console.error(e);
 }
 $("errorBanner").onclick = () => ($("errorBanner").hidden = true);
-async function api(route, options = {}) {
-  const r = await fetch("api/" + route, {
-    ...options,
-    headers: { "Content-Type": "application/json", ...options.headers },
-  });
-  const value = await r.json();
-  if (!r.ok) throw new Error(value.error || r.statusText);
-  return value;
-}
+const api = (route, options = {}) => transport.request(route, options);
 const post = (route, b) =>
   api(route, { method: "POST", body: JSON.stringify(b) });
 const isGrid = () => ["contour", "heatmap"].includes(state.view?.kind);
@@ -426,6 +421,7 @@ function renderInspector() {
     const back = el("button", "annotation-edit", "Back");
     back.onclick = () => {
       clearSelection();
+      transport.context?.(null);
       renderInspector();
       draw();
     };
@@ -870,10 +866,12 @@ function draw() {
   });
 }
 function drawNow() {
+  if (!state.session || !state.view) return;
   if (state.debug || isMolecularView(state.view)) return;
   const dpr = devicePixelRatio || 1,
     w = canvas.parentElement.clientWidth,
     h = canvas.parentElement.clientHeight;
+  if (w <= 0 || h <= 0) return;
   if (
     canvas.width !== Math.round(w * dpr) ||
     canvas.height !== Math.round(h * dpr)
@@ -985,10 +983,11 @@ function composer() {
   select.disabled = Boolean(state.editing);
   document.querySelector('label[for="commentBox"]').textContent = state.editing
     ? "Edit comment on existing selection"
-    : "Comment on selected data";
+    : transport.context ? "Optional saved comment" : "Comment on selected data";
+  if (transport.context) $("commentBox").placeholder = "Optional note to keep with the spectrum. Ask your question in chat.";
   $("seriesLabel").hidden = state.loaded.length < 2;
   $("commentTarget").textContent = state.pending
-    ? anchorText(state.pending)
+    ? (transport.context ? "Selected for chat · " : "") + anchorText(state.pending)
     : isMolecularView(state.view)
       ? "Select an atom, or select a molecule name to comment on the whole structure."
       : "Click a point or drag a region on the spectrum.";
@@ -1001,6 +1000,7 @@ $("commentSeries").onchange = () => {
     state.pending = null;
     $("commentTarget").textContent =
       "Channel changed. Select a point or region on that trace.";
+    transport.context?.(null);
     void viewerSession?.save();
     draw();
   }
@@ -1037,11 +1037,13 @@ $("cancelComment").onclick = async () => {
     await viewerSession?.clear();
     $("commentBox").value = "";
     setComment(false);
+    renderInspector();
+    transport.context?.(null);
   } catch (e) { fail(e); }
 };
 $("commentModeButton").onclick = async () => {
   try {
-    if (state.comment) setComment(false);
+    if (state.comment) {setComment(false);renderInspector();transport.context?.(null);}
     else if (!(await viewerSession?.restore())) setComment(true);
   } catch (e) { fail(e); }
 };
@@ -1401,13 +1403,15 @@ canvas.onpointerup = (e) => {
     for (const a of Object.keys(coord))
       coord[a] = coord[a].map((v) => clamp(v, ...d.bounds[a]));
     if (!region) Object.assign(coord, pointCoordinates(p, d));
+    clearSelection();
     state.pending = {
       dataset_id: d.id,
       kind: region ? "region" : "point",
       coordinates: coord,
     };
     composer();
-    $("commentBox").focus();
+    shareContext();
+    if (!transport.context) $("commentBox").focus();
   } else if (region) {
     const full = fullWindow();
     for (const a of Object.keys(coord))
@@ -1420,6 +1424,7 @@ canvas.onpointerup = (e) => {
     clearSelection();
     state.selected = found?.id ?? null;
     renderInspector();
+    shareContext();
   }
   draw();
 };
@@ -1484,7 +1489,7 @@ async function refresh() {
     draw();
   }
 }
-viewerSession = createViewerSession({
+viewerSession = transport.session({
   request: api,
   snapshot: draftSnapshot,
   status: (message) => { $("draftStatus").textContent = message; },
@@ -1515,3 +1520,44 @@ setInterval(async () => {
     refreshing = false;
   }
 }, 2500);
+
+function shareContext() {
+  if (!state.session || !state.view || !transport.context) return;
+  const selected = records().find(r => r.id === state.selected);
+  const anchor = state.pending || selected?.anchor;
+  const targets = molecules.targets;
+  if (!anchor && !targets.length) {
+    transport.context(null);
+    return;
+  }
+  const dataset = state.session.datasets.find(d => d.id === anchor?.dataset_id);
+  const selectionLabel = anchor ? anchorText(anchor) : targets.map(target =>
+    state.session.molecules[target.molecule_id]?.label +
+    (target.atom_ids?.length ? ' · atoms ' + target.atom_ids.join(', ') : '')).join('; ');
+  transport.context({
+    revision: state.session.revision, title: state.session.title,
+    view_id: state.view.id, view_label: state.view.label,
+    selection_label: state.view.label + ' · ' + selectionLabel,
+    dataset: dataset ? {id: dataset.id, axes: dataset.axes, source_ids: dataset.source_ids} : undefined,
+    selected_annotation_id: selected?.id,
+    selected_anchor: anchor,
+    molecular_targets: targets,
+    selected_comment: selected?.author === 'human' ? {id:selected.id,text:selected.text,anchor:selected.anchor} : undefined,
+  });
+}
+export function clearChatSelection() {
+  clearSelection();
+  // Keep any unsent saved-comment draft and its anchor private.
+  if (!draftSnapshot()) state.pending = null;
+  composer();
+  renderInspector();
+  draw();
+}
+export async function reloadReport() {
+  dataLoader.cancel(); ++state.generation;
+  state.session=null;state.view=null;state.loaded=[];state.pending=null;state.selected=null;
+  state.windows.clear();state.thresholds.clear();state.contours.clear();state.integrals.clear();
+  state.debug=false;state.comment=false;state.editing=null;
+  $('commentBox').value='';molecules.selectTargets([]);
+  await refresh();
+}

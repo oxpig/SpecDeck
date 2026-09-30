@@ -24,7 +24,7 @@ Open package_path using open_report. For an existing viewer, inspect its revisio
 
 For `partial`, show the loaded spectra and report each omitted input's reason. For `failed`, there is no package to open; address the reported cause or prepare the data externally without inventing missing metadata.
 
-3. Open the complete `structuredContent.result.url` from `open_report` with the host browser tool so the chemist can see it. Inspect the rendered data as appropriate; optionally inspect the `datasets` section of `inspect_report` for numerical bounds and the `views` section for resolved directions. Select specific `ids` when useful. There is no separate mandatory validation call.
+3. Call `open_report` to display the prepared report in the native panel; retain its `report_id` for updates. Inspect the rendered data as appropriate; optionally inspect the `datasets` section of `inspect_report` for numerical bounds and the `views` section for resolved directions. Select specific `ids` when useful. There is no separate mandatory validation call.
 
 For unsupported formats or custom processing, write a document using the [array contract](contract.md) in a separate writable directory with the [scientific launcher](science-runtime.md), then enter the same sequence at `open_report`. Native decoding is an optional convenience. To extend an already open report, use `add_datasets` with the prepared path and current revision instead of opening another viewer.
 

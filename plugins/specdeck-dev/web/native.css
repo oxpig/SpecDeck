@@ -1,0 +1,13 @@
+[hidden] {display:none !important;}
+#nativeHome {max-width:680px;margin:0 auto;padding:36px 24px;max-height:100dvh;overflow:auto;}
+#nativeHome h1 {font-size:20px;font-weight:600;margin:0 0 12px;}
+#nativeHome p {font-size:13px;color:var(--muted);line-height:1.5;}
+#reportList {display:grid;gap:8px;margin:16px 0;}
+.report-card {display:block;width:100%;text-align:left;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:12px;font-size:13px;cursor:pointer;}
+.report-card:hover {border-color:var(--accent);}
+#draftRecovery {border:1px solid var(--border);border-radius:12px;max-width:480px;max-height:70vh;overflow:auto;color:var(--text);}
+#draftRecovery h2 {font-size:16px;}
+#draftList {display:grid;gap:8px;margin-bottom:12px;}
+@media print {#nativeError,#nativeHome {display:none !important;}body .app-shell{height:100vh;}}
+
+#nativeError {position:fixed;bottom:8px;left:12px;right:12px;z-index:20;padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--panel);color:var(--text);font-size:12px;}
