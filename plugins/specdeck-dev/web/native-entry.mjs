@@ -16,7 +16,7 @@ const transport=createNativeTransport(app, {
     $('nativeError').textContent = message;
     $('nativeError').hidden = !message;
   },
-  selectionCleared:() => viewer?.clearChatSelection(),
+  selectionChanged:values => viewer?.setChatSelection(values),
 });
 configureTransport(transport);
 function hostContext(context) {
@@ -48,6 +48,7 @@ async function showReports(result) {
   const container=$('reportList');container.replaceChildren();
   for (const report of listing.reports) container.append(reportButton(report));
   $('emptyLibrary').hidden=listing.reports.length>0;
+  $('nativeError').hidden=true;
   $('nativeHome').hidden=false;
   $('nativeStatus').textContent='Choose a saved report.';
   document.querySelector('.app-shell').hidden=true;
@@ -73,11 +74,12 @@ async function activate(id) {
   $('nativeError').hidden=true;
   await transport.activate(id);
   $('nativeHome').hidden=true;
+  $('reportLibraryButton').hidden=false;
   document.querySelector('.app-shell').hidden=false;
   if(viewer) await viewer.reloadReport();
   else viewer=await import('./app.mjs');
   if (app.getHostCapabilities()?.updateModelContext) {
-    $('commentModeButton').title = 'Select a point or region for chat; optionally save a comment';
+    $('commentModeButton').title = 'Collect diamonds, points or regions for chat; optionally save a comment';
     $('commentModeButton').setAttribute('aria-label', 'Select data for chat or comment');
   } else {
     fail(new Error('This host does not support selection context. Saved comments remain available to the agent.'));
@@ -100,7 +102,20 @@ async function display(value) {
   else if(value?.report_id) await activate(value.report_id);
   else await showReports(value);
 }
-$('refreshLibrary').onclick=()=>void navigate(() => showReports()).catch(fail);
+async function openLibrary() {
+  const buttons=[$('reportLibraryButton'), $('refreshLibrary')];
+  for (const button of buttons) button.disabled=true;
+  try {
+    await navigate(async () => {
+      await showReports();
+      for (const button of buttons) button.disabled=false;
+      document.querySelector('#reportList button, #refreshLibrary').focus();
+    });
+  } catch(error) {fail(error);}
+  finally {for (const button of buttons) button.disabled=false;}
+}
+$('reportLibraryButton').onclick=openLibrary;
+$('refreshLibrary').onclick=openLibrary;
 transport.chooseDraft = drafts => new Promise(resolve=>{
   transport.cancelDraftChoice?.();
   const dialog=$('draftRecovery'), list=$('draftList');list.replaceChildren();

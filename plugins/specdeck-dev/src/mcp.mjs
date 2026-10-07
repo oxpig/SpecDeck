@@ -549,7 +549,7 @@ tool(
 );
 tool(
   "open_report",
-  "Open SpecDeck",
+  "SpecDeck",
   "Display a report in the native SpecDeck panel. Supply report_id to reopen saved work, OR package_path / inline report to import. Reopening preserves accepted data and comments. Returns a durable report_id for later tools; no browser URL is needed. In hosts without MCP Apps the report remains available through tools.",
   { ...input, report_id: session.report_id.optional() },
   async (a) => {

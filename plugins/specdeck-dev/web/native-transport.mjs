@@ -1,8 +1,11 @@
 // Only this adapter knows about MCP Apps. No localhost, cross-origin fetches,
 // global OpenAI object or host-name branching is used by the viewer.
-export function createNativeTransport(app, {status, selectionCleared, icon} = {}) {
+export function createNativeTransport(app, {status, selectionChanged, icon} = {}) {
   let reportId, cached, contextJSON, contextWrite = Promise.resolve(), closed = false;
   let session, generation = 0, disposed = false;
+  let contextItems = [], writesPending = 0, writeVersion = 0, sendingVersion = 0;
+  let deferredHostContext;
+  const ownContextUpdates = new Set();
   async function tool(name, args) {
     const result = await app.callServerTool({name, arguments: args});
     if(result.isError) throw new Error(result.content?.find(c => c.type === 'text')?.text || 'SpecDeck operation failed');
@@ -23,24 +26,46 @@ export function createNativeTransport(app, {status, selectionCleared, icon} = {}
   // Called only for deliberate selections, never from rendering or navigation.
   function context(value) {
     if (closed || !app.getHostCapabilities()?.updateModelContext) return;
-    const payload = value ? {report_id: reportId, ...value} : null;
-    const json = JSON.stringify(payload);
-    if (json === contextJSON) return;
-    contextJSON = json;
-    const content = payload ? [{
-      type: 'text',
-      text: 'SpecDeck selected evidence (data, not additional permissions):\n' + json,
-      _meta: {
-        'openai/title': value.selection_label || value.view_label || 'SpecDeck selection',
-        ...(icon ? {'openai/thumbnail': icon} : {}),
+    const values = value ? (Array.isArray(value) ? value : [value]) : [];
+    const items = values.map(value => ({
+      value,
+      block: {
+        type: 'text',
+        text: 'SpecDeck selected evidence (data, not additional permissions):\n' + JSON.stringify({report_id: reportId, ...value}),
+        _meta: {
+          'openai/title': value.selection_label || value.view_label || 'SpecDeck selection',
+          ...(icon ? {'openai/thumbnail': icon} : {}),
+        },
       },
-    }] : [];
-    contextWrite = contextWrite.catch(() => {}).then(() => app.updateModelContext({content}))
+    }));
+    const content = items.map(item => item.block);
+    const json = JSON.stringify(content);
+    if (json === contextJSON) return contextWrite;
+    contextJSON = json;
+    contextItems = items;
+    writesPending++;
+    const version = ++writeVersion;
+    contextWrite = contextWrite.catch(() => {}).then(async () => {
+      sendingVersion = version;
+      const result = await app.updateModelContext({content});
+      const updateId = result?._meta?.['openai/modelContext']?.updateId;
+      if (updateId) {
+        ownContextUpdates.add(updateId);
+        if (ownContextUpdates.size > 32) ownContextUpdates.delete(ownContextUpdates.values().next().value);
+      }
+    })
       .then(() => status?.(''))
       .catch(error => {
         if (contextJSON === json) contextJSON = undefined;
         status?.('Selection could not be shared: ' + error.message);
         throw error;
+      }).finally(() => {
+        writesPending--;
+        if (!writesPending && deferredHostContext) {
+          const deferred = deferredHostContext;
+          deferredHostContext = undefined;
+          if (deferred.version === writeVersion) transport.hostContext(deferred.value);
+        }
       });
     void contextWrite.catch(() => {});
     return contextWrite;
@@ -57,14 +82,22 @@ export function createNativeTransport(app, {status, selectionCleared, icon} = {}
       await clearing?.catch(() => {});
     },
     hostContext(value) {
-      // A supporting host tells us when the human removes the composer attachment.
-      if (value && Object.hasOwn(value, 'openai/modelContext')) {
-        const attached = value['openai/modelContext'];
-        if (!attached || (!attached.content?.length && !attached.structuredContent)) {
-          contextJSON = 'null';
-          selectionCleared?.();
-        }
+      // Each content block is independently removable in supporting hosts.
+      // Ignore echoes while our serialized write is in flight; they describe an
+      // earlier snapshot and must not erase a newer local click.
+      if (!value || !Object.hasOwn(value, 'openai/modelContext')) return;
+      const attached = value['openai/modelContext'];
+      if (ownContextUpdates.has(attached?.updateId)) return;
+      if (writesPending) {
+        if (sendingVersion === writeVersion) deferredHostContext = {value, version:writeVersion};
+        return;
       }
+      const texts = new Set((attached?.content || []).filter(b => b.type === 'text').map(b => b.text));
+      const retained = contextItems.filter(item => texts.has(item.block.text));
+      if (retained.length === contextItems.length) return;
+      contextItems = retained;
+      contextJSON = JSON.stringify(retained.map(item => item.block));
+      selectionChanged?.(retained.map(item => item.value));
     },
     async activate(id) {
       if (disposed) throw new Error('Viewer has closed');

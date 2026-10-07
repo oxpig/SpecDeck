@@ -80,7 +80,7 @@ test('deliberate evidence selections replace context without saving records or s
     updateModelContext:async value=>{contexts.push(value);},
     callServerTool:async()=>{throw new Error('Selection must not save anything');},
     sendMessage:async()=>{throw new Error('Selection must not start a turn');}};
-  const bridge=createNativeTransport(app,{selectionCleared:()=>cleared++});
+  const bridge=createNativeTransport(app,{selectionChanged:()=>cleared++});
   await bridge.activate('report');
   assert.deepEqual(contexts,[{content:[]}]);
   for(const anchor of [
@@ -199,4 +199,52 @@ test('an activation waiting on a draft save cannot reopen a disposed viewer', as
   assert.equal(bridge.reportId, 'first');
   assert.equal(bridge.closed, true);
   await assert.rejects(bridge.activate('third'), /Viewer has closed/);
+});
+
+
+test('multiple evidence blocks are individually removable, with no report writes', async () => {
+  const calls=[], changes=[];
+  const app={getHostCapabilities:()=>({updateModelContext:{}}),
+    updateModelContext:async value=>{calls.push(value);},
+    callServerTool:async()=>{throw Error('No persistence for context');}};
+  const bridge=createNativeTransport(app,{selectionChanged:values=>changes.push(values)});
+  await bridge.activate('report');
+  const a={selected_annotation_id:'a',view_id:'proton'}, b={selected_annotation_id:'b',view_id:'cosy'};
+  await bridge.context([a,b]);
+  assert.equal(calls.at(-1).content.length,2);
+  const second=calls.at(-1).content[1];
+  bridge.hostContext({'openai/modelContext':{updateId:'remove-a',content:[second]}});
+  assert.deepEqual(changes.at(-1),[b]);
+  await bridge.context([b]);
+  assert.equal(calls.length,2); // No reattachment or redundant update.
+  bridge.hostContext({'openai/modelContext':null});
+  assert.deepEqual(changes.at(-1),[]);
+});
+
+test('older in-flight context echoes do not drop newer clicks', async () => {
+  const gate=deferred(), changes=[], calls=[];
+  const app={getHostCapabilities:()=>({updateModelContext:{}}),updateModelContext:async value=>{
+    calls.push(value);if(calls.length===2)await gate.promise;
+  }};
+  const bridge=createNativeTransport(app,{selectionChanged:values=>changes.push(values)});
+  await bridge.activate('report');
+  const a={selected_annotation_id:'a'},b={selected_annotation_id:'b'};
+  const first=bridge.context([a]);const second=bridge.context([a,b]);
+  await Promise.resolve();
+  bridge.hostContext({'openai/modelContext':{content:calls[1]?.content || []}});
+  gate.resolve();await Promise.all([first,second]);
+  assert.equal(calls.at(-1).content.length,2);assert.equal(changes.length,0);
+});
+
+test('host removal during final write is reconciled after acknowledgement', async () => {
+ const gate=deferred(),changes=[];
+ const app={getHostCapabilities:()=>({updateModelContext:{}}),updateModelContext:async ({content})=>{
+   if(content.length)await gate.promise;
+   return {_meta:{'openai/modelContext':{updateId:content.length?'write':'clear'}}};
+ }};
+ const bridge=createNativeTransport(app,{selectionChanged:v=>changes.push(v)});
+ await bridge.activate('report');const write=bridge.context([{selected_annotation_id:'a'}]);
+ await new Promise(resolve=>setImmediate(resolve));
+ bridge.hostContext({'openai/modelContext':null});gate.resolve();await write;
+ assert.deepEqual(changes,[[]]);
 });

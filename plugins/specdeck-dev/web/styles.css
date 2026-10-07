@@ -77,6 +77,7 @@ button {
 
 .spectra-list {
   display: flex;
+  align-items: center;
   flex-wrap: nowrap;
   flex: 1 1 auto;
   gap: 6px;
@@ -85,6 +86,15 @@ button {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+}
+
+/* One scrolling row contains library navigation and the view tab group.
+   Keep navigation outside role=tablist: it opens the library, not a plot. */
+.view-tabs {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 6px;
 }
 
 .display-settings-button {

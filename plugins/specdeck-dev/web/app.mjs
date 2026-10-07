@@ -1,5 +1,7 @@
 import { getTransport } from "./transport.mjs";
 const transport = getTransport();
+import { createChatSelection } from "./chat-selection.mjs";
+const chatSelection = createChatSelection();
 import { createPagedPanel } from "./paged-panel.mjs";
 import {
   createMoleculeViewer,
@@ -261,6 +263,7 @@ async function select(id, debug = false) {
   const generation = ++state.generation;
   if (draftSnapshot()) await viewerSession?.save();
   if (generation !== state.generation) return;
+  const collecting = state.comment;
   setComment(false);
   dataLoader.cancel();
   state.debug = debug;
@@ -286,6 +289,7 @@ async function select(id, debug = false) {
   controls();
   $("molecularView").hidden = !isMolecularView(state.view);
   renderTabs();
+  setComment(collecting && !debug);
   renderInspector();
   draw();
   if (state.debug || isMolecularView(state.view)) return;
@@ -309,6 +313,7 @@ async function select(id, debug = false) {
   );
   if (!win()) reset();
   $("plotStatus").textContent = "";
+  composer();
   renderInspector();
   draw();
 }
@@ -359,6 +364,8 @@ function commentActions(comment) {
     try {
       await api("comments/" + comment.id, { method: "DELETE", body: "{}" });
       state.session.comments = await api("comments");
+      chatSelection.removeRecord(comment.id);
+      transport.context?.(chatSelection.values());
       clearSelection();
       renderInspector();
       draw();
@@ -421,7 +428,7 @@ function renderInspector() {
     const back = el("button", "annotation-edit", "Back");
     back.onclick = () => {
       clearSelection();
-      transport.context?.(null);
+      if (!state.comment) {chatSelection.replace([]);transport.context?.(null);}
       renderInspector();
       draw();
     };
@@ -917,7 +924,7 @@ function drawNow() {
   state.integralHits = [];
   if (state.visible) {
     const annotations = records();
-    const emphasized = row => row.id === state.selected || matchesTargets(row, molecules.evidenceTargets);
+    const emphasized = row => chatSelection.hasRecord(row.id) || row.id === state.selected || matchesTargets(row, molecules.evidenceTargets);
     // Paint all selection regions first so none obscure the opaque marker cores.
     for (const row of annotations.filter(emphasized)) {
       const dataset = state.loaded.find(d => d.id === row.anchor.dataset_id);
@@ -931,9 +938,15 @@ function drawNow() {
       overlay(
         row.anchor,
         C[row.author],
-        row.id === state.selected || matchesTargets(row, molecules.evidenceTargets),
+        emphasized(row),
         row.marker,
       );
+  }
+  for (const item of contextRegions()) {
+    const anchor = item.selected_anchor;
+    const dataset = state.loaded.find(d => d.id === anchor.dataset_id);
+    drawAnnotationSelection(ctx, annotationSelectionShape(anchor, dataset?.kind === 'grid', project, r), C.human);
+    overlay(anchor, C.human, true);
   }
   if (state.pending) overlay(state.pending, C.human, true);
   if (state.drag && !state.drag.pan) {
@@ -991,7 +1004,7 @@ function composer() {
     ? (transport.context ? "Selected for chat · " : "") + anchorText(state.pending)
     : isMolecularView(state.view)
       ? "Select an atom, or select a molecule name to comment on the whole structure."
-      : "Click a point or drag a region on the spectrum.";
+      : "Click diamonds to add/remove them; click a point or drag a region for chat.";
   if (draftSnapshot()) void viewerSession?.save();
 }
 $("commentBox").oninput = () => { void viewerSession?.save(); };
@@ -1001,7 +1014,6 @@ $("commentSeries").onchange = () => {
     state.pending = null;
     $("commentTarget").textContent =
       "Channel changed. Select a point or region on that trace.";
-    transport.context?.(null);
     void viewerSession?.save();
     draw();
   }
@@ -1013,22 +1025,22 @@ $("commentComposer").onsubmit = async (e) => {
       throw new Error(
         "Select a spectrum point/region or a molecular target first.",
       );
-    if (state.editing)
-      await api("comments/" + state.editing, {
-        method: "PATCH",
-        body: JSON.stringify({ text: $("commentBox").value }),
-      });
-    else
-      await post("comments", {
-        revision: state.session.revision,
-        anchor: state.pending,
-        text: $("commentBox").value,
-      });
+    const anchor = state.pending;
+    const saved = state.editing
+      ? await api("comments/" + state.editing, {method:"PATCH", body:JSON.stringify({text:$("commentBox").value})})
+      : await post("comments", {revision:state.session.revision, anchor, text:$("commentBox").value});
     state.session.comments = await api("comments");
     await viewerSession?.clear();
     $("commentBox").value = "";
-    setComment(false);
+    // Replace the temporary region with the saved comment, not a second attachment.
+    chatSelection.remove({selected_anchor:anchor});
+    state.pending = null;
+    state.editing = null;
+    state.selected = saved.comment.id;
+    shareContext({toggle:false});
+    composer();
     renderInspector();
+    draw();
   } catch (err) {
     fail(err);
   }
@@ -1039,12 +1051,11 @@ $("cancelComment").onclick = async () => {
     $("commentBox").value = "";
     setComment(false);
     renderInspector();
-    transport.context?.(null);
   } catch (e) { fail(e); }
 };
 $("commentModeButton").onclick = async () => {
   try {
-    if (state.comment) {setComment(false);renderInspector();transport.context?.(null);}
+    if (state.comment) {setComment(false);renderInspector();}
     else if (!(await viewerSession?.restore())) setComment(true);
   } catch (e) { fail(e); }
 };
@@ -1130,8 +1141,8 @@ function controls() {
     $(id).title = label;
   }
   $("commentModeButton").title = molecular
-    ? "Comment: select an atom or molecule"
-    : "Comment: select a point or drag a region";
+    ? "Collect atoms or molecules for chat; optionally save a comment"
+    : "Collect diamonds, points or regions for chat; optionally save a comment";
   $("showSignalControls").previousElementSibling.querySelector(".display-setting-title").textContent = molecular
     ? "Show zoom controls"
     : "Show signal controls";
@@ -1401,6 +1412,25 @@ canvas.onpointerup = (e) => {
           )
         : win().y.map((v) => inverse(v, cfg("y").scale))
       : [unproject(p.y, "y")];
+  if (state.comment && !region && state.visible) {
+    const found = hitRecord(p);
+    const temporary = !found && hitAnnotation(contextRegions().map(item => ({
+      id: JSON.stringify(item.selected_anchor), anchor: item.selected_anchor, item,
+    })), p, markerFor, 7);
+    if (found || temporary) {
+      clearSelection();
+      if (found) {
+        state.pending = found.anchor;
+        state.selected = found.id;
+        shareContext();
+      } else {
+        chatSelection.remove(temporary.item);
+        state.pending = null;
+        transport.context?.(chatSelection.values());
+      }
+      composer();renderInspector();draw();return;
+    }
+  }
   if (state.comment) {
     const d =
       state.loaded.find((d) => d.id === $("commentSeries").value) ||
@@ -1534,20 +1564,21 @@ setInterval(async () => {
   }
 }, 2500);
 
-function shareContext() {
+function shareContext({toggle = true} = {}) {
   if (!state.session || !state.view || !transport.context) return;
-  const selected = records().find(r => r.id === state.selected);
+  const comment = state.session.comments.find(r => r.id === state.selected);
+  const selected = records().find(r => r.id === state.selected) || (comment && {...comment, author:'human'});
   const anchor = state.pending || selected?.anchor;
   const targets = molecules.targets;
   if (!anchor && !targets.length) {
-    transport.context(null);
+    if (!state.comment) {chatSelection.replace([]);transport.context(null);}
     return;
   }
   const dataset = state.session.datasets.find(d => d.id === anchor?.dataset_id);
   const selectionLabel = anchor ? anchorText(anchor) : targets.map(target =>
     state.session.molecules[target.molecule_id]?.label +
     (target.atom_ids?.length ? ' · atoms ' + target.atom_ids.join(', ') : '')).join('; ');
-  transport.context({
+  const value = {
     revision: state.session.revision, title: state.session.title,
     view_id: state.view.id, view_label: state.view.label,
     selection_label: state.view.label + ' · ' + selectionLabel,
@@ -1556,9 +1587,17 @@ function shareContext() {
     selected_anchor: anchor,
     molecular_targets: targets,
     selected_comment: selected?.author === 'human' ? {id:selected.id,text:selected.text,anchor:selected.anchor} : undefined,
-  });
+  };
+  const included = chatSelection.select(value, {collect:state.comment, toggle});
+  if (!included) {clearSelection();state.pending=null;}
+  transport.context(chatSelection.values());
 }
-export function clearChatSelection() {
+function contextRegions() {
+  const ids = new Set(state.loaded.map(d => d.id));
+  return chatSelection.values().filter(item => !item.selected_annotation_id && ids.has(item.selected_anchor?.dataset_id));
+}
+export function setChatSelection(values) {
+  chatSelection.replace(values);
   clearSelection();
   // Keep any unsent saved-comment draft and its anchor private.
   if (!draftSnapshot()) state.pending = null;
@@ -1567,6 +1606,7 @@ export function clearChatSelection() {
   draw();
 }
 export async function reloadReport() {
+  chatSelection.replace([]);
   dataLoader.cancel(); ++state.generation;
   state.session=null;state.view=null;state.loaded=[];state.pending=null;state.selected=null;
   state.windows.clear();state.thresholds.clear();state.contours.clear();state.integrals.clear();
