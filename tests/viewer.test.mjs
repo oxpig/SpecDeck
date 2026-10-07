@@ -650,3 +650,42 @@ test('resized marker layouts reuse source selection and match direct geometry fo
     }
   }
 });
+
+test('vertical wheel scales 1D line and stick views, preserving all other navigation', async () => {
+ const {wheelSignalFactor,scaleSignalWindow}=await import('../plugins/specdeck-dev/web/geometry.mjs');
+ const increase={deltaY:40,deltaX:0,deltaMode:0};
+ for(const kind of ['line','sticks']) {
+  const view={kind};
+  const gain=wheelSignalFactor(view,increase,500);
+  assert.ok(gain>1);
+  const decrease=wheelSignalFactor(view,{...increase,deltaY:-40},500);
+  assert.ok(Math.abs(gain*decrease-1)<1e-12);
+  // NMR/DEPT/EPR signed traces, positive MS/absorbance, and transmittance windows.
+  for(const bounds of [[-4,8],[0,100],[70,105]]) {
+   const enlarged=scaleSignalWindow(bounds,gain);
+   assert.ok(enlarged[1]-enlarged[0]<bounds[1]-bounds[0]);
+   const restored=scaleSignalWindow(enlarged,decrease);
+   bounds.forEach((v,i)=>assert.ok(Math.abs(restored[i]-v)<1e-10));
+  }
+  // Default chooses one direction; the opt-in permits both components.
+  for(const deltaX of [-80,-40,40,80]) {
+   assert.equal(wheelSignalFactor(view,{...increase,deltaX},500),null);
+   assert.equal(wheelSignalFactor(view,{...increase,deltaX},500,true),gain);
+  }
+  assert.equal(wheelSignalFactor(view,{...increase,deltaX:10},500),gain);
+  assert.equal(wheelSignalFactor(view,{...increase,deltaY:0},500),null);
+  assert.equal(wheelSignalFactor(view,{...increase,ctrlKey:true},500),null);
+  assert.equal(wheelSignalFactor(view,{...increase,metaKey:true},500),null);
+  assert.equal(wheelSignalFactor({...view,navigation:'xy'},increase,500),null);
+  assert.equal(wheelSignalFactor({...view,x:{direction:'descending'}},increase,500),gain);
+ }
+ for(const kind of ['contour','heatmap','molecule'])
+  for(const simultaneous of [false,true])
+   assert.equal(wheelSignalFactor({kind,navigation:'x'},increase,500,simultaneous),null);
+ assert.equal(wheelSignalFactor({kind:'line'},{...increase,deltaY:-1,deltaMode:1},500),
+              wheelSignalFactor({kind:'line'},{...increase,deltaY:-16},500));
+ assert.equal(wheelSignalFactor({kind:'line'},{...increase,deltaY:-1,deltaMode:2},500),Math.exp(-0.2));
+ assert.equal(wheelSignalFactor({kind:'line'},{...increase,deltaY:NaN},500),null);
+ const gain=wheelSignalFactor({kind:'sticks'},increase,500);
+ assert.equal(scaleSignalWindow([2,6],gain,'log')[0],2);
+});

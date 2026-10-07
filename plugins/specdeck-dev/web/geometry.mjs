@@ -261,6 +261,17 @@ export const navigationAxes = (view) =>
   (view.navigation ?? (["contour", "heatmap"].includes(view.kind) ? "xy" : "x")) === "xy"
     ? ["x", "y"] : ["x"];
 
+// Vertical wheel motion uses the same display gain as +/- for trace views.
+// Explicit xy navigation, 2D grids and Ctrl/Meta-wheel retain their navigation.
+export function wheelSignalFactor(view, event, height, simultaneous = false) {
+  if (!['line', 'sticks'].includes(view?.kind) || navigationAxes(view).includes('y') ||
+      event.ctrlKey || event.metaKey || !Number.isFinite(event.deltaY) ||
+      event.deltaY === 0 ||
+      (!simultaneous && Math.abs(event.deltaY) <= Math.abs(event.deltaX))) return null;
+  const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? height : 1;
+  return Math.exp(clamp(event.deltaY * unit * 0.003, -0.2, 0.2));
+}
+
 export function contourLevels(bounds, supplied, gain = 1) {
   if (supplied) return supplied.map(level => level * gain);
   const max = Math.max(Math.abs(bounds[0]), Math.abs(bounds[1]));

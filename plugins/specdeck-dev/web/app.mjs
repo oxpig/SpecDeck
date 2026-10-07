@@ -36,6 +36,7 @@ import {
   createTraceRenderCache,
   tooltipLayout,
   scaleSignalWindow,
+  wheelSignalFactor,
   annotationAppearance,
   drawDiamondMarker,
   annotationSelectionShape,
@@ -1108,7 +1109,7 @@ document.addEventListener("keydown", event => {
 document.addEventListener("pointerdown", event => {
   if (!$("displaySettingsPopover").contains(event.target) && !$("displaySettingsButton").contains(event.target)) setSettings(false);
 });
-for (const id of ["includeWarningAnnotations", "showMoleculeLinks", "showIntegralLabels", "showDebugTab"]) {
+for (const id of ["includeWarningAnnotations", "showMoleculeLinks", "showIntegralLabels", "showDebugTab", "simultaneousScroll"]) {
   try { const saved = localStorage.getItem("specdeck2." + id); if (saved !== null) $(id).checked = saved === "true"; } catch {}
   $(id).onchange = () => {
     try { localStorage.setItem("specdeck2." + id, $(id).checked); } catch {}
@@ -1140,6 +1141,10 @@ function controls() {
     $(id).setAttribute("aria-label", label);
     $(id).title = label;
   }
+  canvas.setAttribute('aria-label',
+    'Spectrum: drag to zoom, shift-drag to pan, Ctrl-wheel to zoom; ' +
+    (wheelSignalFactor(state.view, {deltaY:-1,deltaX:0,deltaMode:0}, 1) !== null
+      ? 'scroll vertically to scale signal, horizontally to pan' : 'scroll to pan'));
   $("commentModeButton").title = molecular
     ? "Collect atoms or molecules for chat; optionally save a comment"
     : "Collect diamonds, points or regions for chat; optionally save a comment";
@@ -1473,6 +1478,12 @@ canvas.addEventListener(
       w = win(),
       full = fullWindow(),
       unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? r.height : 1;
+    const simultaneous = $("simultaneousScroll").checked;
+    const gain = wheelSignalFactor(state.view, e, r.height, simultaneous);
+    if (gain !== null) {
+      signal(gain);
+      if (!simultaneous) return;
+    }
     for (const a of navigationAxes(state.view)) {
       let next;
       if (e.ctrlKey || e.metaKey) {
