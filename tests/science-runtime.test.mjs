@@ -25,8 +25,9 @@ const fakeBuild = async ({ python }) => {
 };
 const fakeCheck = async () => {};
 
-test("science environment isolates ambient Python and uv settings without losing useful host settings", () => {
-  const env = scienceEnvironment("/runtime", {
+test("science environment isolates ambient Python and uv settings without losing useful host settings", async (t) => {
+  const home = await temporary(t);
+  const env = await scienceEnvironment(home, {
     PATH: "/bin", PYTHONPATH: "/bad", PYTHONHOME: "/wrong", UV_PROJECT_ENVIRONMENT: "/user-env",
     UV_OFFLINE: "1", PIP_INDEX_URL: "https://bad.invalid", VIRTUAL_ENV: "/user-env", CONDA_PREFIX: "/conda", HTTPS_PROXY: "https://proxy.invalid",
   });
@@ -35,6 +36,37 @@ test("science environment isolates ambient Python and uv settings without losing
   assert.equal(env.HTTPS_PROXY, "https://proxy.invalid");
   assert.equal(env.PYTHONNOUSERSITE, "1");
   assert.equal(runtimeHome({ SPECDECK_SCIENCE_HOME: "/separate" }), path.resolve("/separate"));
+});
+
+test("plot cache honours explicit settings and reuses a writable default", async (t) => {
+  const home = await temporary(t);
+  const explicit = path.join(home, "chosen-cache");
+  assert.equal((await scienceEnvironment(home, { MPLCONFIGDIR: explicit })).MPLCONFIGDIR, explicit);
+  const first = (await scienceEnvironment(home, {})).MPLCONFIGDIR;
+  assert.equal(first, path.join(home, "matplotlib"));
+  await fs.writeFile(path.join(first, "cached-fonts"), "retained");
+  assert.equal((await scienceEnvironment(home, {})).MPLCONFIGDIR, first);
+  assert.equal(await fs.readFile(path.join(first, "cached-fonts"), "utf8"), "retained");
+});
+
+test("unusable default plot cache falls back to a private directory shared by processes", async (t) => {
+  const home = await temporary(t);
+  // ENOTDIR deterministically exercises an unavailable location on every platform.
+  await fs.writeFile(path.join(home, "matplotlib"), "not a directory");
+  const environment = await scienceEnvironment(home, {});
+  const cache = environment.MPLCONFIGDIR;
+  t.after(() => fs.rm(cache, {recursive: true, force: true}));
+  assert.notEqual(cache, path.join(home, "matplotlib"));
+  await fs.writeFile(path.join(cache, "font-list"), "reusable");
+  const moduleUrl = new URL("../plugins/specdeck-dev/src/science-runtime.mjs", import.meta.url).href;
+  const script = 'import {scienceEnvironment} from ' + JSON.stringify(moduleUrl) + '; console.log((await scienceEnvironment(process.argv[1], {})).MPLCONFIGDIR)';
+  const child = await exec(process.execPath, ["--input-type=module", "-e", script, home]);
+  assert.equal(child.stdout.trim(), cache);
+  assert.equal(await fs.readFile(path.join(cache, "font-list"), "utf8"), "reusable");
+  if (process.platform !== "win32") assert.equal((await fs.stat(cache)).mode & 0o777, 0o700);
+  await fs.rm(cache, {recursive: true});
+  await fs.symlink(home, cache, process.platform === "win32" ? "junction" : "dir");
+  await assert.rejects(scienceEnvironment(home, {}), /Unsafe Matplotlib cache/);
 });
 
 test("checksum corruption rejects the bootstrap before extraction", () => {

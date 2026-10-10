@@ -10,13 +10,14 @@ import {
 import { readyRuntime } from "./ready-runtime.mjs";
 import { loadDocument } from "./package.mjs";
 
-function readNative(runtime, input) {
+async function readNative(runtime, input) {
+  const env = await scienceEnvironment(runtimeHome());
   return new Promise((resolve, reject) => {
     const child = spawn(
       runtime.python,
       ["-I", fileURLToPath(new URL("./readers/prepare.py", import.meta.url))],
       {
-        env: scienceEnvironment(runtimeHome()),
+        env,
         windowsHide: true,
         stdio: ["pipe", "pipe", "pipe"],
       },

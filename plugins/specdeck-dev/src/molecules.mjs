@@ -14,9 +14,10 @@ export const isMolecularView = (v) => ["molecules", "scheme"].includes(v?.kind);
 async function depict(records) {
   const home = runtimeHome(),
     runtime = await readyRuntime();
+  const env = await scienceEnvironment(home);
   return new Promise((resolve, reject) => {
     const child = spawn(runtime.python, ["-I", script], {
-      env: scienceEnvironment(home),
+      env,
       windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
     });

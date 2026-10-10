@@ -1,5 +1,7 @@
 # Molecules, groups and 3D
 
+Read the section needed for structures, stable atom IDs, groups, conformers or schemes.
+
 Submit structures as **SMILES or CXSMILES**, using `open_report` for a new report
 or `update_molecules` for an existing report. No spectral data is required:
 

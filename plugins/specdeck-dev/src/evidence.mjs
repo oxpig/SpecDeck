@@ -123,8 +123,8 @@ export function validateEvidence(doc, molecules, datasets) {
   for (const a of doc.annotations ?? []) {
     if (a.resonances === undefined) continue;
     need(
-      Array.isArray(a.resonances) && a.resonances.length > 0,
-      "Observation resonances must be a nonempty array",
+      Array.isArray(a.resonances),
+      "Observation resonances must be an array",
     );
     for (const link of a.resonances) {
       need(

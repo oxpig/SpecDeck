@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import os from "node:os";
 import { applicationDataRoot } from "./paths.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -14,7 +15,29 @@ export function runtimeHome(env = process.env, platform = process.platform) {
   return path.join(applicationDataRoot(env, platform), "science");
 }
 
-export function scienceEnvironment(home, original = process.env) {
+async function matplotlibCacheDirectory(home) {
+  const preferred = path.join(home, "matplotlib");
+  try {
+    await fs.mkdir(preferred, { recursive: true });
+    await fs.access(preferred, fs.constants.W_OK);
+    return preferred;
+  } catch (error) {
+    if (!["EACCES", "EPERM", "EROFS", "ENOTDIR", "EEXIST"].includes(error.code)) throw error;
+  }
+  // Reuse disposable font metadata across sandboxed Python calls. Keep the
+  // fallback private even on hosts where the OS temporary directory is shared.
+  const directory = path.join(os.tmpdir(), "specdeck2-matplotlib-" + sha256(Buffer.from(path.resolve(home))).slice(0, 20));
+  try { await fs.mkdir(directory, { mode: 0o700 }); }
+  catch (error) { if (error.code !== "EEXIST") throw error; }
+  const stat = await fs.lstat(directory);
+  if (!stat.isDirectory() || (process.platform !== "win32" &&
+      (stat.uid !== process.getuid() || (stat.mode & 0o077) !== 0)))
+    throw new Error("Unsafe Matplotlib cache directory; set MPLCONFIGDIR to a private writable directory.");
+  await fs.access(directory, fs.constants.W_OK);
+  return directory;
+}
+
+export async function scienceEnvironment(home, original = process.env) {
   // Neither uv's ambient configuration nor a user's activated Python environment
   // may redirect installation or add packages to this isolated interpreter.
   const env = Object.fromEntries(Object.entries(original).filter(([key]) =>
@@ -27,7 +50,7 @@ export function scienceEnvironment(home, original = process.env) {
     PYTHONUTF8: "1",
     UV_PYTHON_INSTALL_DIR: path.join(home, "python"),
     UV_CACHE_DIR: path.join(home, "downloads"),
-    MPLCONFIGDIR: path.join(home, "matplotlib"),
+    MPLCONFIGDIR: original.MPLCONFIGDIR || await matplotlibCacheDirectory(home),
   };
 }
 
@@ -97,7 +120,7 @@ async function readActive(slot, definition) {
 export async function checkRuntime(runtime, home, full = true) {
   const result = await runProcess(runtime.python, [
     "-I", path.join(runtime.directory, "definition", "check.py"), ...(full ? [] : ["--versions"]),
-  ], { env: scienceEnvironment(home), cwd: runtime.directory, capture: true });
+  ], { env: await scienceEnvironment(home), cwd: runtime.directory, capture: true });
   return JSON.parse(result);
 }
 
@@ -115,7 +138,7 @@ async function installRuntime(runtime, definition, home) {
   verifyArchive(archive, target.sha256);
   const archivePath = path.join(directory, target.archive);
   await fs.writeFile(archivePath, archive);
-  const env = scienceEnvironment(home);
+  const env = await scienceEnvironment(home);
   // tar.exe on supported Windows systems also extracts ZIP archives. No shell,
   // profile changes, system installer, or unverified remote script is involved.
   await runProcess("tar", ["-xf", archivePath, "-C", directory], { env });
@@ -171,7 +194,7 @@ export async function scienceCommand(command, args) {
   if (command === "python") {
     const runtime = await ensureRuntime({ home });
     const argv = args[0] === "--" ? args.slice(1) : args;
-    const result = await runProcess(runtime.python, argv, { env: scienceEnvironment(home), passthrough: true });
+    const result = await runProcess(runtime.python, argv, { env: await scienceEnvironment(home), passthrough: true });
     process.exitCode = result.code;
     return;
   }

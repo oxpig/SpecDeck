@@ -1,6 +1,6 @@
 # Viewer package v1
 
-The package is UTF-8 JSON. Use `validate_report` for a separate numerical integrity check when useful; opening and updates validate automatically. All paths below refer to this plugin, not the original SpecDeck. Use the SpecDeck2 MCP tools described in [MCP workflow](mcp.md).
+Use this reference when authoring custom arrays, annotations or view settings. The package is UTF-8 JSON; opening and updates validate it automatically. Persistence and tool-call examples are in [MCP operations](mcp.md).
 
 ## Minimal signed trace
 
@@ -44,7 +44,7 @@ Supported binary types are little-endian float64 and float32 (`float64-le`, `flo
 
 ## Views
 
-Views appear in package order, with exactly the supplied `label`. IDs use letters, numbers, underscore, dot or hyphen; `.` and `..` alone are reserved URL segments and are not IDs. Labels may contain Unicode and need not be unique. The agent authors the display name independently of source filenames: prefer experiment-first labels such as `¹H NMR`, `NOESY · crude mixture` or `IR · product`, using only known context. For several samples, include a concise sample identifier; for repeated experiments, include a distinguishing condition or acquisition identifier when needed. Preserve full filenames and paths in source metadata. These are presentation guidelines, not validation rules.
+Views appear in package order with the supplied `label`. Labels may contain Unicode and need not be unique; filenames belong in source metadata. IDs use letters, numbers, underscore, dot or hyphen; `.` and `..` alone are invalid.
 
 - `line`: continuous traces, including signed DEPT, IR, UV, chromatograms and cyclic voltammetry.
 - `sticks`: discrete centroid mass spectra.
@@ -79,7 +79,7 @@ The runtime resolves defaults once for MCP inspection and browser rendering (inc
 | `ir_wavenumber` | descending | High wavenumber at left on the usual x axis |
 | Other or unspecified quantity | ascending | x increases rightwards, y increases upwards |
 
-`quantity` is an optional, open string, not an experiment whitelist. Unknown quantities remain usable. Units alone do not identify an experiment: ppm can also mean concentration, and Hz can describe a J dimension, EIS frequency or NMR frequency. Declare known meanings; choose explicit directions for other conventions instead of guessing from labels or sample order. Overlays with conflicting inferred directions need an explicit view direction or separate views. `inspect` returns the resolved x/y settings.
+`quantity` is an optional, open string, not an experiment whitelist. Unknown quantities remain usable. Units alone do not identify an experiment: ppm can also mean concentration, and Hz can describe a J dimension, EIS frequency or NMR frequency. Declare known meanings; choose explicit directions for other conventions instead of guessing from labels or sample order. Overlays with conflicting inferred directions need an explicit view direction or separate views. `inspect_report` returns the resolved x/y settings.
 
 - **1D NMR/DEPT:** x chemical shift descends; y intensity increases upwards and retains negative signals.
 - **2D NMR:** map direct F2 to x and indirect F1 to y when using the usual layout. Both chemical-shift axes descend, for homonuclear and heteronuclear spectra. A homonuclear self-correlation lies at x = y when the axes share a reference; it rises from bottom left to top right. Different ranges or aspect ratios need not yield a literal 45-degree line. J-resolved ppm/Hz maps reverse the shift axis only by default; describe the J-axis sign convention separately.
@@ -94,19 +94,13 @@ Conventions: [nmrglue's 2D plotting example](https://nmrglue.readthedocs.io/en/l
 
 ## Evidence and human comments
 
-Annotations have unique IDs, text, and an anchor. A point uses `coordinates: {x: [value]}`; a region uses `{x: [low, high]}`. Add a corresponding y point/range for grids; y is optional for traces. Coordinates must lie inside the dataset. These are data coordinates, never screen pixels. Points and regions display as solid diamonds; repeated clicks cycle coincident markers. Optional `marker: {placement: "above" | "below" | "at" | "auto"}` changes presentation only. Default `auto` offsets x-only trace markers toward the strongest signed signal; anchors with explicit y coordinates stay at those coordinates (or the centre of a region). `above`/`below` place a diamond outside the trace region or offset it from an explicit y anchor; `at` removes the offset. Use explicit point x/y coordinates when the marker should sit at a particular data location. Recorded bounds, evidence links and integral calculations are unchanged. Integral annotations use their curve instead of a diamond; value labels are off by default and can be shown above the curve from Display settings. Optional `marker.tone: "warning"` uses the original opaque red diamond with an inset white diagonal slash (for example, solvent, impurity, uncertain or artifact observations); explain the reason in the annotation text. Omitted/default tone uses teal. Tone is presentation only: it does not classify resonances or change evidence. The viewer can hide warning annotations.
+Annotations have unique IDs, text, and an anchor. A point uses `coordinates: {x: [value]}`; a region uses `{x: [low, high]}`. Add a corresponding y point/range for grids; y is optional for traces. Coordinates must lie inside the dataset. These are data coordinates, never screen pixels. Points and regions display as solid diamonds; repeated clicks cycle coincident markers. Optional `marker: {placement: "above" | "below" | "at" | "auto"}` changes presentation only. Choose `above` for upward peaks and `below` for downward troughs, including positive-valued IR minima. This is a per-observation choice from the signal shape, not a visual-refinement step; do not decide from absolute intensity sign alone. Default `auto` offsets x-only trace markers toward the strongest signed signal; anchors with explicit y coordinates stay at those coordinates (or the centre of a region). `above`/`below` place a diamond outside the trace region or offset it from an explicit y anchor; `at` removes the offset. Use explicit point x/y coordinates when the marker should sit at a particular data location. Recorded bounds, evidence links and integral calculations are unchanged. Integral annotations use their curve instead of a diamond; value labels are off by default and can be shown above the curve from Display settings. Optional `marker.tone: "warning"` uses the original opaque red diamond with an inset white diagonal slash (for example, solvent, impurity, uncertain or artifact observations); explain the reason in the annotation text. Omitted/default tone uses teal. Tone is presentation only: it does not classify resonances or change evidence. The viewer can hide warning annotations.
 
 Region annotations on continuous traces can optionally define an `integral`; see [integral overlays](integrals.md) for baseline, normalization, computed measurements and display behavior.
 
-With the pencil active, an amber dashed vertical guide previews x on ordinary traces. Grids and traces with xy navigation show a crosshair with both axis labels and units. Trace point previews and clicks share nearest-sample selection along the navigation axes in displayed coordinates; grids use the cursor coordinate. During a region drag the guide follows the region boundary without snapping. Guides are transient and excluded from print/PDF.
+Human comments are created/edited in the viewer and remain separate from agent observations. Molecular comments use `anchor: {kind: "molecule", molecule_id, atom_ids?}`; see [molecules](molecules.md). Retrieve saved comments with `read_comments`. Reports and comments persist in the application-data library, outside the plugin cache; reopening uses `report_id`. See [MCP operations](mcp.md) for updates and native selection context.
 
-Human comments are created/edited in the viewer. The server assigns their IDs, timestamps and dataset or molecule fingerprints. Molecular comments use `anchor: {kind: "molecule", molecule_id, atom_ids?}`; see [molecules](molecules.md). Read them with `read_comments`. They are persisted outside the package in the session state directory. `open_report` returns that directory; `state_dir` chooses a location. Its `server.json` records the exact session URL for reopening or handing a view to another agent. Retain this directory to preserve comments across restarts.
-
-`open_report` opens the native MCP App and returns a persistent `report_id`. Use MCP update tools with that ID and the current revision; reopening does not publish edits. The host owns panel lifetime. Reports and human comments persist when panels close, and multiple MCP connections share the same report library. See [MCP workflow](mcp.md).
-
-Initial opening and accepted updates persist a self-contained snapshot in the state directory, reused on restart. Edits to the original input file do not overwrite that revision. Use a new state directory for a separate report. Every MCP update requires `expected_revision` from inspection or the last successful update; stale writes are rejected.
-
-The built-in browser Print / PDF action prints the active view. A composed multi-page report generator is a subsequent feature.
+The browser Print/PDF action prints the active view; automatic multi-page report export is not an MCP tool.
 
 ## Molecular views
 

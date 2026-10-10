@@ -29,6 +29,7 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
         "/": "index.html",
         "/app.mjs": "app.mjs",
         "/transport.mjs": "transport.mjs",
+        "/chat-selection.mjs": "chat-selection.mjs",
         "/viewer-session.mjs": "viewer-session.mjs",
         "/geometry.mjs": "geometry.mjs",
         "/data-loader.mjs": "data-loader.mjs",

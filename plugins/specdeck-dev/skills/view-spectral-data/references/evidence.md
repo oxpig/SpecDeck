@@ -1,5 +1,7 @@
 # Evidence links and resonances
 
+Read this when linking observations to molecular targets or shared NMR resonances.
+
 Evidence is optional for display and authored by the agent. Sources describe input
 provenance; datasets carry numbers; annotations identify measured points/regions.
 NMR annotations can bind to graph-independent resonances. Resonances can target
@@ -38,7 +40,8 @@ Use returned revisions as for every mutation. Inspect `resonances` or
 A 2D observation can bind different resonances to x and y; multiple observations
 may bind the same resonance. The measured coordinates remain on observations,
 not forced to one shared shift. Store fit/line measurements as authored annotation
-metadata. A resonance may remain unassigned while analysis proceeds.
+metadata. A resonance may remain unassigned while analysis proceeds. Omit an observation's
+`resonances` field or use `resonances: []` when it has no resonance links yet.
 
 Assignment modes:
 - `exact`: one identified atom (or a one-atom group).

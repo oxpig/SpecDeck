@@ -933,9 +933,9 @@ function drawNow() {
         annotationSelectionShape(row.anchor, dataset?.kind === "grid", project, r),
         row.marker?.tone === "warning" ? annotationAppearance(row.marker).color : C[row.author]);
     }
-    // An integral supplements its observation; paint curves before its diamond.
+    // Integrals are standalone curves; only observations and comments get diamonds.
     drawIntegrals();
-    for (const row of annotations)
+    for (const row of annotations.filter(row => !row.integral))
       overlay(
         row.anchor,
         C[row.author],
@@ -1373,9 +1373,7 @@ canvas.onpointermove = (e) => {
     const bounds = rect();
     tip.style.maxWidth = Math.max(1, Math.min(270, bounds.width - 12)) + "px";
     tip.style.maxHeight = "none";
-    const marker = markerFor(found.anchor, found.marker);
-    const overDiamond = marker && Math.hypot(p.x - marker.x, p.y - marker.y) <= 7;
-    const target = found.integral && !overDiamond ? p : marker;
+    const target = found.integral ? p : markerFor(found.anchor, found.marker);
     const layout = tooltipLayout(target, { width: tip.offsetWidth, height: tip.offsetHeight }, bounds);
     tip.style.maxHeight = layout.maxHeight + "px";
     tip.style.left = layout.left + "px";

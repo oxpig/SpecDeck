@@ -1,6 +1,10 @@
 # Integral overlays
 
+Read this when adding an integral: choose built-in calculation or a supplied result, then normalization if needed.
+
 An optional `integral` on an agent-authored x-only region annotation projects an integral onto a trace. **The agent chooses the scientific method.** The viewer offers a built-in calculator and accepts results from other calculations or software. It validates the representation, not whether the chosen method is scientifically correct.
+
+For directly integrated regions, display the cumulative curve: use built-in calculation when appropriate, or supply your calculated `curve` with the area. Scalar-only results show a range line and optional value, not a staircase. Integrals have no diamond; record signal observations separately. Hover or select an integral for details.
 
 ## Built-in calculation
 
@@ -45,7 +49,7 @@ Supply finite `area`, explicit `area_unit` (string or null), and a meaningful `m
 
 An optional `curve` contains `x` and `cumulative` arrays in physical x and area units. They must have equal lengths (at least two), finite values, and x coordinates within the annotation bounds. The cumulative endpoint change must match `area` within relative numerical tolerance of 1e-8; supply adequate precision. A constant cumulative offset is allowed and removed for display. Coordinate repetition permits discrete jumps. For a returning path, the supplied traversal is preserved. The viewer does not compare the curve to a trapezoidal calculation of the source.
 
-**With no curve, only the range bracket and value are shown.** The viewer does not invent a staircase for a fitted or imported scalar result. Provide a curve only when your method produces one. Do not substitute expected atom counts for a measured/fitted result.
+Keep scalar-only results when the method provides no meaningful cumulative curve; do not invent one. Do not substitute expected atom counts for a measured/fitted result.
 
 ## Normalization
 

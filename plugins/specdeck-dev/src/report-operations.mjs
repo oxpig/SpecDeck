@@ -269,6 +269,17 @@ export function mutationReceipt(before, after, edit) {
   };
 }
 
+// Counts describe authored records, not peak detection or scientific completeness.
+function annotationCountsByDataset(pkg) {
+  const counts = new Map([...pkg.datasets.keys()].map((id) =>
+    [id, { observation_count: 0, integral_count: 0 }]));
+  for (const annotation of pkg.doc.annotations ?? []) {
+    const count = counts.get(annotation.anchor.dataset_id);
+    count[annotation.integral ? "integral_count" : "observation_count"]++;
+  }
+  return counts;
+}
+
 // Filter before returning metadata; browser /session continues to receive its full rendering payload.
 export function inspectPage(pkg, options = {}, commentCount = 0) {
   const {
@@ -307,7 +318,7 @@ export function inspectPage(pkg, options = {}, commentCount = 0) {
   let records;
   switch (section) {
     case "overview":
-      records = pkg.views.map(({ id, label, kind }) => ({ id, label, kind }));
+      records = pkg.views;
       break;
     case "views":
       records = pkg.views;
@@ -335,11 +346,28 @@ export function inspectPage(pkg, options = {}, commentCount = 0) {
     records = records.filter((record) => selected.has(recordId(record)));
   }
   const total = records.length;
+  const datasetCounts = ["overview", "datasets"].includes(section)
+    ? annotationCountsByDataset(pkg) : null;
   records = records.slice(offset, offset + limit).map((record) => {
+    if (section === "overview") {
+      const { id, label, kind } = record;
+      const result = { id, label, kind };
+      if (kind !== "molecules" && kind !== "scheme") {
+        result.observation_count = 0;
+        result.integral_count = 0;
+        for (const datasetId of new Set(record.series.map((s) => s.dataset_id))) {
+          const count = datasetCounts.get(datasetId);
+          result.observation_count += count.observation_count;
+          result.integral_count += count.integral_count;
+        }
+      }
+      return result;
+    }
     if (section === "datasets") {
       const { data, ...metadata } = record;
       return {
         ...metadata,
+        ...datasetCounts.get(record.id),
         lengths: Object.fromEntries(
           Object.entries(data).map(([key, values]) => [key, values.length]),
         ),

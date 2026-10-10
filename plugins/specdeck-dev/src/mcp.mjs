@@ -135,7 +135,9 @@ const annotation = z
           .describe(
             "Warning uses a red solid diamond, e.g. non-analyte signals. Presentation only; explain the reason in text.",
           ),
-        placement: z.enum(["auto", "above", "below", "at"]).optional(),
+        placement: z.enum(["auto", "above", "below", "at"]).optional().describe(
+          "For 1D signals choose above for upward peaks or below for downward troughs, even when intensities remain positive (e.g. IR transmittance). Regions use the displayed upper/lower extremum; points use the nearest sample. Auto follows sign relative to zero; at removes the offset. No visual tuning is needed.",
+        ),
       })
       .strict()
       .optional()
@@ -143,7 +145,7 @@ const annotation = z
         "Optional diamond placement relative to the trace or explicit anchor coordinates; changes presentation only.",
       ),
     targets: z.array(target).min(1).optional(),
-    resonances: z.array(resonanceLink).min(1).optional(),
+    resonances: z.array(resonanceLink).optional(),
   })
   .passthrough();
 const displayAxis = z
@@ -587,7 +589,7 @@ tool(
 tool(
   "inspect_report",
   "Inspect current report",
-  "Read a concise report overview and tab catalogue by default. Select a section for records, optionally filter by IDs, and page with offset/limit. Use expected_revision to keep pages consistent. Numerical dataset arrays, SVG and atom tables are excluded. Metadata does not establish scientific correctness.",
+  "Read a concise report overview and tab catalogue. Spectral overview and dataset records include separate observation_count and integral_count fields for whole datasets, not peak counts or completeness scores. Select a section, optionally filter by IDs, and page with offset/limit. Use expected_revision for consistent reads. Numerical arrays, SVG and atom tables are excluded.",
   {
     ...session,
     section: z

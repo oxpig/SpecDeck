@@ -209,6 +209,9 @@ test("comments survive rename, reorder, publish and restart; unsafe publication 
     });
     return { status: r.status, data: await r.json() };
   }
+  const selectionModule = await fetch(running.info.url + "chat-selection.mjs");
+  assert.equal(selectionModule.status, 200);
+  assert.match(await selectionModule.text(), /export function createChatSelection/);
   const initial = (await request("session")).data;
   const binary = await fetch(running.info.url + "api/arrays/trace/y");
   assert.equal(binary.status, 200);
@@ -295,6 +298,16 @@ test("annotation selection uses diamonds, never invisible region interiors", asy
   const locate = anchor => anchor.marker;
   assert.equal(hitAnnotation([region, point], { x: 54, y: 50 }, locate).id, "point");
   assert.equal(hitAnnotation([region, point], { x: 80, y: 80 }, locate), undefined);
+});
+
+test("integral records have no diamond hit target alongside signal observations", async () => {
+  const { hitAnnotation } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  const signal = { id: "signal", anchor: { marker: { x: 50, y: 50 } } };
+  const integral = { ...signal, id: "integral", integral: { mode: "computed" } };
+  const locate = anchor => anchor.marker;
+  assert.equal(hitAnnotation([integral], { x: 50, y: 50 }, locate), undefined);
+  assert.equal(hitAnnotation([integral, signal], { x: 50, y: 50 }, locate), signal);
+  assert.equal(hitAnnotation([integral, signal], { x: 50, y: 50 }, locate, 7, signal.id), signal);
 });
 
 test("region markers preserve coordinates on reversed axes, signed traces and gaps", async () => {
@@ -436,6 +449,22 @@ test("URL dot-segment IDs are rejected while ordinary dotted IDs remain valid", 
     doc.annotations[0].marker = invalid;
     await fs.writeFile(f.filename, JSON.stringify(doc));
     await assert.rejects(loadPackage(f.filename), /marker placement/);
+  }
+});
+
+test("explicit diamond sides handle positive-baseline troughs independently of axis direction", async () => {
+  const { annotationMarker } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  const data = { data: { x: [1, 2, 3], y: [95, 40, 90] } };
+  const rect = { top: 0, height: 300 };
+  const point = { kind: "point", coordinates: { x: [2] } };
+  const region = { kind: "region", coordinates: { x: [1, 3] } };
+  for (const reverseX of [false, true]) for (const reverseY of [false, true]) {
+    const project = (v, axis) => axis === "x" ? (reverseX ? 40 - v * 10 : v * 10) : (reverseY ? v * 2 : 240 - v * 2);
+    const projected = data.data.y.map(v => project(v, "y"));
+    assert.equal(annotationMarker(point, data, project, rect, "below").y, project(40, "y") + 19);
+    assert.equal(annotationMarker(point, data, project, rect, "above").y, project(40, "y") - 19);
+    assert.equal(annotationMarker(region, data, project, rect, "below").y, Math.max(...projected) + 19);
+    assert.equal(annotationMarker(region, data, project, rect, "above").y, Math.min(...projected) - 19);
   }
 });
 

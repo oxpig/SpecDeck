@@ -670,3 +670,123 @@ test('MCP exposes persisted CX stereo, groups, file export and atomic resonance 
   const doc=await client.readResource({uri:'specdeck://docs/evidence'});assert.match(doc.contents[0].text,/Paired CH2/);
   await update('remove_records',{remove:{resonances:['r1'],annotations:['multiplet']}});
 });
+
+test('unlinked observations accept empty resonance lists through import and incremental MCP writes', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sd-unlinked-'));
+  const {client} = await clientAt(plugin, {SPECDECK_LIBRARY_HOME: path.join(dir, 'library')});
+  t.after(async () => {await client.close(); await fs.rm(dir, {recursive: true, force: true});});
+  const observation = {
+    id: 'signal', text: 'Reviewed signal; assignment unresolved',
+    anchor: {dataset_id: 'proton', kind: 'point', coordinates: {x: [2]}},
+    resonances: [],
+  };
+  const report = {...fixture, id: 'unlinked', annotations: [observation]};
+  await call(client, 'validate_report', {report});
+  let current = await call(client, 'open_report', {report});
+  const args = () => ({report_id: current.report_id, expected_revision: current.revision});
+  const state = async () => JSON.parse((await client.readResource({uri: `specdeck://reports/${current.report_id}/state`})).contents[0].text);
+  let rendered = await state();
+  assert.equal(rendered.annotations[0].evidence, undefined);
+  assert.equal(rendered.annotations[0].targets, undefined);
+  current = {...current, ...await call(client, 'write_annotations', {...args(), annotations: [observation]})};
+  const file = path.join(dir, 'evidence.json');
+  await fs.writeFile(file, JSON.stringify({
+    resonances: [{id: 'r1', nucleus: '1H'}],
+    annotations: [observation, {...observation, id: 'background'}],
+  }));
+  current = {...current, ...await call(client, 'write_resonances', {...args(), data_path: file})};
+  const linked = {...observation, resonances: [{resonance_id: 'r1', axis: 'x'}]};
+  current = {...current, ...await call(client, 'write_annotations', {...args(), annotations: [linked]})};
+  rendered = await state();
+  assert.equal(rendered.annotations.length, 2);
+  assert.equal(rendered.annotations.find(a => a.id === 'signal').evidence[0].resonance_id, 'r1');
+  assert.equal(rendered.annotations.find(a => a.id === 'background').evidence, undefined);
+  // An early linked claim can be corrected and unlinked under its original ID.
+  const corrected = {
+    id: 'signal', text: 'Revised position; earlier resonance association withdrawn',
+    anchor: {...observation.anchor, coordinates: {x: [2.1]}},
+    marker: {tone: 'warning'},
+  };
+  current = {...current, ...await call(client, 'write_annotations', {...args(), annotations: [corrected]})};
+  const inspected = await call(client, 'inspect_report', {report_id: current.report_id, section: 'annotations', ids: ['signal']});
+  assert.deepEqual(inspected.records[0], corrected);
+  rendered = await state();
+  assert.equal(rendered.annotations.length, 2);
+  assert.equal(rendered.annotations.find(a => a.id === 'signal').evidence, undefined);
+  current = {...current, ...await call(client, 'remove_records', {...args(), remove: {annotations: ['signal']}})};
+  assert.deepEqual((await state()).annotations.map(a => a.id), ['background']);
+  // Empty does not mean malformed links are accepted, or partial updates saved.
+  await bad(client, 'write_annotations', {...args(), annotations: [
+    {...observation, text: 'This edit must not persist'},
+    {...observation, id: 'bad', resonances: [{resonance_id: 'missing', axis: 'x'}]},
+  ]}, /unknown resonance/);
+  assert.equal((await call(client, 'inspect_report', {report_id: current.report_id})).revision, current.revision);
+  await bad(client, 'validate_report', {report: {...report, annotations: [{...observation, resonances: null}]}}, /array/);
+});
+
+test('inspection counts separate observations and integrals across datasets and views', {timeout: 60000}, async t => {
+  const {client} = await clientAt();
+  t.after(() => client.close());
+  const anchor = (dataset_id, x = [2]) => ({dataset_id, kind: x.length === 1 ? 'point' : 'region', coordinates: {x}});
+  const point = {id: 'peak', anchor: anchor('proton'), text: 'Signal'};
+  const integral = {id: 'area', anchor: anchor('proton', [1, 3]), text: 'Measured region',
+    integral: {mode: 'computed', baseline: {kind: 'none'}}};
+  const grid = {id: 'grid', kind: 'grid', source_ids: [], axes: {...trace.axes, z: {label: 'Intensity', unit: null}},
+    data: {x: [1, 2], y: [1, 2], z: [0, 1, -1, 0]}};
+  let current = await call(client, 'open_report', {report: {
+    ...fixture,
+    datasets: [trace, {...trace, id: 'empty'}, {...trace, id: 'unshown'}, grid],
+    molecules: {carbon: {smiles: 'C'}, water: {smiles: 'O'}},
+    views: [view,
+      {...view, id: 'empty', series: [{dataset_id: 'empty'}]},
+      {...view, id: 'overlay', series: [{dataset_id: 'proton'}, {dataset_id: 'empty'}, {dataset_id: 'proton'}]},
+      {...view, id: 'repeat'},
+      {id: 'grid', label: '2D', kind: 'contour', series: [{dataset_id: 'grid'}]},
+      {id: 'molecules', label: 'Molecules', kind: 'molecules', molecule_ids: ['carbon', 'water']},
+      {id: 'scheme', label: 'Scheme', kind: 'scheme', steps: [{from: ['carbon'], to: ['water']}]},
+    ],
+    annotations: [point, integral,
+      {id: 'grid-peak', text: 'Cross peak', anchor: {...anchor('grid'), coordinates: {x: [2], y: [1]}}},
+      {id: 'unshown-peak', text: 'Not in a view', anchor: anchor('unshown')},
+    ],
+  }});
+  const args = () => ({report_id: current.report_id, expected_revision: current.revision});
+  const inspect = (options = {}) => call(client, 'inspect_report', {...args(), ...options});
+  const pair = r => [r.observation_count, r.integral_count];
+  const byId = r => Object.fromEntries(r.records.map(v => [v.id, pair(v)]));
+  const before = await client.readResource({uri: `specdeck://reports/${current.report_id}/state`});
+  const overview = await inspect();
+  assert.deepEqual(byId(overview), {
+    proton: [1, 1], empty: [0, 0], overlay: [1, 1], repeat: [1, 1], grid: [1, 0],
+    molecules: [undefined, undefined], scheme: [undefined, undefined],
+  });
+  assert.equal(overview.counts.annotations, 4); // Existing total includes integral records.
+  assert.equal(overview.counts.integrals, 1);
+  const datasets = await inspect({section: 'datasets'});
+  assert.deepEqual(byId(datasets), {proton: [1, 1], empty: [0, 0], unshown: [1, 0], grid: [1, 0]});
+  assert.ok(datasets.records.every(r => r.data === undefined));
+  assert.deepEqual(await client.readResource({uri: `specdeck://reports/${current.report_id}/state`}), before,
+    'inspection must not mutate report state');
+  const page = await inspect({ids: ['proton', 'empty', 'overlay'], offset: 1, limit: 1});
+  assert.equal(page.total, 3);
+  assert.equal(page.next_offset, 2);
+  assert.deepEqual(byId(page), {empty: [0, 0]});
+  assert.deepEqual(byId(await inspect({section: 'datasets', ids: ['unshown']})), {unshown: [1, 0]});
+  await call(client, 'viewer_comment', {report_id: current.report_id, revision: current.revision,
+    action: 'create', anchor: anchor('empty'), text: 'Human question'});
+  const commented = await inspect();
+  assert.equal(commented.counts.comments, 1);
+  assert.deepEqual(byId(commented), byId(overview));
+  const stale = current.revision;
+  current = {...current, ...await call(client, 'write_annotations', {...args(), annotations: [
+    {...point, anchor: anchor('empty')}, // Move a record, do not duplicate it.
+    {...integral, integral: undefined}, // Same ID becomes an ordinary observation.
+  ]})};
+  assert.deepEqual(byId(await inspect({section: 'datasets'})), {
+    proton: [1, 0], empty: [1, 0], unshown: [1, 0], grid: [1, 0],
+  });
+  assert.deepEqual(pair((await inspect({ids: ['overlay']})).records[0]), [2, 0]);
+  await bad(client, 'inspect_report', {report_id: current.report_id, expected_revision: stale}, /Revision conflict/);
+  current = {...current, ...await call(client, 'remove_records', {...args(), remove: {annotations: ['area', 'peak']}})};
+  assert.deepEqual(pair((await inspect({ids: ['overlay']})).records[0]), [0, 0]);
+});

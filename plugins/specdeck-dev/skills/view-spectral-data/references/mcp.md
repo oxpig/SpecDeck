@@ -1,10 +1,6 @@
-# SpecDeck2 MCP workflow
+# MCP operations and examples
 
-The plugin bundles a local stdio MCP server named `specdeck2`. Tool names may be host-namespaced. It exposes a standard MCP App for spectra, molecules and schemes, plus OpenAI sidebar and conversation entrypoints. The scientific launcher is independent; no viewer CLI remains.
-
-## Prepare selected sources
-
-Use `prepare_spectra` for supported exact datasets, as described in [native preparation](preparation.md). Review all per-source outcomes. The returned `package_path` can go directly to `open_report`, or to `add_datasets` as `data_path`. Unsupported formats and custom processing use external Python to produce the same document contract.
+Use this reference for report identity, update semantics and recovery. The installed MCP server is named `specdeck2`; hosts may namespace its tools. Tool descriptions provide routine input guidance.
 
 ## Open and inspect
 
@@ -22,9 +18,9 @@ For an inline report with binary file descriptors, give an absolute `base_dir`. 
 
 Results are in `structuredContent.result`. Opening returns `report_id`, `id` (document ID), `title`, `revision` and `reused`. The host renders the associated MCP App resource. No separate browser launch is required. Verify actual rendering when host inspection is available.
 
-Saved reports live under the user's SpecDeck2 application-data library, outside the plugin cache. They survive MCP exit and panel closure. Reopen with `open_report({report_id})`; `list_reports` finds saved work. Importing the same path or inline document ID reopens accepted work rather than replacing it. Use explicit update tools to change it. An old browser session can be imported from its saved current.json as a new library report; its source session remains unchanged.
+Saved reports live under the user's SpecDeck2 application-data library, outside the plugin cache. They survive MCP exit and panel closure. Reopen with `open_report({report_id})`; `list_reports` finds saved work. Importing the same path or inline document ID reopens accepted work rather than replacing it. Use explicit update tools to change it.
 
-`inspect_report` with `report_id` returns the current `revision`, report identity/title, collection `counts`, and a short tab catalogue in `records`. For details choose `section`: `sources`, `datasets`, `views`, `molecules`, `annotations`, `integrals`, `resonances` or `assignment_alternatives`. The default section is `overview`.
+`inspect_report` with `report_id` returns the current `revision`, report identity/title, collection `counts`, and a short tab catalogue in `records`. For details choose `section`: `sources`, `datasets`, `views`, `molecules`, `annotations`, `integrals`, `resonances` or `assignment_alternatives`. The default section is `overview`. Spectral overview and dataset records include `observation_count` (annotations without an integral) and `integral_count`, excluding human comments. Counts cover whole datasets regardless of zoom or visibility; overlays count each distinct dataset once, and separate tabs may repeat the same dataset’s counts. Molecule/scheme tabs omit these fields. These are record counts, not peak counts or completeness scores.
 
 `ids` optionally selects records in that section (up to 100 IDs; unknown IDs are errors). Overview IDs are view IDs; integral IDs are their annotation IDs. Results retain report order. Every section is paginated: `offset` defaults to 0, `limit` to 20 (maximum 100); `total` counts matching records and `next_offset` is null at the end. To keep multiple reads consistent, supply the first result's revision as `expected_revision`; a changed report returns a conflict.
 
@@ -50,9 +46,9 @@ Use the latest inspected or returned revision. Here `REVISION` and `REPORT_ID` s
 {"report_id":"REPORT_ID","expected_revision":"REVISION","molecules":{"ethanol":{"smiles":"CCO","label":"Ethanol"}}}
 ```
 
-This is an `update_molecules` call. Optional `views` can accompany it so a reaction diagram and its participants arrive atomically. `update_views` accepts a `views` array. `write_annotations` accepts an `annotations` array. View and annotation upserts replace full records by ID, preserving their position; new records append. Molecular updates that omit `smiles` patch the existing record; supplying `smiles` replaces its authored metadata. Omitted collections remain unchanged. Preserve extra metadata when replacing a full record. `write_resonances` atomically upserts resonances, assignment alternatives and optional observations; see [evidence](evidence.md).
+This is an `update_molecules` call. Optional `views` can accompany it so a reaction diagram and its participants arrive atomically. `update_views` accepts a `views` array. `write_annotations` accepts an `annotations` array. View and annotation upserts replace full records by ID, preserving their position; new records append. Molecular updates that omit `smiles` patch the existing record; supplying `smiles` replaces its authored metadata. Omitted collections remain unchanged. Include fields that should remain when replacing a full record; omit superseded optional fields to clear them. To withdraw an unsupported observation, use `remove_records` and reconcile any references. A report revision is a concurrency guard, not scientific approval or a finalization state. `write_resonances` atomically upserts resonances, assignment alternatives and optional observations; see [evidence](evidence.md).
 
-For generated batches, all three update tools also accept `data_path` instead of inline payload fields. The file contains `{"molecules":{...},"views":[...]}` (views optional), `{"views":[...]}`, or `{"annotations":[...]}` respectively. Do not include viewer URL/revision in the file, or mix file and inline payload fields. Files and inline records receive the same schema and reference validation; failed updates apply nothing.
+`update_molecules`, `update_views`, `write_annotations` and `write_resonances` accept `data_path` instead of inline payload fields. The file contains the same payload keys as the tool, excluding `report_id` and `expected_revision`. Do not mix file and inline payloads. Both routes use the same validation; failed updates apply nothing.
 
 For example, save this as `/absolute/path/annotations.json` for a report containing dataset `proton`:
 
@@ -74,7 +70,7 @@ For prepared spectral data call `add_datasets` with `data_path` referencing a JS
 
 Use actual records from the array contract in place of the ellipses. Binary arrays resolve beside that fragment. Small datasets may be provided directly as `datasets`, with optional `sources`, `views`, and `base_dir`. This tool does not decode vendor files or infer experiment types. A data-only edit may add a dataset before its view; the current report must retain a usable view or molecule.
 
-Every report mutation returns a compact acknowledgement: `id`, new `revision`, total collection `counts`, `changes`, and `warnings`. For each affected collection, `changes` gives `upserted_ids`, `removed_ids`, their counts, and `ids_truncated`. Each ID list is limited to 100; use selective inspection for more. Upserted IDs acknowledge submitted records, including generated views; they do not claim a scientific or semantic difference. Full replacement acknowledges all accepted records and removals. Existing metadata is not repeated, so inspect a section only when you need its contents. A stale revision or invalid reference returns `isError` without changing the accepted report. Inspect before reconciling concurrent edits. Reusing IDs prevents duplicate records; retries still need the accepted revision. Changing an existing molecule's exact SMILES requires a new ID, preserving atom identity.
+Mutation receipts contain `id`, the new `revision`, `counts`, `changes` and `warnings`. Change lists acknowledge submitted IDs, not scientific differences; lists above 100 IDs are truncated. Inspect the relevant section for full records. A stale revision or invalid reference returns `isError` without modifying the report; inspect and reconcile before retrying. Molecule structure changes require a new ID to preserve atom identity.
 
 ## Replacement and removal
 

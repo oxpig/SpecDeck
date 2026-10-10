@@ -1,12 +1,16 @@
 # Native spectrum preparation
 
-Use prepare_spectra after selecting individual datasets. The agent unpacks archives and discovers files outside MCP. Inputs are explicit; this tool neither searches a sample tree nor selects a processing version.
+Read this for reader coverage and preparation failures. Use prepare_spectra after selecting individual datasets. The agent unpacks archives and discovers files outside MCP. Inputs are explicit; this tool neither searches a sample tree nor selects a processing version.
+
+Prefer processed spectra for immediate display. For raw-only inputs, choose suitable processing and record its parameters and limitations; a labelled FID view is acceptable while processing continues. For image/PDF-only spectra, open the original document: numerical plotting requires arrays or explicitly labelled approximate digitization. If a native reader is unavailable, consider existing readers or external conversion without inventing format semantics or undertaking unbounded reverse-engineering.
+
+For ZIP files, use host utilities or the supplied Python's standard library: `node <plugin-root>/scripts/science.mjs python -m zipfile -l archive.zip` lists contents; `-e archive.zip destination` extracts to a separate directory.
 
 The optional output_dir is an absolute parent for a new unique directory. Otherwise output is retained in SpecDeck2 application data. The result contains package_path and one indexed result per input. Status ready means all selected inputs loaded; partial means only some loaded; failed has package_path null. Report omissions; never describe partial as complete. Per-source failures include a code and actionable message. Unsupported formats should normally go straight to external preparation, without probing this tool.
 
-On `runtime_unavailable`, run the returned `setup_command` through the host execution tool and retry; the MCP reader does not install dependencies itself.
+Runtime setup and repair are described in [scientific runtime](science-runtime.md).
 
-Open package_path using open_report. For an existing viewer, inspect its revision and use add_datasets with data_path equal to package_path. Prepared documents use the same contract as external Python output. Repeated preparation creates distinct dataset IDs and does not overwrite report state or original files.
+Prepared documents use the same contract as external Python output. Repeated preparation creates distinct dataset IDs and does not overwrite report state or original files.
 
 ## Example: selected inputs to a visible report
 
@@ -16,7 +20,7 @@ Open package_path using open_report. For an existing viewer, inspect its revisio
 {"sources":[{"format":"bruker-pdata","path":"/data/sample/1/pdata/1","label":"¹H NMR"},{"format":"bruker-pdata","path":"/data/sample/6/pdata/1","label":"HSQC"}],"title":"Sample spectra"}
 ```
 
-2. Read `structuredContent.result`. If status is `ready` or `partial`, pass its actual `package_path` to `open_report`:
+2. Read `structuredContent.result`. If status is `ready` or `partial`, call `open_report` with its actual `package_path`:
 
 ```json
 {"package_path":"<package_path returned by prepare_spectra>"}
@@ -24,7 +28,7 @@ Open package_path using open_report. For an existing viewer, inspect its revisio
 
 For `partial`, show the loaded spectra and report each omitted input's reason. For `failed`, there is no package to open; address the reported cause or prepare the data externally without inventing missing metadata.
 
-3. Call `open_report` to display the prepared report in the native panel; retain its `report_id` for updates. Inspect the rendered data as appropriate; optionally inspect the `datasets` section of `inspect_report` for numerical bounds and the `views` section for resolved directions. Select specific `ids` when useful. There is no separate mandatory validation call.
+3. Retain the returned `report_id` for updates. When useful, `inspect_report` sections `datasets` and `views` provide numerical bounds and resolved directions. Opening already validates the data; there is no separate mandatory validation call.
 
 For unsupported formats or custom processing, write a document using the [array contract](contract.md) in a separate writable directory with the [scientific launcher](science-runtime.md), then enter the same sequence at `open_report`. Native decoding is an optional convenience. To extend an already open report, use `add_datasets` with the prepared path and current revision instead of opening another viewer.
 
