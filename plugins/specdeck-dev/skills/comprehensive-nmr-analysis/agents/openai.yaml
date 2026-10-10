@@ -1,0 +1,8 @@
+policy:
+  allow_implicit_invocation: true
+
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "specdeck2"
+      description: "Local SpecDeck2 viewer and report tools"

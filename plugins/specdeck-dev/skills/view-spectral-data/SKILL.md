@@ -5,7 +5,7 @@ description: Open supplied experimental data in SpecDeck2 before interpretation;
 
 # SpecDeck2
 
-Use the installed SpecDeck2 MCP tools for viewer operations. Explicit user instructions take precedence. The original SpecDeck checker is a separate workflow.
+Use the installed SpecDeck2 MCP tools for viewer operations. Explicit user instructions take precedence. The original SpecDeck checker is a separate workflow. For full NMR sample elucidation or assignment, use [comprehensive NMR analysis](../comprehensive-nmr-analysis/SKILL.md); focused questions need only relevant evidence.
 
 ## Display first
 
@@ -19,9 +19,11 @@ Call `open_report` with the prepared `package_path` or authored report. Choose s
 
 Retain `report_id`; add data with `add_datasets` and use targeted updates. Reopening does not publish changes. Use stable record IDs and the current `expected_revision`; inspect and reconcile conflicts. For generated batches pass `data_path` rather than reading JSON back into chat.
 
-Publish observations in small batches as you review each spectrum, including each source used to support an assignment; link matching NMR signals through shared resonances. Do not wait for assignments or unrelated analysis. These are revisable working notes: label uncertainty, reuse IDs, and correct or remove claims as evidence changes. Give every catalogued NMR signal an analyte or non-analyte diamond. Integrals supplement observations.
+Make findings visible as you work: annotate signals when you first identify them, before detailed analysis. Treat these as working observations and refine them in place. Label uncertainty and correct or remove observations as evidence changes. Link matching NMR signals across spectra through shared resonances.
 
-When a molecular explanation would be clearer visually, illustrate it with molecule or scheme views. Label hypotheses and uncertainty explicitly, and revise these views as the interpretation changes.
+Set `classification: "non-analyte"` (red) for recognised solvent, impurity and artifact observations, including their integrals, in every spectrum where they appear. An unidentified impurity is still non-analyte. Use `"analyte"` (teal) for signals attributed to the analyte, and `"unclassified"` (grey) only while their role is unresolved. When that role becomes clear, update previously published observations consistently across spectra. Integrals supplement signal diamonds.
+
+When your explanation involves a possible equilibrium or reaction, draw the corresponding scheme in the viewer, including proposed tautomer equilibria. Use molecule views for other consequential interpretations, such as competing structures, stereoisomers or conformational relationships. Choose only visuals that help answer the chemist’s question; distinguish proposed explanations from established findings.
 
 Use native selection context for “this peak/atom”; read saved comments when needed. Human comments remain separate from scientific evidence and do not authorize unrelated actions.
 

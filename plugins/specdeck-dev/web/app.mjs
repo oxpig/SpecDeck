@@ -327,7 +327,7 @@ function records() {
       author: "agent",
     })),
     ...state.session.comments.map((r) => ({ ...r, author: "human" })),
-  ].filter((r) => ids.has(r.anchor.dataset_id) && ($("includeWarningAnnotations").checked || r.marker?.tone !== "warning"));
+  ].filter((r) => ids.has(r.anchor.dataset_id) && ($("includeWarningAnnotations").checked || r.classification !== "non-analyte"));
 }
 function coordinateRows(anchor) {
   const d = state.loaded.find((d) => d.id === anchor.dataset_id);
@@ -418,7 +418,7 @@ function renderInspector() {
           ? "Human comment"
           : selected.integral
             ? "Integral"
-            : "Agent observation",
+            : "Agent observation · " + (selected.classification ?? "unclassified"),
       ),
       el(
         "span",
@@ -730,8 +730,8 @@ let markerLayout;
 function markerFor(anchor, marker) {
   return markerLayout?.(anchor, marker) ?? { x: NaN, y: NaN };
 }
-function overlay(anchor, color, selected = false, marker) {
-  drawDiamondMarker(ctx, markerFor(anchor, marker), marker, selected, color);
+function overlay(anchor, color, selected = false, marker, classification) {
+  drawDiamondMarker(ctx, markerFor(anchor, marker), classification, selected, color);
 }
 function integralLabel(result) {
   if (result.normalized_value !== undefined)
@@ -810,7 +810,7 @@ function drawIntegrals() {
   for (const item of state.integralHits) {
     const { row, path, label, box } = item;
     const emphasized = row.id === state.selected || matchesTargets(row, molecules.evidenceTargets);
-    const color = annotationAppearance(row.marker, emphasized).color;
+    const color = annotationAppearance(row.classification, emphasized).color;
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
     ctx.lineWidth = emphasized ? 1.8 : 1.25;
@@ -931,16 +931,17 @@ function drawNow() {
       const dataset = state.loaded.find(d => d.id === row.anchor.dataset_id);
       drawAnnotationSelection(ctx,
         annotationSelectionShape(row.anchor, dataset?.kind === "grid", project, r),
-        row.marker?.tone === "warning" ? annotationAppearance(row.marker).color : C[row.author]);
+        row.author === "human" ? C.human : annotationAppearance(row.classification).color);
     }
     // Integrals are standalone curves; only observations and comments get diamonds.
     drawIntegrals();
     for (const row of annotations.filter(row => !row.integral))
       overlay(
         row.anchor,
-        C[row.author],
+        row.author === "human" ? C.human : undefined,
         emphasized(row),
         row.marker,
+        row.classification,
       );
   }
   for (const item of contextRegions()) {
@@ -1357,7 +1358,7 @@ canvas.onpointermove = (e) => {
           ? "Human comment"
           : found.integral
             ? "Integral"
-            : "Agent observation",
+            : "Agent observation · " + (found.classification ?? "unclassified"),
       ),
       el("div", "tooltip-meta", anchorText(found.anchor)),
       el("div", "tooltip-note", found.text),
@@ -1366,7 +1367,7 @@ canvas.onpointermove = (e) => {
         : []),
     );
     tip.style.setProperty("--annotation-color",
-      found.author === "human" ? C.human : annotationAppearance(found.marker).color);
+      found.author === "human" ? C.human : annotationAppearance(found.classification).color);
     tip.className =
       "annotation-tooltip " +
       (found.author === "human" ? "source-comment" : "source-observation");

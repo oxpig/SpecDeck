@@ -701,11 +701,26 @@ test('unlinked observations accept empty resonance lists through import and incr
   assert.equal(rendered.annotations.length, 2);
   assert.equal(rendered.annotations.find(a => a.id === 'signal').evidence[0].resonance_id, 'r1');
   assert.equal(rendered.annotations.find(a => a.id === 'background').evidence, undefined);
+  // Classification is revisable and survives both inline and file writes without losing evidence.
+  for (const classification of ['unclassified', 'analyte', 'non-analyte']) {
+    await fs.writeFile(file, JSON.stringify({annotations: [{...linked, classification}]}));
+    const payload = classification === 'analyte' ? {annotations: [{...linked, classification}]} : {data_path:file};
+    current = {...current, ...await call(client, 'write_annotations', {...args(), ...payload})};
+    rendered = await state();
+    const signal = rendered.annotations.find(a=>a.id==='signal');
+    assert.equal(signal.classification,classification);
+    assert.equal(signal.evidence[0].resonance_id,'r1');
+  }
+  const beforeInvalid=current.revision;
+  await bad(client,'write_annotations',{...args(),annotations:[{...linked,classification:'solvent'}]},/classification|Invalid/i);
+  await fs.writeFile(file,JSON.stringify({annotations:[{...linked,classification:'solvent'}]}));
+  await bad(client,'write_annotations',{...args(),data_path:file},/classification|Invalid/i);
+  assert.equal((await call(client,'inspect_report',{report_id:current.report_id})).revision,beforeInvalid);
   // An early linked claim can be corrected and unlinked under its original ID.
   const corrected = {
     id: 'signal', text: 'Revised position; earlier resonance association withdrawn',
     anchor: {...observation.anchor, coordinates: {x: [2.1]}},
-    marker: {tone: 'warning'},
+    classification: 'non-analyte',
   };
   current = {...current, ...await call(client, 'write_annotations', {...args(), annotations: [corrected]})};
   const inspected = await call(client, 'inspect_report', {report_id: current.report_id, section: 'annotations', ids: ['signal']});

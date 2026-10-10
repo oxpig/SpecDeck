@@ -390,8 +390,8 @@ export function createTracePointIndex(data, project) {
 
 
 // SpecDeck1 palette, CSS-pixel radii and opacity, shared by all spectral markers.
-export function annotationAppearance(marker, selected = false) {
-  return { color: marker?.tone === "warning" ? "#dc2626" : "#0f766e",
+export function annotationAppearance(classification, selected = false) {
+  return { color: classification === "non-analyte" ? "#dc2626" : classification === "analyte" ? "#0f766e" : "#72777b",
     radius: selected ? 7 : 5.5, opacity: 1 };
 }
 
@@ -409,19 +409,25 @@ export function integralLabelBox(points, left, right, width, rect, occupied = []
 }
 
 // Match the installed SpecDeck1 marker, including its non-colour warning cue.
-export function drawDiamondMarker(ctx, point, marker, selected = false, color) {
-  const style = annotationAppearance(marker, selected), r = style.radius;
+export function drawDiamondMarker(ctx, point, classification, selected = false, color) {
+  const style = annotationAppearance(classification, selected), r = style.radius;
   ctx.save();
   ctx.globalAlpha = style.opacity;
-  ctx.fillStyle = marker?.tone === "warning" ? style.color : (color ?? style.color);
+  ctx.fillStyle = color ?? style.color;
   ctx.translate(point.x, point.y);
   ctx.beginPath();
   ctx.moveTo(0, -r); ctx.lineTo(r, 0); ctx.lineTo(0, r); ctx.lineTo(-r, 0);
   ctx.closePath(); ctx.fill();
-  if (marker?.tone === "warning") {
+  if (!color && classification === "non-analyte") {
     ctx.rotate(-Math.PI / 4);
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(-0.44 * r, -0.11 * r, 0.88 * r, 0.22 * r);
+  }
+  if (!color && (classification === undefined || classification === "unclassified")) {
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.31, 0, 2 * Math.PI);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
   }
   ctx.restore();
 }

@@ -4,7 +4,7 @@ Use this reference for report identity, update semantics and recovery. The insta
 
 ## Open and inspect
 
-Call `open_report` with exactly one of:
+To import a report, call `open_report` with exactly one of these inputs:
 
 ```json
 {"package_path":"/absolute/path/report.json"}

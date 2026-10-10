@@ -127,5 +127,5 @@ linked evidence can bring its target molecule into an enabled selector.
 Human molecular comments remain separate from agent observations. The viewer
 stores them through `viewer_comment`; `read_comments` retrieves them. Molecular
 views use the same plot area and toolbar as spectra; long details are paginated.
-Check real rendering and selection, especially stereo labels and 3D hydrogen
-links. The report contract validates representation, not scientific truth.
+When host inspection is available, check rendering and selection, especially
+stereo labels and 3D hydrogen links. The report contract validates representation, not scientific truth.

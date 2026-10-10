@@ -295,7 +295,7 @@ export function createMoleculeViewer({
     const searchTargets = evidenceTargets();
     const links = (session.annotations || []).filter(
       (a) =>
-        (includeWarnings || a.marker?.tone !== "warning") &&
+        (includeWarnings || a.classification !== "non-analyte") &&
         matchesTargets(a, searchTargets),
     );
     if (!links.length)

@@ -566,18 +566,18 @@ test("integral hit index agrees with all-segment distance without changing the c
 
 test("warning markers retain SpecDeck1 colour and dimensions without changing evidence", async t => {
   const { annotationAppearance } = await import("../plugins/specdeck-dev/web/geometry.mjs");
-  assert.deepEqual(annotationAppearance(), {color:"#0f766e",radius:5.5,opacity:1});
-  assert.deepEqual(annotationAppearance({tone:"warning"}), {color:"#dc2626",radius:5.5,opacity:1});
-  assert.deepEqual(annotationAppearance({tone:"warning"},true), {color:"#dc2626",radius:7,opacity:1});
+  assert.deepEqual(annotationAppearance(), {color:"#72777b",radius:5.5,opacity:1});
+  assert.deepEqual(annotationAppearance("non-analyte"), {color:"#dc2626",radius:5.5,opacity:1});
+  assert.deepEqual(annotationAppearance("non-analyte",true), {color:"#dc2626",radius:7,opacity:1});
   const doc=template();
   const anchor={dataset_id:"trace",kind:"point",coordinates:{x:[1]}};
-  doc.annotations=[{id:"warning",text:"Solvent contribution",anchor,marker:{tone:"warning",placement:"below"}}];
+  doc.annotations=[{id:"warning",text:"Solvent contribution",anchor,classification:"non-analyte",marker:{placement:"below"}}];
   const f=await fixture(t,doc), pkg=await loadPackage(f.filename);
   assert.deepEqual(pkg.doc.annotations[0].anchor,anchor);
   assert.deepEqual(pkg.doc.annotations[0].marker,doc.annotations[0].marker);
-  doc.annotations[0].marker.tone="invented";
+  doc.annotations[0].classification="invented";
   await fs.writeFile(f.filename,JSON.stringify(doc));
-  await assert.rejects(loadPackage(f.filename),/tone/);
+  await assert.rejects(loadPackage(f.filename),/classification/);
 });
 
 test("integral labels remain above visible curves, avoid each other and do not spill outside", async () => {
@@ -605,7 +605,7 @@ test("red warning diamonds reproduce the opaque SpecDeck1 core and inset white s
     const calls=[],ctx={};
     for(const name of ["save","restore","translate","beginPath","moveTo","lineTo","closePath","fill","rotate","fillRect"])
       ctx[name]=(...args)=>calls.push({name,args,color:ctx.fillStyle,alpha:ctx.globalAlpha});
-    drawDiamondMarker(ctx,{x:100,y:200},warning?{tone:"warning"}:undefined,selected);
+    drawDiamondMarker(ctx,{x:100,y:200},warning?"non-analyte":"analyte",selected);
     const fill=calls.find(c=>c.name==="fill");
     assert.equal(fill.alpha,1); assert.equal(fill.color,warning?"#dc2626":"#0f766e");
     const slash=calls.find(c=>c.name==="fillRect"),r=selected?7:5.5;
@@ -717,4 +717,24 @@ test('vertical wheel scales 1D line and stick views, preserving all other naviga
  assert.equal(wheelSignalFactor({kind:'line'},{...increase,deltaY:NaN},500),null);
  const gain=wheelSignalFactor({kind:'sticks'},increase,500);
  assert.equal(scaleSignalWindow([2,6],gain,'log')[0],2);
+});
+
+
+test("unclassified diamonds have a white dot; explicit analytes and human comments do not", async () => {
+  const {drawDiamondMarker, annotationAppearance} = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  for (const classification of [undefined, "unclassified", "analyte", "non-analyte"]) for (const selected of [false,true]) {
+    const calls=[],ctx={};
+    for(const name of ["save","restore","translate","beginPath","moveTo","lineTo","closePath","fill","rotate","fillRect","arc"])
+      ctx[name]=(...args)=>calls.push({name,args,color:ctx.fillStyle});
+    drawDiamondMarker(ctx,{x:1,y:2},classification,selected);
+    const dot=calls.find(c=>c.name==="arc"), slash=calls.find(c=>c.name==="fillRect");
+    assert.equal(!!dot,classification===undefined||classification==="unclassified");
+    assert.equal(!!slash,classification==="non-analyte");
+    if(dot) {assert.equal(dot.args[2],(selected?7:5.5)*.31);assert.equal(calls.filter(c=>c.name==="fill").at(-1).color,"#ffffff");}
+    assert.equal(calls.find(c=>c.name==="fill").color,annotationAppearance(classification).color);
+    calls.length=0;
+    drawDiamondMarker(ctx,{x:1,y:2},undefined,selected,"#a16207");
+    assert.equal(calls.some(c=>c.name==="arc"||c.name==="fillRect"),false);
+    assert.equal(calls.find(c=>c.name==="fill").color,"#a16207");
+  }
 });

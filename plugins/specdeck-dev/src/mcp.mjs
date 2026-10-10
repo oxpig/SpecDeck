@@ -127,14 +127,11 @@ const annotation = z
         y: z.array(z.number()).min(1).max(2).optional(),
       }),
     }),
+    classification: z.enum(["unclassified", "analyte", "non-analyte"]).optional().describe(
+      "Classify recognised solvents, impurities and artifacts as non-analyte (red slash), even if their exact identity is unknown. Analyte is solid teal; omitted/unclassified is grey with a dot only while the signal role is unresolved. Apply consistently across spectra and integrals; revise earlier records as evidence changes. Independent of atom-assignment certainty.",
+    ),
     marker: z
       .object({
-        tone: z
-          .enum(["default", "warning"])
-          .optional()
-          .describe(
-            "Warning uses a red solid diamond, e.g. non-analyte signals. Presentation only; explain the reason in text.",
-          ),
         placement: z.enum(["auto", "above", "below", "at"]).optional().describe(
           "For 1D signals choose above for upward peaks or below for downward troughs, even when intensities remain positive (e.g. IR transmittance). Regions use the displayed upper/lower extremum; points use the nearest sample. Auto follows sign relative to zero; at removes the offset. No visual tuning is needed.",
         ),

@@ -38,7 +38,7 @@ Select the exact processed directory containing 1r or 2rr, procs and (for 2D) pr
 
 Raw fid/ser, 3D, inconsistent sizes, ambiguous or unsupported partial/padded layouts, and missing calibration metadata receive explicit failures. They can be processed externally; native coverage does not restrict the common viewer contract. No phasing, baseline correction, normalization, referencing change or Fourier transform is performed. Pulse-program-based names are suggestions, not proof of experiment identity. Override labels as needed.
 
-Check the visible plot against the source: successful decoding proves representation checks, not scientific correctness. Use view settings for presentation issues; correct decoding or processing separately and record the derivation. Preserve existing annotation/comment coordinates when replacing data, or publish a distinct derived dataset.
+When host inspection is available, check the visible plot against the source: successful decoding proves representation checks, not scientific correctness. Use view settings for presentation issues; correct decoding or processing separately and record the derivation. Preserve existing annotation/comment coordinates when replacing data, or publish a distinct derived dataset.
 
 ## SpectralWorks LC–MS
 

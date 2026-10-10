@@ -3,7 +3,7 @@
 Read this when linking observations to molecular targets or shared NMR resonances.
 
 Evidence is optional for display and authored by the agent. Sources describe input
-provenance; datasets carry numbers; annotations identify measured points/regions.
+provenance; datasets carry numbers; annotations identify source-anchored points/regions.
 NMR annotations can bind to graph-independent resonances. Resonances can target
 molecular atoms or named groups. Other experiments can link directly to atoms/groups.
 No experiment whitelist, required fitting algorithm, fixed shift tolerance or

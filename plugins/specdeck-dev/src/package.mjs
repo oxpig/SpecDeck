@@ -347,12 +347,13 @@ export async function loadDocument(
       "Annotation text required",
     );
     validateAnchor(a.anchor, datasets);
+    requireValue(a.classification === undefined || ["unclassified", "analyte", "non-analyte"].includes(a.classification),
+      "Annotation classification must be unclassified, analyte or non-analyte");
     if (a.marker !== undefined) {
       requireValue(a.marker !== null && typeof a.marker === "object" && !Array.isArray(a.marker) &&
-        Object.keys(a.marker).every(key => ["placement", "tone"].includes(key)) &&
-        (a.marker.tone === undefined || ["default", "warning"].includes(a.marker.tone)) &&
+        Object.keys(a.marker).every(key => ["placement"].includes(key)) &&
         (a.marker.placement === undefined || ["auto", "above", "below", "at"].includes(a.marker.placement)),
-        "Annotation marker placement must be auto, above, below or at; tone must be default or warning");
+        "Annotation marker placement must be auto, above, below or at; classification belongs on the annotation");
     }
     validateTargets(a.targets, molecules);
   }
