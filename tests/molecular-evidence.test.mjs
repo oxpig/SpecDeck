@@ -43,7 +43,7 @@ const annotation = (id, r) => ({
   id,
   text: id,
   anchor: { dataset_id: "proton", kind: "point", coordinates: { x: [2] } },
-  resonances: [{ resonance_id: r, axis: "x" }],
+  entities: [{ entity_id: r, axis: "x" }],
 });
 
 test("scientific graph and stereo round trips, hydrogen identity and conformer export", async () => {
@@ -77,9 +77,9 @@ test("persisted molecule identities, file export and coordinate updates preserve
   const group = { label: "Methylene protons", atom_ids: hs.map((a) => a.id) };
   await mutate({ molecules: { product: { groups: { methylene: group } } } });
   await mutate({
-    resonances: [
-      { id: "r1", nucleus: "1H" },
-      { id: "r2", nucleus: "1H" },
+    entities: [
+      { id: "r1", properties: {nucleus: "1H"} },
+      { id: "r2", properties: {nucleus: "1H"} },
     ],
     assignment_alternatives: [
       {
@@ -87,21 +87,21 @@ test("persisted molecule identities, file export and coordinate updates preserve
         alternatives: [
           [
             {
-              resonance_id: "r1",
+              entity_id: "r1",
               target: { molecule_id: "product", atom_ids: [hs[0].id] },
             },
             {
-              resonance_id: "r2",
+              entity_id: "r2",
               target: { molecule_id: "product", atom_ids: [hs[1].id] },
             },
           ],
           [
             {
-              resonance_id: "r1",
+              entity_id: "r1",
               target: { molecule_id: "product", atom_ids: [hs[1].id] },
             },
             {
-              resonance_id: "r2",
+              entity_id: "r2",
               target: { molecule_id: "product", atom_ids: [hs[0].id] },
             },
           ],
@@ -112,6 +112,8 @@ test("persisted molecule identities, file export and coordinate updates preserve
   });
   let state = await lib.state(report_id);
   assert.equal(state.annotations[0].targets.length, 2);
+  assert.deepEqual(state.annotations[0].targets.map(t => t.mode), ["exact", "exact"]);
+  assert.deepEqual(state.annotations[0].targets.map(t => t.alternative_index), [0, 1]);
   assert.equal(state.annotations[0].evidence[0].mode, "paired ambiguity");
   const export_path = path.join(dir, "molecule.json");
   const exported = await lib.molecule(report_id, "product", {
@@ -156,7 +158,7 @@ test("persisted molecule identities, file export and coordinate updates preserve
   assert.equal((await lib.inspect(report_id)).revision, before);
   await assert.rejects(
     mutate({
-      resonances: [
+      entities: [
         {
           id: "r1",
           assignment: {
@@ -183,7 +185,7 @@ test("groups are selections; assignments retain exact, collective and ambiguous 
       .map((a) => a.id);
   const doc = materializedDocument(p);
   doc.molecules.product.groups = { methyl: { atom_ids: h } };
-  doc.resonances = [
+  doc.entities = [
     {
       id: "methyl",
       assignment: {
@@ -196,9 +198,9 @@ test("groups are selections; assignments retain exact, collective and ambiguous 
   p = await loadDocument(doc);
   assert.deepEqual(summary(p).annotations[0].targets[0].atom_ids, h);
   assert.equal(summary(p).annotations[0].evidence[0].mode, "collective");
-  doc.resonances[0].assignment.mode = "exact";
+  doc.entities[0].assignment.mode = "exact";
   await assert.rejects(loadDocument(doc), /one atom/);
-  doc.resonances[0].assignment.mode = "ambiguous";
+  doc.entities[0].assignment.mode = "ambiguous";
   assert.equal(
     summary(await loadDocument(doc)).annotations[0].evidence[0].mode,
     "ambiguous",
@@ -214,4 +216,40 @@ test("3D projection preserves distances under rotation and moves attached hydrog
   assert.ok(p.b.x > p.a.x);
   assert.ok(Math.abs(r.b.x - r.a.x) < 1e-8);
   assert.ok(p.h.y !== p.a.y);
+});
+
+test("alternative assignments retain complete methyl groups and reject invalid possibilities", async () => {
+  const initial = await loadDocument({...fixture, molecules:{product:{smiles:'CN(C)C=O'}}});
+  const molecule = initial.molecules.get('product');
+  const methyls = molecule.atoms.filter(a => a.element === 'C' && a.hydrogens === 3);
+  const groups = methyls.map(c => molecule.atoms.filter(a => a.element === 'H' && a.bonded_to.includes(c.id)).map(a => a.id));
+  const doc = materializedDocument(initial);
+  doc.molecules.product.groups = {a:{atom_ids:groups[0]}, b:{atom_ids:groups[1]}};
+  doc.entities = [{id:'r1'}, {id:'r2'}];
+  const pair = (entity_id, group_id) => ({entity_id, target:{molecule_id:'product',group_id}});
+  doc.assignment_alternatives = [{id:'pair',alternatives:[
+    [pair('r1','a'),pair('r2','b')], [pair('r1','b'),pair('r2','a')],
+  ]}];
+  doc.annotations = [annotation('p1','r1'),annotation('p2','r2')];
+  const state = summary(await loadDocument(doc));
+  assert.deepEqual(state.annotations[0].targets.map(t => t.atom_ids), groups);
+  assert.deepEqual(state.annotations[0].targets.map(t => t.mode), ['collective','collective']);
+  assert.deepEqual(state.annotations[0].targets.map(t => t.alternative_index), [0,1]);
+  assert.deepEqual(state.assignment_alternatives, doc.assignment_alternatives);
+  const reject = async (change, message) => {
+    const broken = structuredClone(doc); change(broken);
+    await assert.rejects(loadDocument(broken), message);
+  };
+  await reject(d => {d.assignment_alternatives[0].alternatives[0][1].target.group_id='a';}, /overlapping/);
+  await reject(d => {d.assignment_alternatives[0].alternatives[1]=[
+    {entity_id:'r2',target:{molecule_id:'product',atom_ids:[...groups[1]].reverse()}},
+    {entity_id:'r1',target:{molecule_id:'product',atom_ids:[...groups[0]].reverse()}},
+  ];}, /Repeated assignment/);
+  await reject(d => {d.assignment_alternatives[0].alternatives[0][0].target.group_id='missing';}, /unknown group/);
+  await reject(d => {d.assignment_alternatives[0].alternatives[0][0].target={molecule_id:'product',atom_ids:[]};}, /atom_ids/);
+  await reject(d => {d.entities[0].assignment={mode:'collective',targets:[{molecule_id:'product',group_id:'a'}]};}, /both a direct assignment/);
+  // Explicit atom sets have the same semantics as named groups, and survive materialization.
+  doc.assignment_alternatives[0].alternatives[0][0].target={molecule_id:'product',atom_ids:groups[0]};
+  const reloaded = summary(await loadDocument(materializedDocument(await loadDocument(doc))));
+  assert.deepEqual(reloaded.annotations[0].targets.map(t => t.atom_ids), groups);
 });

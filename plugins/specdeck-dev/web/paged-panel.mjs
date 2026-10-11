@@ -26,13 +26,14 @@ export function createPagedPanel(host) {
   const originalTabIndex = new WeakMap();
   function show() {
     const width = viewport.clientWidth;
+    viewport.scrollLeft = 0; // Pagination owns horizontal position, including after focus.
     content.style.transform = `translateX(${-page * (width + 24)}px)`;
     label.textContent = `${page + 1} / ${pages}`;
     previous.disabled = page === 0;
     next.disabled = page === pages - 1;
     const r = viewport.getBoundingClientRect();
     for (const el of content.querySelectorAll(
-      "button,a,input,select,textarea,[tabindex]",
+      "button,a,input,select,textarea,summary,[tabindex]",
     )) {
       if (!originalTabIndex.has(el))
         originalTabIndex.set(el, el.getAttribute("tabindex"));
@@ -71,6 +72,8 @@ export function createPagedPanel(host) {
     page = Math.min(pages - 1, page + 1);
     show();
   };
+  // Disclosure changes alter column count without changing the viewport or text.
+  content.addEventListener("toggle", schedule, true);
   new ResizeObserver(schedule).observe(viewport);
   new MutationObserver(() => {
     page = 0;

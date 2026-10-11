@@ -19,7 +19,7 @@ Call `open_report` with the prepared `package_path` or authored report. Choose s
 
 Retain `report_id`; add data with `add_datasets` and use targeted updates. Reopening does not publish changes. Use stable record IDs and the current `expected_revision`; inspect and reconcile conflicts. For generated batches pass `data_path` rather than reading JSON back into chat.
 
-Make findings visible as you work: annotate signals when you first identify them, before detailed analysis. Treat these as working observations and refine them in place. Label uncertainty and correct or remove observations as evidence changes. Link matching NMR signals across spectra through shared resonances.
+Make findings visible as you work: annotate signals when you first identify them, before detailed analysis. Treat these as working observations and refine them in place. Label uncertainty and correct or remove observations as evidence changes. Use shared entities when linking observations of the same underlying thing, including NMR resonances.
 
 Set `classification: "non-analyte"` (red) for recognised solvent, impurity and artifact observations, including their integrals, in every spectrum where they appear. An unidentified impurity is still non-analyte. Use `"analyte"` (teal) for signals attributed to the analyte, and `"unclassified"` (grey) only while their role is unresolved. When that role becomes clear, update previously published observations consistently across spectra. Integrals supplement signal diamonds.
 
@@ -42,7 +42,7 @@ Consult details for the operation at hand:
 - [Preparation](references/preparation.md): reader coverage, raw/image inputs and partial failures.
 - [Array/view contract](references/contract.md): custom arrays, axes and display settings.
 - [Molecules](references/molecules.md): SMILES/CXSMILES, schemes, atom IDs and 3D. Molecule-only requests need no spectra.
-- [Evidence](references/evidence.md): resonance links and exact/collective/ambiguous assignments; non-NMR links need no resonance layer.
+- [Evidence](references/evidence.md): optional shared entities and exact/collective/ambiguous molecular assignments.
 - [Integrals](references/integrals.md): visible integration curves or scalar areas.
 - [MCP examples](references/mcp.md): update semantics, persistence and recovery.
 - [Runtime](references/science-runtime.md): setup, diagnostics and additional software.

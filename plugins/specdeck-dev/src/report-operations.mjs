@@ -12,7 +12,7 @@ export function applyEdits(pkg, edit) {
     "molecules",
     "views",
     "annotations",
-    "resonances",
+    "entities",
     "assignment_alternatives",
     "remove",
   ];
@@ -33,7 +33,7 @@ export function applyEdits(pkg, edit) {
         "molecules",
         "views",
         "annotations",
-        "resonances",
+        "entities",
         "assignment_alternatives",
       ].includes(k),
     ),
@@ -45,7 +45,7 @@ export function applyEdits(pkg, edit) {
     "datasets",
     "views",
     "annotations",
-    "resonances",
+    "entities",
     "assignment_alternatives",
   ]) {
     const additions = edit[field] ?? [];
@@ -167,10 +167,12 @@ export const inspectionSections = [
   "molecules",
   "annotations",
   "integrals",
-  "resonances",
+  "entities",
   "assignment_alternatives",
 ];
 const collections = [
+  "entities",
+  "assignment_alternatives",
   "sources",
   "datasets",
   "views",
@@ -285,6 +287,7 @@ export function inspectPage(pkg, options = {}, commentCount = 0) {
   const {
     section = "overview",
     ids,
+    entity_ids,
     offset = 0,
     limit = 20,
     expected_revision,
@@ -345,6 +348,13 @@ export function inspectPage(pkg, options = {}, commentCount = 0) {
     const selected = new Set(ids);
     records = records.filter((record) => selected.has(recordId(record)));
   }
+  if (entity_ids !== undefined) {
+    const known = new Set((pkg.doc.entities ?? []).map(e => e.id));
+    requireValue(section === "annotations", "entity_ids is only supported for annotations");
+    requireValue(Array.isArray(entity_ids) && entity_ids.length > 0 && entity_ids.length <= 100 && entity_ids.every(id => known.has(id)), "entity_ids must name between 1 and 100 existing entities");
+    const selected = new Set(entity_ids);
+    records = records.filter(a => (a.entities ?? []).some(link => selected.has(link.entity_id)));
+  }
   const total = records.length;
   const datasetCounts = ["overview", "datasets"].includes(section)
     ? annotationCountsByDataset(pkg) : null;
@@ -362,6 +372,10 @@ export function inspectPage(pkg, options = {}, commentCount = 0) {
         }
       }
       return result;
+    }
+    if (section === "annotations" && entity_ids !== undefined) {
+      const dataset = pkg.datasets.get(record.anchor.dataset_id);
+      return { ...record, dataset_label: dataset.label ?? pkg.views.find(v => v.series?.some(s => s.dataset_id === dataset.id))?.label ?? dataset.id };
     }
     if (section === "datasets") {
       const { data, ...metadata } = record;

@@ -5,14 +5,15 @@ const need = (ok, message) => {
     throw Object.assign(new Error(message), {
       code: "invalid_evidence",
       recovery:
-        "Inspect the referenced atoms, groups, observations and resonances; correct the submitted links. No changes were saved.",
+        "Inspect the referenced atoms, groups, observations and entities; correct the submitted links. No changes were saved.",
     });
 };
+const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const idOK = (id) => typeof id === "string" && /^(?!\.{1,2}$)[\w.-]+$/.test(id);
-const index = (rows, name) => {
+const index = (rows = [], name) => {
   need(Array.isArray(rows), name + " must be an array");
   need(
-    rows.every((r) => r && idOK(r.id)) &&
+    rows.every((r) => isRecord(r) && idOK(r.id)) &&
       new Set(rows.map((r) => r.id)).size === rows.length,
     name + ": distinct IDs required",
   );
@@ -22,26 +23,27 @@ function selectedAtoms(target, molecules) {
   const t = resolvedTarget(target, molecules);
   need(
     t.atom_ids?.length,
-    "Resonance assignments require atoms or a named atom group",
+    "Entity assignments require atoms or a named atom group",
   );
   return t.atom_ids;
 }
 export function validateEvidence(doc, molecules, datasets) {
-  const resonances = index(doc.resonances ?? [], "resonances");
+  need(!Object.hasOwn(doc, "resonances"), "Use entities instead of resonances; convert the saved report before importing it.");
+  const entities = index(doc.entities, "entities");
   const alternatives = index(
-    doc.assignment_alternatives ?? [],
+    doc.assignment_alternatives,
     "assignment_alternatives",
   );
-  for (const r of resonances.values()) {
+  for (const r of entities.values()) {
     need(
       r.label === undefined || typeof r.label === "string",
-      "Resonance label must be text",
+      "Entity label must be text",
     );
-    need(
-      r.nucleus === undefined || typeof r.nucleus === "string",
-      "Resonance nucleus must be text",
-    );
-    if (!r.assignment) continue;
+    need(r.kind === undefined || (typeof r.kind === "string" && r.kind.trim().length > 0), "Entity kind must be nonempty text");
+    need(r.properties === undefined || isRecord(r.properties), "Entity properties must be an object");
+    need(!Object.hasOwn(r, "nucleus"), "Store nucleus in entity properties");
+    if (r.assignment === undefined) continue;
+    need(isRecord(r.assignment), "Entity assignment must be an object; omit it for an unassigned entity");
     const { mode, targets } = r.assignment;
     need(
       ["exact", "collective", "ambiguous"].includes(mode),
@@ -49,6 +51,11 @@ export function validateEvidence(doc, molecules, datasets) {
     );
     validateTargets(targets, molecules);
     need(targets?.length, "Assignment targets required");
+    const whole = targets.filter(t => t.atom_ids === undefined && t.group_id === undefined);
+    if (whole.length) {
+      need(mode === "exact" && targets.length === 1, "Whole-molecule assignment requires exact mode and one whole-molecule target");
+      continue;
+    }
     const count = targets.reduce(
       (n, t) => n + selectedAtoms(t, molecules).length,
       0,
@@ -77,90 +84,98 @@ export function validateEvidence(doc, molecules, datasets) {
     for (const possibility of group.alternatives) {
       need(
         Array.isArray(possibility) && possibility.length > 0,
-        "Each assignment possibility requires resonance/target pairs",
+        "Each assignment possibility requires entity/target pairs",
       );
-      const ids = possibility.map((pair) => pair.resonance_id);
+      need(possibility.every(isRecord), "Assignment alternatives require entity/target objects");
+      const ids = possibility.map((pair) => pair.entity_id);
       need(
-        ids.every((id) => resonances.has(id)) &&
+        ids.every((id) => entities.has(id)) &&
           new Set(ids).size === ids.length,
-        "Alternative references unknown or repeated resonance",
+        "Alternative references unknown or repeated entity",
       );
       const key = [...ids].sort().join("/");
       need(
         expected === undefined || expected === key,
-        "Each possibility must address the same resonances",
+        "Each possibility must address the same entities",
       );
       expected = key;
       const atoms = [];
+      const mappings = [];
       for (const pair of possibility) {
         validateTargets([pair.target], molecules);
         const members = selectedAtoms(pair.target, molecules);
-        need(
-          members.length === 1,
-          "Paired alternatives must target individual atoms",
-        );
-        atoms.push(pair.target.molecule_id + "/" + members[0]);
+        const keys = members.map(id => pair.target.molecule_id + "/" + id).sort();
+        atoms.push(...keys);
+        mappings.push([pair.entity_id, keys]);
       }
       need(
         new Set(atoms).size === atoms.length,
-        "A one-to-one possibility cannot assign two resonances to one atom",
+        "A one-to-one possibility cannot assign overlapping atom sets to different entities",
       );
-      const signature = possibility
-        .map((p, i) => p.resonance_id + "=" + atoms[i])
-        .sort()
-        .join(";");
+      const signature = JSON.stringify(mappings.sort((a, b) => a[0].localeCompare(b[0])));
       need(!signatures.has(signature), "Repeated assignment possibility");
       signatures.add(signature);
     }
-    for (const { resonance_id: id } of group.alternatives[0]) {
+    for (const { entity_id: id } of group.alternatives[0]) {
       need(
-        !grouped.has(id) && !resonances.get(id).assignment,
-        "A resonance cannot have both a direct assignment and a paired alternative",
+        !grouped.has(id) && !entities.get(id).assignment,
+        "An entity cannot have both a direct assignment and a paired alternative",
       );
       grouped.add(id);
     }
   }
   for (const a of doc.annotations ?? []) {
-    if (a.resonances === undefined) continue;
+    need(!Object.hasOwn(a, "resonances"), "Use observation entities instead of resonances");
+    if (a.entities === undefined) continue;
     need(
-      Array.isArray(a.resonances),
-      "Observation resonances must be an array",
+      Array.isArray(a.entities),
+      "Observation entities must be an array",
     );
-    for (const link of a.resonances) {
+    const links = new Set();
+    for (const link of a.entities) {
+      need(isRecord(link), "Entity link must be an object");
+      const key = JSON.stringify([link.entity_id, link.axis]);
+      need(!links.has(key), "Observation " + a.id + " repeats an entity/axis link");
+      links.add(key);
       need(
-        resonances.has(link.resonance_id),
+        entities.has(link.entity_id),
         "Observation " +
           a.id +
-          " references unknown resonance " +
-          link.resonance_id,
+          " references unknown entity " +
+          link.entity_id,
       );
       need(
         link.axis === undefined ||
           Object.hasOwn(datasets.get(a.anchor.dataset_id).axes, link.axis),
-        "Unknown resonance axis",
+        "Unknown entity axis",
       );
     }
   }
 }
 export function projectedAnnotations(pkg) {
-  const resonances = new Map((pkg.doc.resonances ?? []).map((r) => [r.id, r]));
+  const entities = new Map((pkg.doc.entities ?? []).map((r) => [r.id, r]));
   const alternatives = new Map();
   for (const g of pkg.doc.assignment_alternatives ?? [])
-    for (const option of g.alternatives)
+    for (const [alternative_index, option] of g.alternatives.entries())
       for (const pair of option) {
-        if (!alternatives.has(pair.resonance_id))
-          alternatives.set(pair.resonance_id, []);
+        if (!alternatives.has(pair.entity_id))
+          alternatives.set(pair.entity_id, []);
         alternatives
-          .get(pair.resonance_id)
-          .push({ ...pair.target, mode: "ambiguous", alternative_id: g.id });
+          .get(pair.entity_id)
+          .push({
+            ...resolvedTarget(pair.target, pkg.molecules),
+            mode: selectedAtoms(pair.target, pkg.molecules).length === 1 ? "exact" : "collective",
+            alternative_id: g.id,
+            alternative_index,
+          });
       }
   return (pkg.doc.annotations ?? []).map((a) => {
     const targets = (a.targets ?? []).map((t) =>
       resolvedTarget(t, pkg.molecules),
     );
     const evidence = [];
-    for (const link of a.resonances ?? []) {
-      const r = resonances.get(link.resonance_id);
+    for (const link of a.entities ?? []) {
+      const r = entities.get(link.entity_id);
       const assigned =
         r.assignment?.targets.map((t) => ({ ...t, mode: r.assignment.mode })) ??
         alternatives.get(r.id) ??
@@ -168,12 +183,12 @@ export function projectedAnnotations(pkg) {
       for (const t of assigned)
         targets.push({
           ...resolvedTarget(t, pkg.molecules),
-          resonance_id: r.id,
+          entity_id: r.id,
         });
       evidence.push({
-        resonance_id: r.id,
+        entity_id: r.id,
         label: r.label ?? r.id,
-        nucleus: r.nucleus,
+        kind: r.kind,
         axis: link.axis,
         mode:
           r.assignment?.mode ??

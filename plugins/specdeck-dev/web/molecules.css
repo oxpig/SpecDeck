@@ -402,3 +402,7 @@
 .molecular-scene .scheme-condition {
   font-size: calc(12px * var(--molecule-label-scale, 1));
 }
+
+.entity-evidence { margin-top: 0.65rem; }
+.entity-evidence summary { cursor: pointer; }
+.entity-evidence .molecule-evidence-link { display: block; margin-top: 0.4rem; text-align: left; }

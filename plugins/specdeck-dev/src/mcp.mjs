@@ -89,15 +89,16 @@ const target = z.object({
     .optional()
     .describe("Named atom group; use instead of atom_ids."),
 });
-const resonanceLink = z.object({
-  resonance_id: id,
+const entityLink = z.object({
+  entity_id: id,
   axis: z.enum(["x", "y", "z"]).optional(),
 });
-const resonance = z
+const entity = z
   .object({
     id,
     label: z.string().optional(),
-    nucleus: z.string().optional(),
+    kind: z.string().min(1).optional().describe("Open descriptive kind; no registration or kind-specific behaviour."),
+    properties: z.record(z.string(), z.unknown()).optional().describe("Descriptive JSON metadata, such as nucleus; does not select processing rules."),
     assignment: z
       .object({
         mode: z.enum(["exact", "collective", "ambiguous"]),
@@ -111,7 +112,7 @@ const assignmentAlternative = z
     id,
     label: z.string().optional(),
     alternatives: z
-      .array(z.array(z.object({ resonance_id: id, target })).min(1))
+      .array(z.array(z.object({ entity_id: id, target: target.describe("One candidate atom or atom set (atom_ids or group_id). All atoms in this target are assigned together within this possibility.") })).min(1))
       .min(2),
   })
   .passthrough();
@@ -142,7 +143,7 @@ const annotation = z
         "Optional diamond placement relative to the trace or explicit anchor coordinates; changes presentation only.",
       ),
     targets: z.array(target).min(1).optional(),
-    resonances: z.array(resonanceLink).optional(),
+    entities: z.array(entityLink).optional(),
   })
   .passthrough();
 const displayAxis = z
@@ -223,7 +224,7 @@ const report = z
     molecules: z.record(z.string(), molecule).optional(),
     views: z.array(view).optional(),
     annotations: z.array(annotation).optional(),
-    resonances: z.array(resonance).optional(),
+    entities: z.array(entity).optional(),
     assignment_alternatives: z.array(assignmentAlternative).optional(),
   })
   .passthrough();
@@ -361,7 +362,7 @@ const moleculePayload = z
   .strict();
 const evidencePayload = z
   .object({
-    resonances: z.array(resonance).optional(),
+    entities: z.array(entity).optional(),
     assignment_alternatives: z.array(assignmentAlternative).optional(),
     annotations: z.array(annotation).optional(),
   })
@@ -607,6 +608,7 @@ tool(
       .describe(
         "Default overview returns short tab records; other sections return their metadata.",
       ),
+    entity_ids: z.array(id).min(1).max(100).optional().describe("For section annotations only: observations linked to any of these existing entities, including unassigned ones; paginated with offset/limit."),
     ids: z
       .array(id)
       .min(1)
@@ -708,9 +710,9 @@ tool(
   { destructive: true, resultSchema: mutationResult },
 );
 tool(
-  "write_resonances",
-  "Record resonance evidence",
-  "Upsert authored resonances and optional paired assignment alternatives. Observations link with resonances:[{resonance_id,axis?}]. Assignment modes: exact (one atom), collective (all selected atoms contribute), ambiguous (one of the selected atoms). Paired alternatives explicitly enumerate one-to-one mappings for unresolved CH2 assignments. Include annotations for an atomic evidence update. No automatic equivalence, peak fitting or chemical-shift alignment rules.",
+  "write_entities",
+  "Link observations through shared entities",
+  "Create or revise shared identities when observations refer to the same underlying thing, including NMR resonances and tracked ions. Kinds are open text; entities can remain unassigned. Link with entities:[{entity_id,axis?}]. Include annotations and paired alternatives atomically; each alternative maps entities to non-overlapping atoms or atom groups, with all atoms in each group assigned together. Exact assigns one atom or one whole molecule; collective means all selected atoms contribute; ambiguous means one unresolved candidate atom. No scientific inference runs here.",
   {
     ...mutation,
     data_path: dataPath,
@@ -720,7 +722,7 @@ tool(
   },
   async (a) => {
     const payload = await readUpdate(a, evidencePayload);
-    requireValue(Object.keys(payload).length > 0, "Supply resonance evidence");
+    requireValue(Object.keys(payload).length > 0, "Supply entity evidence");
     return edit(a, payload);
   },
   { destructive: true, resultSchema: mutationResult },
@@ -787,7 +789,7 @@ tool(
       molecules: z.array(id).optional(),
       views: z.array(id).optional(),
       annotations: z.array(id).optional(),
-      resonances: z.array(id).optional(),
+      entities: z.array(id).optional(),
       assignment_alternatives: z.array(id).optional(),
     }),
   },
@@ -818,7 +820,7 @@ for (const [name, title] of Object.entries({
   contract: "Array and view contract",
   preparation: "Native preparation and external fallback",
   molecules: "SMILES/CXSMILES, groups and 3D",
-  evidence: "Resonances and molecular assignments",
+  evidence: "Entities and molecular assignments",
   integrals: "Integral overlay methods",
   "science-runtime": "External scientific runtime",
   mcp: "MCP workflow and examples",

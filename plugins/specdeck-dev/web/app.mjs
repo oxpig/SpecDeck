@@ -278,7 +278,7 @@ async function select(id, debug = false) {
   state.integralHits = [];
   $("annotationTooltip").hidden = true;
   state.pending = null;
-  clearSelection();
+  clearSelection({ preserveMolecularSelection: true });
   state.drag = null;
   document.body.classList.toggle(
     "molecular-view-active",
@@ -380,11 +380,81 @@ function commentActions(comment) {
 function syncInteraction() {
   molecules.setInteraction({ visible: state.visible, comment: state.comment, showLinks: $("showMoleculeLinks").checked, includeWarnings: $("includeWarningAnnotations").checked });
 }
-function clearSelection() {
+function clearSelection({ preserveMolecularSelection = false } = {}) {
   state.selected = null;
-  molecules.selectTargets([]);
+  if (!preserveMolecularSelection || !molecules.evidenceTargets.length)
+    molecules.selectTargets([]);
   setHover(null);
   $("annotationTooltip").hidden = true;
+}
+// Keep complete possibilities visible: a group is assigned together, not one atom from it.
+function appendAssignmentAlternatives(parent, entityId) {
+  const group = (state.session.assignment_alternatives ?? []).find(g =>
+    g.alternatives[0].some(pair => pair.entity_id === entityId));
+  if (!group) return;
+  const details = el("details", "entity-evidence");
+  details.append(el("summary", "molecule-evidence-mode",
+    (group.label ?? "Alternative assignments") + " · pairing unresolved"));
+  const options = el("ol", "molecule-evidence-mode");
+  for (const option of group.alternatives) {
+    const item = el("li");
+    for (const { entity_id, target } of option) {
+      const entity = state.session.entities.find(e => e.id === entity_id);
+      const molecule = state.session.molecules[target.molecule_id];
+      const named = molecule.groups?.[target.group_id];
+      const atoms = named?.atom_ids ?? target.atom_ids;
+      const label = named?.label ?? target.group_id ?? atoms.join(", ");
+      item.append(el("p", "molecule-evidence-mode",
+        (entity.label ?? entity_id) + " → " + (molecule.label ?? target.molecule_id) +
+        " · " + label + (atoms.length > 1 ? " (all " + atoms.length + " atoms together)" : "")));
+    }
+    options.append(item);
+  }
+  details.append(options);
+  parent.append(details);
+}
+// Expand on demand so a shared identity with many observations stays inexpensive.
+function appendEntityEvidence(parent, observation) {
+  for (const id of new Set((observation.entities ?? []).map(link => link.entity_id))) {
+    const entity = state.session.entities.find(e => e.id === id);
+    const evidence = observation.evidence.filter(e => e.entity_id === id);
+    const linked = state.session.annotations.filter(a => a.id !== observation.id &&
+      a.entities?.some(link => link.entity_id === id));
+    const section = el("details", "entity-evidence");
+    section.append(el("summary", "molecule-evidence-mode",
+      (entity.label ?? id) + " · " + evidence[0].mode +
+      (evidence.some(e => e.axis) ? " · " + evidence.map(e => e.axis).filter(Boolean).join(", ") : "") +
+      " · " + linked.length + " linked observation" + (linked.length === 1 ? "" : "s")));
+    let rendered = false;
+    section.ontoggle = () => {
+      if (!section.open || rendered) return;
+      rendered = true;
+      if (entity.kind) section.append(el("p", "molecule-evidence-mode", entity.kind));
+      for (const [key, value] of Object.entries(entity.properties ?? {}))
+        section.append(el("p", "molecule-evidence-mode", key + ": " +
+          (typeof value === "string" ? value : JSON.stringify(value))));
+      appendAssignmentAlternatives(section, id);
+      let offset = 0;
+      const more = el("button", "annotation-edit", "Show more");
+      const appendPage = () => {
+        more.remove();
+        for (const a of linked.slice(offset, offset + 20)) {
+          const label = state.session.views.find(v => v.series?.some(s => s.dataset_id === a.anchor.dataset_id))?.label ?? a.anchor.dataset_id;
+          const dataset = state.session.datasets.find(d => d.id === a.anchor.dataset_id);
+          const coordinates = Object.entries(a.anchor.coordinates).map(([axis, values]) =>
+            values.map(format).join("–") + (dataset.axes[axis].unit ? " " + dataset.axes[axis].unit : "")).join(", ");
+          const button = el("button", "molecule-evidence-link", label + " · " + coordinates);
+          button.onclick = () => showEvidence(a).catch(fail);
+          section.append(button);
+        }
+        offset += 20;
+        if (offset < linked.length) section.append(more);
+      };
+      more.onclick = appendPage;
+      appendPage();
+    };
+    parent.append(section);
+  }
 }
 function renderInspector() {
   syncInteraction();
@@ -457,7 +527,7 @@ function renderInspector() {
       coordinates,
       el("p", "human-comment-body", selected.text),
     );
-    if (selected.evidence?.length) detail.append(el('p','molecule-evidence-mode',selected.evidence.map(e=>e.label+' · '+e.mode+(e.axis?' · '+e.axis:'')).join('; ')));
+    if (selected.evidence?.length) appendEntityEvidence(detail, selected);
     if (selected.integral) {
       const result = state.integrals.get(selected.id);
       const measurements = el(

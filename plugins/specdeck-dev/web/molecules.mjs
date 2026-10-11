@@ -19,14 +19,14 @@ const svgElement = (tag, attrs) => {
 };
 export const isMolecularView = (view) =>
   ["molecules", "scheme"].includes(view?.kind);
+// Whole-molecule evidence matches a molecule selection, not every atom in it.
 export function matchesTargets(annotation, selected) {
   return (annotation.targets || []).some((t) =>
     selected.some(
       (s) =>
         s.molecule_id === t.molecule_id &&
         (!s.atom_ids ||
-          !t.atom_ids ||
-          s.atom_ids.some((id) => t.atom_ids.includes(id))),
+          s.atom_ids.some((id) => t.atom_ids?.includes(id))),
     ),
   );
 }
@@ -503,7 +503,8 @@ export function createMoleculeViewer({
     zoom: (factor) => stage?.zoom(factor),
     renderEvidence,
     get evidenceTargets() {
-      return evidenceTargets();
+      // Derived molecular highlights must not feed back into spectrum selection.
+      return linkedSelection ? [] : evidenceTargets();
     },
     get targets() {
       return targets;

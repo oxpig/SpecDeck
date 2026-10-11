@@ -644,7 +644,7 @@ test('molecule contracts expose view variants, preserve atomicity and report und
   assert.equal((await call(client,'inspect_report',{report_id:initial.report_id})).revision,revision);
 });
 
-test('MCP exposes persisted CX stereo, groups, file export and atomic resonance evidence', async t => {
+test('MCP exposes persisted CX stereo, groups, file export and atomic entity evidence', async t => {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-stereo-mcp-'));
   const {client}=await clientAt(plugin,{SPECDECK_LIBRARY_HOME:path.join(dir,'library')});
   t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
@@ -655,30 +655,30 @@ test('MCP exposes persisted CX stereo, groups, file export and atomic resonance 
   assert.equal(m.graph.stereo_groups[0].type,'or');
   const c=m.atoms.find(a=>a.hydrogens===3),ids=m.atoms.filter(a=>a.element==='H'&&a.bonded_to.includes(c.id)).map(a=>a.id);
   await update('update_molecules',{molecules:{product:{groups:{methyl:{atom_ids:ids}}}}});
-  await update('write_resonances',{resonances:[{id:'r1',assignment:{mode:'collective',targets:[{molecule_id:'product',group_id:'methyl'}]}}],annotations:[{
-    id:'multiplet',text:'Synthetic test methyl',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},resonances:[{resonance_id:'r1',axis:'x'}],
+  await update('write_entities',{entities:[{id:'r1',assignment:{mode:'collective',targets:[{molecule_id:'product',group_id:'methyl'}]}}],annotations:[{
+    id:'multiplet',text:'Synthetic test methyl',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},entities:[{entity_id:'r1',axis:'x'}],
   }]});
-  const inspected=await call(client,'inspect_report',{report_id:current.report_id,section:'resonances'});
+  const inspected=await call(client,'inspect_report',{report_id:current.report_id,section:'entities'});
   assert.equal(inspected.records[0].assignment.mode,'collective');
   const state=JSON.parse((await client.readResource({uri:`specdeck://reports/${current.report_id}/state`})).contents[0].text);
   assert.deepEqual(state.annotations[0].targets[0].atom_ids,ids);
   const output=path.join(dir,'molecule.json');
   const exported=await call(client,'inspect_molecule',{...args(),molecule_id:'product',export_path:output});
   assert.equal(exported.molecule,undefined);assert.equal(JSON.parse(await fs.readFile(output,'utf8')).molecule.graph.atoms.length,m.atoms.length);
-  await bad(client,'remove_records',{...args(),remove:{resonances:['r1']}},/unknown resonance/);
+  await bad(client,'remove_records',{...args(),remove:{entities:['r1']}},/unknown entity/);
   await bad(client,'update_molecules',{...args(),molecules:{product:{graph:m.graph}}},/Structural input/);
-  const doc=await client.readResource({uri:'specdeck://docs/evidence'});assert.match(doc.contents[0].text,/Paired CH2/);
-  await update('remove_records',{remove:{resonances:['r1'],annotations:['multiplet']}});
+  const doc=await client.readResource({uri:'specdeck://docs/evidence'});assert.match(doc.contents[0].text,/Alternative assignments/);
+  await update('remove_records',{remove:{entities:['r1'],annotations:['multiplet']}});
 });
 
-test('unlinked observations accept empty resonance lists through import and incremental MCP writes', async t => {
+test('unlinked observations accept empty entity lists through import and incremental MCP writes', async t => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sd-unlinked-'));
   const {client} = await clientAt(plugin, {SPECDECK_LIBRARY_HOME: path.join(dir, 'library')});
   t.after(async () => {await client.close(); await fs.rm(dir, {recursive: true, force: true});});
   const observation = {
     id: 'signal', text: 'Reviewed signal; assignment unresolved',
     anchor: {dataset_id: 'proton', kind: 'point', coordinates: {x: [2]}},
-    resonances: [],
+    entities: [],
   };
   const report = {...fixture, id: 'unlinked', annotations: [observation]};
   await call(client, 'validate_report', {report});
@@ -691,15 +691,15 @@ test('unlinked observations accept empty resonance lists through import and incr
   current = {...current, ...await call(client, 'write_annotations', {...args(), annotations: [observation]})};
   const file = path.join(dir, 'evidence.json');
   await fs.writeFile(file, JSON.stringify({
-    resonances: [{id: 'r1', nucleus: '1H'}],
+    entities: [{id: 'r1', properties: {nucleus: '1H'}}],
     annotations: [observation, {...observation, id: 'background'}],
   }));
-  current = {...current, ...await call(client, 'write_resonances', {...args(), data_path: file})};
-  const linked = {...observation, resonances: [{resonance_id: 'r1', axis: 'x'}]};
+  current = {...current, ...await call(client, 'write_entities', {...args(), data_path: file})};
+  const linked = {...observation, entities: [{entity_id: 'r1', axis: 'x'}]};
   current = {...current, ...await call(client, 'write_annotations', {...args(), annotations: [linked]})};
   rendered = await state();
   assert.equal(rendered.annotations.length, 2);
-  assert.equal(rendered.annotations.find(a => a.id === 'signal').evidence[0].resonance_id, 'r1');
+  assert.equal(rendered.annotations.find(a => a.id === 'signal').evidence[0].entity_id, 'r1');
   assert.equal(rendered.annotations.find(a => a.id === 'background').evidence, undefined);
   // Classification is revisable and survives both inline and file writes without losing evidence.
   for (const classification of ['unclassified', 'analyte', 'non-analyte']) {
@@ -709,7 +709,7 @@ test('unlinked observations accept empty resonance lists through import and incr
     rendered = await state();
     const signal = rendered.annotations.find(a=>a.id==='signal');
     assert.equal(signal.classification,classification);
-    assert.equal(signal.evidence[0].resonance_id,'r1');
+    assert.equal(signal.evidence[0].entity_id,'r1');
   }
   const beforeInvalid=current.revision;
   await bad(client,'write_annotations',{...args(),annotations:[{...linked,classification:'solvent'}]},/classification|Invalid/i);
@@ -718,7 +718,7 @@ test('unlinked observations accept empty resonance lists through import and incr
   assert.equal((await call(client,'inspect_report',{report_id:current.report_id})).revision,beforeInvalid);
   // An early linked claim can be corrected and unlinked under its original ID.
   const corrected = {
-    id: 'signal', text: 'Revised position; earlier resonance association withdrawn',
+    id: 'signal', text: 'Revised position; earlier entity association withdrawn',
     anchor: {...observation.anchor, coordinates: {x: [2.1]}},
     classification: 'non-analyte',
   };
@@ -733,10 +733,10 @@ test('unlinked observations accept empty resonance lists through import and incr
   // Empty does not mean malformed links are accepted, or partial updates saved.
   await bad(client, 'write_annotations', {...args(), annotations: [
     {...observation, text: 'This edit must not persist'},
-    {...observation, id: 'bad', resonances: [{resonance_id: 'missing', axis: 'x'}]},
-  ]}, /unknown resonance/);
+    {...observation, id: 'bad', entities: [{entity_id: 'missing', axis: 'x'}]},
+  ]}, /unknown entity/);
   assert.equal((await call(client, 'inspect_report', {report_id: current.report_id})).revision, current.revision);
-  await bad(client, 'validate_report', {report: {...report, annotations: [{...observation, resonances: null}]}}, /array/);
+  await bad(client, 'validate_report', {report: {...report, annotations: [{...observation, entities: null}]}}, /array/);
 });
 
 test('inspection counts separate observations and integrals across datasets and views', {timeout: 60000}, async t => {
@@ -839,4 +839,68 @@ test('packaged library browsing and thumbnails work without an installed science
   const preview=JSON.parse(result.contents[0].text);
   assert.equal(preview.label,'Water');
   assert.match(preview.svg,/<svg/);
+});
+
+test('shared entities support file transport, compact receipts and filtered cross-spectrum reads',async t=>{
+ const {client}=await clientAt(); const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-entity-mcp-'));
+ t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
+ const names=(await client.listTools()).tools.map(t=>t.name); assert.ok(names.includes('write_entities')); assert.ok(!names.includes('write_resonances'));
+ let current=await call(client,'open_report',{report:fixture});
+ const payload={entities:[{id:'unknown',kind:'unexpected feature',properties:{condition:'test'}}],annotations:[{id:'signal',text:'Unassigned signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},entities:[{entity_id:'unknown'}]}]};
+ payload.annotations.push({id:'unrelated',text:'Other signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1]}}});
+ const file=path.join(dir,'evidence.json'); await fs.writeFile(file,JSON.stringify(payload));
+ const receipt=await call(client,'write_entities',{report_id:current.report_id,expected_revision:current.revision,data_path:file});
+ assert.equal(receipt.counts.entities,1); assert.deepEqual(receipt.changes.entities.upserted_ids,['unknown']); assert.equal(receipt.annotations,undefined);
+ const page=await call(client,'inspect_report',{report_id:current.report_id,section:'annotations',entity_ids:['unknown'],limit:1});
+ assert.equal(page.total,1); assert.equal(page.records[0].id,'signal'); assert.equal(page.records[0].dataset_label,'Signed trace');
+ await bad(client,'inspect_report',{report_id:current.report_id,section:'annotations',entity_ids:['missing']},/existing entities/);
+ await bad(client,'write_entities',{report_id:current.report_id,expected_revision:current.revision,...payload},/Revision conflict/);
+ await bad(client,'remove_records',{report_id:current.report_id,expected_revision:receipt.revision,remove:{entities:['unknown']}},/unknown entity/);
+ const removed=await call(client,'remove_records',{report_id:current.report_id,expected_revision:receipt.revision,remove:{entities:['unknown'],annotations:['signal']}});
+ assert.equal(removed.counts.entities,0); assert.deepEqual(removed.changes.entities.removed_ids,['unknown']);
+});
+
+test('invalid evidence in a complete report file leaves the saved revision unchanged', async t => {
+  const {client} = await clientAt();
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sd-invalid-entity-'));
+  t.after(async () => {
+    await client.close();
+    await fs.rm(dir, {recursive:true, force:true});
+  });
+  const current = await call(client, 'open_report', {report:fixture});
+  const package_path = path.join(dir, 'report.json');
+  await fs.writeFile(package_path, JSON.stringify({
+    ...fixture, entities:[{id:'broken', assignment:false}],
+  }));
+  const response = await client.callTool({name:'publish_report', arguments:{
+    report_id:current.report_id, expected_revision:current.revision, package_path,
+  }});
+  assert.equal(response.isError, true);
+  const error = JSON.parse(response.content[0].text);
+  assert.equal(error.code, 'invalid_evidence');
+  assert.match(error.error, /assignment must be an object/);
+  assert.equal((await call(client, 'inspect_report', {report_id:current.report_id})).revision, current.revision);
+});
+
+test('MCP accepts paired atom groups from file and rejects overlap without mutation', async t => {
+  const {client} = await clientAt();
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sd-group-pair-'));
+  t.after(async () => {await client.close(); await fs.rm(dir,{recursive:true,force:true});});
+  const opened = await call(client,'open_report',{report:{...fixture,molecules:{dmf:{smiles:'CN(C)C=O'}}}});
+  const {molecule} = await call(client,'inspect_molecule',{report_id:opened.report_id,molecule_id:'dmf'});
+  const methyls = molecule.atoms.filter(a => a.element==='C' && a.hydrogens===3);
+  const groups = Object.fromEntries(methyls.map((c,i) => ['methyl-'+i,{atom_ids:molecule.atoms.filter(a => a.element==='H' && a.bonded_to.includes(c.id)).map(a=>a.id)}]));
+  const updated = await call(client,'update_molecules',{report_id:opened.report_id,expected_revision:opened.revision,molecules:{dmf:{groups}}});
+  const pair = (entity_id,group_id) => ({entity_id,target:{molecule_id:'dmf',group_id}});
+  const payload={entities:[{id:'a'},{id:'b'}],assignment_alternatives:[{id:'pair',alternatives:[
+    [pair('a','methyl-0'),pair('b','methyl-1')],[pair('a','methyl-1'),pair('b','methyl-0')],
+  ]}]};
+  const data_path=path.join(dir,'pair.json');await fs.writeFile(data_path,JSON.stringify(payload));
+  const saved=await call(client,'write_entities',{report_id:opened.report_id,expected_revision:updated.revision,data_path});
+  const read=await call(client,'inspect_report',{report_id:opened.report_id,section:'assignment_alternatives'});
+  assert.deepEqual(read.records,payload.assignment_alternatives);
+  payload.assignment_alternatives[0].alternatives[0][1].target.group_id='methyl-0';
+  await fs.writeFile(data_path,JSON.stringify(payload));
+  await bad(client,'write_entities',{report_id:opened.report_id,expected_revision:saved.revision,data_path},/overlapping atom sets/);
+  assert.equal((await call(client,'inspect_report',{report_id:opened.report_id})).revision,saved.revision);
 });
