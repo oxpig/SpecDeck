@@ -996,8 +996,8 @@ function drawNow() {
   if (state.visible) {
     const annotations = records();
     const emphasized = row => chatSelection.hasRecord(row.id) || row.id === state.selected || matchesTargets(row, molecules.evidenceTargets);
-    // Paint all selection regions first so none obscure the opaque marker cores.
-    for (const row of annotations.filter(emphasized)) {
+    // Integrals indicate selection through their curve, not a filled region.
+    for (const row of annotations.filter(row => !row.integral && emphasized(row))) {
       const dataset = state.loaded.find(d => d.id === row.anchor.dataset_id);
       drawAnnotationSelection(ctx,
         annotationSelectionShape(row.anchor, dataset?.kind === "grid", project, r),
