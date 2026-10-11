@@ -21,6 +21,7 @@ const result = await build({
   external: [
     "./viewer-client.mjs",
     "./package.mjs",
+    "./report-thumbnail.mjs",
     "./report-operations.mjs",
     "./preparation.mjs",
   ],
@@ -29,10 +30,11 @@ const result = await build({
   },
 });
 const browser = await build({write:false,absWorkingDir:rootPath,entryPoints:[product+'web/native-entry.mjs'],bundle:true,platform:'browser',loader:{'.png':'dataurl'},format:'esm',target:'es2022',minify:true,metafile:true,legalComments:'eof'});
+const libraryHTML = await fs.readFile(path.join(rootPath,product,'web/report-library.html'),'utf8');
 let html = await fs.readFile(path.join(rootPath, product, 'web/index.html'),'utf8');
 const css = (await Promise.all(['styles.css','viewer.css','molecules.css','native.css'].map(name=>fs.readFile(path.join(rootPath,product,'web',name),'utf8')))).join('\n');
 html=html.replace(/<link rel="stylesheet" href="[^"]+" \/>/g,'').replace('</head>','<style>'+css+'</style></head>')
-.replace('<body class="spectrum-view-active">',`<body class="spectrum-view-active"><div id="nativeError" role="alert" hidden></div><section id="nativeHome" hidden><h1>Your reports</h1><p id="nativeStatus" role="status">Connecting…</p><p id="emptyLibrary">Ask your agent to open experimental data in SpecDeck. Your saved reports will appear here.</p><div id="reportList"></div><button id="refreshLibrary" class="small-button">Refresh</button></section><dialog id="draftRecovery"><h2>Recover an unsent comment</h2><div id="draftList"></div><button id="skipDraft" class="small-button">Start a new comment</button></dialog>`)
+.replace('<body class="spectrum-view-active">',`<body class="spectrum-view-active"><div id="nativeError" role="alert" hidden></div>${libraryHTML}<dialog id="draftRecovery"><h2>Recover an unsent comment</h2><div id="draftList"></div><button id="skipDraft" class="small-button">Start a new comment</button></dialog>`)
 .replace('<div class="app-shell">','<div class="app-shell" hidden>')
 .replace('<script type="module" src="app.mjs"></script>',()=>'<script type="module">'+browser.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')+'</script>');
 const packages = new Set();

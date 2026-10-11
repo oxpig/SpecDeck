@@ -1,3 +1,4 @@
+import { createReportLibrary } from './report-library.mjs';
 import iconURL from '../assets/specdeck-icon.png';
 import { App, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps';
 import { configureTransport } from './transport.mjs';
@@ -35,39 +36,19 @@ function navigate(action) {
   selecting = selecting.catch(() => {}).then(action);
   return selecting;
 }
-function reportButton(report) {
-  const button = document.createElement('button');
-  button.className = 'report-card';
-  button.textContent = report.title;
-  button.onclick = () => void navigate(() => activate(report.report_id)).catch(fail);
-  return button;
-}
+const reportLibrary = createReportLibrary($('nativeHome'), {
+  list: args => transport.list(args),
+  organize: args => transport.organize(args),
+  thumbnail: id => transport.thumbnail(id),
+  open: id => navigate(() => activate(id)),
+  onError: fail,
+});
 async function showReports(result) {
-  const listing=result?.reports ? result : await transport.list();
   if (viewer) await transport.pause();
-  const container=$('reportList');container.replaceChildren();
-  for (const report of listing.reports) container.append(reportButton(report));
-  $('emptyLibrary').hidden=listing.reports.length>0;
   $('nativeError').hidden=true;
   $('nativeHome').hidden=false;
-  $('nativeStatus').textContent='Choose a saved report.';
   document.querySelector('.app-shell').hidden=true;
-  // Paged library, not an unbounded list of report summaries.
-  let offset=listing.reports.length;
-  if(offset<listing.total) {
-    const more=document.createElement('button');more.textContent='More reports';more.className='small-button';
-    more.onclick = async () => {
-      more.disabled = true;
-      try {
-        const next = await transport.list({offset, limit: 50});
-        for (const report of next.reports) container.insertBefore(reportButton(report), more);
-        offset += next.reports.length;
-        more.hidden = offset >= next.total;
-      } catch (error) { fail(error); }
-      finally { more.disabled = false; }
-    };
-    container.append(more);
-  }
+  await reportLibrary.show(result?.reports ? result : undefined);
 }
 async function activate(id) {
   $('nativeStatus').textContent='Opening report…';
@@ -109,7 +90,7 @@ async function openLibrary() {
     await navigate(async () => {
       await showReports();
       for (const button of buttons) button.disabled=false;
-      document.querySelector('#reportList button, #refreshLibrary').focus();
+      ($('librarySearch').hidden?$('toggleLibrarySearch'):$('reportSearch')).focus();
     });
   } catch(error) {fail(error);}
   finally {for (const button of buttons) button.disabled=false;}

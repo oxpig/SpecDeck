@@ -197,7 +197,9 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
       const failure = results.find(result => result.status === 'rejected');
       if (failure) throw failure.reason;
     },
+    thumbnail: async id => JSON.parse((await resource(`specdeck://reports/${id}/thumbnail`)).text),
     list: args => tool('list_reports',args || {}),
+    organize: args => tool('viewer_library',args),
   };
   return transport;
 }

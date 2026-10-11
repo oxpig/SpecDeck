@@ -1,0 +1,21 @@
+// Old reports are indexed off the MCP event loop; no report data is changed.
+import fs from 'node:fs/promises';
+import path from 'node:path';
+const filename=process.argv[2];
+import {loadDocument} from './package.mjs';
+import {thumbnailSpec} from './report-thumbnail.mjs';
+try {
+  const doc=JSON.parse(await fs.readFile(filename,'utf8'));
+  const molecule=Object.entries(doc.molecules??{})[0];
+  const view=doc.views?.find(v=>v.series?.length);
+  const dataset=doc.datasets?.find(d=>d.id===view?.series[0].dataset_id);
+  // Only the pictured molecule/dataset is decoded. Old annotation validation
+  // and unrelated missing sources must not prevent a library thumbnail.
+  const minimal={format:'specdeck-viewer-v1',id:doc.id,title:doc.title,sources:doc.sources??[],
+    molecules:molecule?Object.fromEntries([molecule]):{},datasets:!molecule&&dataset?[dataset]:[],
+    views:!molecule&&dataset?[{id:view.id,label:view.label,kind:view.kind,x:view.x,y:view.y,series:[{dataset_id:dataset.id}]}]:[]};
+  const pkg=await loadDocument(minimal,{base:path.dirname(filename)});
+  const spec=thumbnailSpec(pkg);
+  process.send({key:spec.key,preview:spec.create()});
+} catch(error) {process.send({error:error.message});}
+process.disconnect();

@@ -50,6 +50,21 @@ export function registerNativeUI(server) {
   server.registerResource('report-array', new ResourceTemplate('specdeck://reports/{report_id}/arrays/{dataset_id}/{axis}/{revision}/{offset}/{count}', {list: undefined}),
     {mimeType: 'application/octet-stream'}, async (uri, v) => ({contents: [{uri: uri.href, mimeType: 'application/octet-stream',
       blob: (await library.array(v.report_id, v.dataset_id, v.axis, v.revision, Number(v.offset), Number(v.count))).toString('base64')}]}));
+  server.registerResource('report-thumbnail', new ResourceTemplate('specdeck://reports/{report_id}/thumbnail', {list:undefined}),
+    {mimeType:'application/json'}, async (uri, v) => ({contents:[{uri:uri.href,mimeType:'application/json',text:JSON.stringify(await library.thumbnail(v.report_id))}]}));
+  server.registerTool('viewer_library', {
+    title: 'Organize saved reports', description: 'Rename, file or move reports to recoverable Trash. Folder removal keeps its reports. Originals and report contents are retained when trashed.',
+    inputSchema: z.discriminatedUnion('action', [
+      z.object({action:z.literal('rename_report'),report_id:reportId,expected_revision:z.string(),name:z.string().trim().min(1).max(200)}),
+      z.object({action:z.literal('move_report'),report_id:reportId,folder_id:z.string().uuid().nullable()}),
+      z.object({action:z.literal('trash_report'),report_id:reportId}),
+      z.object({action:z.literal('restore_report'),report_id:reportId}),
+      z.object({action:z.literal('create_folder'),name:z.string().trim().min(1).max(200)}),
+      z.object({action:z.literal('rename_folder'),folder_id:z.string().uuid(),name:z.string().trim().min(1).max(200)}),
+      z.object({action:z.literal('delete_folder'),folder_id:z.string().uuid()}),
+    ]),
+    _meta:{ui:{visibility:['app']}}, annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:false},
+  }, safe(value => library.organize(value)));
   server.registerTool('viewer_comment', {
     title: 'Save human comment', description: 'Human interface comment operation; separate from agent observations.',
     inputSchema: {report_id: reportId, action: z.enum(['create','update','delete']), comment_id: z.string().optional(), revision: z.string(), anchor: z.record(z.string(),z.unknown()).optional(), text: z.string().max(20000).optional()},

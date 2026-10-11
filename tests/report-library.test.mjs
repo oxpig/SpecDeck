@@ -1,0 +1,165 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { ReportLibrary } from '../plugins/specdeck-dev/src/report-library.mjs';
+import { diamondTier } from '../plugins/specdeck-dev/web/report-library.mjs';
+
+const dataset = {id:'a',kind:'trace',source_ids:[],axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Intensity',unit:null}},data:{x:[1,2,3],y:[0,2,0]}};
+const point = {id:'peak',text:'Visible signal',anchor:{dataset_id:'a',kind:'point',coordinates:{x:[2]}}};
+const integral = {id:'area',text:'Area',anchor:{dataset_id:'a',kind:'region',coordinates:{x:[1,3]}},integral:{mode:'computed',baseline:{kind:'none'}}};
+const doc = {format:'specdeck-viewer-v1',id:'first',title:'First sample',datasets:[dataset],views:[{id:'a',kind:'line',label:'¹H NMR',series:[{dataset_id:'a'}]}],annotations:[point,integral]};
+
+test('library totals count saved records, not views, integrals, edits or comments', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(),'sd-catalogue-'));
+  t.after(() => fs.rm(root,{recursive:true,force:true}));
+  const lib = new ReportLibrary(root), other = new ReportLibrary(root);
+  assert.deepEqual(await lib.list(), {reports:[],total:0,statistics:{reports:0,spectra:0,observations:0,molecules:0},folders:[],trash_count:0});
+  let ref = await lib.open({report:{...doc,views:[...doc.views,{...doc.views[0],id:'zoom'}]}});
+  let listing = await lib.list();
+  assert.deepEqual(listing.statistics,{reports:1,spectra:1,observations:1,molecules:0});
+  assert.deepEqual(listing.reports[0].experiments,['¹H NMR']);
+  const time = listing.reports[0].updated_at;
+  await lib.open({report:doc});
+  assert.equal((await lib.list()).reports[0].updated_at,time);
+  await lib.comment(ref.report_id,{action:'create',revision:ref.revision,anchor:point.anchor,text:'Human question'});
+  assert.deepEqual((await lib.list()).statistics,listing.statistics);
+  const receipt = await other.mutate(ref.report_id,{base_revision:ref.revision,edit:{annotations:[{...point,text:'Updated',classification:'non-analyte'},{...point,id:'new'}]}});
+  assert.equal((await lib.list()).statistics.observations,2); // Refresh a cached row after another process edits it.
+  await other.mutate(ref.report_id,{base_revision:receipt.revision,edit:{remove:{annotations:['new']}}});
+  assert.equal((await lib.list()).statistics.observations,1);
+  await fs.rm(path.join(root,ref.report_id),{recursive:true});
+  assert.equal((await lib.list()).statistics.reports,0);
+});
+
+test('search and pagination cover the whole library; totals remain unfiltered and sorting is by modification', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(),'sd-catalogue-search-'));
+  t.after(() => fs.rm(root,{recursive:true,force:true}));
+  const lib = new ReportLibrary(root);
+  const first = await lib.open({report:doc});
+  const second = await lib.open({report:{...doc,id:'second',title:'Geraniol',views:[{...doc.views[0],label:'IR film'}]}});
+  await fs.utimes(path.join(root,first.report_id,'current.json'),new Date('2020-01-01'),new Date('2020-01-01'));
+  let listing = await lib.list({limit:1});
+  assert.equal(listing.reports[0].report_id,second.report_id);
+  assert.equal(listing.total,2);
+  assert.equal((await lib.list({sort:'oldest'})).reports[0].report_id,first.report_id);
+  assert.equal((await lib.list({sort:'title'})).reports[0].report_id,first.report_id);
+  assert.equal((await lib.list({offset:1,limit:1})).reports[0].report_id,first.report_id);
+  listing = await lib.list({query:' ir FILM '});
+  assert.equal(listing.total,1);
+  assert.equal(listing.statistics.reports,2);
+  assert.equal((await lib.list({query:'1H NMR'})).total,1);
+  assert.equal((await lib.list({query:'absent'})).total,0);
+  assert.equal((await lib.list({query:'GERANIOL'})).reports[0].title,'Geraniol');
+  await assert.rejects(lib.list({query:'a'.repeat(257)}),/search/);
+  // Catalogue reads metadata directly, without resolving missing binary files or molecular coordinates.
+  const filename = path.join(root,first.report_id,'current.json');
+  const saved = JSON.parse(await fs.readFile(filename,'utf8'));
+  saved.molecules = {water:{smiles:'O'},other:{smiles:'O'}};
+  saved.datasets[0].data.y = {path:'/does/not/exist.bin'};
+  await fs.writeFile(filename,JSON.stringify(saved));
+  assert.equal((await lib.list()).statistics.molecules,2);
+});
+
+test('diamond progression changes only at the saved observation thresholds', () => {
+  assert.equal(diamondTier(0),1);
+  assert.equal(diamondTier(99),1);
+  assert.equal(diamondTier(100),2);
+  assert.equal(diamondTier(999),2);
+  assert.equal(diamondTier(1000),2);
+  assert.equal(diamondTier(99999),2);
+  assert.equal(diamondTier(100000),3);
+  assert.equal(diamondTier(999999),3);
+  assert.equal(diamondTier(1000000),4);
+});
+
+test('folders, report names and recoverable Trash preserve report data', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(),'sd-organize-'));
+  t.after(() => fs.rm(root,{recursive:true,force:true}));
+  const lib = new ReportLibrary(root), other = new ReportLibrary(root);
+  const ref = await lib.open({report:doc});
+  const filename=path.join(root,ref.report_id,'current.json');
+  const original=await fs.readFile(filename,'utf8');
+  const [a,b]=await Promise.all([
+    lib.organize({action:'create_folder',name:'Project A'}),
+    other.organize({action:'create_folder',name:'Project B'})
+  ]);
+  assert.equal((await lib.list()).folders.length,2);
+  await assert.rejects(lib.organize({action:'create_folder',name:'project a'}),/already exists/);
+  await lib.organize({action:'move_report',report_id:ref.report_id,folder_id:a.folder_id});
+  assert.equal((await lib.list({folder:a.folder_id})).total,1);
+  assert.equal((await lib.list({folder:'unfiled'})).total,0);
+  await lib.organize({action:'rename_folder',folder_id:a.folder_id,name:'Chemistry'});
+  assert.equal((await other.list()).folders[0].name,'Chemistry');
+  await lib.organize({action:'trash_report',report_id:ref.report_id});
+  assert.equal((await lib.list()).total,0);
+  assert.equal((await lib.list()).statistics.observations,0);
+  assert.equal((await lib.list({folder:'trash'})).total,1);
+  assert.equal(await fs.readFile(filename,'utf8'),original);
+  await assert.rejects(lib.organize({action:'move_report',report_id:ref.report_id,folder_id:b.folder_id}),/Restore/);
+  await lib.organize({action:'restore_report',report_id:ref.report_id});
+  assert.equal((await lib.list({folder:a.folder_id})).total,1);
+  await lib.organize({action:'delete_folder',folder_id:a.folder_id});
+  assert.equal((await lib.list({folder:'unfiled'})).total,1);
+  await lib.organize({action:'rename_report',report_id:ref.report_id,expected_revision:ref.revision,name:'Renamed sample'});
+  assert.equal((await other.list()).reports[0].title,'Renamed sample');
+  const renamed=JSON.parse(await fs.readFile(filename,'utf8'));
+  assert.deepEqual(renamed.datasets,JSON.parse(original).datasets);
+  assert.deepEqual(renamed.annotations,JSON.parse(original).annotations);
+  await assert.rejects(lib.organize({action:'rename_report',report_id:ref.report_id,expected_revision:ref.revision,name:'Stale edit'}),/revision/i);
+  await assert.rejects(lib.list({folder:a.folder_id}),/Unknown folder/);
+  await assert.rejects(lib.organize({action:'create_folder',name:' '}),/Name/);
+});
+
+test('saved previews survive restarts without reading spectrum data and follow molecule edits', async t => {
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-thumbnail-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const lib=new ReportLibrary(root);
+  const ref=await lib.open({report:{...doc,molecules:{example:{smiles:'CCO',label:'Ethanol'}}}});
+  const fresh=new ReportLibrary(root);
+  const preview=await fresh.thumbnail(ref.report_id);
+  assert.equal(preview.label,'Ethanol');
+  assert.match(preview.svg,/<svg/);
+  const filename=path.join(root,ref.report_id,'current.json');
+  const original=await fs.readFile(filename,'utf8');
+  // The decorative resource reads only its cache, even if report data cannot load.
+  await fs.writeFile(filename,'temporarily unreadable spectral data');
+  assert.deepEqual(await fresh.thumbnail(ref.report_id),preview);
+  await fs.writeFile(filename,original);
+  const changed=await lib.mutate(ref.report_id,{base_revision:ref.revision,edit:{remove:{molecules:['example']},molecules:{acid:{smiles:'CC(=O)O',label:'Acetic acid'}}}});
+  assert.equal((await fresh.thumbnail(ref.report_id)).label,'Acetic acid');
+  assert.notEqual((await fresh.thumbnail(ref.report_id)).svg,preview.svg);
+  await lib.mutate(ref.report_id,{base_revision:changed.revision,edit:{remove:{molecules:['acid']}}});
+  assert.equal((await fresh.thumbnail(ref.report_id)).kind,'spectrum');
+  const thumbnailFile=path.join(root,ref.report_id,'thumbnail.json');
+  const before=(await fs.stat(thumbnailFile)).mtimeMs;
+  const info=JSON.parse(await fs.readFile(path.join(root,ref.report_id,'info.json'),'utf8'));
+  await lib.organize({action:'rename_report',report_id:ref.report_id,expected_revision:info.revision,name:'Renamed report'});
+  assert.equal((await fs.stat(thumbnailFile)).mtimeMs,before);
+  await fs.rm(thumbnailFile);
+  const [a,b]=await Promise.all([fresh.thumbnail(ref.report_id),fresh.thumbnail(ref.report_id)]);
+  assert.deepEqual(a,b);
+  assert.equal(a.kind,'spectrum');
+  assert.match(a.svg,/<svg/);
+  assert.equal(fresh.thumbnailJobs.size,0);
+});
+
+test('background previews ignore unrelated annotations and do not overwrite report data', async t => {
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-background-preview-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const lib=new ReportLibrary(root);
+  const ref=await lib.open({report:{...doc,molecules:{ethanol:{smiles:'CCO',label:'Ethanol'}}}});
+  const filename=path.join(root,ref.report_id,'current.json');
+  const old=JSON.parse(await fs.readFile(filename,'utf8'));
+  old.annotations[0].marker={invalid_old_display_field:true};
+  old.datasets[0].data.y={file:'missing.bin',dtype:'float64-le',length:3};
+  const original=JSON.stringify(old);
+  await fs.writeFile(filename,original);
+  await fs.rm(path.join(root,ref.report_id,'thumbnail.json'));
+  const preview=await lib.thumbnail(ref.report_id);
+  assert.equal(preview.kind,'molecule');
+  assert.equal(preview.label,'Ethanol');
+  assert.equal(await fs.readFile(filename,'utf8'),original);
+  assert.ok(Buffer.byteLength(preview.svg)<64000);
+});

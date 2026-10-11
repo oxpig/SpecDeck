@@ -805,3 +805,38 @@ test('inspection counts separate observations and integrals across datasets and 
   current = {...current, ...await call(client, 'remove_records', {...args(), remove: {annotations: ['area', 'peak']}})};
   assert.deepEqual(pair((await inspect({ids: ['overlay']})).records[0]), [0, 0]);
 });
+
+test('native library controls organize reports through MCP and keep deletion recoverable', async t => {
+  const {client}=await clientAt();
+  t.after(()=>client.close());
+  const tool=(await client.listTools()).tools.find(tool=>tool.name==='viewer_library');
+  assert.deepEqual(tool._meta.ui.visibility,['app']);
+  const report=await call(client,'open_report',{report:fixture});
+  const folder=await call(client,'viewer_library',{action:'create_folder',name:'Project'});
+  await call(client,'viewer_library',{action:'move_report',report_id:report.report_id,folder_id:folder.folder_id});
+  assert.equal((await call(client,'list_reports',{folder:folder.folder_id})).total,1);
+  await call(client,'viewer_library',{action:'rename_report',report_id:report.report_id,expected_revision:report.revision,name:'Updated title'});
+  assert.equal((await call(client,'list_reports',{})).reports[0].title,'Updated title');
+  await call(client,'viewer_library',{action:'trash_report',report_id:report.report_id});
+  assert.equal((await call(client,'list_reports',{})).total,0);
+  assert.equal((await call(client,'list_reports',{folder:'trash'})).total,1);
+  await call(client,'viewer_library',{action:'restore_report',report_id:report.report_id});
+  assert.equal((await call(client,'list_reports',{})).statistics.spectra,1);
+});
+
+test('packaged library browsing and thumbnails work without an installed science runtime', async t => {
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-saved-preview-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const env={SPECDECK_LIBRARY_HOME:path.join(root,'library')};
+  const first=await clientAt(plugin,env);
+  let ref;
+  try {ref=await call(first.client,'open_report',{report:{...fixture,molecules:{water:{smiles:'O',label:'Water'}}}});}
+  finally {await first.client.close();}
+  const {client}=await clientAt(plugin,{...env,SPECDECK_SCIENCE_HOME:path.join(root,'absent-runtime')});
+  t.after(()=>client.close());
+  assert.equal((await call(client,'list_reports',{})).reports[0].has_thumbnail,true);
+  const result=await client.readResource({uri:'specdeck://reports/'+ref.report_id+'/thumbnail'});
+  const preview=JSON.parse(result.contents[0].text);
+  assert.equal(preview.label,'Water');
+  assert.match(preview.svg,/<svg/);
+});

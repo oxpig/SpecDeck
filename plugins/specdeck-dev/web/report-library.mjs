@@ -1,0 +1,195 @@
+const number = value => value.toLocaleString();
+export function diamondTier(count) { return count >= 1000000 ? 4 : count >= 100000 ? 3 : count >= 100 ? 2 : 1; }
+
+export function createReportLibrary(root, {list, open, organize, thumbnail, onError}) {
+  const $ = selector => root.querySelector(selector);
+  const el = (tag, className, text) => {
+    const node=root.ownerDocument.createElement(tag);node.className=className;
+    if(text !== undefined)node.textContent=text;
+    return node;
+  };
+  const search=$('#reportSearch'), more=$('#moreReports'), container=$('#reportList');
+  const folder=$('#reportFolder'), sort=$('#reportSort'), dialog=$('#libraryDialog');
+  let generation=0, offset=0, timer, folders=[], submission, saving=false;
+  const query=()=>({query:search.value.trim(),folder:folder.value,sort:sort.value});
+  const options=(select, values, value)=>{
+    select.replaceChildren(...values.map(([id,name])=>{const option=el('option','',name);option.value=id;return option;}));
+    select.value=value;
+  };
+  function edit({title,message='',name,move,confirm='Save',submit}) {
+    for(const menu of root.querySelectorAll('details[open]')) menu.open=false;
+    $('#libraryDialogTitle').textContent=title;$('#libraryDialogMessage').textContent=message;
+    $('#libraryNameLabel').hidden=name===undefined;$('#libraryMoveLabel').hidden=move===undefined;
+    $('#libraryName').value=name??'';$('#libraryName').required=name!==undefined;
+    options($('#libraryMove'),[['','Unfiled'],...folders.map(f=>[f.id,f.name])],move??'');
+    $('#libraryConfirm').textContent=confirm;$('#libraryDialogError').hidden=true;
+    submission=submit;dialog.showModal();
+    (name!==undefined?$('#libraryName'):move!==undefined?$('#libraryMove'):$('#libraryCancel')).focus();
+    if(name!==undefined)$('#libraryName').select();
+  }
+  $('#libraryCancel').onclick=()=>dialog.close();
+  dialog.oncancel=event=>{if(saving)event.preventDefault();};
+  $('#libraryForm').onsubmit=async event=>{
+    event.preventDefault();if(saving)return;saving=true;
+    for(const button of dialog.querySelectorAll('button'))button.disabled=true;
+    try {await submission();dialog.close();await show();}
+    catch(error){if(dialog.open){$('#libraryDialogError').textContent=error.message;$('#libraryDialogError').hidden=false;}else onError(error);}
+    finally {saving=false;for(const button of dialog.querySelectorAll('button'))button.disabled=false;}
+  };
+  function actionMenu(report) {
+    const details=el('details','library-menu'), summary=el('summary','','···'), menu=el('div','');
+    summary.setAttribute('aria-label',`Options for ${report.title}`);details.append(summary,menu);
+    details.ontoggle=()=>{if(details.open)for(const other of root.querySelectorAll('details[open]'))if(other!==details)other.open=false;};
+    const action=(label,handler,danger=false)=>{const b=el('button','',label);b.type='button';if(danger)b.dataset.danger='';b.onclick=handler;menu.append(b);};
+    if(report.deleted_at) {
+      action('Restore report',()=>edit({title:'Restore report?',message:report.title,confirm:'Restore',submit:()=>organize({action:'restore_report',report_id:report.report_id})}));
+    } else {
+      action('Rename',()=>edit({title:'Rename report',name:report.title,submit:()=>organize({action:'rename_report',report_id:report.report_id,expected_revision:report.revision,name:$('#libraryName').value.trim()})}));
+      action('Move to folder',()=>edit({title:'Move report',message:report.title,move:report.folder_id??'',confirm:'Move',submit:()=>organize({action:'move_report',report_id:report.report_id,folder_id:$('#libraryMove').value||null})}));
+      action('Move to Trash',()=>edit({title:'Move to Trash?',message:`“${report.title}” will leave your library. You can restore it from Trash; the report and original data are kept.`,confirm:'Move to Trash',submit:()=>organize({action:'trash_report',report_id:report.report_id})}),true);
+    }
+    return details;
+  }
+  // Decorative previews are fetched only for visible rows, two at a time.
+  // A failed preview never prevents opening or organising a report.
+  const previews = new WeakMap(), queue = [], previewCache = new Map();
+  let loadingPreviews = 0;
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) if (entry.isIntersecting) {
+      observer.unobserve(entry.target);
+      queue.push(entry.target);
+    }
+    loadPreviews();
+  }, {root, rootMargin:'0px'});
+  function loadPreviews() {
+    while (loadingPreviews < 2 && queue.length) {
+      const img = queue.shift();
+      if (!img.isConnected) continue;
+      loadingPreviews++;
+      const report = previews.get(img);
+      Promise.resolve().then(() => {
+        const key = report.report_id + ':' + report.revision;
+        if (!previewCache.has(key)) {
+          const pending = thumbnail(report.report_id);
+          previewCache.set(key, pending);
+          pending.catch(() => previewCache.delete(key));
+          if (previewCache.size > 100) previewCache.delete(previewCache.keys().next().value);
+        }
+        return previewCache.get(key);
+      }).then(value => {
+        if (!img.isConnected) return;
+        if (!value) return;
+        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(value.svg);
+        img.title = 'Preview: ' + value.label;
+        img.style.visibility = 'visible';
+      }).catch(() => {}).finally(() => {loadingPreviews--;loadPreviews();});
+    }
+  }
+  // Keep intrinsic label widths measurable, even when hidden. Only the row's
+  // available width triggers layout; scrolling and previews do not refit labels.
+  const titleRows = new WeakMap();
+  const titleObserver = new ResizeObserver(entries => {
+    const layouts = entries.map(({target,contentRect}) => {
+      const state = titleRows.get(target);
+      if (!state || contentRect.width <= 0) return null;
+      const widths = state.labels.map(label => label.scrollWidth);
+      state.badgeWidth ??= state.more.scrollWidth;
+      const gap = 6, width = contentRect.width;
+      let visible = widths.length, firstWidth = null;
+      if (widths.reduce((sum,w) => sum+w,0) + gap*(widths.length-1) > width) {
+        const available = Math.max(0,width-state.badgeWidth-gap);
+        let used = 0;visible = 0;
+        for (const w of widths) {
+          const next = used + (visible ? gap : 0) + w;
+          if (next > available) break;
+          used = next;visible++;
+        }
+        if (!visible && available > 0) {visible=1;firstWidth=available;}
+      }
+      return {state,visible,firstWidth};
+    });
+    for (const layout of layouts) if (layout) {
+      const {state,visible,firstWidth} = layout;
+      state.labels.forEach((label,i) => {
+        label.style.visibility = i < visible ? 'visible' : 'hidden';
+        if (!i) label.style.maxWidth = firstWidth === null ? '' : firstWidth+'px';
+      });
+      const remaining = state.labels.length-visible;
+      state.more.textContent = '+'+remaining;
+      state.more.style.visibility = remaining ? 'visible' : 'hidden';
+      state.more.title = state.labels.slice(visible).map(label => label.textContent).join(' · ');
+      state.more.setAttribute('aria-label',remaining+' more spectra: '+state.more.title);
+    }
+  });
+  function spectrumTitles(titles) {
+    const row = el('span','library-spectra'), track = el('span','library-spectra-track');
+    const labels = titles.map(title => el('span','library-spectrum-title',title));
+    const more = el('span','library-spectra-more','+'+titles.length);
+    row.title = titles.join(' · ');
+    track.append(...labels);row.append(track,more);
+    titleRows.set(row,{labels,more});titleObserver.observe(row);
+    return row;
+  }
+  function row(report) {
+    const row=el('div','library-row'), button=el('button','library-open'), text=el('span','library-row-text');button.type='button';
+    text.append(el('span','library-row-title',report.title));button.title=report.title;
+    const c=report.counts;
+    const counts=el('span','library-row-counts');
+    for (const [value,label] of [[c.spectra,c.spectra===1?'spectrum':'spectra'],[c.observations,c.observations===1?'observation':'observations'],[c.molecules,c.molecules===1?'molecule':'molecules']]) {
+      counts.append(el('span','',number(value)+' '+label));
+    }
+    text.append(counts);
+    if (report.experiments.length) text.append(spectrumTitles(report.experiments));
+    const date=new Date(report.updated_at),time=el('time','library-row-date',new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short',...(date.getFullYear()!==new Date().getFullYear()?{year:'numeric'}:{})}).format(date));
+    time.dateTime=report.updated_at;time.title=`Updated ${date.toLocaleString()}`;
+    if(thumbnail) {
+      const img=el('img','library-thumbnail');img.alt='';img.setAttribute('aria-hidden','true');img.style.visibility='hidden';
+      previews.set(img,report);button.append(img);observer.observe(img);
+    }
+    button.append(text,time);row.append(button,actionMenu(report));
+    button.onclick=async()=>{button.disabled=true;try{await open(report.report_id);}catch(e){onError(e);}finally{button.disabled=false;}};
+    return row;
+  }
+  function render(result,append=false) {
+    if(!append){titleObserver.disconnect();observer.disconnect();queue.length=0;container.replaceChildren();offset=0;}
+    for(const report of result.reports)container.append(row(report));offset+=result.reports.length;
+    const stats=$('#libraryStatistics');
+    for(const [key,label] of [['reports','reports'],['spectra','spectra'],['observations','observations'],['molecules','molecules']])stats.querySelector(`[data-stat-count="${key}"]`).textContent=`${number(result.statistics[key])} ${label}`;
+    stats.title='Totals across saved reports, excluding Trash. Observations exclude integrals and human comments. Molecules are records, not unique structures.';
+    const diamond=$('#libraryDiamond');diamond.dataset.tier=diamondTier(result.statistics.observations);
+    diamond.title=`${number(result.statistics.observations)} saved observations`;diamond.setAttribute('aria-label',diamond.title);
+    folders=result.folders;
+    const selected=folder.value;
+    options(folder,[['all','All reports'],['unfiled','Unfiled'],...folders.map(f=>[f.id,`${f.name} (${f.count})`]),['trash',`Trash (${result.trash_count})`]],selected);
+    $('#folderActions').hidden=!folders.some(f=>f.id===folder.value);
+    more.hidden=offset>=result.total;
+    $('#emptyLibrary').hidden=result.statistics.reports>0 || folder.value==='trash';
+    $('#nativeStatus').textContent=result.total?(search.value.trim()?`${number(result.total)} ${result.total===1?'report':'reports'} found`:'')
+      :search.value.trim()?'No matching reports.':folder.value==='trash'?'Trash is empty.':folder.value==='all'?'Your library is ready.':'No reports in this folder.';
+  }
+  async function show(initial) {
+    clearTimeout(timer);const request=++generation;more.hidden=true;root.setAttribute('aria-busy','true');
+    try{const result=initial&&!search.value.trim()&&folder.value==='all'&&sort.value==='updated'?initial:await list({...query(),limit:50});if(request===generation)render(result);}
+    finally{if(request===generation)root.removeAttribute('aria-busy');}
+  }
+  const searchPanel=$('#librarySearch'), searchToggle=$('#toggleLibrarySearch');
+  function toggleSearch() {
+    const expanded=searchPanel.hidden;
+    searchPanel.hidden=!expanded;searchToggle.setAttribute('aria-expanded',String(expanded));
+    if(expanded) search.focus();
+    else {
+      searchToggle.focus();
+      if(search.value){search.value='';void show().catch(onError);}
+    }
+  }
+  searchToggle.onclick=toggleSearch;
+  search.onkeydown=event=>{if(event.key==='Escape'){event.preventDefault();toggleSearch();}};
+  search.oninput=()=>{generation++;clearTimeout(timer);more.hidden=true;timer=setTimeout(()=>void show().catch(onError),180);};
+  folder.onchange=sort.onchange=()=>void show().catch(onError);
+  more.onclick=async()=>{const request=generation;more.disabled=true;try{const result=await list({...query(),offset,limit:50});if(request===generation)render(result,true);}catch(e){onError(e);}finally{more.disabled=false;}};
+  $('#newFolder').onclick=()=>edit({title:'New folder',name:'',confirm:'Create',submit:async()=>{const result=await organize({action:'create_folder',name:$('#libraryName').value.trim()});options(folder,[[result.folder_id,$('#libraryName').value]],result.folder_id);}});
+  $('#renameFolder').onclick=()=>edit({title:'Rename folder',name:folders.find(f=>f.id===folder.value)?.name??'',submit:()=>organize({action:'rename_folder',folder_id:folder.value,name:$('#libraryName').value.trim()})});
+  $('#deleteFolder').onclick=()=>edit({title:'Remove folder?',message:'The reports will be kept in Unfiled.',confirm:'Remove folder',submit:async()=>{await organize({action:'delete_folder',folder_id:folder.value});folder.value='unfiled';}});
+  root.addEventListener('click',event=>{for(const menu of root.querySelectorAll('details[open]'))if(!menu.contains(event.target))menu.open=false;});
+  return {show};
+}
