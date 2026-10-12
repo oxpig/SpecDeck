@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node scripts/test.mjs",
     "build:mcp": "node scripts/build-mcp.mjs",
-    "check:package": "node scripts/build-mcp.mjs --check"
+    "check:package": "node scripts/build-mcp.mjs --check",
+    "package:claude": "node scripts/package-claude.mjs"
   },
   "engines": {
     "node": ">=20"

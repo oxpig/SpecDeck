@@ -13,6 +13,7 @@ Install from the configured marketplace and enable its `specdeck2` MCP server.
 Node 20+ is required. The official MCP SDK is bundled: installed users do not
 run npm. The portable entry points are `plugin.json` and `mcp.json`; Codex
 presentation metadata is also retained in `.codex-plugin/plugin.json`.
+For Claude Code and the Desktop MCPB bundle, see [Claude integration](docs/claude-integration.md).
 
 Use `prepare_spectra` for exact supported datasets, or prepare a report externally, then call `open_report` with its absolute `package_path`. A compatible host renders the embedded viewer. Inline molecular-only reports
 are also supported. `inspect_report` returns a revision for subsequent updates.
@@ -65,8 +66,8 @@ node --check plugins/specdeck-dev/web/app.mjs
 ```
 
 Edit plugin identity, version and presentation in `plugins/specdeck-dev/plugin.json`.
-The build derives `.codex-plugin/plugin.json` from that canonical manifest; do not
-edit the generated overlay separately. `npm run check:package` detects stale metadata
+The build derives the Codex and Claude plugin manifests, Claude marketplace entry
+and Desktop MCPB manifest from that identity; do not edit generated metadata separately. `npm run check:package` detects stale metadata
 and bundles without rewriting files.
 
 The build bundles the official MCP and MCP Apps SDKs, emits a self-contained UI resource and records third-party notices. Commit the
@@ -87,7 +88,7 @@ generated arrays, browser captures or session directories.
 
 ## Current boundaries
 
-- Native MCP Apps resources and OpenAI sidebar/conversation entrypoints are implemented. The standard bridge has been browser-tested; live Codex sidebar rendering and Claude presentation still require host verification. Hosted uploads and accounts are not implemented.
+- Native MCP Apps resources and OpenAI sidebar/conversation entrypoints are implemented. Claude Desktop inline/fullscreen rendering and saved comments have been tested with synthetic data; direct selection-to-chat delivery remains unresolved (see the Claude integration notes). Hosted uploads and accounts are not implemented.
 - MolJSON, richer resonance/environment relationships, 3D and the iPhone client
   remain future work. SMILES atom links do not establish chemical correctness.
 - Browser Print/PDF exports the current view. Automated multi-page reports are

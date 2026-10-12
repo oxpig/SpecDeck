@@ -1,0 +1,32 @@
+{
+  "manifest_version": "0.3",
+  "name": "specdeck-dev",
+  "display_name": "SpecDeck2",
+  "version": "0.1.0+codex.20261011131028",
+  "description": "Display prepared spectra, SMILES molecules and annotations through a local MCP server, with source provenance and human comments.",
+  "author": {
+    "name": "Nicholas Runcie",
+    "url": "https://github.com/nichrun"
+  },
+  "homepage": "https://github.com/oxpig/SpecDeck2",
+  "icon": "assets/specdeck-icon.png",
+  "server": {
+    "type": "node",
+    "entry_point": "src/mcp-launch.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/src/mcp-launch.mjs"
+      ]
+    }
+  },
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32"
+    ],
+    "runtimes": {
+      "node": ">=20"
+    }
+  }
+}

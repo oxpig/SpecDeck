@@ -28,3 +28,10 @@ The app-visible specdeck_file entrypoint registers .swx and .swrx. It passes the
 Bruker processed files (1r, 2rr, procs) have no filename extension and require companion files. The extension-only host API cannot register them reliably. Continue using prepare_spectra with one exact pdata directory through the agent. No generic ZIP or JSON associations are registered.
 
 Context contract: [OpenAI model-context extension](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md#uiupdate-model-context-extensions), linked from the [official extension guide](https://developers.openai.com/plugins/build/extensions).
+
+## Claude
+
+The same viewer and server are packaged for Claude Code and Claude Desktop.
+See [Claude integration](claude-integration.md) for installation, runtime boundaries
+and the native-host test results. The report library entrypoint is also model-visible
+so it can be opened without a host-specific sidebar.

@@ -85,3 +85,36 @@
 .report-library-button svg {width:18px;height:18px;}
 .report-library-button:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
 @media print {.report-library-button {display:none !important;}}
+
+/* Host chrome follows the host palette; scientific canvases keep their white
+   plotting surface and established signal/assignment colours. */
+:root[data-native] {
+  --app-bg: var(--color-background-primary, #f7f7f5);
+  --panel: var(--color-background-primary, #fff);
+  --panel-muted: var(--color-background-secondary, #fbfbfa);
+  --text: var(--color-text-primary, #171717);
+  --muted: var(--color-text-secondary, #6b6b6b);
+  --muted-2: var(--color-text-tertiary, #8b8b8b);
+  --border: var(--color-border-secondary, #e7e5e1);
+  --border-strong: var(--color-border-primary, #d9d6d0);
+}
+:root[data-native][data-theme="dark"] {
+  color-scheme:dark;
+  --app-bg:var(--color-background-primary,#202020);
+  --panel:var(--color-background-primary,#202020);
+  --panel-muted:var(--color-background-secondary,#303030);
+  --text:var(--color-text-primary,#eeeeec);
+  --muted:var(--color-text-secondary,#c0bfba);
+  --muted-2:var(--color-text-tertiary,#a09f9a);
+  --border:var(--color-border-secondary,#404040);
+  --border-strong:var(--color-border-primary,#606060);
+}
+[data-native] body {padding:var(--native-inset-top,0px) var(--native-inset-right,0px) var(--native-inset-bottom,0px) var(--native-inset-left,0px);}
+[data-native] .app-shell, [data-native] #nativeHome {height:calc(var(--native-height,100dvh) - var(--native-inset-top,0px) - var(--native-inset-bottom,0px));}
+.native-expand {flex:none;align-self:center;}
+[data-native] .viewer-layout {--text:#171717;--muted:#6b6b6b;--muted-2:#8b8b8b;--panel:#fff;--border:#e7e5e1;--border-strong:#d9d6d0;color-scheme:light;}
+[data-native][data-theme="dark"] .library-thumbnail {mix-blend-mode:normal;background:white;border-radius:6px;}
+
+[data-native] .spectrum-button {background:var(--panel);color:var(--text);}
+[data-native] .spectrum-button:hover {background:var(--panel-muted);}
+[data-native][data-theme="dark"] .spectrum-item.active .spectrum-button {background:var(--panel-muted);border-color:var(--border-strong);}

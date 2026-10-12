@@ -1,10 +1,11 @@
+import { createHostPresentation } from './host-presentation.mjs';
 import { createReportLibrary } from './report-library.mjs';
 import iconURL from '../assets/specdeck-icon.png';
 import { App, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps';
 import { configureTransport } from './transport.mjs';
 import { createNativeTransport } from './native-transport.mjs';
 const $ = id => document.getElementById(id);
-const app = new App({name:'SpecDeck',version:'0.1.0'}, {});
+const app = new App({name:'SpecDeck',version:'0.1.0'}, {availableDisplayModes:['inline','fullscreen']});
 let viewer, initial, ready = false, selecting = Promise.resolve();
 function fail(error) {
   const notice = $('nativeError');
@@ -20,7 +21,9 @@ const transport=createNativeTransport(app, {
   selectionChanged:values => viewer?.setChatSelection(values),
 });
 configureTransport(transport);
+const presentation = createHostPresentation(app, document, fail);
 function hostContext(context) {
+  presentation.update(context);
   if(context?.styles?.variables) applyHostStyleVariables(context.styles.variables);
   transport.hostContext(context);
 }

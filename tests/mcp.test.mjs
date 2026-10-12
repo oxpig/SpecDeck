@@ -544,7 +544,7 @@ test('native entrypoints expose icons and a self-contained versioned MCP App', a
   for (const [name, type] of [['specdeck_home', 'global'], ['specdeck_panel', 'thread']]) {
     const tool = tools.find(tool => tool.name === name);
     assert.deepEqual(tool._meta['openai/ui'].entrypoints, [{type}]);
-    assert.deepEqual(tool._meta.ui.visibility, ['app']);
+    assert.deepEqual(tool._meta.ui.visibility, type === 'global' ? ['app','model'] : ['app']);
     assert.equal(tool._meta.ui.resourceUri, uri);
     assert.equal(tool.icons[0].mimeType, 'image/svg+xml');
     const svg = decodeURIComponent(tool.icons[0].src.split(',')[1]);

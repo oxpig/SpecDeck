@@ -68,13 +68,30 @@ for (const name of [...packages].sort()) {
       ).join("\n").replace(/[ \t]+$/gm, ""),
   );
 }
-// Portable identity and OpenAI metadata have one source of truth. The older
-// Codex manifest remains a generated installation entry point, never a second edit.
+// Host installation manifests are generated from one shared plugin identity.
 const { $schema, extensions, ...identity } = JSON.parse(
   await fs.readFile(path.join(rootPath, product, 'plugin.json'), 'utf8'),
 );
 const codexManifest = {...identity, skills: './skills/', ...extensions['com.openai']};
+const claudeManifest = {...identity, mcpServers: {specdeck2: {
+  command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/src/mcp-launch.mjs'],
+}}};
+const desktopManifest = {
+  manifest_version: '0.3', name: identity.name, display_name: 'SpecDeck2',
+  version: identity.version, description: identity.description, author: identity.author,
+  homepage: identity.homepage, icon: 'assets/specdeck-icon.png',
+  server: {type: 'node', entry_point: 'src/mcp-launch.mjs', mcp_config: {
+    command: 'node', args: ['${__dirname}/src/mcp-launch.mjs'],
+  }},
+  compatibility: {platforms: ['darwin', 'win32'], runtimes: {node: '>=20'}},
+};
+const marketplace = {name:'specdeck',owner:identity.author,plugins:[{
+  name:identity.name,source:'./plugins/specdeck-dev',description:identity.description,
+}]};
 const outputs = [
+  [path.join(rootPath,'.claude-plugin/marketplace.json'), Buffer.from(JSON.stringify(marketplace,null,2)+'\n')],
+  [path.join(rootPath,product,'.claude-plugin/plugin.json'), Buffer.from(JSON.stringify(claudeManifest,null,2)+'\n')],
+  [path.join(rootPath,product,'manifest.json'), Buffer.from(JSON.stringify(desktopManifest,null,2)+'\n')],
   [path.join(rootPath, product, '.codex-plugin/plugin.json'), Buffer.from(JSON.stringify(codexManifest, null, 2) + '\n')],
   [path.join(rootPath,product,'web/native.html'),Buffer.from(html)],
   ...result.outputFiles.map((file) => [file.path, file.contents]),
@@ -84,7 +101,7 @@ for (const [filename, contents] of outputs) {
   if (check) {
     const existing = await fs.readFile(filename).catch((e) => { if (e.code === "ENOENT") return Buffer.alloc(0); throw e; });
     if (!existing.equals(Buffer.from(contents))) throw new Error(path.relative(rootPath, filename) + " is stale; run npm run build:mcp");
-  } else await fs.writeFile(filename, contents);
+  } else {await fs.mkdir(path.dirname(filename),{recursive:true}); await fs.writeFile(filename, contents);}
 }
 console.log(
   "Built self-contained MCP server; bundled packages:",

@@ -36,7 +36,7 @@ export function registerNativeUI(server) {
     server.registerTool(name, {
       title, description: 'Open the SpecDeck report library.', inputSchema: {}, icons: [specdeckNavigationIcon],
       annotations: {readOnlyHint: true, destructiveHint: false, openWorldHint: false},
-      _meta: {ui: {resourceUri: UI_URI, visibility: ['app']}, 'openai/ui': {entrypoints: [{type}]}},
+      _meta: {ui: {resourceUri: UI_URI, visibility: type === 'global' ? ['app','model'] : ['app']}, 'openai/ui': {entrypoints: [{type}]}},
     }, safe(() => library.list()));
   }
   server.registerResource('specdeck-viewer', UI_URI, {title: 'SpecDeck', mimeType: 'text/html;profile=mcp-app'}, async () => ({contents: [{

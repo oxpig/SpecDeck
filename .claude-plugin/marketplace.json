@@ -1,0 +1,14 @@
+{
+  "name": "specdeck",
+  "owner": {
+    "name": "Nicholas Runcie",
+    "url": "https://github.com/nichrun"
+  },
+  "plugins": [
+    {
+      "name": "specdeck-dev",
+      "source": "./plugins/specdeck-dev",
+      "description": "Display prepared spectra, SMILES molecules and annotations through a local MCP server, with source provenance and human comments."
+    }
+  ]
+}
