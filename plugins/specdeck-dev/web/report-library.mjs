@@ -10,7 +10,7 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, onEr
   };
   const search=$('#reportSearch'), more=$('#moreReports'), container=$('#reportList');
   const folder=$('#reportFolder'), sort=$('#reportSort'), dialog=$('#libraryDialog');
-  let generation=0, offset=0, timer, folders=[], submission, saving=false;
+  let generation=0, offset=0, timer, folders=[], submission, saving=false, renderedReports='';
   const query=()=>({query:search.value.trim(),folder:folder.value,sort:sort.value});
   const options=(select, values, value)=>{
     select.replaceChildren(...values.map(([id,name])=>{const option=el('option','',name);option.value=id;return option;}));
@@ -151,8 +151,14 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, onEr
     return row;
   }
   function render(result,append=false) {
-    if(!append){titleObserver.disconnect();observer.disconnect();queue.length=0;container.replaceChildren();offset=0;}
-    for(const report of result.reports)container.append(row(report));offset+=result.reports.length;
+    // Returning from a spectrum still fetches fresh metadata, but unchanged rows
+    // keep their decoded previews and measured labels instead of flashing again.
+    const signature=JSON.stringify(result.reports);
+    if(append || signature!==renderedReports) {
+      if(!append){titleObserver.disconnect();observer.disconnect();queue.length=0;container.replaceChildren();offset=0;}
+      for(const report of result.reports)container.append(row(report));offset+=result.reports.length;
+      renderedReports=append?'':signature;
+    }
     const stats=$('#libraryStatistics');
     for(const [key,label] of [['reports','reports'],['spectra','spectra'],['observations','observations'],['molecules','molecules']])stats.querySelector(`[data-stat-count="${key}"]`).textContent=`${number(result.statistics[key])} ${label}`;
     stats.title='Totals across saved reports, excluding Trash. Observations exclude integrals and human comments. Molecules are records, not unique structures.';

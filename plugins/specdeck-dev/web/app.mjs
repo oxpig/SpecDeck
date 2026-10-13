@@ -1,4 +1,5 @@
-import { createViewGroups, evidenceView, viewTitle } from "./view-groups.mjs";
+import { createViewGroups } from "./view-groups.mjs";
+import { evidenceView, viewTitle } from "./view-group-model.mjs";
 import { getTransport } from "./transport.mjs";
 const transport = getTransport();
 import { createChatSelection } from "./chat-selection.mjs";

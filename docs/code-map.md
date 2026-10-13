@@ -34,6 +34,8 @@ The product is in plugins/specdeck-dev. The official MCP SDK is bundled for agen
 | web/geometry.mjs | Coordinate transforms, trace reduction, contours and selection geometry |
 | web/integration.mjs | Optional integration calculator, provided measurements and curve/normalization checks |
 | web/app.mjs | Browser state, rendering, inspector and human interaction |
+| web/view-group-model.mjs | Pure group-path contract, navigation tree and evidence view lookup shared by MCP and viewer |
+| web/view-groups.mjs | Breadcrumb dropdowns, cascading panels and pointer/keyboard focus |
 | web/index.html, styles.css, viewer.css | Static shell and SpecDeck visual identity |
 | skills/view-spectral-data | Focused intake workflow and conditional contract references |
 

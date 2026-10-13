@@ -54,7 +54,6 @@ async function showReports(result) {
   await reportLibrary.show(result?.reports ? result : undefined);
 }
 async function activate(id) {
-  $('nativeStatus').textContent='Opening report…';
   $('nativeError').hidden=true;
   await transport.activate(id);
   $('nativeHome').hidden=true;

@@ -1,4 +1,4 @@
-import { validGroupPath } from "../web/view-groups.mjs";
+import { validGroupPath } from "../web/view-group-model.mjs";
 import { validateEvidence, projectedAnnotations } from "./evidence.mjs";
 import { storedMolecule } from "./molecules.mjs";
 import fs from "node:fs/promises";

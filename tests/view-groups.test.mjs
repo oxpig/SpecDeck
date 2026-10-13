@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {groupViews,groupChoices,groupBreadcrumbs,groupDestination,submenuPosition,createViewGroups,groupKey,viewTitle,validGroupPath,evidenceView} from '../plugins/specdeck-dev/web/view-groups.mjs';
+import {groupViews,groupChoices,groupBreadcrumbs,groupDestination,submenuPosition,groupKey,viewTitle,validGroupPath,evidenceView} from '../plugins/specdeck-dev/web/view-group-model.mjs';
+import {createViewGroups} from '../plugins/specdeck-dev/web/view-groups.mjs';
 const v=(id,group_path,kind='line')=>({id,label:'¹H',group_path,kind,series:[{dataset_id:id}]});
 test('hover closes immediately outside, stays open between adjacent panels, and preserves keyboard access',t=>{
   const oldDocument=globalThis.document,oldWindow=globalThis.window;
@@ -49,6 +50,15 @@ test('hover closes immediately outside, stays open between adjacent panels, and 
   category.onclick();assert.equal(menu.open,true);assert.equal(document.activeElement,menu.querySelector('button'));
   menu.events.keydown({key:'Escape',preventDefault(){},stopPropagation(){}});assert.equal(menu.open,false);assert.equal(document.activeElement,category);
   sample.onclick();assert.equal(menu.open,true);sample.onclick();assert.equal(menu.open,false);
+  sample.onkeydown({key:'ArrowDown',preventDefault(){}});
+  assert.equal(menu.open,true);assert.equal(document.activeElement,menu.querySelector('button'));
+  const outside=new Node('button');outside.focus();
+  menu.events.focusout({relatedTarget:outside});
+  assert.equal(menu.open,false);assert.equal(document.activeElement,outside);
+  sample.onkeydown({key:'ArrowDown',preventDefault(){}});
+  menu.events.focusout({relatedTarget:sample});assert.equal(menu.open,true);
+  menu.events.pointerleave({...mouse,relatedTarget:outside});
+  assert.equal(menu.open,false);assert.equal(document.activeElement,sample);
   sample.onpointerenter(mouse);sample.onpointerleave(mouse);controller.reset();assert.equal(menu.open,false);
 });
 test('submenus open to the right, flip left at an edge, and stay vertically within the viewport',()=>{

@@ -1,4 +1,4 @@
-import { MAX_GROUP_DEPTH, MAX_GROUP_LABEL } from "../web/view-groups.mjs";
+import { MAX_GROUP_DEPTH, MAX_GROUP_LABEL } from "../web/view-group-model.mjs";
 import { specdeckIcon } from "./branding.mjs";
 import { library, registerNativeUI, renderMetadata } from "./native-ui.mjs";
 import { errorDetails } from "./errors.mjs";

@@ -1,4 +1,4 @@
-import { viewTitle } from "./view-groups.mjs";
+import { viewTitle } from "./view-group-model.mjs";
 import { createConformerDrawing } from "./conformer.mjs";
 import {
   collectionLayout,

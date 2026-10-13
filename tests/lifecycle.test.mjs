@@ -61,6 +61,10 @@ test("running viewer retains its frontend after plugin cache replacement", async
   const routes = [
     "",
     "app.mjs",
+    "view-groups.mjs",
+    "view-group-model.mjs",
+    "transport.mjs",
+    "chat-selection.mjs",
     "viewer-session.mjs",
     "geometry.mjs",
     "data-loader.mjs",
@@ -82,6 +86,16 @@ test("running viewer retains its frontend after plugin cache replacement", async
       return text;
     }),
   );
+  // Resolve imports as a browser does: moving a shared module must not escape
+  // the token-scoped asset root or leave an unserved dependency behind.
+  for (const [i, route] of routes.entries()) {
+    if (!route.endsWith('.mjs')) continue;
+    for (const match of before[i].matchAll(/(?:from\s*|import\s*\()(["'])(\.[^"']+)\1/g)) {
+      const dependency = new URL(match[2], running.info.url + route);
+      assert.ok(dependency.href.startsWith(running.info.url), dependency.href);
+      assert.ok(routes.includes(dependency.href.slice(running.info.url.length)), `Missing asset retention check: ${dependency.href}`);
+    }
+  }
   await fs.rm(copy, { recursive: true, force: true });
   for (const [i, route] of routes.entries()) {
     const r = await fetch(running.info.url + route);
