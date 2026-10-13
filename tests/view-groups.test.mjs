@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {groupViews,groupChoices,groupBreadcrumbs,groupDestination,submenuPosition,groupKey,viewTitle,validGroupPath,evidenceView} from '../plugins/specdeck-dev/web/view-group-model.mjs';
 import {createViewGroups} from '../plugins/specdeck-dev/web/view-groups.mjs';
 const v=(id,group_path,kind='line')=>({id,label:'¹H',group_path,kind,series:[{dataset_id:id}]});
-test('hover closes immediately outside, stays open between adjacent panels, and preserves keyboard access',t=>{
+function navigationHarness(t, select=async()=>{}) {
   const oldDocument=globalThis.document,oldWindow=globalThis.window;
   t.after(()=>{globalThis.document=oldDocument;globalThis.window=oldWindow;});
   class Node {
@@ -25,7 +25,11 @@ test('hover closes immediately outside, stays open between adjacent panels, and 
   globalThis.document={createElement:tag=>new Node(tag),activeElement:'spectrum'};
   globalThis.window={innerWidth:600,innerHeight:800,addEventListener(){}};
   const container=new Node(),menu=new Node(),parent=new Node();parent.append(container);
-  const controller=createViewGroups({container,menu,select:async()=>{},onError:e=>{throw e;}});
+  const controller=createViewGroups({container,menu,select,onError:e=>{throw e;}});
+  return {controller,container,menu,Node};
+}
+test('hover closes immediately outside, stays open between adjacent panels, and preserves keyboard access',t=>{
+  const {controller,container,menu,Node}=navigationHarness(t);
   const views=[v('a',['Samples','A']),v('b',['Samples','B'])];controller.update(views,views[0]);
   assert.equal(container.children.length,2); // Only dropdown buttons; no slash elements.
   const [category,sample]=container.children,mouse={pointerType:'mouse'};
@@ -61,6 +65,48 @@ test('hover closes immediately outside, stays open between adjacent panels, and 
   assert.equal(menu.open,false);assert.equal(document.activeElement,sample);
   sample.onpointerenter(mouse);sample.onpointerleave(mouse);controller.reset();assert.equal(menu.open,false);
 });
+test('report-level tabs retain location and authored order through selection, regrouping and reset',async t=>{
+  let selected;
+  const {controller,container,menu}=navigationHarness(t,id=>{selected=id;});
+  const views=[v('molecule',undefined,'molecules'),v('h',['NMR']),v('summary',[]),v('c',['NMR']),v('ms',['MS']),v('ir',['Other','IR'])];
+  const show=view=>controller.update(views,view).map(v=>v.id);
+  assert.deepEqual(show(views[0]),['molecule','summary']);
+  assert.equal(container.children[0].title,'Groups'); // Root-first reports can still reach all groups.
+  assert.deepEqual(show(views[3]),['molecule','h','summary','c']);
+  const nmrButton=container.children[0];
+  assert.deepEqual(show(views[0]),['molecule','h','summary','c']);
+  assert.equal(container.children[0],nmrButton);
+  assert.equal(nmrButton.title,'NMR');
+  nmrButton.onclick();
+  assert.deepEqual(menu.children.map(row=>row.children[0].textContent),['NMR','MS','Other']);
+  await menu.children[0].onclick();assert.equal(selected,'c'); // Shared tabs do not replace group history.
+  assert.deepEqual(show(views[4]),['molecule','summary','ms']);
+  assert.deepEqual(show(views[2]),['molecule','summary','ms']);
+  const reordered=[views[4],views[2],views[0],views[1],views[3],views[5]];
+  assert.deepEqual(controller.update(reordered,views[0]).map(v=>v.id),['ms','summary','molecule']);
+  assert.equal(container.children[0].title,'MS');
+  const remaining=views.filter(v=>v.id!=='ms');
+  assert.deepEqual(controller.update(remaining,views[0]).map(v=>v.id),['molecule','summary']);
+  assert.equal(container.children[0].title,'Groups'); // A removed group cannot remain selected.
+  show(views[5]);show(views[0]);
+  assert.deepEqual(container.children.map(button=>button.title),['Other','Other / IR']);
+  controller.reset();
+  assert.deepEqual(show(views[0]),['molecule','summary']);
+  const flat=[v('first'),v('second',[])];
+  assert.deepEqual(controller.update(flat,flat[0]),flat);
+  assert.equal(container.hidden,true);
+});
+test('evidence navigation selects a new group or a report-level spectrum without losing location',t=>{
+  const {controller,container}=navigationHarness(t);
+  const views=[v('a',['Sample A']),v('b',['Sample B']),v('shared',[])];
+  controller.update(views,views[0]);
+  const target=evidenceView(views,'a',{anchor:{dataset_id:'b'}});
+  assert.deepEqual(controller.update(views,target).map(v=>v.id),['b','shared']);
+  assert.equal(container.children[0].title,'Sample B');
+  const shared=evidenceView(views,'b',{anchor:{dataset_id:'shared'}});
+  assert.deepEqual(controller.update(views,shared).map(v=>v.id),['b','shared']);
+  assert.equal(container.children[0].title,'Sample B');
+});
 test('submenus open to the right, flip left at an edge, and stay vertically within the viewport',()=>{
   assert.deepEqual(submenuPosition({left:20,right:260},{top:70},240,320,{width:1000,height:800}),{left:260,top:70});
   assert.deepEqual(submenuPosition({left:450,right:690},{top:700},240,320,{width:750,height:800}),{left:210,top:473});
@@ -69,9 +115,9 @@ test('breadcrumbs show location and siblings without extra rows or inaccessible 
   const tree=groupViews([v('a',['Reaction','5 min']),v('b',['Reaction','10 min']),v('c',['Reaction']),v('d',[]),v('e',['Other'])]);
   const crumbs=groupBreadcrumbs(tree,['Reaction','10 min']);
   assert.deepEqual(crumbs.map(c=>c.label),['Reaction','10 min']);
-  assert.deepEqual(crumbs.map(c=>groupChoices(c.node).map(v=>v.label)),[['Ungrouped','Reaction','Other'],['Overview','5 min','10 min']]);
+  assert.deepEqual(crumbs.map(c=>groupChoices(c.node).map(v=>v.label)),[['Reaction','Other'],['Overview','5 min','10 min']]);
   assert.deepEqual(groupBreadcrumbs(tree,['Reaction']).map(c=>c.label),['Reaction','Overview']);
-  assert.deepEqual(groupBreadcrumbs(tree,[]).map(c=>c.label),['Ungrouped']);
+  assert.deepEqual(groupBreadcrumbs(tree,[]).map(c=>c.label),['Groups']);
   assert.deepEqual(groupBreadcrumbs(tree,['Other']).map(c=>c.label),['Other']);
   assert.deepEqual(groupBreadcrumbs(groupViews([v('a')])),[]);
 });
@@ -84,7 +130,7 @@ test('switching a breadcrumb restores a valid descendant and rejects stale remem
 });
 test('menu pages expose only immediate children and direct views',()=>{
   const tree=groupViews([v('a',['Reaction','5 min']),v('b',['Reaction','10 min']),v('c',['Reaction']),v('d',[]),v('e',['Other'])]);
-  assert.deepEqual(groupChoices(tree.root).map(c=>c.label),['Ungrouped','Reaction','Other']);
+  assert.deepEqual(groupChoices(tree.root).map(c=>c.label),['Reaction','Other']);
   const choices=groupChoices(tree.groups.get(groupKey(['Reaction'])));
   assert.deepEqual(choices.map(c=>c.label),['Overview','5 min','10 min']);
   assert.equal(choices[0].direct,true);

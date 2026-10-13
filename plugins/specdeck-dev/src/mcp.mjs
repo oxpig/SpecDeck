@@ -156,7 +156,7 @@ const displayAxis = z
   })
   .passthrough();
 const viewBase = {
-  group_path: z.array(z.string().min(1).max(MAX_GROUP_LABEL).refine(s => s.trim() === s && s.trim().length > 0, "Use nonblank labels without surrounding whitespace")).max(MAX_GROUP_DEPTH).optional().describe("Optional navigation path, outermost first; free labels such as sample, condition or technique. Omit or use [] for ungrouped. Does not change evidence links."),
+  group_path: z.array(z.string().min(1).max(MAX_GROUP_LABEL).refine(s => s.trim() === s && s.trim().length > 0, "Use nonblank labels without surrounding whitespace")).max(MAX_GROUP_DEPTH).optional().describe("Optional navigation path, outermost first; free labels such as sample, condition or technique. Omit or use [] for report-level tabs available in every group. Visible tabs follow the report's views order. Does not change evidence links."),
   id,
   label: z
     .string()
