@@ -44,7 +44,23 @@ export class ReportLibrary {
     return path.join(this.root, id);
   }
   async locked(id, action) {
-    return this.lockDirectory(this.directory(id), action);
+    const dir = this.directory(id);
+    try {
+      return await this.lockDirectory(dir, action);
+    } catch (error) {
+      if (error.code === "ENOENT") {
+        // Missing files inside an existing report retain their original errors.
+        try { await fs.stat(dir); }
+        catch (directoryError) {
+          if (directoryError.code === "ENOENT")
+            throw Object.assign(new Error(`Report not found: ${id}`, {cause: error}), {
+              code: "report_not_found",
+              recovery: "Use list_reports to find an existing report.",
+            });
+        }
+      }
+      throw error;
+    }
   }
   async lockDirectory(dir, action) {
     const deadline = Date.now() + 15000;

@@ -1263,3 +1263,26 @@ test('ordering resolves automatic tab ID collisions and replacement by authored 
     assert.equal(after.records.find(v => v.id === added.id).kind, added.kind);
   }
 });
+
+test('unknown report IDs return recovery guidance through read and update tools', async t => {
+  const {client} = await clientAt();
+  t.after(() => client.close());
+  const report_id = '0'.repeat(24);
+  for (const [name, extra] of [
+    ['open_report', {}],
+    ['inspect_report', {}],
+    ['get_view_link', {view_id: 'proton'}],
+    ['update_views', {expected_revision: 'missing', view_order: ['proton']}],
+  ]) {
+    const response = await client.callTool({name, arguments: {report_id, ...extra}});
+    assert.equal(response.isError, true);
+    const detail = JSON.parse(response.content[0].text);
+    assert.equal(detail.code, 'report_not_found');
+    assert.equal(detail.error, `Report not found: ${report_id}`);
+    assert.match(detail.recovery, /list_reports/);
+    assert.equal(detail.path, undefined);
+  }
+  assert.equal((await call(client, 'list_reports', {})).total, 0);
+  const ref = await call(client, 'open_report', {report: fixture});
+  assert.equal((await call(client, 'inspect_report', {report_id: ref.report_id})).revision, ref.revision);
+});

@@ -225,3 +225,44 @@ test('catalogue format changes rebuild once; warm searches do not read reports o
   assert.equal(await readFile(filename,'utf8'),original);
   assert.equal((await fs.stat(filename)).mtimeMs,before.mtimeMs);
 });
+
+test('missing report directories return actionable errors without creating state', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'sd-missing-report-'));
+  t.after(() => fs.rm(root, {recursive: true, force: true}));
+  const id = '0'.repeat(24);
+  for (const home of [root, path.join(root, 'absent-library')]) {
+    const lib = new ReportLibrary(home);
+    await assert.rejects(lib.inspect(id, {}), error => {
+      assert.equal(error.code, 'report_not_found');
+      assert.equal(error.message, `Report not found: ${id}`);
+      assert.match(error.recovery, /list_reports/);
+      assert.equal(error.cause.code, 'ENOENT');
+      return true;
+    });
+  }
+  assert.deepEqual(await fs.readdir(root), []);
+});
+
+test('missing-report handling preserves file, invalid-lock and permission errors', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'sd-report-errors-'));
+  t.after(() => fs.rm(root, {recursive: true, force: true}));
+  const lib = new ReportLibrary(root);
+  const ref = await lib.open({report: doc});
+  const dir = lib.directory(ref.report_id);
+  const before = await fs.readFile(path.join(dir, 'current.json'));
+  const missing = path.join(dir, 'missing-data.bin');
+  await assert.rejects(lib.locked(ref.report_id, () => fs.readFile(missing)), e => e.code === 'ENOENT' && e.path === missing);
+  const emptyId = '1'.repeat(24);
+  await fs.mkdir(lib.directory(emptyId));
+  await assert.rejects(lib.inspect(emptyId, {}), e => e.code === 'ENOENT' && e.path.endsWith('current.json'));
+  const guard = path.join(dir, 'server.lock.guard');
+  await fs.writeFile(guard, 'invalid owner');
+  await assert.rejects(lib.inspect(ref.report_id, {}), e => e.code === 'invalid_viewer_lock' && e.path === guard);
+  await fs.unlink(guard);
+  assert.deepEqual(await fs.readFile(path.join(dir, 'current.json')), before);
+  assert.equal((await lib.inspect(ref.report_id, {})).revision, ref.revision);
+  const denied = Object.assign(new Error('Access denied'), {code: 'EACCES'});
+  const failing = new ReportLibrary(root);
+  failing.lockDirectory = async () => {throw denied;};
+  await assert.rejects(failing.inspect(ref.report_id, {}), e => e === denied);
+});
