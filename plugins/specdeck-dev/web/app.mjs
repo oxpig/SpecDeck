@@ -1,3 +1,4 @@
+import { validateDestination } from './view-links.mjs';
 import { spectralAnchors, comparisonRegion, visibleRegion, nearestTraceSelection } from './spectral-selection.mjs';
 import { displayValue, sourceValue, hasDisplayTransform, seriesProjection } from './series-display.mjs';
 import { traceStyle, contourStyle, heatmapScale } from "./plot-style.mjs";
@@ -1613,4 +1614,32 @@ export async function reloadReport() {
   state.comment=false;state.editing=null;
   $('commentBox').value='';molecules.selectTargets([]);
   await refresh();
+}
+
+// Deep links navigate only. They do not collect evidence into the chat composer.
+export async function focusDestination(destination, current = () => true) {
+  if (!current()) return;
+  validateDestination(destination, state.session);
+  if (draftSnapshot()) await viewerSession?.save();
+  if (!current()) return;
+  setComment(false);
+  if (state.view.id !== destination.view_id) await select(destination.view_id);
+  if (!current()) return;
+  const {annotation} = validateDestination(destination, state.session);
+  if (state.view.id !== destination.view_id) return;
+  clearSelection();
+  if (annotation) {
+    state.visible = true;
+    $('annotationVisibilityButton').setAttribute('aria-label', 'Hide annotations');
+    $('annotationVisibilityButton').setAttribute('aria-pressed', 'true');
+    state.selected = annotation.id;
+    focusAnchor(annotation.anchor);
+  }
+  if (destination.bounds) {
+    const window = {...win()};
+    for (const [axis, range] of Object.entries(destination.bounds)) window[axis] = range.map(v => forward(v, cfg(axis).scale));
+    state.windows.set(state.view.id, window);
+  }
+  renderInspector();
+  draw();
 }

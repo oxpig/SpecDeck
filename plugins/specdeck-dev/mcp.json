@@ -7,7 +7,10 @@
       "args": [
         "${PLUGIN_ROOT}/src/mcp-launch.mjs"
       ],
-      "cwd": "./"
+      "cwd": "./",
+      "env": {
+        "SPECDECK_APP_LINK_BASE": "codex://plugins/specdeck-dev@personal/app/specdeck_home"
+      }
     }
   }
 }

@@ -41,6 +41,10 @@ See the [array contract](plugins/specdeck-dev/skills/view-spectral-data/referenc
 [molecular API](plugins/specdeck-dev/skills/view-spectral-data/references/molecules.md)
 and [integrals](plugins/specdeck-dev/skills/view-spectral-data/references/integrals.md).
 
+## Codex evidence links
+
+`get_view_link` returns native evidence-navigation URLs using `SPECDECK_APP_LINK_BASE` from the installation’s MCP environment. The development configuration targets `codex://plugins/specdeck-dev@personal/app/specdeck_home`; change that base when distributing under another plugin/marketplace identity. The viewer route is `/reports/{report_id}?view={view_id}` with optional observation and axis bounds. Reports must exist in the receiving installation’s library. Claude configurations leave this Codex-only setting unset. Navigation uses the documented `openai/deepLink` host context and opens the global app; targeting an existing conversation panel is not supported. The host URL wrapper is separate from the SpecDeck destination and navigation logic.
+
 ## Scientific preparation outside MCP
 
 ```sh

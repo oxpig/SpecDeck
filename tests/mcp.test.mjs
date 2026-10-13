@@ -1076,3 +1076,26 @@ test('series display round-trips through inline and file MCP edits without movin
  }
  assert.equal((await call(client,'open_report',{report_id:opened.report_id})).revision,opened.revision);
 });
+
+test('evidence link tool is read-only, validates targets and returns a prose-ready encoded URL', async t => {
+ const {client:c}=await clientAt(plugin,{SPECDECK_APP_LINK_BASE:'codex://plugins/specdeck-dev@personal/app/specdeck_home'});t.after(()=>c.close());
+ const tools=(await c.listTools()).tools, tool=tools.find(t=>t.name==='get_view_link');
+ assert.equal(tool.annotations.readOnlyHint,true);assert.equal(tool._meta?.ui?.resourceUri,undefined);
+ assert.equal(tool.annotations.destructiveHint,false);assert.equal(tool.annotations.openWorldHint,false);
+ assert.match(tool.description,/global SpecDeck app/);
+ const ref=await call(c,'open_report',{report:{...fixture,annotations:[{id:'p',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},text:'A signal'}]}});
+ const result=await call(c,'get_view_link',{report_id:ref.report_id,view_id:'proton',annotation_id:'p',bounds:{x:[1.5,2.5]}});
+ const url=new URL(result.url);assert.equal(url.protocol,'codex:');assert.match(url.searchParams.get('path'),/view=proton&annotation=p&xmin=1.5&xmax=2.5/);
+ assert.equal(result.revision,ref.revision);
+ assert.equal((await call(c,'inspect_report',{report_id:ref.report_id})).revision,ref.revision);
+ await bad(c,'get_view_link',{report_id:ref.report_id,view_id:'missing'},/view no longer exists/);
+ await bad(c,'get_view_link',{report_id:ref.report_id,view_id:'proton',bounds:{x:[2,1]}},/increasing/);
+});
+
+
+test('evidence links fail clearly on installations without a configured Codex URL', async t => {
+ const {client:c}=await clientAt(plugin,{SPECDECK_APP_LINK_BASE:''});t.after(()=>c.close());
+ const ref=await call(c,'open_report',{report:fixture});
+ await bad(c,'get_view_link',{report_id:ref.report_id,view_id:'proton'},/not configured/);
+ assert.equal((await call(c,'inspect_report',{report_id:ref.report_id})).revision,ref.revision);
+});

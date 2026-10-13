@@ -38,6 +38,10 @@ Or read another page of annotations:
 
 Dataset metadata includes `lengths` (grid shape is [y length, x length]), `axes` (labels/units) and `bounds` (min/max for each array: y is signal for a trace, z for a grid). Dataset sample arrays, molecule SVG and atom tables are excluded. Annotation records retain their authored metadata, including optional integral curves. The `integrals` section returns calculated or provided measurement summaries without curve arrays. Resolved view `x.direction` and `y.direction` describe display orientation independently of array storage order. These are descriptive facts, not scientific validation. `inspect_molecule` takes `report_id` and `molecule_id` and returns the persistent explicit graph, atom/bond table, stereo and geometry plus the revision. Optional `export_path` writes this to a new local JSON file with a compact response; see [molecule computation](molecules.md). `read_comments` returns saved human feedback. A comparison comment has `anchor: {kind: "regions", anchors: [...]}` containing per-dataset x-region anchors in original coordinates; it is one comment across those datasets.
 
+## Evidence links
+
+`get_view_link` takes `report_id`, `view_id`, optional `annotation_id` and optional `bounds: {x: [min, max], y: [min, max]}`. It returns a Codex URL for Markdown links without opening or changing the report. Bounds use displayed axis units before logarithms; they override automatic annotation framing. Links navigate the current saved report in the global app, not a frozen revision or a particular conversation panel. Unsupported installations return a configuration error.
+
 ## Small updates
 
 Use the latest inspected or returned revision. Here `REVISION` and `REPORT_ID` stand for actual tool results:

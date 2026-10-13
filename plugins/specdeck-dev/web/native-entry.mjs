@@ -1,3 +1,4 @@
+import { parseDestination } from './view-links.mjs';
 import { createHostPresentation } from './host-presentation.mjs';
 import { createReportLibrary } from './report-library.mjs';
 import iconURL from '../assets/specdeck-icon.png';
@@ -7,6 +8,7 @@ import { createNativeTransport } from './native-transport.mjs';
 const $ = id => document.getElementById(id);
 const app = new App({name:'SpecDeck',version:'0.1.0'}, {availableDisplayModes:['inline','fullscreen']});
 let viewer, initial, ready = false, selecting = Promise.resolve();
+let pendingLink;
 function fail(error) {
   const notice = $('nativeError');
   notice.textContent = error.message || String(error);
@@ -26,13 +28,17 @@ function hostContext(context) {
   presentation.update(context);
   if(context?.styles?.variables) applyHostStyleVariables(context.styles.variables);
   transport.hostContext(context);
+  if (Object.hasOwn(context || {}, 'openai/deepLink') && context['openai/deepLink']?.url !== undefined) {
+    pendingLink = {path: context['openai/deepLink'].url};
+    if (ready) void navigateLink(pendingLink);
+  }
 }
 app.onhostcontextchanged=hostContext;
 app.ontoolresult=result => {
   if(result.isError) {fail(new Error(result.content?.[0]?.text || 'Could not open SpecDeck')); return;}
   initial=result.structuredContent?.result;
   const value = initial;
-  if(ready) void navigate(() => display(value)).catch(fail);
+  if(ready && !pendingLink) void navigate(() => display(value)).catch(fail);
 };
 app.onteardown=async () => {await transport.dispose();return {};};
 function navigate(action) {
@@ -53,7 +59,7 @@ async function showReports(result) {
   document.querySelector('.app-shell').hidden=true;
   await reportLibrary.show(result?.reports ? result : undefined);
 }
-async function activate(id) {
+async function activate(id, destination, current = () => true) {
   $('nativeError').hidden=true;
   const shell = document.querySelector('.app-shell');
   shell.hidden=true;
@@ -65,14 +71,37 @@ async function activate(id) {
     viewer = await import('./app.mjs');
     await viewer.initialLoad;
   }
+  if (destination) await viewer.focusDestination(destination, current);
+  if (current()) showViewer();
+}
+function showViewer() {
+  $('nativeError').hidden=true;
   $('reportLibraryButton').hidden=false;
   $('nativeHome').hidden=true;
-  shell.hidden=false;
+  document.querySelector('.app-shell').hidden=false;
   if (app.getHostCapabilities()?.updateModelContext) {
     $('commentModeButton').title = 'Collect diamonds, points or regions for chat; optionally save a comment';
     $('commentModeButton').setAttribute('aria-label', 'Select data for chat or comment');
   } else {
     fail(new Error('This host does not support selection context. Saved comments remain available to the agent.'));
+  }
+}
+// Capture each request once; only the latest may focus the viewer or report an error.
+function navigateLink(request) {
+  return navigate(() => followLink(request)).catch(error => {
+    if (request === pendingLink) fail(error);
+  });
+}
+async function followLink(request) {
+  const current = () => request === pendingLink;
+  if (!current()) return;
+  const destination = parseDestination(request.path);
+  if (!destination) { await showReports(); return; }
+  if (!viewer || transport.reportId !== destination.report_id || transport.closed) {
+    await activate(destination.report_id, destination, current);
+  } else {
+    await viewer.focusDestination(destination, current);
+    if (current()) showViewer();
   }
 }
 async function display(value) {
@@ -127,6 +156,7 @@ try {
   if(!app.getHostCapabilities()?.serverResources || !app.getHostCapabilities()?.serverTools)
     throw new Error('This host does not provide the MCP resources and tools required by the SpecDeck viewer. The report is still accessible through agent tools.');
   ready=true;
-  if(initial) await navigate(() => display(initial));
+  if(pendingLink) await navigateLink(pendingLink);
+  else if(initial) await navigate(() => display(initial));
   else $('nativeStatus').textContent='Waiting for the report…';
 } catch(e) {fail(e);}

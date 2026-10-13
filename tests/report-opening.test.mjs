@@ -19,7 +19,7 @@ const stubs = {
   '@modelcontextprotocol/ext-apps': 'export class App {constructor(){return fixture.app;}} export const applyHostStyleVariables=()=>{};',
   './transport.mjs': 'export const configureTransport=()=>{};',
   './native-transport.mjs': 'export const createNativeTransport=()=>fixture.transport;',
-  './app.mjs': 'export const initialLoad=fixture.initialLoad.promise; export const reloadReport=()=>fixture.reloadReport();',
+  './app.mjs': 'export const initialLoad=fixture.initialLoad.promise; export const reloadReport=()=>fixture.reloadReport(); export const focusDestination=(value,current)=>fixture.focusDestination(value,current);',
 };
 const compiled = await build({
   entryPoints: ['plugins/specdeck-dev/web/native-entry.mjs'],
@@ -36,7 +36,7 @@ const compiled = await build({
   }],
 });
 
-async function harness() {
+async function harness(initialContext = {}) {
   const nodes = new Map();
   const node = id => {
     if (!nodes.has(id)) nodes.set(id, {
@@ -47,12 +47,13 @@ async function harness() {
   const document = {getElementById: node, querySelector: node};
   const home = node('nativeHome'), shell = node('.app-shell');
   const fixture = {
-    initialLoad: deferred(), phase: null, loads: 0, loaded: 'old',
+    initialLoad: deferred(), phase: null, loads: 0, loaded: 'old', focused:[], activations:[],
+    async focusDestination(value,current) {if(current()) fixture.focused.push(value);},
     app: {
       getHostCapabilities: () => ({serverResources: {}, serverTools: {}, updateModelContext: {}}),
-      getHostContext: () => ({}), connect: async () => {},
+      getHostContext: () => initialContext, connect: async () => {},
     },
-    transport: {activate: async () => {}, pause: async () => {}, hostContext() {}},
+    transport: {activate: async id => {fixture.activations.push(id);fixture.transport.reportId=id;fixture.transport.closed=false;}, pause: async () => {fixture.transport.closed=true;}, hostContext() {}},
     async reloadReport() {
       fixture.loads++;
       await fixture.phase.metadata.promise;
@@ -60,10 +61,11 @@ async function harness() {
       fixture.loaded = 'new';
     },
   };
-  await runInNewContext(`(async () => {${compiled.outputFiles[0].text}\n})()`, {fixture, document});
+  if (initialContext['openai/deepLink']) fixture.initialLoad.resolve();
+  await runInNewContext(`(async () => {${compiled.outputFiles[0].text}\n})()`, {fixture, document, URL, URLSearchParams});
   home.hidden = false;
   return {
-    fixture, home, shell,
+    fixture, home, shell, error: node('nativeError'),
     open: id => fixture.library.open(id),
     back: () => node('reportLibraryButton').onclick(),
     prepare() {
@@ -146,4 +148,74 @@ test('activation failure never reveals stale report content or starts a reload',
   await assert.rejects(h.open('next'), /Draft save failed/);
   assertLibraryVisible(h);
   assert.equal(h.fixture.loads, 0);
+});
+
+const reportId = 'a'.repeat(24), otherId = 'b'.repeat(24);
+const link = (view, id=reportId) => ({'openai/deepLink':{url:'/reports/'+id+'?view='+view}});
+test('initial deep link wins over the global library result and repeats reuse the active report', async () => {
+ const h = await harness(link('proton'));
+ assert.deepEqual(h.fixture.activations,[reportId]);
+ assert.equal(h.fixture.focused.at(-1).view_id,'proton');
+ h.fixture.app.ontoolresult({structuredContent:{result:{reports:[]}}});
+ h.fixture.app.onhostcontextchanged(link('ir')); await settle();
+ assert.equal(h.fixture.focused.at(-1).view_id,'ir');
+ assert.equal(h.fixture.activations.length,1);assert.equal(h.fixture.loads,0);
+ h.fixture.app.onhostcontextchanged({styles:{variables:{}}});await settle();
+ assert.equal(h.fixture.focused.length,2);
+ h.fixture.app.onhostcontextchanged(link('ir'));await settle();
+ assert.equal(h.fixture.focused.length,3); // Deliberately clicking the same link refocuses it.
+});
+test('latest deep link wins during a report load and does not open multiple viewers', async () => {
+ const h = await harness(link('proton'));
+ const phase=h.prepare();
+ h.fixture.app.onhostcontextchanged(link('first',otherId));await settle();
+ h.fixture.app.onhostcontextchanged(link('second',otherId));
+ h.fixture.app.onhostcontextchanged(link('third',otherId));
+ phase.metadata.resolve();phase.arrays.resolve();await settle();await settle();
+ assert.deepEqual(h.fixture.activations,[reportId,otherId]);
+ assert.equal(h.fixture.loads,1);assert.equal(h.fixture.focused.at(-1).view_id,'third');
+ assert.ok(!h.fixture.focused.some(d=>['first','second'].includes(d.view_id)));
+});
+test('malformed links recover, root returns to library and reopening resumes the report', async () => {
+ const h = await harness(link('proton'));
+ h.fixture.app.onhostcontextchanged({'openai/deepLink':{url:'https://example.com'}});await settle();
+ assert.equal(h.fixture.activations.length,1);
+ h.fixture.app.onhostcontextchanged({'openai/deepLink':{url:'/'}});await settle();
+ assertLibraryVisible(h);
+ const phase=h.prepare();phase.metadata.resolve();phase.arrays.resolve();
+ h.fixture.app.onhostcontextchanged(link('ir'));await settle();await settle();
+ assert.equal(h.fixture.focused.at(-1).view_id,'ir');assert.equal(h.shell.hidden,false);
+});
+
+
+test('a superseded link failure cannot show an error over the newer navigation', async () => {
+  const h = await harness(link('proton'));
+  const stale = deferred(), latest = deferred();
+  h.fixture.focusDestination = async (value, current) => {
+    if (value.view_id === 'stale') await stale.promise;
+    if (value.view_id === 'latest') await latest.promise;
+    if (current()) h.fixture.focused.push(value);
+  };
+  h.fixture.app.onhostcontextchanged(link('stale'));
+  await settle();
+  h.fixture.app.onhostcontextchanged(link('latest'));
+  stale.reject(new Error('Old request failed'));
+  await settle();
+  assert.equal(h.error.hidden, true);
+  latest.resolve();
+  await settle();
+  assert.equal(h.fixture.focused.at(-1).view_id, 'latest');
+  assert.equal(h.error.hidden, true);
+});
+
+test('current link errors remain visible and a later valid link recovers', async () => {
+  const h = await harness(link('proton'));
+  h.fixture.app.onhostcontextchanged({'openai/deepLink': {url: 'https://example.com'}});
+  await settle();
+  assert.equal(h.error.hidden, false);
+  assert.match(h.error.textContent, /Invalid SpecDeck destination/);
+  h.fixture.app.onhostcontextchanged(link('ir'));
+  await settle();
+  assert.equal(h.error.hidden, true);
+  assert.equal(h.fixture.focused.at(-1).view_id, 'ir');
 });

@@ -1,3 +1,4 @@
+import { validateDestination, viewLink } from '../web/view-links.mjs';
 import { LINE_PATTERNS, TRACE_PALETTES, COLOR_SCALES, HEX_COLOR } from "../web/plot-style.mjs";
 import { MAX_GROUP_DEPTH, MAX_GROUP_LABEL } from "../web/view-group-model.mjs";
 import { specdeckIcon } from "./branding.mjs";
@@ -598,6 +599,39 @@ tool(
       title: z.string(),
       revision: z.string(),
       reused: z.boolean(),
+    }),
+  },
+);
+tool(
+  "get_view_link",
+  "Link to SpecDeck evidence",
+  "Return a validated link that opens a saved report view in the Codex global SpecDeck app. Use the returned URL in Markdown explanations. Does not open a viewer or change the report. Optional annotation_id highlights one observation; optional bounds override automatic observation framing in displayed axis units (before logarithms). Links address the current saved report, not a frozen revision, and require a configured Codex installation.",
+  {
+    ...session,
+    view_id: id,
+    annotation_id: id.optional(),
+    bounds: z.object({
+      x: z.tuple([z.number(), z.number()]).optional(),
+      y: z.tuple([z.number(), z.number()]).optional(),
+    }).strict().optional(),
+  },
+  async (args) => library.access(args.report_id, ({pkg}) => {
+    validateDestination(args, {
+      views: pkg.views,
+      datasets: [...pkg.datasets.values()],
+      annotations: pkg.doc.annotations || [],
+    });
+    return {
+      url: viewLink(process.env.SPECDECK_APP_LINK_BASE, args),
+      report_id: args.report_id,
+      view_id: args.view_id,
+      revision: pkg.revision,
+    };
+  }),
+  {
+    read: true,
+    resultSchema: z.object({
+      url: z.string(), report_id: z.string(), view_id: z.string(), revision: z.string(),
     }),
   },
 );
