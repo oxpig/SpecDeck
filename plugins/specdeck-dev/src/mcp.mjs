@@ -116,6 +116,45 @@ const assignmentAlternative = z
       .min(2),
   })
   .passthrough();
+const integralNormalization = z.union([
+  z.object({
+    mode: z.literal("reference").optional(),
+    reference_id: id,
+    value: z.number().positive(),
+    unit: z.string().min(1),
+    description: z.string().min(1),
+  }).passthrough(),
+  z.object({
+    mode: z.literal("provided"),
+    value: z.number(),
+    unit: z.string().min(1),
+    description: z.string().min(1),
+  }).passthrough(),
+]);
+const integral = z.union([
+  z.object({
+    mode: z.literal("computed").nullable().optional(),
+    baseline: z.union([
+      z.object({kind: z.literal("none")}).passthrough(),
+      z.object({kind: z.literal("constant"), value: z.number()}).passthrough(),
+      z.object({kind: z.literal("linear"), y: z.array(z.number()).length(2)
+        .describe("Baseline values at low x and high x, regardless of display direction.")}).passthrough(),
+    ]),
+    method: z.literal("trapezoid").optional(),
+    normalization: integralNormalization.optional(),
+  }).passthrough(),
+  z.object({
+    mode: z.literal("provided"),
+    area: z.number(),
+    area_unit: z.string().nullable(),
+    method: z.string().min(1),
+    curve: z.object({
+      x: z.array(z.number()).min(2),
+      cumulative: z.array(z.number()).min(2),
+    }).passthrough().optional().describe("Optional matching arrays in source x and area units; endpoint change must equal area. Omit for scalar-only results."),
+    normalization: integralNormalization.optional(),
+  }).passthrough(),
+]).describe("Integral on an x-only trace region; renders a curve or range line instead of a diamond. Default computed mode uses signed trapezoids with an explicit baseline. Provided mode accepts external methods. Extra provenance metadata is retained.");
 const annotation = z
   .object({
     id,
@@ -142,6 +181,7 @@ const annotation = z
       .describe(
         "Optional diamond placement relative to the trace or explicit anchor coordinates; changes presentation only.",
       ),
+    integral: integral.optional(),
     targets: z.array(target).min(1).optional(),
     entities: z.array(entityLink).optional(),
   })

@@ -1,0 +1,105 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {Client} from '@modelcontextprotocol/sdk/client/index.js';
+import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
+
+async function connect(t) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'sd-integral-schema-'));
+  const client = new Client({name: 'integral-schema-test', version: '1'});
+  t.after(async () => {await client.close(); await fs.rm(root, {recursive: true, force: true});});
+  await client.connect(new StdioClientTransport({command: process.execPath,
+    args: [fileURLToPath(new URL('../plugins/specdeck-dev/src/mcp-server.mjs', import.meta.url))],
+    env: {...process.env, SPECDECK_LIBRARY_HOME: root, SPECDECK_SCIENCE_OFFLINE: '1'}, stderr: 'pipe'}));
+  const call = async (name, args) => {
+    const result = await client.callTool({name, arguments: args});
+    assert.ok(!result.isError, JSON.stringify(result));
+    return result.structuredContent.result;
+  };
+  return {client, root, call};
+}
+const fixture = {
+  format: 'specdeck-viewer-v1', id: 'integral-schema', title: 'Integral schema test',
+  datasets: [{id: 'trace', kind: 'trace', source_ids: [],
+    axes: {x: {label: 'Time', unit: 's'}, y: {label: 'Signal', unit: 'A'}},
+    data: {x: [0, 1, 2], y: [0, 2, 0]}}],
+  views: [{id: 'trace', label: 'Trace', kind: 'line', series: [{dataset_id: 'trace'}]}],
+};
+const region = {dataset_id: 'trace', kind: 'region', coordinates: {x: [0, 2]}};
+
+test('MCP advertises integral alternatives and numeric arrays on shared annotation inputs', async t => {
+  const {client} = await connect(t);
+  const tools = (await client.listTools()).tools;
+  const schema = tools.find(t => t.name === 'write_annotations').inputSchema.properties.annotations.items;
+  assert.ok(!schema.required.includes('integral'));
+  const [computed, provided] = schema.properties.integral.anyOf;
+  assert.ok(!computed.required.includes('mode'));
+  assert.ok(computed.required.includes('baseline'));
+  const linear = computed.properties.baseline.anyOf.find(s => s.properties.kind.const === 'linear');
+  assert.deepEqual(linear.properties.y.items, {type: 'number'});
+  assert.equal(linear.properties.y.minItems, 2);
+  assert.equal(linear.properties.y.maxItems, 2);
+  assert.ok(provided.required.includes('area'));
+  assert.ok(provided.required.includes('area_unit'));
+  assert.ok(!provided.required.includes('curve'));
+  assert.deepEqual(provided.properties.curve.properties.x.items, {type: 'number'});
+  assert.deepEqual(provided.properties.curve.properties.cumulative.items, {type: 'number'});
+  for (const branch of [computed, provided]) assert.notEqual(branch.additionalProperties, false);
+  assert.deepEqual(tools.find(t => t.name === 'write_entities').inputSchema.properties.annotations.items, schema);
+});
+
+test('inline and file annotations retain integral defaults, external results, metadata and evidence', async t => {
+  const {client, root, call} = await connect(t);
+  let ref = await call('open_report', {report: fixture});
+  const args = () => ({report_id: ref.report_id, expected_revision: ref.revision});
+  ref = {...ref, ...await call('write_entities', {...args(), entities: [{id: 'signal', kind: 'feature'}]})};
+  const inspect = section => call('inspect_report', {report_id: ref.report_id, section});
+  const before = (await inspect('datasets')).records;
+  const diamond = {id: 'peak', text: 'Peak', anchor: {dataset_id: 'trace', kind: 'point', coordinates: {x: [1]}}, entities: [{entity_id: 'signal'}]};
+  const settings = [
+    {baseline: {kind: 'none', note: 'Uncorrected'}, provenance: {software: 'test'}},
+    {mode: 'computed', baseline: {kind: 'constant', value: 1}},
+    {mode: null, baseline: {kind: 'linear', y: [0, 1]}, method: 'trapezoid',
+      normalization: {reference_id: 'area-0', value: 1, unit: 'rel.', description: 'Relative to area-0', note: 'Preserve'}},
+    {mode: 'provided', area: -5, area_unit: null, method: 'External fitted area',
+      baseline: {kind: 'external-spline', parameters: [1, 2]}, provenance: {method_version: 2},
+      normalization: {mode: 'provided', value: -2.5, unit: 'rel.', description: 'External calibration'}},
+    {mode: 'provided', area: 7, area_unit: 'A s', method: 'External cumulative integral',
+      curve: {x: [0, 2], cumulative: [10, 17], note: 'Offset retained in authored record'}},
+  ];
+  const annotations = [diamond, ...settings.map((integral, i) => ({id: `area-${i}`, text: 'Measured region', anchor: region,
+    classification: 'non-analyte', entities: [{entity_id: 'signal'}], integral}))];
+  for (const fromFile of [false, true]) {
+    const data_path = path.join(root, 'annotations.json');
+    await fs.writeFile(data_path, JSON.stringify({annotations}));
+    ref = {...ref, ...await call('write_annotations', {...args(), ...(fromFile ? {data_path} : {annotations})})};
+    assert.deepEqual((await inspect('annotations')).records, annotations);
+    const measured = (await inspect('integrals')).records;
+    assert.deepEqual(measured.map(r => r.area), [2, 0, 1, -5, 7]);
+    assert.equal(measured[2].normalized_value, 0.5);
+    assert.equal(measured[3].normalized_value, -2.5);
+    assert.deepEqual((await inspect('datasets')).records, before.map(d => ({...d, observation_count: 1, integral_count: 5})));
+  }
+  for (const integral of [
+    {mode: 'computed'},
+    {baseline: {kind: 'linear', y: ['0', '1']}},
+    {mode: 'provided', area: 1, method: 'Missing unit'},
+    {mode: 'provided', area: 1, area_unit: null, method: 'Mismatched arrays', curve: {x: [0, 2], cumulative: [0, 0.5, 1]}},
+    {mode: 'provided', area: 1, area_unit: null, method: 'Wrong endpoint', curve: {x: [0, 2], cumulative: [0, 2]}},
+    {baseline: {kind: 'none'}, normalization: {reference_id: 'missing', value: 1, unit: 'rel.', description: 'Invalid reference'}},
+  ]) {
+    for (const fromFile of [false, true]) {
+      const invalid = {annotations: [{...annotations[1], integral}]};
+      const data_path = path.join(root, 'invalid.json');
+      await fs.writeFile(data_path, JSON.stringify(invalid));
+      const result = await client.callTool({name: 'write_annotations', arguments: {...args(), ...(fromFile ? {data_path} : invalid)}});
+      assert.equal(result.isError, true, JSON.stringify(result));
+      const after = await inspect('annotations');
+      assert.equal(after.revision, ref.revision);
+      assert.deepEqual(after.records, annotations);
+    }
+  }
+});
