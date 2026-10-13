@@ -1,3 +1,4 @@
+import { validateViewRange } from '../web/view-ranges.mjs';
 import { validateSeriesDisplay } from '../web/series-display.mjs';
 import { validatePlotStyle } from "../web/plot-style.mjs";
 import { validGroupPath } from "../web/view-group-model.mjs";
@@ -277,6 +278,7 @@ function validateView(v, datasets) {
       v[a]?.scale === undefined || ["linear", "log"].includes(v[a].scale),
       `${v.id}: ${a}.scale must be linear or log`,
     );
+    if (v[a]?.range !== undefined) validateViewRange(v[a].range, a, v, [...datasets.values()]);
     const first = datasets.get(v.series[0].dataset_id);
     for (const s of v.series) {
       const d = datasets.get(s.dataset_id);

@@ -195,6 +195,7 @@ const displayAxis = z
   .object({
     direction: z.enum(["ascending", "descending"]).optional(),
     scale: z.enum(["linear", "log"]).optional(),
+    range: z.array(z.number()).length(2).optional().describe("Initial and reset display range [low, high], in displayed axis units before logarithms. Reuse existing datasets for focused views; data and annotations are unchanged."),
     show_ticks: z.boolean().optional(),
     include_zero: z.boolean().optional(),
   })

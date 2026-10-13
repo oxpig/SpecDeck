@@ -1286,3 +1286,25 @@ test('unknown report IDs return recovery guidance through read and update tools'
   const ref = await call(client, 'open_report', {report: fixture});
   assert.equal((await call(client, 'inspect_report', {report_id: ref.report_id})).revision, ref.revision);
 });
+
+test('saved view ranges roundtrip through MCP and reject invalid edits atomically',async(t)=>{
+ const {client}=await clientAt();t.after(()=>client.close());
+ const tools=(await client.listTools()).tools;
+ assert.match(JSON.stringify(tools.find(t=>t.name==='update_views').inputSchema),/Initial and reset display range/);
+ const opened=await call(client,'open_report',{report:fixture});
+ const region={...view,id:'region',label:'Region',x:{range:[1.2,2.5],direction:'descending'}};
+ const saved=await call(client,'update_views',{report_id:opened.report_id,expected_revision:opened.revision,views:[region]});
+ const inspected=await call(client,'inspect_report',{report_id:opened.report_id,section:'views'});
+ assert.deepEqual(inspected.records.find(v=>v.id==='region').x.range,[1.2,2.5]);
+ for(const range of [[2,1],[1,1],[9,10],['1',2]]){
+  await bad(client,'update_views',{report_id:opened.report_id,expected_revision:saved.revision,views:[{...region,x:{range}}]},/range|Invalid input/i);
+  assert.equal((await call(client,'inspect_report',{report_id:opened.report_id})).revision,saved.revision);
+ }
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-range-edit-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'views.json');await fs.writeFile(file,JSON.stringify({views:[{...region,x:{range:[2,3]}}]}));
+ const updated=await call(client,'update_views',{report_id:opened.report_id,expected_revision:saved.revision,data_path:file});
+ assert.deepEqual((await call(client,'inspect_report',{report_id:opened.report_id,section:'views'})).records.find(v=>v.id==='region').x.range,[2,3]);
+ const cleared=await call(client,'update_views',{report_id:opened.report_id,expected_revision:updated.revision,views:[{...region,x:{direction:'descending'}}]});
+ assert.ok(cleared.revision!==updated.revision);
+ assert.equal((await call(client,'inspect_report',{report_id:opened.report_id,section:'views'})).records.find(v=>v.id==='region').x.range,undefined);
+});

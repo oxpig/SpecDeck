@@ -1,3 +1,4 @@
+import { initialWindow } from './view-ranges.mjs';
 import { validateDestination } from './view-links.mjs';
 import { spectralAnchors, comparisonRegion, visibleRegion, nearestTraceSelection } from './spectral-selection.mjs';
 import { displayValue, sourceValue, hasDisplayTransform, seriesProjection } from './series-display.mjs';
@@ -190,7 +191,7 @@ function reset() {
     return;
   }
   if (!state.loaded.length) return;
-  state.windows.set(state.view.id, fullWindow());
+  state.windows.set(state.view.id, initialWindow(state.view, fullWindow()));
   draw();
 }
 function el(tag, klass, text) {

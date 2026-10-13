@@ -1,4 +1,4 @@
-import { displayValue } from './series-display.mjs';
+import { validRange, validateViewRange } from './view-ranges.mjs';
 
 // A destination is presentation state; it never changes report records.
 const recordId = /^(?!\.{1,2}$)[\w.-]+$/;
@@ -11,7 +11,7 @@ export function validateDestination(value, report) {
   const bounds = value.bounds;
   if (bounds !== undefined) {
     check(bounds && typeof bounds === 'object' && !Array.isArray(bounds) && Object.keys(bounds).length > 0 && Object.keys(bounds).every(a => ['x','y'].includes(a)), 'Bounds must contain x or y ranges');
-    for (const range of Object.values(bounds)) check(Array.isArray(range) && range.length === 2 && range.every(Number.isFinite) && range[0] < range[1] && Number.isFinite(range[1] - range[0]), 'Bounds must be finite increasing pairs');
+    for (const range of Object.values(bounds)) check(validRange(range), 'Bounds must be finite increasing pairs');
   }
   if (!report) return;
   const view = report.views.find(v => v.id === value.view_id);
@@ -23,12 +23,7 @@ export function validateDestination(value, report) {
   }
   for (const [axis, range] of Object.entries(bounds || {})) {
     check(view.series?.length, 'Axis bounds require a spectral view');
-    check(view[axis]?.scale !== 'log' || (range[0] > 0 && Math.log10(range[0]) < Math.log10(range[1])), 'Logarithmic bounds must be positive');
-    const spans = view.series.map(s => {
-      const dataset = report.datasets.find(d => d.id === s.dataset_id);
-      return dataset.bounds[axis].map(value => displayValue(value, axis, s.display));
-    });
-    check(range[1] >= Math.min(...spans.map(s => s[0])) && range[0] <= Math.max(...spans.map(s => s[1])), 'Linked bounds do not intersect the displayed data');
+    validateViewRange(range, axis, view, report.datasets);
   }
   return {view, annotation};
 }
