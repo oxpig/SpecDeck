@@ -12,6 +12,8 @@
   --plot-bg: #ffffff;
   --plot-grid: #ece9e4;
   --accent: #0f766e;
+  --tab-highlight: #e9e8e5;
+  --tab-highlight-border: #dad8d3;
   --canonical-observation: #0f766e;
   --human-comment: #b45309;
   --positive-signal: #171717;
@@ -261,20 +263,16 @@ button {
   min-height: 24px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #ffffff;
+  background: var(--panel);
   color: var(--text);
   padding: 5px 12px;
   cursor: pointer;
 }
 
-.spectrum-button:hover {
-  border-color: var(--border-strong);
-  background: #fbfbfa;
-}
-
+.spectrum-button:hover,
 .spectrum-item.active .spectrum-button {
-  background: #e9e8e5;
-  border-color: #dad8d3;
+  background: var(--tab-highlight);
+  border-color: var(--tab-highlight-border);
 }
 
 .spectrum-label {

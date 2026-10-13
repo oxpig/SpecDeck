@@ -101,6 +101,8 @@
 }
 :root[data-native][data-theme="dark"] {
   color-scheme:dark;
+  --tab-highlight:var(--panel-muted);
+  --tab-highlight-border:var(--border-strong);
   --app-bg:var(--color-background-primary,#202020);
   --panel:var(--color-background-primary,#202020);
   --panel-muted:var(--color-background-secondary,#303030);
@@ -115,7 +117,3 @@
 .native-expand {flex:none;align-self:center;}
 [data-native] .viewer-layout {--text:#171717;--muted:#6b6b6b;--muted-2:#8b8b8b;--panel:#fff;--border:#e7e5e1;--border-strong:#d9d6d0;color-scheme:light;}
 [data-native][data-theme="dark"] .library-thumbnail {mix-blend-mode:normal;background:white;border-radius:6px;}
-
-[data-native] .spectrum-button {background:var(--panel);color:var(--text);}
-[data-native] .spectrum-button:hover {background:var(--panel-muted);}
-[data-native][data-theme="dark"] .spectrum-item.active .spectrum-button {background:var(--panel-muted);border-color:var(--border-strong);}

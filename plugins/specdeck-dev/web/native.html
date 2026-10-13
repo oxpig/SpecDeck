@@ -21,6 +21,8 @@
   --plot-bg: #ffffff;
   --plot-grid: #ece9e4;
   --accent: #0f766e;
+  --tab-highlight: #e9e8e5;
+  --tab-highlight-border: #dad8d3;
   --canonical-observation: #0f766e;
   --human-comment: #b45309;
   --positive-signal: #171717;
@@ -270,20 +272,16 @@ button {
   min-height: 24px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #ffffff;
+  background: var(--panel);
   color: var(--text);
   padding: 5px 12px;
   cursor: pointer;
 }
 
-.spectrum-button:hover {
-  border-color: var(--border-strong);
-  background: #fbfbfa;
-}
-
+.spectrum-button:hover,
 .spectrum-item.active .spectrum-button {
-  background: #e9e8e5;
-  border-color: #dad8d3;
+  background: var(--tab-highlight);
+  border-color: var(--tab-highlight-border);
 }
 
 .spectrum-label {
@@ -1617,6 +1615,8 @@ body.debug-view-active .annotation-panel { display: none; }
 }
 :root[data-native][data-theme="dark"] {
   color-scheme:dark;
+  --tab-highlight:var(--panel-muted);
+  --tab-highlight-border:var(--border-strong);
   --app-bg:var(--color-background-primary,#202020);
   --panel:var(--color-background-primary,#202020);
   --panel-muted:var(--color-background-secondary,#303030);
@@ -1631,10 +1631,6 @@ body.debug-view-active .annotation-panel { display: none; }
 .native-expand {flex:none;align-self:center;}
 [data-native] .viewer-layout {--text:#171717;--muted:#6b6b6b;--muted-2:#8b8b8b;--panel:#fff;--border:#e7e5e1;--border-strong:#d9d6d0;color-scheme:light;}
 [data-native][data-theme="dark"] .library-thumbnail {mix-blend-mode:normal;background:white;border-radius:6px;}
-
-[data-native] .spectrum-button {background:var(--panel);color:var(--text);}
-[data-native] .spectrum-button:hover {background:var(--panel-muted);}
-[data-native][data-theme="dark"] .spectrum-item.active .spectrum-button {background:var(--panel-muted);border-color:var(--border-strong);}
 </style></head>
   <body class="spectrum-view-active"><div id="nativeError" role="alert" hidden></div><section id="nativeHome" hidden aria-label="Report library">
   <div class="library-content">
