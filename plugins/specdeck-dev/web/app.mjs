@@ -1624,7 +1624,8 @@ viewerSession = transport.session({
     draw();
   },
 });
-await refresh().catch(fail);
+export const initialLoad = refresh();
+await initialLoad.catch(fail);
 void viewerSession.start().catch(fail);
 let refreshing = false;
 setInterval(async () => {

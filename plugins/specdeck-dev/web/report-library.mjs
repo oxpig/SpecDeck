@@ -10,7 +10,7 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, onEr
   };
   const search=$('#reportSearch'), more=$('#moreReports'), container=$('#reportList');
   const folder=$('#reportFolder'), sort=$('#reportSort'), dialog=$('#libraryDialog');
-  let generation=0, offset=0, timer, folders=[], submission, saving=false, renderedReports='';
+  let generation=0, offset=0, timer, folders=[], submission, saving=false, opening=false, renderedReports='';
   const query=()=>({query:search.value.trim(),folder:folder.value,sort:sort.value});
   const options=(select, values, value)=>{
     select.replaceChildren(...values.map(([id,name])=>{const option=el('option','',name);option.value=id;return option;}));
@@ -147,7 +147,13 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, onEr
       previews.set(img,report);button.append(img);observer.observe(img);
     }
     button.append(text,time);row.append(button,actionMenu(report));
-    button.onclick=async()=>{button.disabled=true;try{await open(report.report_id);}catch(e){onError(e);}finally{button.disabled=false;}};
+    button.onclick=async()=>{
+      if(opening)return;
+      opening=true;button.disabled=true;row.setAttribute('aria-busy','true');
+      try{await open(report.report_id);}
+      catch(e){onError(e);}
+      finally{opening=false;button.disabled=false;row.removeAttribute('aria-busy');}
+    };
     return row;
   }
   function render(result,append=false) {

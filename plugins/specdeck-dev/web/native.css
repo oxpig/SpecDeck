@@ -36,6 +36,7 @@
 .report-list {display:flex;flex-direction:column;gap:0;margin-top:8px;}
 .library-row {display:flex;align-items:center;border-bottom:1px solid var(--border-strong);background:var(--panel);min-width:0;}
 .library-row:hover {background:var(--panel-muted);}
+.library-row[aria-busy="true"] {background:color-mix(in srgb,var(--accent) 8%,var(--panel));}
 .library-open {display:flex;flex:1;align-items:center;gap:12px;min-width:0;text-align:left;border:0;border-radius:0;background:none;color:var(--text);padding:19px 0;cursor:pointer;min-height:80px;}
 .library-row-text {display:flex;flex-direction:column;gap:6px;min-width:0;flex:1;}
 .library-row-title {font-size:15px;font-weight:550;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}

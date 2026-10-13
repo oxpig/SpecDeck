@@ -55,12 +55,15 @@ async function showReports(result) {
 }
 async function activate(id) {
   $('nativeError').hidden=true;
+  const shell = document.querySelector('.app-shell');
+  shell.hidden=true;
   await transport.activate(id);
-  $('nativeHome').hidden=true;
-  $('reportLibraryButton').hidden=false;
-  document.querySelector('.app-shell').hidden=false;
+  // Keep the library visible until the new report's initial view is ready.
   if(viewer) await viewer.reloadReport();
-  else viewer=await import('./app.mjs');
+  else {viewer=await import('./app.mjs');await viewer.initialLoad;}
+  $('reportLibraryButton').hidden=false;
+  $('nativeHome').hidden=true;
+  shell.hidden=false;
   if (app.getHostCapabilities()?.updateModelContext) {
     $('commentModeButton').title = 'Collect diamonds, points or regions for chat; optionally save a comment';
     $('commentModeButton').setAttribute('aria-label', 'Select data for chat or comment');
