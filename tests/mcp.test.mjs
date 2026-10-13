@@ -1099,3 +1099,47 @@ test('evidence links fail clearly on installations without a configured Codex UR
  await bad(c,'get_view_link',{report_id:ref.report_id,view_id:'proton'},/not configured/);
  assert.equal((await call(c,'inspect_report',{report_id:ref.report_id})).revision,ref.revision);
 });
+
+
+test('geometry coordinates advertise numeric triples and preserve strict MCP validation', async t => {
+  const {client} = await clientAt();
+  t.after(() => client.close());
+  const tools = (await client.listTools()).tools;
+  const geometrySchema = tools.find(t => t.name === 'update_molecules').inputSchema
+    .properties.molecules.additionalProperties.properties.geometry;
+  const objectSchema = geometrySchema.anyOf.find(s => s.type === 'object');
+  const xyz = objectSchema.properties.coordinates.additionalProperties;
+  assert.equal(xyz.type, 'array');
+  assert.deepEqual(xyz.items, {type: 'number'});
+  assert.equal(xyz.minItems, 3);
+  assert.equal(xyz.maxItems, 3);
+
+  const opened = await call(client, 'open_report', {report: {
+    ...fixture, molecules: {water: {smiles: 'O', label: 'Water'}},
+  }});
+  const report_id = opened.report_id;
+  const {molecule: before} = await call(client, 'inspect_molecule', {report_id, molecule_id: 'water'});
+  const positions = [[0, 0, 0], [0.9572, 0, 0], [-0.239, 0.927, 0]];
+  assert.equal(before.atoms.length, positions.length);
+  const coordinates = Object.fromEntries(before.atoms.map((atom, i) => [atom.id, positions[i]]));
+  const geometry = {unit: 'angstrom', method: 'Synthetic water test geometry', coordinates};
+  const receipt = await call(client, 'update_molecules', {
+    report_id, expected_revision: opened.revision, molecules: {water: {geometry}},
+  });
+  const {molecule: after} = await call(client, 'inspect_molecule', {report_id, molecule_id: 'water'});
+  assert.deepEqual(after.geometry, geometry);
+  assert.deepEqual(after.graph, before.graph);
+  assert.deepEqual(after.atoms.map(a => a.id), before.atoms.map(a => a.id));
+  assert.equal(after.label, 'Water');
+
+  // Non-finite JS values become null on the JSON wire; none may be accepted.
+  for (const invalid of [['0', '0', '0'], [0, 0], [0, 0, 0, 0], [true, 0, 0], [null, 0, 0], [NaN, 0, 0], [Infinity, 0, 0]]) {
+    await bad(client, 'update_molecules', {
+      report_id, expected_revision: receipt.revision,
+      molecules: {water: {geometry: {...geometry, coordinates: {...coordinates, [before.atoms[0].id]: invalid}}}},
+    }, /coordinates|Invalid input/i);
+  }
+  assert.equal((await call(client, 'inspect_report', {report_id})).revision, receipt.revision);
+  const {molecule: unchanged} = await call(client, 'inspect_molecule', {report_id, molecule_id: 'water'});
+  assert.deepEqual(unchanged.geometry, geometry);
+});

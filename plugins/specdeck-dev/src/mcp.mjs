@@ -69,10 +69,7 @@ const molecule = z
       .object({
         unit: z.literal("angstrom"),
         method: z.string().min(1),
-        coordinates: z.record(
-          id,
-          z.tuple([z.number(), z.number(), z.number()]),
-        ),
+        coordinates: z.record(id, z.array(z.number()).length(3)),
       })
       .nullable()
       .optional(),
