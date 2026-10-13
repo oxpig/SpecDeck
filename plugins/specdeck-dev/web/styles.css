@@ -627,9 +627,10 @@ button {
 .view-group-menu {position:fixed;inset:auto;margin:0;padding:0;width:min(240px,calc(50vw - 12px));max-height:320px;overflow-y:auto;border-radius:6px;color:var(--text);font-family:var(--ui-font-family);}
 .group-menu-choice {display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:9px 12px;border:0;border-bottom:1px solid var(--border);background:none;color:var(--text);font:inherit;font-size:0.78rem;text-align:left;cursor:pointer;}
 .group-menu-choice:last-child {border-bottom:0;}
-.group-menu-choice:hover {background:var(--panel-muted);}
-.group-menu-choice[aria-expanded="true"] {background:var(--panel-muted);}
-.group-menu-choice[aria-current="true"] {background:#e9e8e5;font-weight:600;}
+.group-menu-choice:hover,
+.group-menu-choice[aria-expanded="true"],
+.group-menu-choice[aria-current="true"] {background:var(--tab-highlight);}
+.group-menu-choice[aria-current="true"] {font-weight:600;}
 .group-menu-chevron {color:var(--muted);font-size:12px;}
 .group-menu-choice:focus-visible {outline:1px solid var(--muted);outline-offset:-2px;}
 @media print {.view-group-breadcrumbs,.view-group-menu {display:none!important;}}
