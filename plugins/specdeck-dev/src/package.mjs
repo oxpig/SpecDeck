@@ -96,6 +96,12 @@ function monotonic(a) {
   const sign = Math.sign(a[1] - a[0]);
   return sign && a.every((v, i) => i === 0 || Math.sign(v - a[i - 1]) === sign);
 }
+// Allow only floating-point roundoff at an endpoint, not a data-resolution tolerance.
+// Scale each endpoint independently so a large opposite bound cannot widen the check.
+function withinBoundaryRoundoff(value, bound) {
+  return Math.abs(value - bound) <=
+    4 * Number.EPSILON * Math.max(Math.abs(value), Math.abs(bound));
+}
 export function validateAnchor(anchor, datasets) {
   const d = datasets.get(anchor?.dataset_id);
   requireValue(d, "Anchor must reference an existing dataset_id");
@@ -121,7 +127,10 @@ export function validateAnchor(anchor, datasets) {
     );
     const [lo, hi] = d.bounds[axis];
     requireValue(
-      v.every((n) => n >= lo && n <= hi),
+      v.every((n) =>
+        (n >= lo || withinBoundaryRoundoff(n, lo)) &&
+        (n <= hi || withinBoundaryRoundoff(n, hi)),
+      ),
       `Anchor ${axis} lies outside dataset bounds`,
     );
   }

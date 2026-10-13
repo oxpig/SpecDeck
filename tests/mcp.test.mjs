@@ -353,6 +353,30 @@ test("validation receipts stay compact for inline and file reports without skipp
   await bad(client, "validate_report", {package_path}, /dataset/i);
 });
 
+test("MCP accepts rounded annotation endpoints but rejects genuine overshoots atomically", async (t) => {
+  const { client } = await clientAt();
+  t.after(() => client.close());
+  const opened = await call(client, "open_report", {report: {
+    ...fixture,
+    datasets: [{...trace, data: {x: [1, 50, 99.99999999999999], y: [0, 2, 3]}}],
+  }});
+  const annotation = {id: "range", text: "Nominal concentration range",
+    anchor: {dataset_id: "proton", kind: "region", coordinates: {x: [1, 100]}}};
+  const accepted = await call(client, "write_entities", {
+    report_id: opened.report_id, expected_revision: opened.revision, annotations: [annotation],
+  });
+  const inspect = () => call(client, "inspect_report", {
+    report_id: opened.report_id, expected_revision: accepted.revision, section: "annotations",
+  });
+  const before = await inspect();
+  assert.deepEqual(before.records[0].anchor.coordinates.x, [1, 100]);
+  await bad(client, "write_entities", {
+    report_id: opened.report_id, expected_revision: accepted.revision,
+    annotations: [{...annotation, anchor: {...annotation.anchor, coordinates: {x: [1, 100.001]}}}],
+  }, /outside dataset bounds/);
+  assert.deepEqual(await inspect(), before);
+});
+
 test("MCP rejects invalid representations and remote viewer URLs", async (t) => {
   const { client } = await clientAt();
   t.after(() => client.close());
