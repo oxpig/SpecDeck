@@ -14,7 +14,7 @@ To import a report, call `open_report` with exactly one of these inputs:
 {"report":{"format":"specdeck-viewer-v1","id":"sample","title":"Proposed components","molecules":{"ethanol":{"smiles":"CCO","label":"Ethanol"}}}}
 ```
 
-For an inline report with binary file descriptors, give an absolute `base_dir`. Binary files must remain beneath that directory. `validate_report` accepts the same report inputs when a separate preparation check is useful; opening and updates always validate too.
+For an inline report with binary file descriptors, give an absolute `base_dir`. Binary files must remain beneath that directory. `validate_report` accepts the same report inputs when a separate preparation check is useful; opening and updates always validate too. Validation returns validity, report identity, revision and record counts, without echoing report records.
 
 Results are in `structuredContent.result`. Opening returns `report_id`, `id` (document ID), `title`, `revision` and `reused`. The host renders the associated MCP App resource. No separate browser launch is required. Verify actual rendering when host inspection is available.
 

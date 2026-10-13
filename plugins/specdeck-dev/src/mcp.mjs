@@ -14,7 +14,7 @@ import {
   resolveDatasetFiles,
   requireValue,
 } from "./package.mjs";
-import { inspectionSections, inspectReport } from "./report-operations.mjs";
+import { inspectionSections, validationReceipt } from "./report-operations.mjs";
 
 // The protocol describes representation, never a required scientific analysis method.
 const id = z.string().regex(/^(?!\.{1,2}$)[\w.-]+$/);
@@ -593,10 +593,19 @@ tool(
 tool(
   "validate_report",
   "Validate prepared report",
-  "Check arrays, axes, references and SMILES without opening a viewer. Returns metadata only. Molecule depiction requires the prepared scientific runtime; missing runtime returns an external setup command.",
+  "Check arrays, axes, references and SMILES without opening a viewer. Returns validity, report identity, revision and record counts only; no report records or arrays. Molecule depiction requires the prepared scientific runtime; missing runtime returns an external setup command.",
   input,
-  async (a) => ({ valid: true, ...inspectReport(await readReportInput(a)) }),
-  { read: true },
+  async (a) => validationReceipt(await readReportInput(a)),
+  {
+    read: true,
+    resultSchema: z.object({
+      valid: z.literal(true),
+      id: z.string(),
+      title: z.string(),
+      revision: z.string(),
+      counts,
+    }),
+  },
 );
 tool(
   "inspect_report",

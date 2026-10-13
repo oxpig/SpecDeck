@@ -301,6 +301,58 @@ test(
   },
 );
 
+test("validation receipts stay compact for inline and file reports without skipping checks", async (t) => {
+  const { client } = await clientAt();
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "sd-validation-"));
+  t.after(async () => {
+    await client.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+  const report = {
+    ...fixture,
+    sources: [{ id: "source", description: "SOURCE_DETAIL".repeat(1000) }],
+    datasets: [{ ...trace, source_ids: ["source"],
+      data: { x: Array.from({length: 1000}, (_, i) => i), y: Array(1000).fill(2) } }],
+    entities: [{ id: "feature", kind: "spectral-feature", label: "Observed feature" }],
+    annotations: Array.from({length: 200}, (_, i) => ({
+      id: "peak-" + i,
+      text: "ANNOTATION_DETAIL".repeat(100),
+      anchor: { dataset_id: "proton", kind: "point", coordinates: {x: [i]} },
+      entities: [{ entity_id: "feature", axis: "x" }],
+    })).concat({
+      id: "area", text: "Measured area",
+      anchor: { dataset_id: "proton", kind: "region", coordinates: {x: [1, 3]} },
+      integral: {mode: "computed", baseline: {kind: "none"}},
+    }),
+  };
+  const package_path = path.join(dir, "report.json");
+  await fs.writeFile(package_path, JSON.stringify(report));
+  let first;
+  for (const args of [{ report }, { package_path }]) {
+    const response = await client.callTool({name: "validate_report", arguments: args});
+    assert.ok(!response.isError, JSON.stringify(response));
+    const receipt = response.structuredContent.result;
+    assert.deepEqual(Object.keys(receipt).sort(), ["counts", "id", "revision", "title", "valid"]);
+    assert.equal(receipt.valid, true);
+    assert.equal(receipt.id, report.id);
+    assert.equal(receipt.title, report.title);
+    assert.match(receipt.revision, /^[a-f0-9]{64}$/);
+    assert.deepEqual(receipt.counts, {sources: 1, datasets: 1, views: 1, molecules: 0,
+      annotations: 201, entities: 1, assignment_alternatives: 0, integrals: 1});
+    assert.deepEqual(JSON.parse(response.content[0].text), receipt);
+    assert.ok(JSON.stringify(response).length < 2000, "Full MCP response must stay compact");
+    assert.doesNotMatch(JSON.stringify(response), /ANNOTATION_DETAIL|SOURCE_DETAIL/);
+    // Inline schema parsing and file input may serialize keys differently for hashing.
+    if (first) assert.deepEqual({...receipt, revision: null}, {...first, revision: null});
+    first = receipt;
+  }
+  // A bad record at the end of a large batch must still fail validation.
+  report.annotations.at(-1).anchor.dataset_id = "missing";
+  await bad(client, "validate_report", {report}, /dataset/i);
+  await fs.writeFile(package_path, JSON.stringify(report));
+  await bad(client, "validate_report", {package_path}, /dataset/i);
+});
+
 test("MCP rejects invalid representations and remote viewer URLs", async (t) => {
   const { client } = await clientAt();
   t.after(() => client.close());

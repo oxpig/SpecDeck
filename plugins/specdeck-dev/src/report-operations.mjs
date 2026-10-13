@@ -193,6 +193,17 @@ function countsFor(pkg) {
   );
 }
 
+// Validation reports acceptance without echoing any submitted records.
+export function validationReceipt(pkg) {
+  return {
+    valid: true,
+    id: pkg.doc.id,
+    title: pkg.doc.title,
+    revision: pkg.revision,
+    counts: { ...countsFor(pkg), integrals: pkg.integrals.size },
+  };
+}
+
 // Acknowledges submitted records, not a scientific or semantic diff. ID lists are bounded.
 export function mutationReceipt(before, after, edit) {
   const changes = {};
