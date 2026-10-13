@@ -1,3 +1,4 @@
+import { displayValue, sourceValue, hasDisplayTransform, seriesProjection } from './series-display.mjs';
 import { traceStyle, contourStyle, heatmapScale } from "./plot-style.mjs";
 import { createViewGroups } from "./view-groups.mjs";
 import { evidenceView, viewTitle } from "./view-group-model.mjs";
@@ -143,6 +144,7 @@ const win = () => state.windows.get(state.view?.id);
 const axisLabel = (a) => {
   const d = state.loaded[0];
   if (!d) return "";
+  if (a === "y" && state.view.series.some(s => hasDisplayTransform(s.display))) return "Display intensity (scaled/offset)";
   const x = d.axes[a];
   return (
     x.label +
@@ -150,6 +152,13 @@ const axisLabel = (a) => {
   );
 };
 let projection;
+let displays = new Map();
+let seriesProjections = new Map();
+function dataProjection(id) {
+  if (!seriesProjections.has(id)) seriesProjections.set(id, seriesProjection({project, unproject}, displays.get(id)));
+  return seriesProjections.get(id);
+}
+const projectFor = id => dataProjection(id).project;
 function project(v, a) { return projection.project(v, a); }
 function unproject(v, a) { return projection.unproject(v, a); }
 function fullWindow() {
@@ -158,8 +167,8 @@ function fullWindow() {
     let lo = Infinity,
       hi = -Infinity;
     for (const d of state.loaded) {
-      lo = Math.min(lo, d.bounds[a][0]);
-      hi = Math.max(hi, d.bounds[a][1]);
+      lo = Math.min(lo, displayValue(d.bounds[a][0], a, displays.get(d.id)));
+      hi = Math.max(hi, displayValue(d.bounds[a][1], a, displays.get(d.id)));
     }
     if (cfg(a).include_zero) {
       lo = Math.min(0, lo);
@@ -213,6 +222,8 @@ async function select(id) {
   setComment(false);
   dataLoader.cancel();
   state.view = state.session.views.find((v) => v.id === id);
+  displays = new Map((state.view?.series || []).map(s => [s.dataset_id, s.display]));
+  seriesProjections.clear();
   state.loaded = [];
   markerLayout = null;
   spectrumFrameKey = null;
@@ -547,7 +558,7 @@ function focusAnchor(anchor) {
     w = { ...win() };
   for (const a of Object.keys(anchor.coordinates)) {
     if (a === "y" && !navigatesY()) continue;
-    const c = anchor.coordinates[a].map((v) => forward(v, cfg(a).scale));
+    const c = anchor.coordinates[a].map((v) => forward(displayValue(v, a, displays.get(anchor.dataset_id)), cfg(a).scale));
     let lo = Math.min(...c),
       hi = Math.max(...c);
     const pad = Math.max((hi - lo) * 0.25, (full[a][1] - full[a][0]) * 0.025);
@@ -617,7 +628,7 @@ function axes() {
 }
 const traceRender = createTraceRenderCache();
 function line(d, index) {
-  const r = rect();
+  const r = rect(), project = projectFor(d.id);
   const points = traceRender(d.data,
     inverse(win().x[0], cfg('x').scale), inverse(win().x[1], cfg('x').scale),
     Math.max(6000, Math.ceil(r.width / 256) * 1536));
@@ -741,7 +752,7 @@ function colorbar() {
   ctx.restore();
 }
 function legend() {
-  if (state.view.series.length < 2) return;
+  if (state.view.series.length < 2 && !state.view.series.some(s => hasDisplayTransform(s.display))) return;
   const r = rect();
   ctx.font = "11px ui-sans-serif, sans-serif";
   ctx.textAlign = "right";
@@ -814,7 +825,9 @@ function integralOverlays() {
     .map((row) => {
       const result = state.integrals.get(row.id),
         curve = displayedIntegral(result, cfg("x").direction === "descending");
-      const base = r.top + r.height * 0.27,
+      const dataset = state.loaded.find(d => d.id === result.dataset_id),
+        stacked = hasDisplayTransform(displays.get(result.dataset_id)),
+        base = stacked ? Math.max(r.top + 15, Math.min(r.top + r.height - 15, projectFor(result.dataset_id)(dataset.bounds.y[1], "y") - 15)) : r.top + r.height * 0.27,
         scale =
           Math.min(85, r.height * 0.17) /
           (maxima.get(integralScaleKey(result)) || 1);
@@ -913,10 +926,10 @@ function drawNow() {
     projection = createPlotProjection(r, win(), { x: cfg("x"), y: cfg("y") });
     const sampleKey = JSON.stringify([state.generation, state.session.revision, state.view, win()]);
     if (sampleKey !== sampleFrameKey) {
-      sampleFor = createAnnotationSampleCache(state.loaded, project);
+      sampleFor = createAnnotationSampleCache(state.loaded, project, projectFor);
       sampleFrameKey = sampleKey;
     }
-    markerLayout = createAnnotationMarkerLayout(state.loaded, project, r, sampleFor);
+    markerLayout = createAnnotationMarkerLayout(state.loaded, project, r, sampleFor, projectFor);
     tracePointIndexes.clear();
     integralLayout = null;
     axes();
@@ -947,7 +960,7 @@ function drawNow() {
     for (const row of annotations.filter(row => !row.integral && emphasized(row))) {
       const dataset = state.loaded.find(d => d.id === row.anchor.dataset_id);
       drawAnnotationSelection(ctx,
-        annotationSelectionShape(row.anchor, dataset?.kind === "grid", project, r),
+        annotationSelectionShape(row.anchor, dataset?.kind === "grid", projectFor(row.anchor.dataset_id), r),
         row.author === "human" ? C.human : annotationAppearance(row.classification).color);
     }
     // Integrals are standalone curves; only observations and comments get diamonds.
@@ -964,7 +977,7 @@ function drawNow() {
   for (const item of contextRegions()) {
     const anchor = item.selected_anchor;
     const dataset = state.loaded.find(d => d.id === anchor.dataset_id);
-    drawAnnotationSelection(ctx, annotationSelectionShape(anchor, dataset?.kind === 'grid', project, r), C.human);
+    drawAnnotationSelection(ctx, annotationSelectionShape(anchor, dataset?.kind === 'grid', projectFor(anchor.dataset_id), r), C.human);
     overlay(anchor, C.human, true);
   }
   if (state.pending) overlay(state.pending, C.human, true);
@@ -1157,7 +1170,7 @@ function commentDataset() {
   );
 }
 function tracePointIndex(d) {
-  if (!tracePointIndexes.has(d.id)) tracePointIndexes.set(d.id, createTracePointIndex(d.data, project));
+  if (!tracePointIndexes.has(d.id)) tracePointIndexes.set(d.id, createTracePointIndex(d.data, projectFor(d.id)));
   return tracePointIndexes.get(d.id);
 }
 function pointCoordinates(p, d) {
@@ -1191,6 +1204,7 @@ function renderCommentGuide() {
     Boolean(state.drag?.pan);
   if (guide.hidden) return;
   const r = rect(),
+    {project, unproject} = dataProjection(d.id),
     dragging = Boolean(state.drag);
   const coordinates = dragging
     ? {
@@ -1412,7 +1426,7 @@ canvas.onpointerup = (e) => {
       state.loaded.find((d) => d.id === $("commentSeries").value) ||
       state.loaded[0];
     for (const a of Object.keys(coord))
-      coord[a] = coord[a].map((v) => clamp(v, ...d.bounds[a]));
+      coord[a] = coord[a].map((v) => clamp(sourceValue(v, a, displays.get(d.id)), ...d.bounds[a]));
     if (!region) Object.assign(coord, pointCoordinates(p, d));
     clearSelection();
     state.pending = {

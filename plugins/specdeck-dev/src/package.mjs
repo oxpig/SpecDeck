@@ -1,3 +1,4 @@
+import { validateSeriesDisplay } from '../web/series-display.mjs';
 import { validatePlotStyle } from "../web/plot-style.mjs";
 import { validGroupPath } from "../web/view-group-model.mjs";
 import { validateEvidence, projectedAnnotations } from "./evidence.mjs";
@@ -251,6 +252,7 @@ function validateView(v, datasets) {
     `${v.id}: contour_levels requires a nonempty finite array on a contour view`,
   );
   validatePlotStyle(v);
+  validateSeriesDisplay(v, datasets);
   for (const a of ["x", "y"]) {
     requireValue(
       v[a] === undefined ||

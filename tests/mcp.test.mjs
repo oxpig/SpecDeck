@@ -1055,3 +1055,24 @@ test('heatmap and contour styles survive both MCP input paths and reject inappli
   }
  }
 });
+
+
+test('series display round-trips through inline and file MCP edits without moving evidence',async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-stack-mcp-'));
+ const {client}=await clientAt();t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
+ const annotation={id:'peak',text:'Original signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1],y:[3]}},entities:[{entity_id:'signal',axis:'x'}]};
+ let opened=await call(client,'open_report',{report:{...fixture,entities:[{id:'signal',kind:'signal'}],annotations:[annotation]}});
+ const inspect=section=>call(client,'inspect_report',{report_id:opened.report_id,section});
+ const before=await inspect('annotations');
+ for(const file of [false,true]) {
+  const updated={...view,series:[{dataset_id:'proton',display:{y_scale:.5,y_offset:10}}]},data_path=path.join(dir,'views.json');
+  await fs.writeFile(data_path,JSON.stringify({views:[updated]}));
+  opened={...opened,...await call(client,'update_views',{report_id:opened.report_id,expected_revision:opened.revision,...(file?{data_path}:{views:[updated]})})};
+  assert.deepEqual((await inspect('views')).records[0].series,updated.series);
+  assert.deepEqual((await inspect('annotations')).records,before.records);
+  const invalid={...updated,y:{scale:'log'}};await fs.writeFile(data_path,JSON.stringify({views:[invalid]}));
+  await bad(client,'update_views',{report_id:opened.report_id,expected_revision:opened.revision,...(file?{data_path}:{views:[invalid]})},/linear/);
+  assert.equal((await inspect('views')).revision,opened.revision);
+ }
+ assert.equal((await call(client,'open_report',{report_id:opened.report_id})).revision,opened.revision);
+});

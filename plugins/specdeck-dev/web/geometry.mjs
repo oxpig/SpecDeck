@@ -215,20 +215,20 @@ function annotationSample(anchor, dataset, project, placement) {
 }
 // Reuse source-space selections while only the viewport dimensions change.
 // Replace this cache when data, anchors, axis semantics or the data window change.
-export function createAnnotationSampleCache(datasets, project) {
+export function createAnnotationSampleCache(datasets, project, projectFor = () => project) {
   const byID = new Map(datasets.map(dataset => [dataset.id, dataset]));
   const cache = new WeakMap();
   return (anchor, placement) => {
     let values = cache.get(anchor);
     if (!values) { values = new Map(); cache.set(anchor, values); }
     if (!values.has(placement)) values.set(placement,
-      annotationSample(anchor, byID.get(anchor.dataset_id), project, placement));
+      annotationSample(anchor, byID.get(anchor.dataset_id), projectFor(anchor.dataset_id), placement));
     return values.get(placement);
   };
 }
 
 // One layout per rendered frame: hovering reuses exactly the drawn positions.
-export function createAnnotationMarkerLayout(datasets, project, rect, sampleFor) {
+export function createAnnotationMarkerLayout(datasets, project, rect, sampleFor, projectFor = () => project) {
   const byID = new Map(datasets.map(dataset => [dataset.id, dataset]));
   const cache = new WeakMap();
   return (anchor, marker) => {
@@ -236,7 +236,7 @@ export function createAnnotationMarkerLayout(datasets, project, rect, sampleFor)
     if (!positions) { positions = new Map(); cache.set(anchor, positions); }
     const placement = marker?.placement ?? "auto";
     if (!positions.has(placement)) positions.set(placement,
-      annotationMarker(anchor, byID.get(anchor.dataset_id), project, rect, placement, sampleFor));
+      annotationMarker(anchor, byID.get(anchor.dataset_id), projectFor(anchor.dataset_id), rect, placement, sampleFor));
     return positions.get(placement);
   };
 }

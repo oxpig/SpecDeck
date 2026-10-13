@@ -15,6 +15,8 @@ Discover files and unpack archives with host tools; preserve originals and prepa
 
 Call `open_report` with the prepared `package_path` or authored report. Choose short experiment-led tab labels; organise large reports with optional view `group_path` labels by sample, condition or another useful category. Add remaining experiments before interpreting the collection; identify anything unavailable. Inspect rendered axes, signed signals and source-to-display coordinates when the host permits it. Successful import is not proof of rendering or scientific correctness. Report unavailable rendering; subagents pass `report_id` to their parent for display.
 
+If the user mentions LIAC, EPFL or Philippe Schwaller, default plot colours to Plasma; explicit colour requests take precedence.
+
 ## Continue in the same report
 
 Retain `report_id`; add data with `add_datasets` and use targeted updates. Reopening does not publish changes. Use stable record IDs and the current `expected_revision`; inspect and reconcile conflicts. For generated batches pass `data_path` rather than reading JSON back into chat.
