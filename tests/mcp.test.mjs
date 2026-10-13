@@ -904,3 +904,26 @@ test('MCP accepts paired atom groups from file and rejects overlap without mutat
   await bad(client,'write_entities',{report_id:opened.report_id,expected_revision:saved.revision,data_path},/overlapping atom sets/);
   assert.equal((await call(client,'inspect_report',{report_id:opened.report_id})).revision,saved.revision);
 });
+
+
+test('view grouping roundtrips through MCP without changing evidence and validates file inputs', async t => {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-groups-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  const {client}=await clientAt();t.after(()=>client.close());
+  const annotation={id:'signal',classification:'analyte',text:'Observed signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},entities:[{entity_id:'resonance'}]};
+  const report={...fixture,id:'grouped-test',entities:[{id:'resonance',kind:'nmr-resonance',properties:{nucleus:'1H'}}],annotations:[annotation],views:[{...view,group_path:['Sample A','NMR']}]};
+  const opened=await call(client,'open_report',{report});
+  const args={report_id:opened.report_id};
+  const overview=await call(client,'inspect_report',args);
+  assert.deepEqual(overview.records[0].group_path,['Sample A','NMR']);
+  const before=await call(client,'inspect_report',{...args,section:'annotations'});
+  const beforeEntities=await call(client,'inspect_report',{...args,section:'entities'});
+  const changed=await call(client,'update_views',{...args,expected_revision:opened.revision,views:[{...view,group_path:['Reaction monitoring','5 min']}]});
+  const after=await call(client,'inspect_report',{...args,section:'annotations'});
+  assert.deepEqual(after.records,before.records);
+  assert.deepEqual((await call(client,'inspect_report',{...args,section:'entities'})).records,beforeEntities.records);
+  const json=path.join(dir,'views.json');await fs.writeFile(json,JSON.stringify({views:[{...view,group_path:[' ']}]}));
+  await bad(client,'update_views',{...args,expected_revision:changed.revision,data_path:json},/group_path|nonblank|trimmed/);
+  await bad(client,'open_report',{report:{...report,id:'bad-group-path',views:[{...view,group_path:'NMR'}]}},/Invalid input|group_path|array/);
+  const input=path.join(dir,'report.json');await fs.writeFile(input,JSON.stringify({...report,id:'bad-file-path',views:[{...view,group_path:[null]}]}));
+  await bad(client,'open_report',{package_path:input},/group_path/);
+});

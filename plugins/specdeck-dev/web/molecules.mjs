@@ -1,3 +1,4 @@
+import { viewTitle } from "./view-groups.mjs";
 import { createConformerDrawing } from "./conformer.mjs";
 import {
   collectionLayout,
@@ -308,9 +309,9 @@ export function createMoleculeViewer({
         element(
           "div",
           "molecule-evidence-source",
-          session.views.find((v) =>
+          viewTitle(session.views.find((v) =>
             v.series?.some((s) => s.dataset_id === a.anchor.dataset_id),
-          )?.label || a.anchor.dataset_id,
+          )) || a.anchor.dataset_id,
         ),
       );
       if (a.evidence?.length)

@@ -1,3 +1,4 @@
+import { createViewGroups, evidenceView, viewTitle } from "./view-groups.mjs";
 import { getTransport } from "./transport.mjs";
 const transport = getTransport();
 import { createChatSelection } from "./chat-selection.mjs";
@@ -87,15 +88,7 @@ const molecules = createMoleculeViewer({
   onEvidence: (annotation) => showEvidence(annotation).catch(fail),
 });
 async function showEvidence(annotation) {
-  const view =
-    state.session.views.find(
-      (v) =>
-        v.id === state.view.id &&
-        v.series?.some((s) => s.dataset_id === annotation.anchor.dataset_id),
-    ) ||
-    state.session.views.find((v) =>
-      v.series?.some((s) => s.dataset_id === annotation.anchor.dataset_id),
-    );
+  const view = evidenceView(state.session.views, state.view.id, annotation);
   if (!view) {
     fail(new Error("This annotation's dataset has no spectral view."));
     return;
@@ -206,10 +199,11 @@ function appendTab(strip, label, selected, activate) {
   button.onclick = activate;
   item.append(button); strip.append(item);
 }
+const viewGroups = createViewGroups({container:$("viewGroupBreadcrumbs"), menu:$("viewGroupMenu"), select, onError:fail});
 function renderTabs() {
   const strip = $("spectraList");
   strip.replaceChildren();
-  for (const view of state.session.views)
+  for (const view of viewGroups.update(state.session.views, state.view))
     appendTab(strip, view.label, !state.debug && view.id === state.view?.id,
       () => select(view.id).catch(fail));
   if ($("showDebugTab").checked)
@@ -1660,8 +1654,8 @@ function shareContext({toggle = true} = {}) {
     (target.atom_ids?.length ? ' · atoms ' + target.atom_ids.join(', ') : '')).join('; ');
   const value = {
     revision: state.session.revision, title: state.session.title,
-    view_id: state.view.id, view_label: state.view.label,
-    selection_label: state.view.label + ' · ' + selectionLabel,
+    view_id: state.view.id, view_label: state.view.label, group_path: state.view.group_path,
+    selection_label: viewTitle(state.view) + ' · ' + selectionLabel,
     dataset: dataset ? {id: dataset.id, axes: dataset.axes, source_ids: dataset.source_ids} : undefined,
     selected_annotation_id: selected?.id,
     selected_anchor: anchor,
@@ -1686,6 +1680,7 @@ export function setChatSelection(values) {
   draw();
 }
 export async function reloadReport() {
+  viewGroups.reset();
   chatSelection.replace([]);
   dataLoader.cancel(); ++state.generation;
   state.session=null;state.view=null;state.loaded=[];state.pending=null;state.selected=null;

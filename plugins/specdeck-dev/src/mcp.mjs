@@ -1,3 +1,4 @@
+import { MAX_GROUP_DEPTH, MAX_GROUP_LABEL } from "../web/view-groups.mjs";
 import { specdeckIcon } from "./branding.mjs";
 import { library, registerNativeUI, renderMetadata } from "./native-ui.mjs";
 import { errorDetails } from "./errors.mjs";
@@ -155,6 +156,7 @@ const displayAxis = z
   })
   .passthrough();
 const viewBase = {
+  group_path: z.array(z.string().min(1).max(MAX_GROUP_LABEL).refine(s => s.trim() === s && s.trim().length > 0, "Use nonblank labels without surrounding whitespace")).max(MAX_GROUP_DEPTH).optional().describe("Optional navigation path, outermost first; free labels such as sample, condition or technique. Omit or use [] for ungrouped. Does not change evidence links."),
   id,
   label: z
     .string()
@@ -692,7 +694,7 @@ tool(
 tool(
   "update_views",
   "Add or update viewer tabs",
-  "Upsert full view records by ID, preserving other tabs. Agent chooses labels, presentation and molecule/scheme references. Existing view positions stay fixed; new views append. To reorder or replace all views use publish_report. Supply views OR data_path containing a views array.",
+  "Upsert full view records by ID, preserving other tabs. Agent chooses labels, optional group_path navigation, presentation and molecule/scheme references. Existing view positions stay fixed; new views append. To reorder or replace all views use publish_report. Supply views OR data_path containing a views array.",
   { ...mutation, data_path: dataPath, views: z.array(view).min(1).optional() },
   async (a) => edit(a, await readUpdate(a, viewPayload)),
   { destructive: true, resultSchema: mutationResult },

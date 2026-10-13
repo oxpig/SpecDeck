@@ -13,7 +13,7 @@ When supplied experimental files or a data path, open a faithful interactive vie
 
 Discover files and unpack archives with host tools; preserve originals and prepare output separately. Use `prepare_spectra` for supported exact datasets, or external scientific Python for other formats and processing. Unsupported native decoding does not imply unsupported visualization. Preserve signs, units, acquisition order and provenance; record transformations and limitations. Prefer processed spectra for immediate display. Never substitute synthetic data for missing measurements.
 
-Call `open_report` with the prepared `package_path` or authored report. Choose short experiment-led tab labels, adding known sample/condition context when useful. Add remaining experiments before interpreting the collection; identify anything unavailable. Inspect rendered axes, signed signals and source-to-display coordinates when the host permits it. Successful import is not proof of rendering or scientific correctness. Report unavailable rendering; subagents pass `report_id` to their parent for display.
+Call `open_report` with the prepared `package_path` or authored report. Choose short experiment-led tab labels; organise large reports with optional view `group_path` labels by sample, condition or another useful category. Add remaining experiments before interpreting the collection; identify anything unavailable. Inspect rendered axes, signed signals and source-to-display coordinates when the host permits it. Successful import is not proof of rendering or scientific correctness. Report unavailable rendering; subagents pass `report_id` to their parent for display.
 
 ## Continue in the same report
 

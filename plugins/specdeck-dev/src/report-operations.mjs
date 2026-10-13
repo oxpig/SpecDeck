@@ -361,7 +361,7 @@ export function inspectPage(pkg, options = {}, commentCount = 0) {
   records = records.slice(offset, offset + limit).map((record) => {
     if (section === "overview") {
       const { id, label, kind } = record;
-      const result = { id, label, kind };
+      const result = { id, label, kind, ...(record.group_path !== undefined ? {group_path:record.group_path} : {}) };
       if (kind !== "molecules" && kind !== "scheme") {
         result.observation_count = 0;
         result.integral_count = 0;
