@@ -15,11 +15,11 @@ test('library totals count saved records, not views, integrals, edits or comment
   const root = await fs.mkdtemp(path.join(os.tmpdir(),'sd-catalogue-'));
   t.after(() => fs.rm(root,{recursive:true,force:true}));
   const lib = new ReportLibrary(root), other = new ReportLibrary(root);
-  assert.deepEqual(await lib.list(), {reports:[],total:0,statistics:{reports:0,spectra:0,observations:0,molecules:0},folders:[],trash_count:0});
+  assert.deepEqual(await lib.list(), {reports:[],total:0,statistics:{reports:0,datasets:0,observations:0,molecules:0},folders:[],trash_count:0});
   let ref = await lib.open({report:{...doc,views:[...doc.views,{...doc.views[0],id:'zoom'}]}});
   let listing = await lib.list();
-  assert.deepEqual(listing.statistics,{reports:1,spectra:1,observations:1,molecules:0});
-  assert.deepEqual(listing.reports[0].experiments,['¹H NMR']);
+  assert.deepEqual(listing.statistics,{reports:1,datasets:1,observations:1,molecules:0});
+  assert.deepEqual(listing.reports[0].contents,['¹H NMR']);
   const time = listing.reports[0].updated_at;
   await lib.open({report:doc});
   assert.equal((await lib.list()).reports[0].updated_at,time);
@@ -162,4 +162,66 @@ test('background previews ignore unrelated annotations and do not overwrite repo
   assert.equal(preview.label,'Ethanol');
   assert.equal(await fs.readFile(filename,'utf8'),original);
   assert.ok(Buffer.byteLength(preview.svg)<64000);
+});
+
+test('library contents follow authored groups and search includes nested views and molecule labels', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'sd-content-search-'));
+  t.after(() => fs.rm(root, {recursive:true, force:true}));
+  const lib = new ReportLibrary(root);
+  const ref = await lib.open({report:{...doc, molecules:{water:{smiles:'O',label:'Water reference'}}, views:[
+    {...doc.views[0], group_path:['Small molecules','S5']},
+    {id:'structures',kind:'molecules',label:'Structures',molecule_ids:['water']},
+    {...doc.views[0],id:'other',label:'Carbon comparison',group_path:['Small molecules','S6']},
+    {...doc.views[0],id:'power',label:'Power',group_path:['ITC','Left cell']},
+    {id:'scheme',kind:'scheme',label:'Exchange model',steps:[{from:['water'],to:['water'],arrow:'equilibrium'}]},
+  ]}});
+  const list = await lib.list();
+  assert.deepEqual(list.reports[0].contents, ['Small molecules','Structures','ITC','Exchange model']);
+  assert.deepEqual(list.reports[0].counts, {datasets:1,observations:1,molecules:1});
+  assert.equal('search_text' in list.reports[0], false);
+  assert.equal('experiments' in list.reports[0], false);
+  for (const query of [' s5 ', 'left CELL', '1H NMR', 'carbon comparison', 'WATER REFERENCE', 'Exchange model']) {
+    assert.equal((await lib.list({query})).reports[0].report_id, ref.report_id, query);
+  }
+  const updated = await lib.mutate(ref.report_id,{base_revision:ref.revision,edit:{
+    molecules:{water:{label:'Renamed standard'}},
+    views:[{...doc.views[0],group_path:['Reclassified','Sample 9']}],
+  }});
+  const fresh = new ReportLibrary(root);
+  assert.equal((await fresh.list({query:'water reference'})).total,0);
+  assert.equal((await fresh.list({query:'s5'})).total,0);
+  assert.equal((await fresh.list({query:'sample 9'})).reports[0].revision,updated.revision);
+  assert.equal((await fresh.list({query:'renamed standard'})).total,1);
+  const molecules = await fresh.open({report:{format:doc.format,id:'molecule-only',title:'Only structures',molecules:{water:{smiles:'O',label:'Water'}}}});
+  assert.deepEqual((await fresh.list({query:'Only structures'})).reports[0].contents,['Molecules']);
+  assert.equal((await fresh.list({query:'Water'})).reports[0].report_id,molecules.report_id);
+});
+
+test('catalogue format changes rebuild once; warm searches do not read reports or change saved data', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'sd-search-cache-'));
+  t.after(() => fs.rm(root, {recursive:true, force:true}));
+  const lib = new ReportLibrary(root);
+  const ref = await lib.open({report:doc});
+  const filename = path.join(root,ref.report_id,'current.json');
+  const catalogue = path.join(root,ref.report_id,'catalogue.json');
+  const original = await fs.readFile(filename,'utf8');
+  const before = await fs.stat(filename);
+  const saved = JSON.parse(await fs.readFile(catalogue,'utf8'));
+  saved.stamp = `${before.ino}:${before.mtimeMs}:${before.size}`;
+  saved.row = {title:'Stale catalogue'};
+  await fs.writeFile(catalogue,JSON.stringify(saved));
+  let reads = 0;
+  const readFile = fs.readFile.bind(fs);
+  t.mock.method(fs,'readFile',async (file,...args) => {
+    if (file === filename) reads++;
+    return readFile(file,...args);
+  });
+  const fresh = new ReportLibrary(root);
+  assert.equal((await fresh.list({query:'1H NMR'})).total,1);
+  assert.equal(reads,1);
+  await fresh.list({query:'first'});
+  await new ReportLibrary(root).list({query:'1H NMR'});
+  assert.equal(reads,1,'memory and disk catalogue searches should not reread report arrays');
+  assert.equal(await readFile(filename,'utf8'),original);
+  assert.equal((await fs.stat(filename)).mtimeMs,before.mtimeMs);
 });

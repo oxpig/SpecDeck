@@ -19,8 +19,8 @@ test('library refresh preserves unchanged rows and previews without hiding repor
   const root=new Node();root.ownerDocument={createElement:()=>new Node()};
   const get=selector=>root.querySelector(selector);
   get('#reportFolder').value='all';get('#reportSort').value='updated';
-  const report={report_id:'a',revision:'1',title:'Sample',updated_at:'2026-10-01T12:00:00Z',experiments:['¹H'],counts:{spectra:1,observations:2,molecules:1}};
-  let result={reports:[report],total:1,statistics:{reports:1,spectra:1,observations:2,molecules:1},folders:[],trash_count:0};
+  const report={report_id:'a',revision:'1',title:'Sample',updated_at:'2026-10-01T12:00:00Z',contents:['NMR','Reaction scheme'],counts:{datasets:1,observations:2,molecules:1}};
+  let result={reports:[report],total:1,statistics:{reports:1,datasets:1,observations:2,molecules:1},folders:[],trash_count:0};
   const requests=[], opens=[], errors=[];
   let finishOpen, failOpen;
   const library=createReportLibrary(root,{
@@ -29,6 +29,10 @@ test('library refresh preserves unchanged rows and previews without hiding repor
   });
   await library.show();
   const container=get('#reportList'), first=container.children[0];
+  const text=first.children[0].children[1];
+  assert.equal(text.children[1].children[0].textContent,'1 dataset');
+  assert.deepEqual(text.children[2].children[0].children.map(n=>n.textContent),['NMR','Reaction scheme']);
+  assert.equal(get('#libraryStatistics').querySelector('[data-stat-count="datasets"]').textContent,'1 datasets');
   const image=first.children[0].children[0];
   image.src='already decoded preview';image.style.visibility='visible';
   await library.show();

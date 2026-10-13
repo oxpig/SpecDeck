@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "specdeck-dev",
   "display_name": "SpecDeck2",
-  "version": "0.1.0+codex.20261013194443",
+  "version": "0.1.0+codex.20261013230038",
   "description": "Display prepared spectra, SMILES molecules and annotations through a local MCP server, with source provenance and human comments.",
   "author": {
     "name": "Nicholas Runcie",

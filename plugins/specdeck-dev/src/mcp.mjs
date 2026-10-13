@@ -189,7 +189,7 @@ const annotation = z
 const plotStyle = z.object({
   color: z.string().regex(HEX_COLOR).optional(),
   line_style: z.enum(Object.keys(LINE_PATTERNS)).optional(),
-  line_width: z.number().positive().max(10).optional().describe("Width in CSS pixels."),
+  line_width: z.number().positive().max(10).optional().describe("CSS pixels. Prefer the default; override only for a specific readability need or user request."),
 }).strict();
 const displayAxis = z
   .object({
@@ -418,7 +418,12 @@ const evidencePayload = z
     annotations: z.array(annotation).optional(),
   })
   .strict();
-const viewPayload = z.object({ views: z.array(view).min(1) }).strict();
+const viewPayload = z.object({
+  views: z.array(view).min(1).optional(),
+  view_order: z.array(id).min(1).optional().describe(
+    "All resulting view IDs exactly once, in desired order, including automatic tabs. Applied after view updates; omit to retain existing order and append new views.",
+  ),
+}).strict().refine(v => v.views !== undefined || v.view_order !== undefined, "Supply views or view_order");
 const annotationPayload = z
   .object({ annotations: z.array(annotation).min(1) })
   .strict();
@@ -581,7 +586,7 @@ tool(
   {
     sort: z.enum(["updated", "oldest", "title"]).optional(),
     folder: z.string().optional().describe("all (default), unfiled, trash, or a folder ID from this listing."),
-    query: z.string().max(256).optional().describe("Search report titles and experiment labels."),
+    query: z.string().max(256).optional().describe("Search report titles, view titles, group names and molecule labels."),
     offset: z.number().int().nonnegative().optional(),
     limit: z.number().int().min(1).max(100).optional(),
   },
@@ -598,15 +603,15 @@ tool(
           updated_at: z.string(),
           folder_id: z.string().nullable(),
           deleted_at: z.string().nullable(),
-          experiments: z.array(z.string()),
+          contents: z.array(z.string()).describe("Top-level groups and report-level view titles, in authored order."),
           has_thumbnail: z.boolean(),
-          counts: z.object({spectra: z.number(), observations: z.number(), molecules: z.number()}),
+          counts: z.object({datasets: z.number(), observations: z.number(), molecules: z.number()}),
         }),
       ),
       total: z.number(),
       folders: z.array(z.object({id:z.string(),name:z.string(),count:z.number()})),
       trash_count: z.number(),
-      statistics: z.object({reports: z.number(), spectra: z.number(), observations: z.number(), molecules: z.number()}),
+      statistics: z.object({reports: z.number(), datasets: z.number(), observations: z.number(), molecules: z.number()}),
     }),
   },
 );
@@ -648,8 +653,8 @@ tool(
     view_id: id,
     annotation_id: id.optional(),
     bounds: z.object({
-      x: z.tuple([z.number(), z.number()]).optional(),
-      y: z.tuple([z.number(), z.number()]).optional(),
+      x: z.array(z.number()).length(2).optional(),
+      y: z.array(z.number()).length(2).optional(),
     }).strict().optional(),
   },
   async (args) => library.access(args.report_id, ({pkg}) => {
@@ -785,8 +790,8 @@ tool(
 tool(
   "update_views",
   "Add or update viewer tabs",
-  "Upsert full view records by ID, preserving other tabs. Agent chooses labels, optional group_path navigation, presentation and molecule/scheme references. Existing view positions stay fixed; new views append. To reorder or replace all views use publish_report. Supply views OR data_path containing a views array.",
-  { ...mutation, data_path: dataPath, views: z.array(view).min(1).optional() },
+  "Upsert full view records by ID, preserving other tabs. Agent chooses labels, optional group_path navigation, presentation and molecule/scheme references. Optional view_order reorders all resulting tabs by ID without resending records. Without it, existing positions stay fixed and new views append. Supply views and/or view_order OR data_path containing those fields.",
+  { ...mutation, data_path: dataPath, ...viewPayload.shape },
   async (a) => edit(a, await readUpdate(a, viewPayload)),
   { destructive: true, resultSchema: mutationResult },
 );

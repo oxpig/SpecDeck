@@ -50,7 +50,7 @@ Use the latest inspected or returned revision. Here `REVISION` and `REPORT_ID` s
 {"report_id":"REPORT_ID","expected_revision":"REVISION","molecules":{"ethanol":{"smiles":"CCO","label":"Ethanol"}}}
 ```
 
-This is an `update_molecules` call. Optional `views` can accompany it so a reaction diagram and its participants arrive atomically. `update_views` accepts a `views` array. `write_annotations` accepts an `annotations` array. View and annotation upserts replace full records by ID, preserving their position; new records append. Molecular updates that omit `smiles` patch the existing record; supplying `smiles` replaces its authored metadata. Omitted collections remain unchanged. Include fields that should remain when replacing a full record; omit superseded optional fields to clear them. To withdraw an unsupported observation, use `remove_records` and reconcile any references. A report revision is a concurrency guard, not scientific approval or a finalization state. `write_entities` atomically upserts shared entities, assignment alternatives and optional observations; see [evidence](evidence.md).
+This is an `update_molecules` call. Optional `views` can accompany it so a reaction diagram and its participants arrive atomically. `update_views` accepts `views` and/or `view_order`. The latter lists every resulting view ID exactly once (including automatic tabs), and is applied after upserts; it can reorder tabs without resending records. `write_annotations` accepts an `annotations` array. View and annotation upserts replace full records by ID, preserving their position; new records append. Molecular updates that omit `smiles` patch the existing record; supplying `smiles` replaces its authored metadata. Omitted collections remain unchanged. Include fields that should remain when replacing a full record; omit superseded optional fields to clear them. To withdraw an unsupported observation, use `remove_records` and reconcile any references. A report revision is a concurrency guard, not scientific approval or a finalization state. `write_entities` atomically upserts shared entities, assignment alternatives and optional observations; see [evidence](evidence.md).
 
 `update_molecules`, `update_views`, `write_annotations` and `write_entities` accept `data_path` instead of inline payload fields. The file contains the same payload keys as the tool, excluding `report_id` and `expected_revision`. Do not mix file and inline payloads. Both routes use the same validation; failed updates apply nothing.
 
@@ -78,7 +78,7 @@ Mutation receipts contain `id`, the new `revision`, `counts`, `changes` and `war
 
 ## Replacement and removal
 
-`publish_report` accepts the same file/inline report input as opening, plus `report_id` and `expected_revision`. It atomically replaces the complete report and is useful for changing tab order or coordinated removals/replacements. Keep the report ID and all data/structures referenced by human comments.
+`publish_report` accepts the same file/inline report input as opening, plus `report_id` and `expected_revision`. It atomically replaces the complete report and is useful for coordinated removals/replacements. Keep the report ID and all data/structures referenced by human comments.
 
 `remove_records` accepts `remove` with optional `sources`, `datasets`, `molecules`, `views`, `annotations`, `entities` and `assignment_alternatives` ID arrays. Related records can be removed together, but dangling references and orphaned human comments are rejected. Human comment edits/deletions remain human browser actions.
 

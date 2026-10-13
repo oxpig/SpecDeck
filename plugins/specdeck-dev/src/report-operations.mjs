@@ -1,4 +1,4 @@
-import { requireValue, summary, materializedDocument } from "./package.mjs";
+import { requireValue, summary, materializedDocument, withMolecularView } from "./package.mjs";
 import { projectedAnnotations } from "./evidence.mjs";
 
 // Collection upserts replace records; molecular metadata can patch by omitting SMILES.
@@ -11,6 +11,7 @@ export function applyEdits(pkg, edit) {
     "datasets",
     "molecules",
     "views",
+    "view_order",
     "annotations",
     "entities",
     "assignment_alternatives",
@@ -128,6 +129,18 @@ export function applyEdits(pkg, edit) {
       });
     }
   }
+  if (edit.view_order !== undefined) {
+    // Ordering makes the resulting tabs explicit, including an automatic molecule tab.
+    doc.views = withMolecularView(doc.views, Object.keys(doc.molecules));
+    const records = new Map(doc.views.map(v => [v.id, v]));
+    const order = edit.view_order;
+    requireValue(
+      Array.isArray(order) && order.length === records.size &&
+        new Set(order).size === order.length && order.every(id => records.has(id)),
+      "view_order must contain every resulting view ID exactly once",
+    );
+    doc.views = order.map(id => records.get(id));
+  }
   return doc;
 }
 
@@ -213,6 +226,8 @@ export function mutationReceipt(before, after, edit) {
     const submitted =
       edit === undefined
         ? current
+        : field === "views" && edit.view_order !== undefined
+          ? edit.view_order
         : field === "molecules"
           ? Object.keys(edit.molecules ?? {})
           : (edit[field] ?? []).map((v) => v.id);

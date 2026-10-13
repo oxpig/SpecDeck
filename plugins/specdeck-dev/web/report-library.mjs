@@ -118,10 +118,10 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, onEr
       state.more.textContent = '+'+remaining;
       state.more.style.visibility = remaining ? 'visible' : 'hidden';
       state.more.title = state.labels.slice(visible).map(label => label.textContent).join(' · ');
-      state.more.setAttribute('aria-label',remaining+' more spectra: '+state.more.title);
+      state.more.setAttribute('aria-label',remaining+' more items: '+state.more.title);
     }
   });
-  function spectrumTitles(titles) {
+  function contentTitles(titles) {
     const row = el('span','library-spectra'), track = el('span','library-spectra-track');
     const labels = titles.map(title => el('span','library-spectrum-title',title));
     const more = el('span','library-spectra-more','+'+titles.length);
@@ -151,11 +151,13 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, onEr
     text.append(el('span','library-row-title',report.title));button.title=report.title;
     const c=report.counts;
     const counts=el('span','library-row-counts');
-    for (const [value,label] of [[c.spectra,c.spectra===1?'spectrum':'spectra'],[c.observations,c.observations===1?'observation':'observations'],[c.molecules,c.molecules===1?'molecule':'molecules']]) {
-      counts.append(el('span','',number(value)+' '+label));
+    for (const [value,label] of [[c.datasets,c.datasets===1?'dataset':'datasets'],[c.observations,c.observations===1?'observation':'observations'],[c.molecules,c.molecules===1?'molecule':'molecules']]) {
+      const count = el('span','',number(value)+' '+label);
+      if (label === 'dataset' || label === 'datasets') count.title = 'Saved datasets, including measured and derived data.';
+      counts.append(count);
     }
     text.append(counts);
-    if (report.experiments.length) text.append(spectrumTitles(report.experiments));
+    if (report.contents.length) text.append(contentTitles(report.contents));
     const date=new Date(report.updated_at),time=el('time','library-row-date',new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short',...(date.getFullYear()!==new Date().getFullYear()?{year:'numeric'}:{})}).format(date));
     time.dateTime=report.updated_at;time.title=`Updated ${date.toLocaleString()}`;
     if(thumbnail) {
@@ -176,8 +178,8 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, onEr
       renderedReports=append?'':signature;
     }
     const stats=$('#libraryStatistics');
-    for(const [key,label] of [['reports','reports'],['spectra','spectra'],['observations','observations'],['molecules','molecules']])stats.querySelector(`[data-stat-count="${key}"]`).textContent=`${number(result.statistics[key])} ${label}`;
-    stats.title='Totals across saved reports, excluding Trash. Observations exclude integrals and human comments. Molecules are records, not unique structures.';
+    for(const [key,label] of [['reports','reports'],['datasets','datasets'],['observations','observations'],['molecules','molecules']])stats.querySelector(`[data-stat-count="${key}"]`).textContent=`${number(result.statistics[key])} ${label}`;
+    stats.title='Totals across saved reports, excluding Trash. Datasets include measured and derived data, not independent experiments. Observations exclude integrals and human comments. Molecules are records, not unique structures.';
     const diamond=$('#libraryDiamond');diamond.dataset.tier=diamondTier(result.statistics.observations);
     diamond.title=`${number(result.statistics.observations)} saved observations`;diamond.setAttribute('aria-label',diamond.title);
     folders=result.folders;

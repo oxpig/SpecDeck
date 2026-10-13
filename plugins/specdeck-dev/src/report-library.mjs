@@ -25,7 +25,9 @@ import {
 import { inspectPage } from "./report-operations.mjs";
 
 export const MAX_ARRAY_CHUNK = 65536;
-const fileStamp = stat => `${stat.ino}:${stat.mtimeMs}:${stat.size}`;
+// Bump the catalogue stamp when its derived metadata contract changes.
+const fileStamp = stat => `2:${stat.ino}:${stat.mtimeMs}:${stat.size}`;
+const searchText = text => text.normalize("NFKC").toLocaleLowerCase();
 export class ReportLibrary {
   constructor(
     root = process.env.SPECDECK_LIBRARY_HOME ||
@@ -134,16 +136,16 @@ export class ReportLibrary {
       : sort === "oldest" ? a.updated_at.localeCompare(b.updated_at) : b.updated_at.localeCompare(a.updated_at)) || a.report_id.localeCompare(b.report_id));
     const active = rows.filter(row => !row.deleted_at);
     const statistics = active.reduce((sum, row) => {
-      for (const key of ["spectra", "observations", "molecules"]) sum[key] += row.counts[key];
+      for (const key of ["datasets", "observations", "molecules"]) sum[key] += row.counts[key];
       return sum;
-    }, {reports: active.length, spectra: 0, observations: 0, molecules: 0});
-    const search = query.trim().normalize("NFKC").toLocaleLowerCase();
+    }, {reports: active.length, datasets: 0, observations: 0, molecules: 0});
+    const search = searchText(query.trim());
     const matches = rows.filter(row => (folder === "trash" ? Boolean(row.deleted_at) : !row.deleted_at &&
       (folder === "all" || (folder === "unfiled" ? !row.folder_id : row.folder_id === folder))) &&
-      (!search || [row.title, ...row.experiments].some(text => text.normalize("NFKC").toLocaleLowerCase().includes(search))));
+      (!search || row.search_text.includes(search)));
     const folders = Object.entries(organization.folders).map(([id, name]) => ({id, name,
       count: active.filter(row => row.folder_id === id).length})).sort((a,b) => a.name.localeCompare(b.name));
-    return {reports: matches.slice(offset, offset + limit), total: matches.length, statistics, folders, trash_count: rows.length - active.length};
+    return {reports: matches.slice(offset, offset + limit).map(({search_text, ...row}) => row), total: matches.length, statistics, folders, trash_count: rows.length - active.length};
   }
   rememberSummary(id, value) {
     this.catalogue.set(id, value);
@@ -152,15 +154,23 @@ export class ReportLibrary {
   async saveSummary(id, info, doc, stat) {
     const dir = this.directory(id);
     stat ??= await fs.stat(path.join(dir, "current.json"));
+    const views = doc.views ?? [];
+    const molecules = Object.values(doc.molecules ?? {});
+    const contents = views.map(v => v.group_path?.[0] ?? v.label);
+    // The viewer supplies a default molecule tab when none was authored.
+    if (molecules.length && !views.some(v => v.kind === "molecules" || v.kind === "scheme")) contents.push("Molecules");
+    const terms = [doc.title, ...views.flatMap(v => [v.label, ...(v.group_path ?? [])]),
+      ...molecules.map(m => m.label).filter(Boolean), ...contents];
     const row = {
       ...info, report_id:id, title:doc.title, updated_at:stat.mtime.toISOString(),
       counts: {
-        spectra:(doc.datasets ?? []).length,
+        datasets:(doc.datasets ?? []).length,
         observations:(doc.annotations ?? []).filter(a => !a.integral).length,
         molecules:Object.keys(doc.molecules ?? {}).length,
       },
       has_thumbnail: await fs.access(path.join(dir, "thumbnail.json")).then(() => true, () => false),
-      experiments:[...new Set((doc.views ?? []).filter(v => v.series?.length).map(v => v.label))],
+      contents: [...new Set(contents)],
+      search_text: [...new Set(terms.map(searchText))].join("\n"),
     };
     const value = {stamp:fileStamp(stat), row};
     this.rememberSummary(id, value);

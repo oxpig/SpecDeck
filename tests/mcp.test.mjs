@@ -897,7 +897,7 @@ test('native library controls organize reports through MCP and keep deletion rec
   assert.equal((await call(client,'list_reports',{})).total,0);
   assert.equal((await call(client,'list_reports',{folder:'trash'})).total,1);
   await call(client,'viewer_library',{action:'restore_report',report_id:report.report_id});
-  assert.equal((await call(client,'list_reports',{})).statistics.spectra,1);
+  assert.equal((await call(client,'list_reports',{})).statistics.datasets,1);
 });
 
 test('packaged library browsing and thumbnails work without an installed science runtime', async t => {
@@ -1083,6 +1083,13 @@ test('evidence link tool is read-only, validates targets and returns a prose-rea
  assert.equal(tool.annotations.readOnlyHint,true);assert.equal(tool._meta?.ui?.resourceUri,undefined);
  assert.equal(tool.annotations.destructiveHint,false);assert.equal(tool.annotations.openWorldHint,false);
  assert.match(tool.description,/global SpecDeck app/);
+ for (const axis of ['x', 'y']) {
+  const schema=tool.inputSchema.properties.bounds.properties[axis];
+  assert.equal(schema.type,'array');
+  assert.deepEqual(schema.items,{type:'number'});
+  assert.equal(schema.minItems,2);assert.equal(schema.maxItems,2);
+ }
+
  const ref=await call(c,'open_report',{report:{...fixture,annotations:[{id:'p',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},text:'A signal'}]}});
  const result=await call(c,'get_view_link',{report_id:ref.report_id,view_id:'proton',annotation_id:'p',bounds:{x:[1.5,2.5]}});
  const url=new URL(result.url);assert.equal(url.protocol,'codex:');assert.match(url.searchParams.get('path'),/view=proton&annotation=p&xmin=1.5&xmax=2.5/);
@@ -1090,6 +1097,15 @@ test('evidence link tool is read-only, validates targets and returns a prose-rea
  assert.equal((await call(c,'inspect_report',{report_id:ref.report_id})).revision,ref.revision);
  await bad(c,'get_view_link',{report_id:ref.report_id,view_id:'missing'},/view no longer exists/);
  await bad(c,'get_view_link',{report_id:ref.report_id,view_id:'proton',bounds:{x:[2,1]}},/increasing/);
+ const both=await call(c,'get_view_link',{report_id:ref.report_id,view_id:'proton',bounds:{x:[1,3],y:[-2,3]}});
+ assert.match(new URL(both.url).searchParams.get('path'),/xmin=1&xmax=3&ymin=-2&ymax=3/);
+ for (const axis of ['x','y']) {
+  for (const invalid of [['1','2'],[1],[1,2,3],[true,2],[null,2],[NaN,2],[1,Infinity]]) {
+   await bad(c,'get_view_link',{report_id:ref.report_id,view_id:'proton',bounds:{[axis]:invalid}},/Invalid input|bounds/i);
+  }
+ }
+ assert.equal((await call(c,'inspect_report',{report_id:ref.report_id})).revision,ref.revision);
+
 });
 
 
@@ -1142,4 +1158,108 @@ test('geometry coordinates advertise numeric triples and preserve strict MCP val
   assert.equal((await call(client, 'inspect_report', {report_id})).revision, receipt.revision);
   const {molecule: unchanged} = await call(client, 'inspect_molecule', {report_id, molecule_id: 'water'});
   assert.deepEqual(unchanged.geometry, geometry);
+});
+
+test('list_reports exposes general library contents and searches groups and molecules', async t => {
+  const {client} = await clientAt();
+  t.after(() => client.close());
+  const ref = await call(client,'open_report',{report:{...fixture,
+    molecules:{water:{smiles:'O',label:'Water reference'}},
+    views:[{...view,group_path:['Measurements','S5']},
+      {id:'structures',kind:'molecules',label:'Candidate structures',molecule_ids:['water']}],
+  }});
+  for (const query of ['S5','Measurements','Signed trace','Water reference','Candidate structures']) {
+    const result = await call(client,'list_reports',{query});
+    assert.equal(result.total,1);
+    assert.equal(result.reports[0].report_id,ref.report_id);
+    assert.deepEqual(result.reports[0].contents,['Measurements','Candidate structures']);
+    assert.deepEqual(result.reports[0].counts,{datasets:1,observations:0,molecules:1});
+    assert.equal(result.statistics.datasets,1);
+    assert.equal('spectra' in result.statistics,false);
+    assert.equal('search_text' in result.reports[0],false);
+    assert.equal('experiments' in result.reports[0],false);
+  }
+});
+
+test('update_views reorders and regroups atomically without changing evidence or data', async t => {
+  const {client} = await clientAt();
+  t.after(() => client.close());
+  const opened = await call(client, 'open_report', {report: {...fixture,
+    views: [view, {...view, id: 'second', label: 'Second'}],
+    entities: [{id: 'signal', kind: 'nmr_resonance'}],
+    annotations: [{id: 'peak', text: 'Observed peak',
+      anchor: {dataset_id: 'proton', kind: 'point', coordinates: {x: [2]}},
+      entities: [{entity_id: 'signal', axis: 'x'}]}],
+  }});
+  const report_id = opened.report_id;
+  let revision = opened.revision;
+  const inspect = section => call(client, 'inspect_report', {report_id, section});
+  const unchanged = {};
+  for (const section of ['datasets', 'annotations', 'entities']) unchanged[section] = (await inspect(section)).records;
+  const update = async fields => {
+    const receipt = await call(client, 'update_views', {report_id, expected_revision: revision, ...fields});
+    revision = receipt.revision;
+    return receipt;
+  };
+  const order = async () => (await inspect('views')).records.map(v => v.id);
+  const originalViews = (await inspect('views')).records;
+  const receipt = await update({view_order: ['second', 'proton']});
+  assert.deepEqual(await order(), ['second', 'proton']);
+  assert.deepEqual(receipt.changes.views.upserted_ids, ['second', 'proton']);
+  assert.deepEqual((await inspect('views')).records, originalViews.slice().reverse());
+  const third = {...view, id: 'third', label: 'Third', group_path: ['NMR']};
+  await update({views: [third, {...view, group_path: ['NMR']}], view_order: ['third', 'proton', 'second']});
+  assert.deepEqual(await order(), ['third', 'proton', 'second']);
+  assert.deepEqual((await inspect('views')).records[1].group_path, ['NMR']);
+  const file = path.join(await fs.mkdtemp(path.join(os.tmpdir(), 'sd-view-order-')), 'update.json');
+  t.after(() => fs.rm(path.dirname(file), {recursive: true, force: true}));
+  await fs.writeFile(file, JSON.stringify({view_order: ['proton', 'second', 'third']}));
+  await update({data_path: file});
+  assert.deepEqual(await order(), ['proton', 'second', 'third']);
+  for (const view_order of [['proton'], ['proton', 'second', 'second'], ['proton', 'second', 'missing'], []]) {
+    const fields = {views: [{...view, label: 'Must not be saved'}], view_order};
+    for (const fromFile of [false, true]) {
+      await fs.writeFile(file, JSON.stringify(fields));
+      await bad(client, 'update_views', {report_id, expected_revision: revision,
+        ...(fromFile ? {data_path: file} : fields)}, /view_order|Invalid input/i);
+      assert.equal((await inspect('views')).revision, revision);
+      assert.equal((await inspect('views')).records[0].label, view.label);
+    }
+  }
+  await bad(client, 'update_views', {report_id, expected_revision: opened.revision, view_order: ['third','second','proton']}, /revision|conflict/i);
+  await bad(client, 'update_views', {report_id, expected_revision: revision}, /views or view_order/);
+  await bad(client, 'update_views', {report_id, expected_revision: revision, data_path: file, view_order: ['proton','second','third']}, /OR inline/);
+  // Omitting ordering preserves positions and appends only new records.
+  await update({views: [{...view, label: 'Renamed'}, {...view, id: 'fourth', label: 'Fourth'}]});
+  assert.deepEqual(await order(), ['proton', 'second', 'third', 'fourth']);
+  for (const section of Object.keys(unchanged)) assert.deepEqual((await inspect(section)).records, unchanged[section]);
+  assert.equal((await call(client, 'open_report', {report_id})).revision, revision);
+});
+
+test('update_views can order an automatically supplied molecular tab', async t => {
+  const {client} = await clientAt();
+  t.after(() => client.close());
+  const opened = await call(client, 'open_report', {report: {...fixture, molecules: {water: {smiles: 'O'}}}});
+  const before = await call(client, 'inspect_report', {report_id: opened.report_id, section: 'views'});
+  const ids = before.records.map(v => v.id).reverse();
+  await call(client, 'update_views', {report_id: opened.report_id, expected_revision: opened.revision, view_order: ids});
+  const after = await call(client, 'inspect_report', {report_id: opened.report_id, section: 'views'});
+  assert.deepEqual(after.records, before.records.slice().reverse());
+});
+
+test('ordering resolves automatic tab ID collisions and replacement by authored molecule views', async t => {
+  const {client} = await clientAt();
+  t.after(() => client.close());
+  for (const [id, added, expected] of [
+    ['collision', {...view, id: 'molecules', label: 'Spectrum'}, ['molecules-overview', 'molecules', 'proton']],
+    ['replacement', {id: 'structures', kind: 'molecules', label: 'Structures', molecule_ids: ['water']}, ['structures', 'proton']],
+  ]) {
+    const opened = await call(client, 'open_report', {report: {...fixture, id,
+      molecules: {water: {smiles: 'O'}}}});
+    await call(client, 'update_views', {report_id: opened.report_id, expected_revision: opened.revision,
+      views: [added], view_order: expected});
+    const after = await call(client, 'inspect_report', {report_id: opened.report_id, section: 'views'});
+    assert.deepEqual(after.records.map(v => v.id), expected);
+    assert.equal(after.records.find(v => v.id === added.id).kind, added.kind);
+  }
 });
