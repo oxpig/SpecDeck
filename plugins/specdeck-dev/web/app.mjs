@@ -768,29 +768,31 @@ function colorbar() {
 function legend() {
   if (state.view.series.length < 2 && !state.view.series.some(s => hasDisplayTransform(s.display))) return;
   const r = rect();
+  ctx.save();
   ctx.font = "11px ui-sans-serif, sans-serif";
-  ctx.textAlign = "right";
+  ctx.textAlign = "left";
   ctx.textBaseline = "middle";
+  const labels = state.view.series.map(series => series.label || series.dataset_id);
+  const width = Math.min(Math.max(...labels.map(label => ctx.measureText(label).width)), Math.max(1, r.width - 42));
+  const x = r.left + r.width - 6 - width;
   state.view.series.forEach((series, i) => {
-    const label = series.label || series.dataset_id,
-      y = 34 + i * 17,
-      x = r.left + r.width - 46;
-    const width = ctx.measureText(label).width;
+    const y = 34 + i * 17;
     ctx.fillStyle = "rgba(255,255,255,.9)";
-    ctx.fillRect(x - width - 35, y - 8, width + 40, 16);
+    ctx.fillRect(x - 35, y - 8, width + 40, 16);
     ctx.fillStyle = "#6b6b6b";
-    ctx.fillText(label, x, y);
+    ctx.fillText(labels[i], x, y, width);
     const style = traceStyle(state.view, i);
     ctx.strokeStyle = style.color;
     ctx.lineWidth = style.width;
     ctx.setLineDash(style.dash);
     ctx.beginPath();
-    ctx.moveTo(x - width - 30, y);
-    ctx.lineTo(x - width - 6, y);
+    ctx.moveTo(x - 30, y);
+    ctx.lineTo(x - 6, y);
     ctx.stroke();
-    ctx.setLineDash([]);
   });
+  ctx.restore();
 }
+
 let markerLayout;
 function markerFor(anchor, marker) {
   if (anchor.kind === 'regions') {
