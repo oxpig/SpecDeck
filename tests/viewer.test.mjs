@@ -232,7 +232,7 @@ test("comments survive rename, reorder, publish and restart; unsafe publication 
     },
   });
   assert.equal(r.status, 201);
-  const comment = r.data;
+  const comment = r.data.comment;
   const renamed = template();
   renamed.views[0].label = "Renamed";
   renamed.views.unshift({

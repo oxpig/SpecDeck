@@ -267,7 +267,7 @@ test("molecular comments validate targets, survive edits and restart, and protec
     anchor: { kind: "molecule", molecule_id: "alcohol", atom_ids: ["a1"] },
   });
   assert.equal(result.status, 201);
-  const comment = result.data;
+  const comment = result.data.comment;
   assert.ok(comment.molecule_fingerprint);
   assert.equal(comment.dataset_fingerprint, undefined);
   result = await request("comments", "POST", {

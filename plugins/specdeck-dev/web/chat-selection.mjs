@@ -3,6 +3,7 @@ export function selectionKey(value) {
   if (value.selected_annotation_id) return 'record:' + value.selected_annotation_id;
   const anchor = value.selected_anchor;
   return 'anchor:' + JSON.stringify(anchor ? {
+    anchors: anchor.kind === 'regions' ? [...anchor.anchors].sort((a,b) => a.dataset_id.localeCompare(b.dataset_id)) : undefined,
     kind: anchor.kind, dataset_id: anchor.dataset_id, molecule_id: anchor.molecule_id,
     atom_ids: anchor.atom_ids?.slice().sort(),
     coordinates: anchor.coordinates && Object.fromEntries(Object.entries(anchor.coordinates).sort()),

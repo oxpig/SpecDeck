@@ -87,6 +87,7 @@ test('deliberate evidence selections replace context without saving records or s
     {kind:'point',dataset_id:'proton',coordinates:{x:[7.2]}},
     {kind:'region',dataset_id:'noesy',coordinates:{x:[3.2,4.1],y:[7.1,7.6]}},
     {kind:'molecule',molecule_id:'product',atom_ids:['a1','a2']},
+    {kind:'regions',anchors:[{kind:'region',dataset_id:'a',coordinates:{x:[1,2]}},{kind:'region',dataset_id:'b',coordinates:{x:[1,2]}}]},
   ]) {
     const selection={revision:'original',view_id:'v',view_label:'Experiment',selected_anchor:anchor};
     await bridge.context(selection);
@@ -102,7 +103,7 @@ test('deliberate evidence selections replace context without saving records or s
     await bridge.context(selection);
     assert.equal(contexts.length,count+1); // An explicit new click may reattach.
   }
-  assert.equal(cleared,3);
+  assert.equal(cleared,4);
   await bridge.context(null);
   assert.deepEqual(contexts.at(-1),{content:[]});
 });

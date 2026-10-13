@@ -22,6 +22,24 @@ export async function readJSON(filename, fallback) {
   }
 }
 export function commentIdentity(anchor, pkg) {
+  if (anchor?.kind === 'regions') {
+    requireValue(Array.isArray(anchor.anchors) && anchor.anchors.length >= 2 && anchor.anchors.length <= pkg.datasets.size,
+      'Comparison comments require regions on distinct datasets');
+    const ids = new Set();
+    let unit;
+    for (const region of anchor.anchors) {
+      validateAnchor(region, pkg.datasets);
+      const d = pkg.datasets.get(region.dataset_id);
+      requireValue(region.kind === 'region' && d.kind === 'trace' && Object.keys(region.coordinates).length === 1 && region.coordinates.x?.length === 2,
+        'Comparison comments require x-only trace regions');
+      requireValue(!ids.has(d.id), 'Comparison comment repeats a dataset');
+      requireValue(ids.size === 0 || unit === d.axes.x.unit, 'Comparison region x units differ');
+      unit = d.axes.x.unit; ids.add(d.id);
+    }
+    return {dataset_fingerprint: crypto.createHash('sha256').update(JSON.stringify(
+      [...ids].sort().map(id => [id, pkg.datasets.get(id).fingerprint])
+    )).digest('hex')};
+  }
   if (anchor?.kind === "molecule") {
     requireValue(
       anchor.dataset_id === undefined && anchor.coordinates === undefined,

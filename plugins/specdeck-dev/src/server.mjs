@@ -30,6 +30,7 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
         "/app.mjs": "app.mjs",
         "/plot-style.mjs": "plot-style.mjs",
         "/series-display.mjs": "series-display.mjs",
+        "/spectral-selection.mjs": "spectral-selection.mjs",
         "/view-groups.mjs": "view-groups.mjs",
         "/view-group-model.mjs": "view-group-model.mjs",
         "/transport.mjs": "transport.mjs",
@@ -218,7 +219,7 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
           };
           await atomic(path.join(stateDir, "comments.json"), [...comments, c]);
           comments = [...comments, c];
-          json(201, c);
+          json(201, {ok:true, comment:c});
         });
       }
       if (
@@ -251,7 +252,7 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
                 );
           await atomic(path.join(stateDir, "comments.json"), next);
           comments = next;
-          json(200, { ok: true });
+          json(200, { ok: true, comment: next.find(c => c.id === id) ?? null });
         });
       }
       if (

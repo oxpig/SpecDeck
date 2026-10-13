@@ -1,3 +1,4 @@
+import { spectralAnchors, comparisonRegion, visibleRegion, nearestTraceSelection } from './spectral-selection.mjs';
 import { displayValue, sourceValue, hasDisplayTransform, seriesProjection } from './series-display.mjs';
 import { traceStyle, contourStyle, heatmapScale } from "./plot-style.mjs";
 import { createViewGroups } from "./view-groups.mjs";
@@ -280,10 +281,13 @@ function records() {
       author: "agent",
     })),
     ...state.session.comments.map((r) => ({ ...r, author: "human" })),
-  ].filter((r) => ids.has(r.anchor.dataset_id));
+  ].filter((r) => spectralAnchors(r.anchor).some(a => ids.has(a.dataset_id)));
 }
 function coordinateRows(anchor) {
-  const d = state.loaded.find((d) => d.id === anchor.dataset_id);
+  if (anchor.kind === 'regions') return anchor.anchors.flatMap(a => coordinateRows(a).map(row => ({
+    ...row, label: (state.view.series?.find(s=>s.dataset_id===a.dataset_id)?.label || a.dataset_id) + ' · ' + row.label,
+  })));
+  const d = state.session.datasets.find((d) => d.id === anchor.dataset_id);
   return Object.entries(anchor.coordinates).map(([key, values]) => ({
     label: d.axes[key].label + (anchor.kind === "region" ? " range" : ""),
     value:
@@ -292,6 +296,10 @@ function coordinateRows(anchor) {
   }));
 }
 function anchorText(anchor) {
+  if (anchor.kind === 'regions') {
+    const a = visibleRegion(anchor, new Set(anchor.anchors.map(a=>a.dataset_id)));
+    return coordinateRows(a).map(row=>row.label + ': ' + row.value).join(' · ') + ' · ' + anchor.anchors.length + ' spectra';
+  }
   if (anchor.kind === "molecule")
     return (
       state.session.molecules[anchor.molecule_id].label +
@@ -299,7 +307,8 @@ function anchorText(anchor) {
         ? " · " + anchor.atom_ids.join(", ")
         : " · whole molecule")
     );
-  return coordinateRows(anchor)
+  const label = state.loaded.length > 1 ? (state.view.series?.find(s=>s.dataset_id===anchor.dataset_id)?.label || anchor.dataset_id) : "";
+  return (label ? label + " · " : "") + coordinateRows(anchor)
     .map((row) => row.label + ": " + row.value)
     .join(" · ");
 }
@@ -446,7 +455,7 @@ function renderInspector() {
       el(
         "span",
         "spectrum-detail-badge" + (human ? " human-comment-chip" : ""),
-        selected.anchor.kind === "region" ? "Region" : "Point",
+        ["region", "regions"].includes(selected.anchor.kind) ? "Region" : "Point",
       ),
     );
     const back = el("button", "annotation-edit", "Back");
@@ -466,7 +475,7 @@ function renderInspector() {
     const coordinates = el(
       "dl",
       "spectrum-detail-grid spectrum-compact-grid human-comment-coordinate-grid" +
-        (Object.keys(selected.anchor.coordinates).length === 1
+        (Object.keys(selected.anchor.coordinates || {}).length === 1
           ? " single"
           : ""),
     );
@@ -553,7 +562,12 @@ function renderInspector() {
     }
   }
 }
+function viewAnchor(anchor) {
+  return visibleRegion(anchor, new Set(state.loaded.map(d=>d.id)));
+}
 function focusAnchor(anchor) {
+  anchor = viewAnchor(anchor);
+  if (!anchor) return;
   const full = fullWindow(),
     w = { ...win() };
   for (const a of Object.keys(anchor.coordinates)) {
@@ -779,6 +793,10 @@ function legend() {
 }
 let markerLayout;
 function markerFor(anchor, marker) {
+  if (anchor.kind === 'regions') {
+    const region = viewAnchor(anchor);
+    return region ? {x:project((region.coordinates.x[0]+region.coordinates.x[1])/2, 'x'), y:rect().top+32} : {x:NaN,y:NaN};
+  }
   return markerLayout?.(anchor, marker) ?? { x: NaN, y: NaN };
 }
 function overlay(anchor, color, selected = false, marker, classification) {
@@ -958,9 +976,9 @@ function drawNow() {
     const emphasized = row => chatSelection.hasRecord(row.id) || row.id === state.selected || matchesTargets(row, molecules.evidenceTargets);
     // Integrals indicate selection through their curve, not a filled region.
     for (const row of annotations.filter(row => !row.integral && emphasized(row))) {
-      const dataset = state.loaded.find(d => d.id === row.anchor.dataset_id);
+      const anchor = viewAnchor(row.anchor), dataset = state.loaded.find(d => d.id === anchor.dataset_id);
       drawAnnotationSelection(ctx,
-        annotationSelectionShape(row.anchor, dataset?.kind === "grid", projectFor(row.anchor.dataset_id), r),
+        annotationSelectionShape(anchor, dataset?.kind === "grid", projectFor(anchor.dataset_id), r),
         row.author === "human" ? C.human : annotationAppearance(row.classification).color);
     }
     // Integrals are standalone curves; only observations and comments get diamonds.
@@ -975,21 +993,24 @@ function drawNow() {
       );
   }
   for (const item of contextRegions()) {
-    const anchor = item.selected_anchor;
+    const anchor = viewAnchor(item.selected_anchor);
     const dataset = state.loaded.find(d => d.id === anchor.dataset_id);
     drawAnnotationSelection(ctx, annotationSelectionShape(anchor, dataset?.kind === 'grid', projectFor(anchor.dataset_id), r), C.human);
-    overlay(anchor, C.human, true);
+    overlay(item.selected_anchor, C.human, true);
   }
-  if (state.pending) overlay(state.pending, C.human, true);
+  if (state.pending && !state.selected && !contextRegions().some(item => JSON.stringify(item.selected_anchor) === JSON.stringify(state.pending))) {
+    if (state.pending.kind === 'regions') drawAnnotationSelection(ctx, annotationSelectionShape(viewAnchor(state.pending), false, project, r), C.human);
+    overlay(state.pending, C.human, true);
+  }
   if (state.drag && !state.drag.pan) {
     const b = state.drag;
     ctx.strokeStyle = C.agent;
     ctx.setLineDash([4, 3]);
     ctx.strokeRect(
       Math.min(b.start.x, b.end.x),
-      navigatesY() ? Math.min(b.start.y, b.end.y) : r.top,
+      navigatesY() && !(state.comment && multiTrace()) ? Math.min(b.start.y, b.end.y) : r.top,
       Math.abs(b.end.x - b.start.x),
-      navigatesY() ? Math.abs(b.end.y - b.start.y) : r.height,
+      navigatesY() && !(state.comment && multiTrace()) ? Math.abs(b.end.y - b.start.y) : r.height,
     );
     ctx.setLineDash([]);
   }
@@ -1018,38 +1039,18 @@ function setComment(on) {
 }
 function composer() {
   if (!state.comment) return;
-  const select = $("commentSeries");
-  select.replaceChildren();
-  state.loaded.forEach((d, i) => {
-    const op = el("option", "", state.view.series[i].label || d.id);
-    op.value = d.id;
-    select.append(op);
-  });
-  if (state.pending) select.value = state.pending.dataset_id;
-  select.disabled = Boolean(state.editing);
   document.querySelector('label[for="commentBox"]').textContent = state.editing
     ? "Edit comment on existing selection"
     : transport.context ? "Optional saved comment" : "Comment on selected data";
   if (transport.context) $("commentBox").placeholder = "Optional note to keep with the spectrum. Ask your question in chat.";
-  $("seriesLabel").hidden = state.loaded.length < 2;
   $("commentTarget").textContent = state.pending
     ? (transport.context ? "Selected for chat · " : "") + anchorText(state.pending)
     : isMolecularView(state.view)
       ? "Select an atom, or select a molecule name to comment on the whole structure."
-      : "Click diamonds to add/remove them; click a point or drag a region for chat.";
+      : "Click a signal or diamond; drag a range across the displayed spectra.";
   if (draftSnapshot()) void viewerSession?.save();
 }
 $("commentBox").oninput = () => { void viewerSession?.save(); };
-$("commentSeries").onchange = () => {
-  setHover(null);
-  if (state.pending) {
-    state.pending = null;
-    $("commentTarget").textContent =
-      "Channel changed. Select a point or region on that trace.";
-    void viewerSession?.save();
-    draw();
-  }
-};
 $("commentComposer").onsubmit = async (e) => {
   e.preventDefault();
   try {
@@ -1163,11 +1164,11 @@ window.addEventListener("keydown", (e) => {
     signal(e.key === "ArrowUp" ? 1.3 : 1 / 1.3);
   }
 });
-function commentDataset() {
-  return (
-    state.loaded.find((d) => d.id === $("commentSeries").value) ||
-    state.loaded[0]
-  );
+const multiTrace = () => !isGrid() && state.loaded.length > 1;
+function commentPoint(p) {
+  if (multiTrace()) return nearestTraceSelection(p, state.loaded, tracePointIndex, projectFor);
+  const dataset = state.loaded[0];
+  return dataset ? {dataset, coordinates:pointCoordinates(p, dataset)} : null;
 }
 function tracePointIndex(d) {
   if (!tracePointIndexes.has(d.id)) tracePointIndexes.set(d.id, createTracePointIndex(d.data, projectFor(d.id)));
@@ -1195,7 +1196,8 @@ function setHover(p) {
 function renderCommentGuide() {
   const guide = $("commentGuide"),
     p = state.hover,
-    d = commentDataset();
+    target = p && !state.drag ? commentPoint(p) : null,
+    d = target?.dataset || (state.drag ? state.loaded[0] : null);
   guide.hidden =
     !p ||
     !state.comment ||
@@ -1208,17 +1210,17 @@ function renderCommentGuide() {
     dragging = Boolean(state.drag);
   const coordinates = dragging
     ? {
-        x: [clamp(unproject(p.x, "x"), ...d.bounds.x)],
+        x: [multiTrace() ? unproject(p.x, "x") : clamp(unproject(p.x, "x"), ...d.bounds.x)],
         y: [clamp(unproject(p.y, "y"), ...d.bounds.y)],
       }
-    : pointCoordinates(p, d);
+    : target?.coordinates;
   if (!coordinates) {
     guide.hidden = true;
     return;
   }
   const x = project(coordinates.x[0], "x"),
     y = project(coordinates.y[0], "y");
-  const crosshair = navigatesY() || (isGrid() && !dragging);
+  const crosshair = (navigatesY() && !(multiTrace() && dragging)) || (isGrid() && !dragging);
   // A snapped sample may be outside a zoomed window; never invent an edge marker.
   if (
     x < r.left ||
@@ -1239,21 +1241,17 @@ function renderCommentGuide() {
   dot.setAttribute("cx", x);
   dot.setAttribute("cy", y);
   const label = $("commentGuideLabel");
-  label.textContent = (crosshair ? ["x", "y"] : ["x"])
-    .map((a) => {
+  if (dragging && multiTrace()) {
+    const region = comparisonRegion(state.loaded, [unproject(state.drag.start.x, 'x'), unproject(p.x, 'x')]);
+    label.textContent = region ? anchorText(region) : 'No data in this range';
+  } else {
+    const prefix = multiTrace() ? (state.view.series.find(s => s.dataset_id === d.id)?.label || d.id) + ' · ' : '';
+    label.textContent = prefix + (crosshair ? ['x', 'y'] : ['x']).map(a => {
       const axis = d.axes[a];
-      return (
-        axis.label +
-        ": " +
-        format(coordinates[a][0]) +
-        (axis.unit === null
-          ? " (units unspecified)"
-          : axis.unit
-            ? " " + axis.unit
-            : "")
-      );
-    })
-    .join("\n");
+      const unit = axis.unit === null ? ' (units unspecified)' : axis.unit ? ' ' + axis.unit : '';
+      return axis.label + ': ' + format(coordinates[a][0]) + unit;
+    }).join('\n');
+  }
   label.style.maxWidth = Math.max(1, r.width - 8) + "px";
   const w = label.offsetWidth,
     h = label.offsetHeight;
@@ -1386,7 +1384,7 @@ canvas.onpointerup = (e) => {
   }
   const p = pointer(e),
     distance = Math.hypot(p.x - drag.start.x, p.y - drag.start.y),
-    region = distance > 6;
+    region = (state.comment && multiTrace() ? Math.abs(p.x-drag.start.x) : distance) > 6;
   const coord = {
     x: region
       ? [unproject(drag.start.x, "x"), unproject(p.x, "x")].sort(
@@ -1394,7 +1392,7 @@ canvas.onpointerup = (e) => {
         )
       : [unproject(p.x, "x")],
   };
-  if (navigatesY() || (state.comment && isGrid()))
+  if ((navigatesY() && !(state.comment && multiTrace())) || (state.comment && isGrid()))
     coord.y = region
       ? navigatesY()
         ? [unproject(drag.start.y, "y"), unproject(p.y, "y")].sort(
@@ -1422,18 +1420,18 @@ canvas.onpointerup = (e) => {
     }
   }
   if (state.comment) {
-    const d =
-      state.loaded.find((d) => d.id === $("commentSeries").value) ||
-      state.loaded[0];
-    for (const a of Object.keys(coord))
-      coord[a] = coord[a].map((v) => clamp(sourceValue(v, a, displays.get(d.id)), ...d.bounds[a]));
-    if (!region) Object.assign(coord, pointCoordinates(p, d));
+    let anchor;
+    if (region && multiTrace()) anchor = comparisonRegion(state.loaded, coord.x);
+    else {
+      const target = region ? {dataset:state.loaded[0]} : commentPoint(p);
+      if (!target?.dataset || (!region && !target.coordinates)) { draw(); return; }
+      const d = target.dataset;
+      for (const a of Object.keys(coord)) coord[a] = coord[a].map(v => clamp(sourceValue(v,a,displays.get(d.id)),...d.bounds[a]));
+      anchor = {dataset_id:d.id,kind:region?'region':'point',coordinates:region?coord:target.coordinates};
+    }
+    if (!anchor) { draw(); return; }
     clearSelection();
-    state.pending = {
-      dataset_id: d.id,
-      kind: region ? "region" : "point",
-      coordinates: coord,
-    };
+    state.pending = anchor;
     composer();
     shareContext();
     if (!transport.context) $("commentBox").focus();
@@ -1572,6 +1570,7 @@ function shareContext({toggle = true} = {}) {
     return;
   }
   const dataset = state.session.datasets.find(d => d.id === anchor?.dataset_id);
+  const datasets = anchor?.kind === 'regions' ? anchor.anchors.map(a => state.session.datasets.find(d=>d.id===a.dataset_id)).map(d=>({id:d.id,axes:d.axes,source_ids:d.source_ids})) : undefined;
   const selectionLabel = anchor ? anchorText(anchor) : targets.map(target =>
     state.session.molecules[target.molecule_id]?.label +
     (target.atom_ids?.length ? ' · atoms ' + target.atom_ids.join(', ') : '')).join('; ');
@@ -1580,6 +1579,7 @@ function shareContext({toggle = true} = {}) {
     view_id: state.view.id, view_label: state.view.label, group_path: state.view.group_path,
     selection_label: viewTitle(state.view) + ' · ' + selectionLabel,
     dataset: dataset ? {id: dataset.id, axes: dataset.axes, source_ids: dataset.source_ids} : undefined,
+    datasets,
     selected_annotation_id: selected?.id,
     selected_anchor: anchor,
     molecular_targets: targets,
@@ -1591,7 +1591,7 @@ function shareContext({toggle = true} = {}) {
 }
 function contextRegions() {
   const ids = new Set(state.loaded.map(d => d.id));
-  return chatSelection.values().filter(item => !item.selected_annotation_id && ids.has(item.selected_anchor?.dataset_id));
+  return chatSelection.values().filter(item => !item.selected_annotation_id && spectralAnchors(item.selected_anchor).some(a=>ids.has(a.dataset_id)));
 }
 export function setChatSelection(values) {
   chatSelection.replace(values);
