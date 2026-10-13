@@ -1003,3 +1003,55 @@ test('view grouping roundtrips through MCP without changing evidence and validat
   const input=path.join(dir,'report.json');await fs.writeFile(input,JSON.stringify({...report,id:'bad-file-path',views:[{...view,group_path:[null]}]}));
   await bad(client,'open_report',{package_path:input},/group_path/);
 });
+
+
+test('plot styles survive inline/file MCP creation, updates and reopening; invalid edits are atomic',async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-style-mcp-'));
+ const {client}=await clientAt();t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
+ const styled={...view,palette:'tol',series:[{dataset_id:'proton',label:'Measured',style:{color:'#123456',line_style:'dash-dot',line_width:1.5}}]};
+ const report={...fixture,views:[styled]};
+ const package_path=path.join(dir,'report.json');await fs.writeFile(package_path,JSON.stringify(report));
+ for(const input of [{report},{package_path}]){
+  let opened=await call(client,'open_report',input);
+  const inspect=async()=>await call(client,'inspect_report',{report_id:opened.report_id,section:'views'});
+  assert.deepEqual((await inspect()).records[0].series,styled.series);
+  for(const file of [false,true]){
+   const changed={...styled,palette:'monochrome',series:[{dataset_id:'proton',style:{color:'#abcdef',line_style:'dotted'}}]};
+   const data_path=path.join(dir,'update.json');await fs.writeFile(data_path,JSON.stringify({views:[changed]}));
+   opened={...opened,...await call(client,'update_views',{report_id:opened.report_id,expected_revision:opened.revision,...(file?{data_path}:{views:[changed]})})};
+   assert.deepEqual((await inspect()).records[0].series,changed.series);
+   const invalid={...changed,series:[{dataset_id:'proton',style:{color:'not-a-colour'}}]};
+   await fs.writeFile(data_path,JSON.stringify({views:[invalid]}));
+   await bad(client,'update_views',{report_id:opened.report_id,expected_revision:opened.revision,...(file?{data_path}:{views:[invalid]})},/color|Invalid/);
+   assert.equal((await inspect()).revision,opened.revision);
+  }
+  const reopened=await call(client,'open_report',{report_id:opened.report_id});assert.equal(reopened.revision,opened.revision);
+  assert.equal((await inspect()).records[0].series[0].style.color,'#abcdef');
+ }
+});
+
+
+test('heatmap and contour styles survive both MCP input paths and reject inapplicable settings',async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-grid-style-'));
+ const {client}=await clientAt();t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
+ const grid={id:'grid',kind:'grid',source_ids:[],axes:{...trace.axes,z:{label:'Intensity',unit:'a.u.'}},data:{x:[0,1],y:[0,1],z:[-1,0,1,2]}};
+ const views=[{id:'contour',label:'Contour',kind:'contour',series:[{dataset_id:'grid'}],contour_style:{positive:{color:'#112233'},negative:{color:'#445566',line_style:'dashed',line_width:1.2}}},{id:'heatmap',label:'Heatmap',kind:'heatmap',series:[{dataset_id:'grid'}],color_scale:['#112233','#ffffff','#445566']}];
+ const report={...fixture,datasets:[grid],views};
+ const package_path=path.join(dir,'report.json');await fs.writeFile(package_path,JSON.stringify(report));
+ for(const input of [{report},{package_path}]){
+  let opened=await call(client,'open_report',input);
+  const records=(await call(client,'inspect_report',{report_id:opened.report_id,section:'views'})).records;
+  assert.deepEqual(records[0].contour_style,views[0].contour_style);
+  assert.deepEqual(records[1].color_scale,views[1].color_scale);
+  for(const file of [false,true]){
+   const updated={...views[1],color_scale:'purple-green'},data_path=path.join(dir,'update.json');
+   await fs.writeFile(data_path,JSON.stringify({views:[updated]}));
+   opened={...opened,...await call(client,'update_views',{report_id:opened.report_id,expected_revision:opened.revision,...(file?{data_path}:{views:[updated]})})};
+   const invalid={...views[0],color_scale:'teal'};
+   await fs.writeFile(data_path,JSON.stringify({views:[invalid]}));
+   await bad(client,'update_views',{report_id:opened.report_id,expected_revision:opened.revision,...(file?{data_path}:{views:[invalid]})},/requires a heatmap/);
+   const after=await call(client,'inspect_report',{report_id:opened.report_id,section:'views'});
+   assert.equal(after.revision,opened.revision);assert.equal(after.records[1].color_scale,'purple-green');
+  }
+ }
+});

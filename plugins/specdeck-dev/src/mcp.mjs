@@ -1,3 +1,4 @@
+import { LINE_PATTERNS, TRACE_PALETTES, COLOR_SCALES, HEX_COLOR } from "../web/plot-style.mjs";
 import { MAX_GROUP_DEPTH, MAX_GROUP_LABEL } from "../web/view-group-model.mjs";
 import { specdeckIcon } from "./branding.mjs";
 import { library, registerNativeUI, renderMetadata } from "./native-ui.mjs";
@@ -147,6 +148,11 @@ const annotation = z
     entities: z.array(entityLink).optional(),
   })
   .passthrough();
+const plotStyle = z.object({
+  color: z.string().regex(HEX_COLOR).optional(),
+  line_style: z.enum(Object.keys(LINE_PATTERNS)).optional(),
+  line_width: z.number().positive().max(10).optional().describe("Width in CSS pixels."),
+}).strict();
 const displayAxis = z
   .object({
     direction: z.enum(["ascending", "descending"]).optional(),
@@ -171,7 +177,7 @@ const view = z.union([
       ...viewBase,
       kind: z.enum(["line", "sticks", "contour", "heatmap"]),
       series: z
-        .array(z.object({ dataset_id: id, label: z.string().optional() }))
+        .array(z.object({ dataset_id: id, label: z.string().optional(), style: plotStyle.optional().describe("Optional line/stick colour, pattern and width; overrides the view palette.") }))
         .min(1),
       molecule_ids: z
         .array(id)
@@ -183,6 +189,9 @@ const view = z.union([
       y: displayAxis.optional(),
       navigation: z.enum(["x", "xy"]).optional(),
       contour_levels: z.array(z.number()).optional(),
+      palette: z.enum(Object.keys(TRACE_PALETTES)).optional().describe("Line/stick palette; default specdeck. Plasma only on explicit user request."),
+      color_scale: z.union([z.enum(Object.keys(COLOR_SCALES)), z.array(z.string().regex(HEX_COLOR)).min(2).max(32)]).optional().describe("Heatmap scale or equally spaced #RRGGBB stops. Default teal for nonnegative data, rose-teal for signed data. Signed range is centred at zero. Plasma only on explicit user request."),
+      contour_style: z.object({positive: plotStyle.optional(), negative: plotStyle.optional()}).strict().optional().describe("Contour sign overrides; defaults remain solid black positive and red negative."),
     })
     .passthrough(),
   z

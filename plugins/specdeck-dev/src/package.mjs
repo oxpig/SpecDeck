@@ -1,3 +1,4 @@
+import { validatePlotStyle } from "../web/plot-style.mjs";
 import { validGroupPath } from "../web/view-group-model.mjs";
 import { validateEvidence, projectedAnnotations } from "./evidence.mjs";
 import { storedMolecule } from "./molecules.mjs";
@@ -249,6 +250,7 @@ function validateView(v, datasets) {
         v.contour_levels.every(Number.isFinite)),
     `${v.id}: contour_levels requires a nonempty finite array on a contour view`,
   );
+  validatePlotStyle(v);
   for (const a of ["x", "y"]) {
     requireValue(
       v[a] === undefined ||

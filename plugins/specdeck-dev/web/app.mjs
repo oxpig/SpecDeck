@@ -1,3 +1,4 @@
+import { traceStyle, contourStyle, heatmapScale } from "./plot-style.mjs";
 import { createViewGroups } from "./view-groups.mjs";
 import { evidenceView, viewTitle } from "./view-group-model.mjs";
 import { getTransport } from "./transport.mjs";
@@ -115,8 +116,6 @@ async function showEvidence(annotation) {
 const inspector = createPagedPanel($("annotationList"));
 const dataLoader = createDatasetLoader((...args) => transport.fetch(...args));
 const C = {
-  positive: "#171717",
-  negative: "#be123c",
   agent: "#0f766e",
   human: "#b45309",
 };
@@ -136,7 +135,7 @@ function rect() {
   return {
     left: 18,
     top: 0,
-    width: Math.max(1, canvas.clientWidth - 36),
+    width: Math.max(1, canvas.clientWidth - (state.view?.kind === "heatmap" ? 100 : 36)),
     height: Math.max(1, canvas.clientHeight - 44),
   };
 }
@@ -622,9 +621,10 @@ function line(d, index) {
   const points = traceRender(d.data,
     inverse(win().x[0], cfg('x').scale), inverse(win().x[1], cfg('x').scale),
     Math.max(6000, Math.ceil(r.width / 256) * 1536));
-  ctx.lineWidth = 0.85;
-  ctx.setLineDash(index ? [4 + index, 3] : []);
-  ctx.strokeStyle = index ? "#6b6b6b" : C.positive;
+  const style = traceStyle(state.view, index);
+  ctx.lineWidth = style.width;
+  ctx.setLineDash(style.dash);
+  ctx.strokeStyle = style.color;
   ctx.beginPath();
   let broken = true;
   for (const [vx, vy] of points) {
@@ -651,9 +651,8 @@ function line(d, index) {
 }
 function grid(d) {
   const { x, y, z } = d.data;
-  const max = Math.max(Math.abs(d.bounds.z[0]), Math.abs(d.bounds.z[1]));
   if (state.view.kind === "heatmap") {
-    heatmap(d, max);
+    heatmap(d);
     return;
   }
   const fraction = state.thresholds.get(state.view.id) || 0.12;
@@ -670,9 +669,11 @@ function grid(d) {
     if (state.contours.size > 20)
       state.contours.delete(state.contours.keys().next().value);
   }
-  ctx.lineWidth = 0.8;
   for (const p of paths) {
-    ctx.strokeStyle = p.level < 0 ? C.negative : C.positive;
+    const style = contourStyle(state.view, p.level);
+    ctx.lineWidth = style.width;
+    ctx.setLineDash(style.dash);
+    ctx.strokeStyle = style.color;
     ctx.globalAlpha = 0.65;
     ctx.beginPath();
     for (const [x1, y1, x2, y2] of p.segments) {
@@ -682,8 +683,9 @@ function grid(d) {
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
+  ctx.setLineDash([]);
 }
-function heatmap(d, max) {
+function heatmap(d) {
   const r = rect(),
     w = Math.ceil(r.width),
     h = Math.ceil(r.height),
@@ -695,7 +697,8 @@ function heatmap(d, max) {
   im.data.fill(255);
   const xb = gridBins(d.data.x, w, r.left, (v) => unproject(v, "x")),
     yb = gridBins(d.data.y, h, r.top, (v) => unproject(v, "y")),
-    gain = 0.12 / (state.thresholds.get(state.view.id) || 0.12);
+    gain = 0.12 / (state.thresholds.get(state.view.id) || 0.12),
+    scale = heatmapScale(state.view, d.bounds.z, gain);
   // Preserve the strongest signed sample in each display cell, not every nth point.
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
@@ -706,14 +709,36 @@ function heatmap(d, max) {
           const value = d.data.z[row * d.data.x.length + col];
           if (Math.abs(value) > Math.abs(v)) v = value;
         }
-      const q = 4 * (j * w + i),
-        t = Math.sqrt(Math.min(1, (Math.abs(v) / (max || 1)) * gain)),
-        rgb = v < 0 ? [190, 18, 60] : [15, 118, 110];
-      for (let c = 0; c < 3; c++) im.data[q + c] = 255 + (rgb[c] - 255) * t;
+      const q = 4 * (j * w + i), rgb = scale.color(v);
+      for (let c = 0; c < 3; c++) im.data[q + c] = rgb[c];
       im.data[q + 3] = 255;
     }
   oc.putImageData(im, 0, 0);
   ctx.drawImage(off, r.left, r.top);
+}
+function colorbar() {
+  const d = state.loaded[0], r = rect(), x = r.left + r.width + 12;
+  const top = 30, height = Math.max(1, r.height - 60);
+  const gain = 0.12 / (state.thresholds.get(state.view.id) || 0.12);
+  const scale = heatmapScale(state.view, d.bounds.z, gain);
+  const [low, high] = scale.domain;
+  ctx.save();
+  for (let i = 0; i < height; i++) {
+    const rgb = scale.color(high - (high - low) * i / Math.max(1, height - 1));
+    ctx.fillStyle = 'rgb(' + rgb.join(',') + ')';
+    ctx.fillRect(x, top + i, 9, 1);
+  }
+  ctx.font = '10px ui-sans-serif, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#6b6b6b';
+  ctx.fillText(d.axes.z?.unit || 'z', x, top - 14, 55);
+  const values = high === low ? [0] : low < 0 ? [high, 0, low] : [high, low];
+  for (const value of values) {
+    const y = high === low ? top : top + (high - value) / (high - low) * height;
+    ctx.fillText(format(value), x + 13, y, 42);
+  }
+  ctx.restore();
 }
 function legend() {
   if (state.view.series.length < 2) return;
@@ -730,8 +755,10 @@ function legend() {
     ctx.fillRect(x - width - 35, y - 8, width + 40, 16);
     ctx.fillStyle = "#6b6b6b";
     ctx.fillText(label, x, y);
-    ctx.strokeStyle = i ? "#6b6b6b" : "#171717";
-    ctx.setLineDash(i ? [4 + i, 3] : []);
+    const style = traceStyle(state.view, i);
+    ctx.strokeStyle = style.color;
+    ctx.lineWidth = style.width;
+    ctx.setLineDash(style.dash);
     ctx.beginPath();
     ctx.moveTo(x - width - 30, y);
     ctx.lineTo(x - width - 6, y);
@@ -904,7 +931,7 @@ function drawNow() {
       state.loaded.forEach(line);
     }
     ctx.restore();
-    if (state.view.kind === "heatmap") axes();
+    if (state.view.kind === "heatmap") { axes(); colorbar(); }
     legend();
     spectrumFrame.width = canvas.width; spectrumFrame.height = canvas.height;
     spectrumFrame.getContext("2d").drawImage(canvas, 0, 0);

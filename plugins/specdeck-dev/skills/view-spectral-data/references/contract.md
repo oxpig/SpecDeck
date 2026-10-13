@@ -53,13 +53,26 @@ Views appear in package order with the supplied `label`. Labels may contain Unic
 
 Views optionally carry `group_path: ["Small molecules", "Compound 8"]`, outermost group first. Use up to 8 trimmed, nonblank labels of at most 120 characters each; omit or use `[]` for report-level tabs available in every group. Grouped tabs appear at their assigned location. Groups apply equally to spectral, molecule and scheme views and affect navigation only. Names are free text, not IDs or scientific categories. Group order follows first appearance; visible tabs retain the report's `views` order, including report-level tabs. Reorder that list with `publish_report`. Parent groups can contain their own views as well as subgroups. Use existing `update_views` full-record upserts with unchanged IDs to regroup; `inspect_report` returns paths in its overview.
 
-Each view has `series: [{dataset_id, label?}]`. Line/stick views can overlay multiple datasets with matching units. For unlike units use separate views or explicitly convert the values and document the transformation. Grid views currently take one dataset. `series.label` names the channel in the comment selector; tab labels come from the view.
+Each view has `series: [{dataset_id, label?, style?}]`. Line/stick views can overlay multiple datasets with matching units. For unlike units use separate views or explicitly convert the values and document the transformation. Grid views currently take one dataset. `series.label` names the channel in the comment selector; tab labels come from the view.
 
 Optional `x`/`y` settings: `direction: "ascending" | "descending"`, `scale: "linear" | "log"`. Ascending x runs left to right; ascending y runs bottom to top. Descending x has high values at the left; descending y has high values at the bottom. Log axes require positive data; linear is the default. Optional `y.show_ticks` controls numerical y labels; by default these appear for grids and traces with known y units. Optional `include_zero: true | false` on either axis controls whether its full window includes zero. The default is true only for a linear trace y axis; log axes cannot include zero. Negative signals are preserved. +/- adjusts signal display without modifying numbers.
 
 Optional `navigation: "x" | "xy"` chooses axes for zoom, pan, focus and region selection. Traces default to x, grids to xy. Use xy for parametric traces such as cyclic voltammetry or Nyquist plots; acquisition order remains unchanged. Human point comments on traces snap to the nearest sample along the navigation axes (x only for ordinary traces, both axes for xy plots). On an x-only grid, region comments cover the visible y extent.
 
 Contour views optionally accept `contour_levels: [values...]` in the dataset's z units. Supply any finite levels, including negative or zero levels; they are drawn as supplied without normalization or a required threshold estimator. The default uses geometric levels beginning at 12% of the largest absolute signal. The +/- control scales these display levels. Heatmaps currently use a signed square-root colour scale and the strongest absolute sample per screen pixel; these are display approximations, not transformed measurements.
+
+### Plot styling
+
+Styling belongs to the view and never changes measurements or evidence. Use the existing view creation/update operations; omitted fields use defaults.
+
+- Line/stick views: optional `palette: "specdeck" | "tol" | "monochrome" | "plasma"`. Default SpecDeck colours begin with black and teal. Series cycle through colours and six line patterns; monochrome distinguishes traces by pattern.
+- A line/stick series can override `style: {color: "#RRGGBB", line_style, line_width}`. Patterns: `solid`, `dashed`, `dotted`, `dash-dot`, `long-dash`, `dash-dot-dot`. Width is >0 and ≤10 CSS pixels. The legend matches the trace.
+- Contours retain solid black positive/red negative defaults. Optional `contour_style: {positive: {color, line_style, line_width}, negative: {color, line_style, line_width}}` overrides either sign independently.
+- Heatmaps: optional `color_scale: "teal" | "rose-teal" | "purple-green" | "plasma"`, or an array of 2–32 `#RRGGBB` stops. Default is teal for nonnegative data and rose–white–teal when negatives are present. Custom stops span the full scale. Signed data use a symmetric range with zero at its midpoint; named diverging scales use their positive half for nonnegative data. The colourbar shows the current square-root mapping and gain in z units; clipped extremes saturate. A sequential scale such as Plasma does not have a neutral white zero.
+
+Use Plasma only when the user requests it, including a request for LIAC, EPFL or Philippe Schwaller styling; incidental mentions do not change the palette. Apply it through the view fields (for contours, explicit purple/orange sign colours). User colour choices override palette defaults. Annotation classification and molecular element colours are independent.
+
+Example overlay series: `{"dataset_id":"measured","label":"Measured","style":{"color":"#0f766e","line_style":"solid"}}`. No styling fields are required for ordinary viewing.
 
 ### Axis conventions and verification
 
