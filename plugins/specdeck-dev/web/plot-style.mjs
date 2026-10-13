@@ -51,7 +51,7 @@ export function validatePlotStyle(view) {
 export function traceStyle(view, index) {
   const palette = TRACE_PALETTES[view.palette ?? 'specdeck'];
   const explicit = view.series[index].style ?? {};
-  const patterns = Object.keys(LINE_PATTERNS);
+  const patterns = view.palette === 'monochrome' ? Object.keys(LINE_PATTERNS) : ['solid'];
   return {
     color: explicit.color ?? palette[index % palette.length],
     dash: LINE_PATTERNS[explicit.line_style ?? patterns[index % patterns.length]],

@@ -12,10 +12,20 @@ test('palette and explicit overrides are deterministic; patterns distinguish mon
  const v={...view,series:Array.from({length:8},()=>({dataset_id:'a'}))};
  assert.deepEqual(traceStyle(v,0),{color:'#171717',dash:[],width:0.85});
  assert.equal(traceStyle(v,1).color,'#0f766e');
- for(const palette of Object.keys(TRACE_PALETTES)) for(let i=0;i<v.series.length;i++) assert.ok(traceStyle({...v,palette},i).color);
+ for(const kind of ['line','sticks']) for(const palette of [undefined,...Object.keys(TRACE_PALETTES)]) for(let i=0;i<v.series.length;i++) {
+  const style=traceStyle({...v,kind,palette},i);
+  const colors=TRACE_PALETTES[palette??'specdeck'];
+  assert.equal(style.color,colors[i%colors.length]);
+  assert.equal(style.width,0.85);
+  if(palette!=='monochrome') assert.deepEqual(style.dash,[]);
+ }
  assert.deepEqual(new Set(Array.from({length:6},(_,i)=>JSON.stringify(traceStyle({...v,palette:'monochrome'},i).dash))).size,6);
  v.series[1].style={color:'#123456',line_style:'dash-dot',line_width:2};
- assert.deepEqual(traceStyle(v,1),{color:'#123456',dash:LINE_PATTERNS['dash-dot'],width:2});
+ for(const palette of [undefined,...Object.keys(TRACE_PALETTES)]) {
+  assert.deepEqual(traceStyle({...v,palette},1),{color:'#123456',dash:LINE_PATTERNS['dash-dot'],width:2});
+ }
+ v.series[1].style={line_style:'solid'};
+ assert.deepEqual(traceStyle({...v,palette:'monochrome'},1),{color:'#171717',dash:[],width:0.85});
 });
 test('default contour signs, linewidth and dashes match the existing renderer exactly',()=>{
  assert.deepEqual(contourStyle({},1),{color:'#171717',dash:[],width:0.8});

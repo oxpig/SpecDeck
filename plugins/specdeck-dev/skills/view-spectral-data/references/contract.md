@@ -65,7 +65,7 @@ Contour views optionally accept `contour_levels: [values...]` in the dataset's z
 
 Styling belongs to the view and never changes measurements or evidence. Use the existing view creation/update operations; omitted fields use defaults.
 
-- Line/stick views: optional `palette: "specdeck" | "tol" | "monochrome" | "plasma"`. Default SpecDeck colours begin with black and teal. Series cycle through colours and six line patterns; monochrome distinguishes traces by pattern.
+- Line/stick views: optional `palette: "specdeck" | "tol" | "monochrome" | "plasma"`. Default SpecDeck colours begin with black and teal. Series cycle through colours with solid lines by default; monochrome distinguishes traces by pattern.
 - A line/stick series can override `style: {color: "#RRGGBB", line_style, line_width}`. Patterns: `solid`, `dashed`, `dotted`, `dash-dot`, `long-dash`, `dash-dot-dot`. Width is >0 and ≤10 CSS pixels. The legend matches the trace.
 - Contours retain solid black positive/red negative defaults. Optional `contour_style: {positive: {color, line_style, line_width}, negative: {color, line_style, line_width}}` overrides either sign independently.
 - Heatmaps: optional `color_scale: "teal" | "rose-teal" | "purple-green" | "plasma"`, or an array of 2–32 `#RRGGBB` stops. Default is teal for nonnegative data and rose–white–teal when negatives are present. Custom stops span the full scale. Signed data use a symmetric range with zero at its midpoint; named diverging scales use their positive half for nonnegative data. The colourbar shows the current square-root mapping and gain in z units; clipped extremes saturate. A sequential scale such as Plasma does not have a neutral white zero.

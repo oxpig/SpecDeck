@@ -177,7 +177,7 @@ const view = z.union([
       ...viewBase,
       kind: z.enum(["line", "sticks", "contour", "heatmap"]),
       series: z
-        .array(z.object({ dataset_id: id, label: z.string().optional(), style: plotStyle.optional().describe("Optional line/stick colour, pattern and width; overrides the view palette.") }))
+        .array(z.object({ dataset_id: id, label: z.string().optional(), style: plotStyle.optional().describe("Optional line/stick colour, pattern and width overrides. Defaults use the view palette and solid lines; monochrome varies patterns.") }))
         .min(1),
       molecule_ids: z
         .array(id)
