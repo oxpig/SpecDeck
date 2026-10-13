@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="molecules.css" />
   </head>
   <body class="spectrum-view-active">
-    <nav id="viewGroupMenu" class="display-settings-popover view-group-menu" popover="auto" aria-label="View groups"></nav>
+    <nav id="viewGroupMenu" class="view-group-menu" popover="auto" aria-label="View groups"></nav>
     <div class="app-shell">
       <main class="specdeck-workspace">
         <header class="spectrum-strip">
@@ -33,33 +33,6 @@
         <div class="viewer-layout">
           <section class="viewer-surface">
             <div class="canvas-wrap">
-              <button
-                id="displaySettingsButton"
-                class="display-settings-button"
-                aria-label="Display settings"
-                title="Display settings"
-                aria-controls="displaySettingsPopover" aria-expanded="false"
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h5m4 0h7M4 12h10m4 0h2M4 17h2m4 0h10"></path><path d="M11 5v4m5 1v4m-8 1v4"></path></svg>
-              </button>
-              <section
-                id="displaySettingsPopover"
-                class="display-settings-popover"
-                hidden
-              >
-                <div class="display-settings-heading">Display</div>
-                <label class="display-setting-row" for="showSignalControls"><span class="display-setting-copy"><span class="display-setting-title">Show signal controls</span><span class="display-setting-note">Show the + and − buttons. Keyboard shortcuts always work.</span></span><input id="showSignalControls" class="display-setting-switch" type="checkbox" checked /></label>
-                <label class="display-setting-row" for="simultaneousScroll"><span class="display-setting-copy"><span class="display-setting-title">Simultaneous scrolling</span><span class="display-setting-note">Pan and scale 1D spectra together. Off: use one direction at a time.</span></span><input id="simultaneousScroll" class="display-setting-switch" type="checkbox" /></label>
-                <label class="display-setting-row" for="includeWarningAnnotations"><span class="display-setting-copy"><span class="display-setting-title">Include non-analyte annotations</span><span class="display-setting-note">Show red slashed markers for solvents, impurities and artifacts. Unclassified signals remain grey with a dot.</span></span><input id="includeWarningAnnotations" class="display-setting-switch" type="checkbox" checked /></label>
-                <label class="display-setting-row" for="showMoleculeLinks"><span class="display-setting-copy"><span class="display-setting-title">Show links on molecule</span><span class="display-setting-note">Highlight atoms linked to the selected observation.</span></span><input id="showMoleculeLinks" class="display-setting-switch" type="checkbox" checked /></label>
-                <label class="display-setting-row" for="showIntegralLabels"><span class="display-setting-copy"><span class="display-setting-title">Show integral labels</span><span class="display-setting-note">Show relative values or measured areas above integral curves.</span></span><input id="showIntegralLabels" class="display-setting-switch" type="checkbox"  /></label>
-                <label class="display-setting-row" for="showDebugTab"><span class="display-setting-copy"><span class="display-setting-title">Show Debug tab</span><span class="display-setting-note">Inspect report metadata, sources and display settings.</span></span><input id="showDebugTab" class="display-setting-switch" type="checkbox"  /></label>
-                <div class="display-setting-row">
-                  <button id="printView" class="small-button">
-                    Print / save this view as PDF
-                  </button>
-                </div>
-              </section>
               <button
                 id="resetViewButton"
                 class="plot-reset-button"
@@ -116,11 +89,6 @@
                 aria-label="Molecular overview"
                 hidden
               ></section>
-              <section id="debugView" class="debug-view" aria-label="Report debug information" hidden>
-                <header class="debug-header"><h1>Debug</h1><p>Report and display metadata. Scientific claims are not checked here.</p></header>
-                <div id="debugOverview"></div>
-                <details id="debugMetadata"><summary>View report metadata JSON</summary><p>Numerical arrays and molecule drawings are omitted.</p><pre id="debugContent"></pre></details>
-              </section>
               <canvas
                 id="plotCanvas"
                 tabindex="0"

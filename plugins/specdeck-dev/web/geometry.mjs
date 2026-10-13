@@ -263,11 +263,11 @@ export const navigationAxes = (view) =>
 
 // Vertical wheel motion uses the same display gain as +/- for trace views.
 // Explicit xy navigation, 2D grids and Ctrl/Meta-wheel retain their navigation.
-export function wheelSignalFactor(view, event, height, simultaneous = false) {
+export function wheelSignalFactor(view, event, height) {
   if (!['line', 'sticks'].includes(view?.kind) || navigationAxes(view).includes('y') ||
       event.ctrlKey || event.metaKey || !Number.isFinite(event.deltaY) ||
       event.deltaY === 0 ||
-      (!simultaneous && Math.abs(event.deltaY) <= Math.abs(event.deltaX))) return null;
+      Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return null;
   const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? height : 1;
   return Math.exp(clamp(event.deltaY * unit * 0.003, -0.2, 0.2));
 }
@@ -393,19 +393,6 @@ export function createTracePointIndex(data, project) {
 export function annotationAppearance(classification, selected = false) {
   return { color: classification === "non-analyte" ? "#dc2626" : classification === "analyte" ? "#0f766e" : "#72777b",
     radius: selected ? 7 : 5.5, opacity: 1 };
-}
-
-// Labels sit above the visible curve. Hide only when no non-overlapping slot fits.
-export function integralLabelBox(points, left, right, width, rect, occupied = []) {
-  const visible = points.filter(p => p.x >= rect.left && p.x <= rect.left + rect.width);
-  if (!visible.length || width > rect.width - 8) return null;
-  const top = visible.reduce((value, p) => Math.min(value, p.y), Infinity);
-  const center = clamp((left + right) / 2, rect.left + width / 2 + 4, rect.left + rect.width - width / 2 - 4);
-  for (let y = top - 24; y >= rect.top + 4; y -= 18) {
-    const box = {left: center - width / 2, top:y, width, height:16};
-    if (!occupied.some(b => b && box.left < b.left + b.width + 4 && box.left + box.width > b.left - 4 && box.top < b.top + b.height + 2 && box.top + box.height > b.top - 2)) return box;
-  }
-  return null;
 }
 
 // Match the installed SpecDeck1 marker, including its non-colour warning cue.

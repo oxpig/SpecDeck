@@ -55,7 +55,7 @@ export function createViewGroups({container, menu, select, onError}) {
       if(focus)panels[level+1].querySelector('button')?.focus();return;
     }
     trim(level+1);
-    const panel=element('nav','display-settings-popover view-group-menu');
+    const panel=element('nav','view-group-menu');
     panel.id=menu.id+'-'+(level+1);
     panel.setAttribute('popover','manual');panel.setAttribute('aria-label',choice.label);
     row.setAttribute('aria-controls',panel.id);

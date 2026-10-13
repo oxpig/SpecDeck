@@ -580,25 +580,6 @@ test("warning markers retain SpecDeck1 colour and dimensions without changing ev
   await assert.rejects(loadPackage(f.filename),/classification/);
 });
 
-test("integral labels remain above visible curves, avoid each other and do not spill outside", async () => {
-  const { integralLabelBox } = await import("../plugins/specdeck-dev/web/geometry.mjs");
-  const rect={left:18,top:0,width:400,height:300}, points=[{x:80,y:110},{x:100,y:90},{x:120,y:100}];
-  const first=integralLabelBox(points,80,120,50,rect);
-  assert.ok(first.top+first.height<90);
-  const second=integralLabelBox(points,80,120,50,rect,[first]);
-  assert.ok(second.top+second.height<first.top);
-  const reversed=integralLabelBox([...points].reverse(),120,80,50,rect);
-  assert.deepEqual(reversed,first);
-  const edge=integralLabelBox(points,0,30,50,rect);
-  assert.ok(edge.left>=rect.left && edge.left+edge.width<=rect.left+rect.width);
-  assert.equal(integralLabelBox(points,80,120,450,rect),null);
-  assert.equal(integralLabelBox([{x:90,y:10}],80,120,50,rect),null);
-  assert.equal(integralLabelBox([{x:-90,y:90}],-100,-80,50,rect),null);
-  const many=Array.from({length:150000},(_,i)=>({x:80+i/10000,y:90}));
-  assert.ok(integralLabelBox(many,80,95,50,rect));
-});
-
-
 test("red warning diamonds reproduce the opaque SpecDeck1 core and inset white slash", async () => {
   const { drawDiamondMarker } = await import("../plugins/specdeck-dev/web/geometry.mjs");
   for (const warning of [false,true]) for (const selected of [false,true]) {
@@ -696,10 +677,9 @@ test('vertical wheel scales 1D line and stick views, preserving all other naviga
    const restored=scaleSignalWindow(enlarged,decrease);
    bounds.forEach((v,i)=>assert.ok(Math.abs(restored[i]-v)<1e-10));
   }
-  // Default chooses one direction; the opt-in permits both components.
+  // Dominant direction chooses either horizontal pan or vertical scaling.
   for(const deltaX of [-80,-40,40,80]) {
    assert.equal(wheelSignalFactor(view,{...increase,deltaX},500),null);
-   assert.equal(wheelSignalFactor(view,{...increase,deltaX},500,true),gain);
   }
   assert.equal(wheelSignalFactor(view,{...increase,deltaX:10},500),gain);
   assert.equal(wheelSignalFactor(view,{...increase,deltaY:0},500),null);
@@ -709,8 +689,7 @@ test('vertical wheel scales 1D line and stick views, preserving all other naviga
   assert.equal(wheelSignalFactor({...view,x:{direction:'descending'}},increase,500),gain);
  }
  for(const kind of ['contour','heatmap','molecule'])
-  for(const simultaneous of [false,true])
-   assert.equal(wheelSignalFactor({kind,navigation:'x'},increase,500,simultaneous),null);
+  assert.equal(wheelSignalFactor({kind,navigation:'x'},increase,500),null);
  assert.equal(wheelSignalFactor({kind:'line'},{...increase,deltaY:-1,deltaMode:1},500),
               wheelSignalFactor({kind:'line'},{...increase,deltaY:-16},500));
  assert.equal(wheelSignalFactor({kind:'line'},{...increase,deltaY:-1,deltaMode:2},500),Math.exp(-0.2));

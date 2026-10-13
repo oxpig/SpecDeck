@@ -51,8 +51,6 @@ export function createMoleculeViewer({
     stage,
     visible = true,
     commenting = false,
-    showLinks = true,
-    includeWarnings = true,
     linkedSelection = false;
   function card(id, small = false) {
     const molecule = session.molecules[id];
@@ -195,7 +193,6 @@ export function createMoleculeViewer({
       for (const atom of root.querySelectorAll(".atom-target")) {
         const selected =
           (visible || commenting) &&
-          (!linkedSelection || showLinks || commenting) &&
           targets.some(
             (t) =>
               t.molecule_id === atom.dataset.moleculeId &&
@@ -296,7 +293,6 @@ export function createMoleculeViewer({
     const searchTargets = evidenceTargets();
     const links = (session.annotations || []).filter(
       (a) =>
-        (includeWarnings || a.classification !== "non-analyte") &&
         matchesTargets(a, searchTargets),
     );
     if (!links.length)
@@ -491,8 +487,6 @@ export function createMoleculeViewer({
     setInteraction(options) {
       visible = options.visible;
       commenting = options.comment;
-      showLinks = options.showLinks ?? true;
-      includeWarnings = options.includeWarnings ?? true;
       for (const root of [compact, overview])
         root.classList.toggle("molecule-comment-mode", commenting);
       if (session) highlight();
