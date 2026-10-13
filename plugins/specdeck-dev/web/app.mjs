@@ -1624,6 +1624,8 @@ viewerSession = transport.session({
     draw();
   },
 });
+// Report opening awaits readiness; a failed load must leave this module usable
+// so the next opening can retry through reloadReport().
 export const initialLoad = refresh();
 await initialLoad.catch(fail);
 void viewerSession.start().catch(fail);

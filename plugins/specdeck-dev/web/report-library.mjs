@@ -130,6 +130,22 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, onEr
     titleRows.set(row,{labels,more});titleObserver.observe(row);
     return row;
   }
+  async function openReport(id, row, button) {
+    // One deliberate opening at a time; further clicks must not queue reports.
+    if (opening) return;
+    opening = true;
+    button.disabled = true;
+    row.setAttribute('aria-busy', 'true');
+    try {
+      await open(id);
+    } catch (error) {
+      onError(error);
+    } finally {
+      opening = false;
+      button.disabled = false;
+      row.removeAttribute('aria-busy');
+    }
+  }
   function row(report) {
     const row=el('div','library-row'), button=el('button','library-open'), text=el('span','library-row-text');button.type='button';
     text.append(el('span','library-row-title',report.title));button.title=report.title;
@@ -147,13 +163,7 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, onEr
       previews.set(img,report);button.append(img);observer.observe(img);
     }
     button.append(text,time);row.append(button,actionMenu(report));
-    button.onclick=async()=>{
-      if(opening)return;
-      opening=true;button.disabled=true;row.setAttribute('aria-busy','true');
-      try{await open(report.report_id);}
-      catch(e){onError(e);}
-      finally{opening=false;button.disabled=false;row.removeAttribute('aria-busy');}
-    };
+    button.onclick=()=>openReport(report.report_id,row,button);
     return row;
   }
   function render(result,append=false) {

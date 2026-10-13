@@ -59,8 +59,12 @@ async function activate(id) {
   shell.hidden=true;
   await transport.activate(id);
   // Keep the library visible until the new report's initial view is ready.
-  if(viewer) await viewer.reloadReport();
-  else {viewer=await import('./app.mjs');await viewer.initialLoad;}
+  if (viewer) {
+    await viewer.reloadReport();
+  } else {
+    viewer = await import('./app.mjs');
+    await viewer.initialLoad;
+  }
   $('reportLibraryButton').hidden=false;
   $('nativeHome').hidden=true;
   shell.hidden=false;
