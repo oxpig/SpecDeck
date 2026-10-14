@@ -47,6 +47,7 @@ Consult details for the operation at hand:
 
 - [Preparation](references/preparation.md): reader coverage, raw/image inputs and partial failures.
 - [Array/view contract](references/contract.md): custom arrays, axes and display settings.
+- [Reaction schemes](references/schemes.md): items, groups, arrows, 2D/3D, retained artwork and preview.
 - [Molecules](references/molecules.md): SMILES/CXSMILES, schemes, atom IDs and 3D. Molecule-only requests need no spectra.
 - [Evidence](references/evidence.md): optional shared entities and exact/collective/ambiguous molecular assignments.
 - [Integrals](references/integrals.md): visible integration curves or scalar areas.

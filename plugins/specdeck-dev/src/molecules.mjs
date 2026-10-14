@@ -1,3 +1,4 @@
+import {validateScheme} from '../web/scheme-model.mjs';
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { scienceEnvironment, runtimeHome } from "./science-runtime.mjs";
@@ -131,7 +132,7 @@ export function moleculeIDs(ids, molecules, context, allowEmpty = false) {
     );
 }
 
-export function validateMolecularView(v, molecules) {
+export function validateMolecularView(v, molecules, assets = []) {
   if (v.kind === "molecules") {
     moleculeIDs(v.molecule_ids, molecules, v.id);
     check(
@@ -145,24 +146,7 @@ export function validateMolecularView(v, molecules) {
           id + ": 3D view requires coordinates",
         );
   } else {
-    check(
-      Array.isArray(v.steps) && v.steps.length > 0,
-      `${v.id}: scheme steps required`,
-    );
-    for (const [i, step] of v.steps.entries()) {
-      check(step && typeof step === "object", `${v.id}: invalid step ${i + 1}`);
-      moleculeIDs(step.from, molecules, `${v.id} step ${i + 1} from`);
-      moleculeIDs(step.to, molecules, `${v.id} step ${i + 1} to`);
-      check(
-        step.arrow === undefined ||
-          ["forward", "equilibrium", "reversible"].includes(step.arrow),
-        `${v.id}: unsupported arrow`,
-      );
-      check(
-        step.label === undefined || typeof step.label === "string",
-        `${v.id}: step label must be text`,
-      );
-    }
+    validateScheme(v, molecules, assets);
   }
 }
 

@@ -98,6 +98,10 @@ No populations, exchange states or ensemble interface is implemented.
 
 ## Views, mixtures and schemes
 
+For new scheme compositions, see [Reaction schemes](schemes.md): native 2D/3D,
+text and image items, groups, cycle/branch layout, retained assets and previews.
+The `steps` example below remains supported as row shorthand.
+
 Without an authored molecular view, a Molecules tab appears automatically. The
 agent chooses labels and order through `update_views`. A collection reuses records:
 

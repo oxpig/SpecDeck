@@ -1,3 +1,6 @@
+import {schemeFields, assetInput} from './scheme-schema.mjs';
+import {resolveAssets} from './scheme-assets.mjs';
+import {renderSchemeSVG} from '../web/scheme-svg.mjs';
 import { validateDestination, viewLink } from '../web/view-links.mjs';
 import { LINE_PATTERNS, TRACE_PALETTES, COLOR_SCALES, HEX_COLOR } from "../web/plot-style.mjs";
 import { MAX_GROUP_DEPTH, MAX_GROUP_LABEL } from "../web/view-group-model.mjs";
@@ -253,25 +256,14 @@ const view = z.union([
     .object({
       ...viewBase,
       kind: z.literal("scheme"),
-      steps: z
-        .array(
-          z.object({
-            from: z.array(id).min(1),
-            to: z.array(id).min(1),
-            label: z.string().optional(),
-            arrow: z.enum(["forward", "equilibrium", "reversible"]).optional(),
-          }),
-        )
-        .min(1)
-        .describe(
-          "Ordered drawing steps referencing existing molecule IDs; no reaction inference or balancing.",
-        ),
+      ...schemeFields,
     })
     .passthrough(),
 ]);
 const report = z
   .object({
     format: z.literal("specdeck-viewer-v1"),
+  assets: z.array(assetInput).max(100).optional(),
     id,
     title: z.string().min(1),
     sources: z.array(record).optional(),
@@ -423,6 +415,7 @@ const evidencePayload = z
   })
   .strict();
 const viewPayload = z.object({
+  assets: z.array(assetInput).max(100).optional(),
   views: z.array(view).min(1).optional(),
   view_order: z.array(id).min(1).optional().describe(
     "All resulting view IDs exactly once, in desired order, including automatic tabs. Applied after view updates; omit to retain existing order and append new views.",
@@ -794,11 +787,34 @@ tool(
 tool(
   "update_views",
   "Add or update viewer tabs",
-  "Upsert full view records by ID, preserving other tabs. Agent chooses labels, optional group_path navigation, presentation and molecule/scheme references. Optional view_order reorders all resulting tabs by ID without resending records. Without it, existing positions stay fixed and new views append. Supply views and/or view_order OR data_path containing those fields.",
+  "Upsert full view records by ID, preserving other tabs. Agent chooses labels, group_path navigation and presentation. Schemes use items, groups and connections with flow, cycle or manual layout; native 2D/3D molecules retain atom selection. Optional assets import static SVG/PNG/WebP files into the report in the same transaction. Inline asset file paths must be absolute; data_path file references resolve beside that JSON. Optional view_order reorders all resulting tabs by ID without resending records. Without it, existing positions stay fixed and new views append. Supply views, assets and/or view_order OR data_path containing those fields.",
   { ...mutation, data_path: dataPath, ...viewPayload.shape },
-  async (a) => edit(a, await readUpdate(a, viewPayload)),
+  async (a) => {
+    const payload = await readUpdate(a, viewPayload);
+    if (payload.assets && !a.data_path) requireValue(payload.assets.every(asset => path.isAbsolute(asset.file)), 'Inline asset paths must be absolute');
+    if (payload.assets) payload.assets = await resolveAssets(payload.assets, a.data_path ? path.dirname(a.data_path) : process.cwd());
+    return edit(a, payload);
+  },
   { destructive: true, resultSchema: mutationResult },
 );
+server.registerTool('render_view', {
+  title:'Preview a reaction scheme',
+  description:'Render a saved scheme as a self-contained SVG resource with its revision, dimensions and layout warnings. Does not alter the report or open a browser. 3D items use their authored initial orientation; atom interaction remains available in the viewer. Currently supports scheme views only.',
+  inputSchema:{report_id:session.report_id,view_id:id,expected_revision:z.string().optional()},
+  annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
+  outputSchema:z.object({report_id:z.string(),view_id:z.string(),revision:z.string(),width:z.number(),height:z.number(),warnings:z.array(z.string())}),
+}, async args => {
+  try {
+    return await library.access(args.report_id,({pkg})=>{
+      requireValue(args.expected_revision===undefined||args.expected_revision===pkg.revision,'Revision conflict; inspect the report again');
+      const view=pkg.views.find(v=>v.id===args.view_id);
+      requireValue(view?.kind==='scheme','render_view requires an existing scheme view');
+      const {svg,...result}=renderSchemeSVG(view,Object.fromEntries(pkg.molecules),pkg.assets);
+      const metadata={report_id:args.report_id,view_id:args.view_id,revision:pkg.revision,...result};
+      return {structuredContent:metadata,content:[{type:'text',text:JSON.stringify(metadata)},{type:'resource',resource:{uri:`specdeck://reports/${args.report_id}/schemes/${args.view_id}/${pkg.revision}.svg`,mimeType:'image/svg+xml',text:svg}}]};
+    });
+  } catch(error) {return {isError:true,content:[{type:'text',text:JSON.stringify(errorDetails(error))}]};}
+});
 tool(
   "write_annotations",
   "Add or update observations",
@@ -886,6 +902,7 @@ tool(
   {
     ...mutation,
     remove: z.object({
+      assets: z.array(id).optional(),
       sources: z.array(id).optional(),
       datasets: z.array(id).optional(),
       molecules: z.array(id).optional(),
@@ -922,6 +939,7 @@ for (const [name, title] of Object.entries({
   contract: "Array and view contract",
   preparation: "Native preparation and external fallback",
   molecules: "SMILES/CXSMILES, groups and 3D",
+  schemes: "Reaction scheme composition and artwork",
   evidence: "Entities and molecular assignments",
   integrals: "Integral overlay methods",
   "science-runtime": "External scientific runtime",

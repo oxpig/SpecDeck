@@ -1,3 +1,4 @@
+import {schemeMoleculeIDs} from '../web/scheme-model.mjs';
 import { requireValue, summary, materializedDocument, withMolecularView } from "./package.mjs";
 import { projectedAnnotations } from "./evidence.mjs";
 
@@ -7,6 +8,7 @@ export function applyEdits(pkg, edit) {
   const doc = materializedDocument(pkg);
   const allowed = [
     "title",
+    "assets",
     "sources",
     "datasets",
     "molecules",
@@ -29,6 +31,7 @@ export function applyEdits(pkg, edit) {
   requireValue(
     Object.keys(remove).every((k) =>
       [
+        "assets",
         "sources",
         "datasets",
         "molecules",
@@ -42,6 +45,7 @@ export function applyEdits(pkg, edit) {
   );
   if (edit.title !== undefined) doc.title = edit.title;
   for (const field of [
+    "assets",
     "sources",
     "datasets",
     "views",
@@ -173,6 +177,7 @@ export function compactSummary(session) {
 }
 
 export const inspectionSections = [
+  "assets",
   "overview",
   "sources",
   "datasets",
@@ -184,6 +189,7 @@ export const inspectionSections = [
   "assignment_alternatives",
 ];
 const collections = [
+  "assets",
   "entities",
   "assignment_alternatives",
   "sources",
@@ -252,8 +258,7 @@ export function mutationReceipt(before, after, edit) {
   const displayed = new Set();
   for (const view of after.views) {
     if (view.kind === "scheme") {
-      for (const step of view.steps)
-        for (const id of [...step.from, ...step.to]) displayed.add(id);
+      for (const id of schemeMoleculeIDs(view)) displayed.add(id);
     } else if (view.kind === "molecules") {
       for (const id of view.molecule_ids) displayed.add(id);
     } else {
@@ -402,6 +407,9 @@ export function inspectPage(pkg, options = {}, commentCount = 0) {
     if (section === "annotations" && entity_ids !== undefined) {
       const dataset = pkg.datasets.get(record.anchor.dataset_id);
       return { ...record, dataset_label: dataset.label ?? pkg.views.find(v => v.series?.some(s => s.dataset_id === dataset.id))?.label ?? dataset.id };
+    }
+    if (section === "assets") {
+      const {data, ...metadata} = record; return metadata;
     }
     if (section === "datasets") {
       const { data, ...metadata } = record;

@@ -11,38 +11,9 @@ export function collectionLayout(count, width, height) {
   }
   return best;
 }
-export function schemeLayout(steps, width, height) {
-  return [false, true]
-    .map((stacked) => {
-      const rows = steps.map((step) => {
-        const count = Math.max(step.from.length, step.to.length);
-        return stacked
-          ? {
-              width: 740,
-              height: Math.max(270, count * 250 + (count - 1) * 32),
-            }
-          : {
-              width:
-                (step.from.length + step.to.length) * 280 +
-                (step.from.length + step.to.length - 2) * 32 +
-                180,
-              height: 270,
-            };
-      });
-      const w = Math.max(...rows.map((r) => r.width)),
-        h = rows.reduce((sum, r) => sum + r.height, 0);
-      return {
-        stacked,
-        rows,
-        width: w,
-        height: h,
-        scale: Math.min(width / w, height / h),
-      };
-    })
-    .sort((a, b) => b.scale - a.scale)[0];
-}
-export function fittedCamera(width, height, sceneWidth, sceneHeight) {
+export function fittedCamera(width, height, sceneWidth, sceneHeight, maxScale=Infinity) {
   const scale = Math.min(
+    maxScale,
     Math.max(1, width - 60) / sceneWidth,
     Math.max(1, height - 60) / sceneHeight,
   );
@@ -52,7 +23,7 @@ export function fittedCamera(width, height, sceneWidth, sceneHeight) {
     y: (height - sceneHeight * scale) / 2,
   };
 }
-export function createMoleculeStage(host, scene, layout) {
+export function createMoleculeStage(host, scene, layout, {maxScale=Infinity} = {}) {
   const stage = document.createElement("div");
   stage.className = "molecule-stage";
   stage.tabIndex = 0;
@@ -82,6 +53,7 @@ export function createMoleculeStage(host, scene, layout) {
       stage.clientHeight,
       dimensions.width,
       dimensions.height,
+      maxScale,
     );
     apply();
   }

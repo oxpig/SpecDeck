@@ -337,7 +337,7 @@ test("validation receipts stay compact for inline and file reports without skipp
     assert.equal(receipt.id, report.id);
     assert.equal(receipt.title, report.title);
     assert.match(receipt.revision, /^[a-f0-9]{64}$/);
-    assert.deepEqual(receipt.counts, {sources: 1, datasets: 1, views: 1, molecules: 0,
+    assert.deepEqual(receipt.counts, {assets: 0, sources: 1, datasets: 1, views: 1, molecules: 0,
       annotations: 201, entities: 1, assignment_alternatives: 0, integrals: 1});
     assert.deepEqual(JSON.parse(response.content[0].text), receipt);
     assert.ok(JSON.stringify(response).length < 2000, "Full MCP response must stay compact");
@@ -655,7 +655,8 @@ test('molecule contracts expose view variants, preserve atomicity and report und
   const tools = (await client.listTools()).tools;
   const variants = tools.find(t => t.name === 'update_views').inputSchema.properties.views.items.anyOf;
   assert.ok(variants.find(v => v.properties.kind.const === 'molecules').required.includes('molecule_ids'));
-  assert.ok(variants.find(v => v.properties.kind.const === 'scheme').required.includes('steps'));
+  assert.ok(variants.find(v => v.properties.kind.const === 'scheme').properties.items);
+  assert.ok(variants.find(v => v.properties.kind.const === 'scheme').properties.steps);
   const inspectMolecule = tools.find(t => t.name === 'inspect_molecule');
   assert.equal(inspectMolecule.annotations.readOnlyHint, false);
   assert.equal(inspectMolecule.annotations.destructiveHint, false);
@@ -1357,4 +1358,23 @@ test('observation presentation preserves rich records and evidence across all au
   current={...current,...await call(client,'write_annotations',{...args(),annotations:[simple]})};
   assert.deepEqual((await read()).records.find(x=>x.id==='early'),simple);
   await call(client,'viewer_comment',{report_id:current.report_id,action:'create',revision:current.revision,text:'Human comments need no title',anchor:a.anchor});
+});
+
+test('scheme MCP imports assets atomically and previews retained artwork with revision guards', async t => {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-scheme-mcp-'));
+  const {client}=await clientAt();t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
+  const tools=(await client.listTools()).tools;
+  assert.equal(tools.find(t=>t.name==='render_view').annotations.readOnlyHint,true);
+  const opened=await call(client,'open_report',{report:{format:'specdeck-viewer-v1',id:'scheme-audit-protocol',title:'Scheme test',views:[{id:'s',kind:'scheme',label:'Reaction',items:[{id:'a',kind:'text',text:'A'},{id:'b',kind:'text',text:'B'}],connections:[{id:'ab',from:{item:'a'},to:{item:'b'}}]}]}});
+  const file=path.join(dir,'art.svg');await fs.writeFile(file,'<svg viewBox="0 0 100 80"><circle cx="40" cy="40" r="20" fill="teal"/></svg>');
+  const view={id:'s',kind:'scheme',label:'Artwork',items:[{id:'art-item',kind:'image',asset_id:'art',alt:'A circle'}]};
+  const edited=await call(client,'update_views',{report_id:opened.report_id,expected_revision:opened.revision,assets:[{id:'art',file}],views:[view]});
+  await fs.unlink(file);
+  const assetPage=await call(client,'inspect_report',{report_id:opened.report_id,section:'assets'});assert.equal(assetPage.records[0].data,undefined);assert.equal(assetPage.records[0].file,undefined);
+  const preview=await client.callTool({name:'render_view',arguments:{report_id:opened.report_id,view_id:'s',expected_revision:edited.revision}});
+  assert.ok(!preview.isError,JSON.stringify(preview));assert.equal(preview.structuredContent.revision,edited.revision);assert.match(preview.content.find(c=>c.type==='resource').resource.text,/data:image\/svg\+xml;base64/);
+  await bad(client,'render_view',{report_id:opened.report_id,view_id:'s',expected_revision:opened.revision},/Revision conflict/);
+  await bad(client,'remove_records',{report_id:opened.report_id,expected_revision:edited.revision,remove:{assets:['art']}},/Unknown image asset/);
+  const current=await call(client,'inspect_report',{report_id:opened.report_id});assert.equal(current.revision,edited.revision);
+  await bad(client,'update_views',{report_id:opened.report_id,expected_revision:edited.revision,views:[{...view,items:[{id:'bad',kind:'molecule',molecule_id:'missing',representation:'3d'}]}]},/Unknown scheme molecule/);
 });

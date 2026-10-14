@@ -48,16 +48,15 @@ export function projectConformer(coordinates, yaw = 0, pitch = 0, zoom = 1) {
     }),
   );
 }
-export function createConformerDrawing(molecule, { onPick, onRender }) {
+export function createConformerDrawing(molecule, { onPick, onRender, orientation = [0.25, -0.2, 1] }) {
   const svg = node("svg", {
     viewBox: "0 0 360 220",
     class: "molecule-drawing molecule-3d",
     role: "group",
     "aria-label": molecule.label + ": 3D molecule, drag to rotate",
   });
-  let yaw = 0.25,
-    pitch = -0.2,
-    zoom = 1,
+  let [yaw, pitch, zoom] = orientation;
+  let
     drag = null,
     frame = 0,
     disposed = false;
@@ -200,9 +199,7 @@ export function createConformerDrawing(molecule, { onPick, onRender }) {
   return {
     element: svg,
     fit() {
-      yaw = 0.25;
-      pitch = -0.2;
-      zoom = 1;
+      [yaw, pitch, zoom] = orientation;
       draw();
     },
     destroy() {

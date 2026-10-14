@@ -1,3 +1,4 @@
+import {resolveAssets} from './scheme-assets.mjs';
 import { validateViewRange } from '../web/view-ranges.mjs';
 import { validateSeriesDisplay } from '../web/series-display.mjs';
 import { validatePlotStyle } from "../web/plot-style.mjs";
@@ -324,6 +325,7 @@ export async function loadDocument(
   unique(doc.views ?? [], "views");
   unique(doc.annotations ?? [], "annotations");
   const molecules = await loadMolecules(doc.molecules);
+  const assets = await resolveAssets(doc.assets, base);
   const requestedViews = withMolecularView(doc.views, [...molecules.keys()]);
   requireValue(
     requestedViews.length > 0,
@@ -338,7 +340,7 @@ export async function loadDocument(
       typeof view.label === "string" && view.label.trim(),
       view.id + ": a tab label is required",
     );
-    if (isMolecularView(view)) validateMolecularView(view, molecules);
+    if (isMolecularView(view)) validateMolecularView(view, molecules, assets);
     else {
       validateView(view, datasets);
       if (view.molecule_ids !== undefined)
@@ -368,6 +370,7 @@ export async function loadDocument(
   const integrals = measureIntegrals(doc.annotations ?? [], datasets);
   return {
     integrals,
+    assets,
     molecules,
     filename,
     doc,
@@ -381,6 +384,7 @@ export async function loadDocument(
 export function summary(pkg) {
   return {
     ...pkg.doc,
+    ...(pkg.assets?.length ? {assets:pkg.assets} : {}),
     views: pkg.views,
     annotations: projectedAnnotations(pkg),
     molecules: Object.fromEntries(pkg.molecules),
@@ -418,6 +422,7 @@ export async function resolveDatasetFiles(records, base) {
 export function materializedDocument(pkg) {
   return {
     ...pkg.doc,
+    ...(pkg.assets?.length ? {assets:pkg.assets} : {}),
     molecules: Object.fromEntries([...pkg.molecules].map(([id,m]) => [id, storedMolecule(m)])),
     datasets: [...pkg.datasets.values()].map(
       ({ bounds, fingerprint, ...d }) => d,

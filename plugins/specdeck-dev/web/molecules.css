@@ -130,48 +130,6 @@
   grid-auto-rows: 250px;
   gap: 16px;
 }
-.molecule-scheme {
-  display: flex;
-  flex-direction: column;
-}
-.scheme-step {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 270px;
-  flex: 0 0 270px;
-}
-.scheme-side {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.scheme-side .molecule-card {
-  width: 280px;
-  flex: 0 0 280px;
-}
-.scheme-plus {
-  color: #78716c;
-  font-size: 24px;
-  width: 32px;
-  text-align: center;
-}
-.scheme-arrow {
-  width: 180px;
-  flex: 0 0 180px;
-  padding: 0 10px;
-  text-align: center;
-  color: #44403c;
-}
-.scheme-condition {
-  font-size: 12px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  margin-bottom: 6px;
-}
-.scheme-arrow svg {
-  width: 100%;
-}
 .molecule-selection {
   font-size: 12px;
   color: #78716c;
@@ -270,17 +228,6 @@
 }
 .annotation-panel.comment-mode .annotation-list.paged-panel {
   display: none;
-}
-
-.stacked-sides .scheme-side {
-  flex-direction: column;
-}
-.stacked-sides .scheme-side .molecule-card {
-  flex-basis: 250px;
-  height: 250px;
-}
-.stacked-sides .scheme-plus {
-  height: 32px;
 }
 
 .atom-target.commented {
@@ -399,10 +346,25 @@
   padding: calc(3px * var(--molecule-label-scale, 1))
     calc(6px * var(--molecule-label-scale, 1));
 }
-.molecular-scene .scheme-condition {
-  font-size: calc(12px * var(--molecule-label-scale, 1));
-}
+
 
 .entity-evidence { margin-top: 0.65rem; }
 .entity-evidence summary { cursor: pointer; }
 .entity-evidence .molecule-evidence-link { display: block; margin-top: 0.4rem; text-align: left; }
+
+/* Reaction composition owns layout only; molecular drawings retain their targets. */
+.scheme-scene { position: relative; }
+.scheme-decoration { position:absolute; inset:0; overflow:visible; pointer-events:none; }
+.scheme-item { position:absolute; }
+.scheme-item-drawing { width:100%; }
+.scheme-item .molecule-card { width:100%; height:100%; }
+.scheme-item .molecule-card > .molecule-name,
+.scheme-item .molecule-title-row,
+.scheme-item .molecule-stereo-note { display:none; }
+.scheme-item .molecule-drawing { width:100%; height:100%; }
+.scheme-item-content { border:0; background:transparent; padding:0; width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:#44403c; }
+button.scheme-item-content { cursor:pointer; }
+.scheme-item-content img { width:100%; height:100%; object-fit:contain; }
+.scheme-formula { font:20px Arial,sans-serif; white-space:pre; }
+.scheme-caption-target { position:absolute; left:0; width:100%; border:0; padding:0; background:transparent; cursor:pointer; }
+.scheme-caption-target:focus-visible, button.scheme-item-content:focus-visible { outline:2px solid #0f766e; outline-offset:3px; border-radius:4px; }

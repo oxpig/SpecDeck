@@ -1,9 +1,10 @@
+import {createSchemeScene} from './scheme-view.mjs';
+import {schemeMoleculeIDs} from './scheme-model.mjs';
 import { appendObservationDetails, observationText } from './observation-display.mjs';
 import { viewTitle } from "./view-group-model.mjs";
 import { createConformerDrawing } from "./conformer.mjs";
 import {
   collectionLayout,
-  schemeLayout,
   createMoleculeStage,
 } from "./molecule-stage.mjs";
 const NS = "http://www.w3.org/2000/svg";
@@ -53,14 +54,14 @@ export function createMoleculeViewer({
     visible = true,
     commenting = false,
     linkedSelection = false;
-  function card(id, small = false) {
+  function card(id, small = false, occurrence = null) {
     const molecule = session.molecules[id];
     const box = element("section", "molecule-card" + (small ? " compact" : ""));
     box.dataset.moleculeId = id;
     const title = element("button", "molecule-name", molecule.label);
     title.onclick = () => pick(id);
     const representation =
-      representations.get(id) ?? view.representation ?? "2d";
+      representations.get(occurrence?.id ?? id) ?? occurrence?.representation ?? view.representation ?? "2d";
     if (molecule.geometry) {
       const toggle = element(
         "button",
@@ -75,7 +76,7 @@ export function createMoleculeViewer({
           (representation === "3d" ? "2D" : "3D"),
       );
       toggle.onclick = () => {
-        representations.set(id, representation === "3d" ? "2d" : "3d");
+        representations.set(occurrence?.id ?? id, representation === "3d" ? "2d" : "3d");
         rendered = "";
         render();
       };
@@ -93,6 +94,7 @@ export function createMoleculeViewer({
       box.append(element("div", "molecule-stereo-note", notices.join(" · ")));
     if (representation === "3d" && molecule.geometry) {
       const drawing = createConformerDrawing(molecule, {
+        orientation: occurrence?.orientation,
         onPick: (atom) => {
           if (atom) pick(id, atom);
           else {
@@ -153,40 +155,6 @@ export function createMoleculeViewer({
     }
     svg.append(layer);
     box.append(svg);
-    return box;
-  }
-  function arrow(step) {
-    const box = element("div", "scheme-arrow");
-    box.append(element("div", "scheme-condition", step.label || ""));
-    const svg = svgElement("svg", {
-      viewBox: "0 0 120 36",
-      role: "img",
-      "aria-label": step.arrow || "forward",
-    });
-    const paths =
-      step.arrow === "equilibrium"
-        ? ["M5 12H111L101 5", "M115 24H9L19 31"]
-        : step.arrow === "reversible"
-          ? ["M5 11H113M103 4L113 11L103 18", "M115 25H7M17 18L7 25L17 32"]
-          : ["M5 18H113M102 10L113 18L102 26"];
-    for (const d of paths)
-      svg.append(
-        svgElement("path", {
-          d,
-          fill: "none",
-          stroke: "currentColor",
-          "stroke-width": 1.8,
-        }),
-      );
-    box.append(svg);
-    return box;
-  }
-  function side(ids) {
-    const box = element("div", "scheme-side");
-    ids.forEach((id, i) => {
-      if (i) box.append(element("span", "scheme-plus", "+"));
-      box.append(card(id));
-    });
     return box;
   }
   function highlight() {
@@ -435,22 +403,8 @@ export function createMoleculeViewer({
           return size;
         });
       } else {
-        scene.classList.add("molecule-scheme");
-        for (const [index, step] of view.steps.entries()) {
-          const row = element("section", "scheme-step");
-          row.setAttribute("aria-label", `Step ${index + 1}`);
-          row.append(side(step.from), arrow(step), side(step.to));
-          scene.append(row);
-        }
-        stage = createMoleculeStage(overview, scene, (w, h) => {
-          const size = schemeLayout(view.steps, w, h);
-          scene.classList.toggle("stacked-sides", size.stacked);
-          [...scene.children].forEach((row, i) => {
-            row.style.height = size.rows[i].height + "px";
-            row.style.flexBasis = size.rows[i].height + "px";
-          });
-          return size;
-        });
+        const composed = createSchemeScene(view, session, card, pick);
+        stage = createMoleculeStage(overview, composed.scene, composed.layout, {maxScale:1.4});
       }
     }
     highlight();
@@ -471,7 +425,7 @@ export function createMoleculeViewer({
         view.kind === "molecules"
           ? view.molecule_ids
           : view.kind === "scheme"
-            ? view.steps.flatMap((s) => [...s.from, ...s.to])
+            ? schemeMoleculeIDs(view)
             : null;
       targets = targets.filter(
         (t) =>
