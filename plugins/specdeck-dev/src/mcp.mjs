@@ -160,8 +160,8 @@ const annotation = z
     id,
     title: z.string().min(1).refine(v => v.trim().length > 0).describe("Chemist-facing headline stating the main finding, including essential uncertainty."),
     text: z.string().min(1).refine(v => v.trim().length > 0).describe("Compact key measurements or evidence, displayed in bold. Plain text; line breaks are preserved."),
-    explanation: z.string().min(1).refine(v => v.trim().length > 0).optional().describe("Optional human-facing interpretation or qualification, displayed below text. Brief by default; longer when useful."),
-    details: z.string().min(1).refine(v => v.trim().length > 0).optional().describe("Additional scientific explanation, methods or qualifications. Include when useful; arbitrary measurement metadata is also retained."),
+    explanation: z.string().min(1).refine(v => v.trim().length > 0).optional().describe("Optional interpretation or essential qualification, displayed below text. Avoid repeating title or text."),
+    details: z.string().min(1).refine(v => v.trim().length > 0).optional().describe("Optional fuller scientific record: reasoning, methods, supporting evidence and limitations. Shown on expansion and returned by inspection. Keep essential uncertainty visible in title, text or explanation."),
     anchor: z.object({
       dataset_id: id,
       kind: z.enum(["point", "region"]),
