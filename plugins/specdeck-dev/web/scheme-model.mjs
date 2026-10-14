@@ -61,12 +61,6 @@ export function prepareSchemeScene(view, molecules, assets = []) {
     items.push(b);
   }
   const notes = v.note ? [v.note] : [];
-  // Qualifications belong to the figure as well as the molecule inspector.
-  for (const id of new Set(v.items.map((i) => i.molecule_id).filter(Boolean))) {
-    const m = molecules[id];
-    for (const note of m.stereo_notes ?? [])
-      notes.push(`${m.label ?? id}: ${note}`);
-  }
   return { view: v, items, notes };
 }
 

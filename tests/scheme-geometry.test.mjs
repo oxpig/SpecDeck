@@ -60,12 +60,16 @@ test('multiline text is centred above its caption, and undersized text boxes war
  const small={...view,items:[{...view.items[0],size:[24,24]}]};assert.match(layoutScheme(small,{}).warnings.join(' '),/text exceeds/);
 });
 
-test('stereo qualifications survive scheme rendering once per molecular identity',()=>{
+test('scheme footers contain only authored notes and preserve molecule qualifications',()=>{
  const molecule={label:'Example',atoms:[{x:100,y:100}],svg:'<svg/>',stereo_notes:['Relative configuration; absolute configuration unassigned']};
  const view={id:'stereo',kind:'scheme',items:['a','b'].map(id=>({id,kind:'molecule',molecule_id:'m'}))};
  const svg=renderSchemeSVG(view,{m:molecule}).svg;
  const text=svg.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ');
- assert.equal(text.split(molecule.stereo_notes[0]).length-1,1);
+ assert.ok(!text.includes(molecule.stereo_notes[0]));
+ assert.deepEqual(layoutScheme(view,{m:molecule}).noteLines,[]);
+ const authored=renderSchemeSVG({...view,note:'Authored figure note'},{m:molecule}).svg;
+ assert.match(authored,/Authored figure note/);
+ assert.deepEqual(molecule.stereo_notes,['Relative configuration; absolute configuration unassigned']);
 });
 
 test('label locations follow distance along a segmented route, not its vertex count',()=>{

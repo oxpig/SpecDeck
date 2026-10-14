@@ -242,6 +242,16 @@ export function createMoleculeViewer({
           .join("; "),
       ),
     );
+    const selectedMolecules = new Set(targets.map((target) => target.molecule_id));
+    for (const id of selectedMolecules) {
+      const molecule = session.molecules[id];
+      if (molecule.stereo_notes?.length)
+        details.append(element(
+          "p", "molecule-stereo-note",
+          (selectedMolecules.size > 1 ? `${molecule.label}: ` : "") +
+            molecule.stereo_notes.join(" · "),
+        ));
+    }
     for (const target of targets) {
       const m = session.molecules[target.molecule_id];
       const selected = new Set(target.atom_ids || []);
