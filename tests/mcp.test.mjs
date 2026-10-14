@@ -1368,6 +1368,14 @@ test('scheme MCP imports assets atomically and previews retained artwork with re
   const opened=await call(client,'open_report',{report:{format:'specdeck-viewer-v1',id:'scheme-audit-protocol',title:'Scheme test',views:[{id:'s',kind:'scheme',label:'Reaction',items:[{id:'a',kind:'text',text:'A'},{id:'b',kind:'text',text:'B'}],connections:[{id:'ab',from:{item:'a'},to:{item:'b'}}]}]}});
   const file=path.join(dir,'art.svg');await fs.writeFile(file,'<svg viewBox="0 0 100 80"><circle cx="40" cy="40" r="20" fill="teal"/></svg>');
   const view={id:'s',kind:'scheme',label:'Artwork',items:[{id:'art-item',kind:'image',asset_id:'art',alt:'A circle'}]};
+  const assetsOnly = {assets:[{id:'art',file}]};
+  const args = {report_id:opened.report_id,expected_revision:opened.revision};
+  await bad(client,'update_views',{...args,...assetsOnly},/Supply views or view_order/);
+  const data_path = path.join(dir,'assets-only.json');
+  await fs.writeFile(data_path,JSON.stringify(assetsOnly));
+  await bad(client,'update_views',{...args,data_path},/Supply views or view_order/);
+  assert.equal((await call(client,'inspect_report',{report_id:opened.report_id})).revision,opened.revision);
+  assert.equal((await call(client,'inspect_report',{report_id:opened.report_id,section:'assets'})).records.length,0);
   const edited=await call(client,'update_views',{report_id:opened.report_id,expected_revision:opened.revision,assets:[{id:'art',file}],views:[view]});
   await fs.unlink(file);
   const assetPage=await call(client,'inspect_report',{report_id:opened.report_id,section:'assets'});assert.equal(assetPage.records[0].data,undefined);assert.equal(assetPage.records[0].file,undefined);
@@ -1434,4 +1442,32 @@ test('reaction diagnostics-only matches preview metadata and preserves default o
     await bad(client,'render_view',{...args,diagnostics_only,view_id:view.id},/existing scheme view/);
   }
   await bad(client,'render_view',{...args,diagnostics_only:'true'},/boolean|diagnostics_only/);
+});
+
+test('authored scheme layouts validate consistently across MCP and package inputs', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sd-scheme-layout-contract-'));
+  const {client} = await clientAt();
+  t.after(async () => { await client.close(); await fs.rm(dir, {recursive:true, force:true}); });
+  const scheme = {id:'s', kind:'scheme', label:'Scheme', items:['a','b','c'].map((id, i) =>
+    ({id, kind:'text', text:id, position:[i * 200, 0]}))};
+  const report = {format:'specdeck-viewer-v1', id:'scheme-layout-contract', title:'Scheme', views:[scheme]};
+  const package_path = path.join(dir, 'report.json');
+  for (const layout of [undefined, {kind:'flow'}, {kind:'cycle', order:['a','b','c']}, {kind:'manual'}]) {
+    const candidate = {...report, views:[{...scheme, layout}]};
+    await call(client, 'validate_report', {report:candidate});
+    await fs.writeFile(package_path, JSON.stringify(candidate));
+    await call(client, 'validate_report', {package_path});
+  }
+  const opened = await call(client, 'open_report', {report});
+  const invalid = {...scheme, layout:{kind:'rows'}};
+  await bad(client, 'validate_report', {report:{...report, views:[invalid]}}, /layout|Invalid/i);
+  await fs.writeFile(package_path, JSON.stringify({...report, views:[invalid]}));
+  await bad(client, 'validate_report', {package_path}, /layout/i);
+  await bad(client, 'open_report', {package_path}, /layout/i);
+  const args = {report_id:opened.report_id, expected_revision:opened.revision};
+  await bad(client, 'update_views', {...args, views:[invalid]}, /layout|Invalid/i);
+  const data_path = path.join(dir, 'update.json');
+  await fs.writeFile(data_path, JSON.stringify({views:[invalid]}));
+  await bad(client, 'update_views', {...args, data_path}, /layout|Invalid/i);
+  assert.equal((await call(client, 'inspect_report', {report_id:opened.report_id})).revision, opened.revision);
 });

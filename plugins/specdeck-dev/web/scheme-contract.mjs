@@ -230,7 +230,8 @@ export function validateScheme(view, molecules, assets = []) {
   }
   const layout = v.layout ?? { kind: "flow" };
   check(
-    ["flow", "cycle", "manual", "rows"].includes(layout.kind),
+    ["flow", "cycle", "manual"].includes(layout.kind) ||
+      (!hasItems && layout.kind === "rows"),
     "Unsupported scheme layout",
   );
   check(
