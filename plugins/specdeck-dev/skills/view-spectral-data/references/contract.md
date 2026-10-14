@@ -20,7 +20,7 @@ Use this reference when authoring custom arrays, annotations or view settings. T
     "id": "infrared", "label": "IR — sample A", "kind": "line",
     "series": [{"dataset_id": "trace-a"}]
   }],
-  "annotations": [{"id": "region-1", "text": "Region to inspect", "anchor": {
+  "annotations": [{"id": "region-1", "title": "Unresolved feature", "text": "Broad envelope", "anchor": {
     "dataset_id": "trace-a", "kind": "region", "coordinates": {"x": [1800, 2100]}
   }}]
 }
@@ -111,7 +111,27 @@ Conventions: [nmrglue's 2D plotting example](https://nmrglue.readthedocs.io/en/l
 
 ## Evidence and human comments
 
-Annotations have unique IDs, text, and an anchor. A point uses `coordinates: {x: [value]}`; a region uses `{x: [low, high]}`. Add a corresponding y point/range for grids; y is optional for traces. Coordinates must lie inside the dataset. These are data coordinates, never screen pixels. Points and regions display as solid diamonds; repeated clicks cycle coincident markers. Optional `marker: {placement: "above" | "below" | "at" | "auto"}` changes presentation only. Choose `above` for upward peaks and `below` for downward troughs, including positive-valued IR minima. This is a per-observation choice from the signal shape, not a visual-refinement step; do not decide from absolute intensity sign alone. Default `auto` offsets x-only trace markers toward the strongest signed signal; anchors with explicit y coordinates stay at those coordinates (or the centre of a region). `above`/`below` place a diamond outside the trace region or offset it from an explicit y anchor; `at` removes the offset. Use explicit point x/y coordinates when the marker should sit at a particular data location. Recorded bounds, evidence links and integral calculations are unchanged. Integral annotations use their curve instead of a diamond; values are available by hovering or selecting the curve. Annotation `classification` is `unclassified` (default: grey filled diamond with white centre dot), `analyte` (solid teal), or `non-analyte` (red with inset white slash, for solvent, impurity or artifact); explain the evidence in the text. Classification is authored, never inferred from prose or molecule links, and can be revised without changing IDs or assignments. It is independent of assignment certainty or analysis completion. Integrals use the same classification colours but never gain diamonds. Non-analyte annotations remain included when annotations are visible. `marker` controls placement only.
+Annotations require unique IDs, nonblank `title` and `text`, and an `anchor`. Optional `explanation` and `details` must be nonblank when supplied. All four fields are plain text; line breaks are preserved, not parsed as formatting.
+
+| Field | Content | Viewer |
+| --- | --- | --- |
+| `title` | Main finding | Teal headline |
+| `text` | Compact measurements or key evidence | Bold charcoal |
+| `explanation` | Interpretation or qualification when useful | Regular charcoal |
+| `details` | Fuller scientific account, methods or supporting information | Expandable Details |
+
+There are no experiment-specific text templates or length limits. Coordinates are displayed from the anchor; avoid repeating them unless they add information, such as a fitted centre within a region. Arbitrary measurement metadata remains on the same observation and is returned by `inspect_report` with `section: "annotations"`, alongside all authored text fields. Full-record updates must retain metadata and evidence links that should remain.
+
+Illustrative presentation fields (IDs, anchors and evidence omitted here):
+
+| Case | `title` | `text` | Optional `explanation` |
+| --- | --- | --- | --- |
+| Proton NMR | Ring methylene | Triplet · J = 5.84 Hz · approximately 2H | Consistent with the ring N–CH₂ group. |
+| HSQC | Boc methyl H–C correlation | Positive phase | Connects the tert-butyl proton and carbon signals. |
+| Calculated PXRD | Calculated (001) reference | d = 5.628 Å | Literature structure; arbitrary intensity. |
+| Kinetics | Provisional binding estimate | Kᴅ = 1.29 µM | Correlated residuals; model uncertainty. |
+
+A point uses `coordinates: {x: [value]}`; a region uses `{x: [low, high]}`. Add a corresponding y point/range for grids; y is optional for traces. Coordinates must lie inside the dataset. These are data coordinates, never screen pixels. Points and regions display as solid diamonds; repeated clicks cycle coincident markers. Optional `marker: {placement: "above" | "below" | "at" | "auto"}` changes presentation only. Choose `above` for upward peaks and `below` for downward troughs, including positive-valued IR minima. This is a per-observation choice from the signal shape, not a visual-refinement step; do not decide from absolute intensity sign alone. Default `auto` offsets x-only trace markers toward the strongest signed signal; anchors with explicit y coordinates stay at those coordinates (or the centre of a region). `above`/`below` place a diamond outside the trace region or offset it from an explicit y anchor; `at` removes the offset. Use explicit point x/y coordinates when the marker should sit at a particular data location. Recorded bounds, evidence links and integral calculations are unchanged. Integral annotations use their curve instead of a diamond; values are available by hovering or selecting the curve. Annotation `classification` is `unclassified` (default: grey filled diamond with white centre dot), `analyte` (solid teal), or `non-analyte` (red with inset white slash, for solvent, impurity or artifact); explain the evidence in the text. Classification is authored, never inferred from prose or molecule links, and can be revised without changing IDs or assignments. It is independent of assignment certainty or analysis completion. Integrals use the same classification colours but never gain diamonds. Non-analyte annotations remain included when annotations are visible. `marker` controls placement only.
 
 Region annotations on continuous traces can optionally define an `integral`; see [integral overlays](integrals.md) for baseline, normalization, computed measurements and display behavior.
 

@@ -148,7 +148,7 @@ test(
     assert.equal(atoms.molecule.svg, undefined);
     const annotation = {
       id: "peak",
-      text: "Illustrative assignment",
+      title: "Test observation", text: "Illustrative assignment",
       anchor: { kind: "point", dataset_id: "proton", coordinates: { x: [1] } },
       targets: [{ molecule_id: "ethanol", atom_ids: ["a1"] }],
     };
@@ -316,11 +316,11 @@ test("validation receipts stay compact for inline and file reports without skipp
     entities: [{ id: "feature", kind: "spectral-feature", label: "Observed feature" }],
     annotations: Array.from({length: 200}, (_, i) => ({
       id: "peak-" + i,
-      text: "ANNOTATION_DETAIL".repeat(100),
+      title: "Test observation", text: "ANNOTATION_DETAIL".repeat(100),
       anchor: { dataset_id: "proton", kind: "point", coordinates: {x: [i]} },
       entities: [{ entity_id: "feature", axis: "x" }],
     })).concat({
-      id: "area", text: "Measured area",
+      id: "area", title: "Test observation", text: "Measured area",
       anchor: { dataset_id: "proton", kind: "region", coordinates: {x: [1, 3]} },
       integral: {mode: "computed", baseline: {kind: "none"}},
     }),
@@ -360,7 +360,7 @@ test("MCP accepts rounded annotation endpoints but rejects genuine overshoots at
     ...fixture,
     datasets: [{...trace, data: {x: [1, 50, 99.99999999999999], y: [0, 2, 3]}}],
   }});
-  const annotation = {id: "range", text: "Nominal concentration range",
+  const annotation = {id: "range", title: "Test observation", text: "Nominal concentration range",
     anchor: {dataset_id: "proton", kind: "region", coordinates: {x: [1, 100]}}};
   const accepted = await call(client, "write_entities", {
     report_id: opened.report_id, expected_revision: opened.revision, annotations: [annotation],
@@ -527,7 +527,7 @@ test("file updates match inline updates; receipts and inspection stay bounded an
     opened.push(await call(client,'open_report',{package_path:file}));
   }
   const annotations = Array.from({ length: 102 }, (_, i) => ({
-    id: "peak-" + i, text: "Detailed evidence ".repeat(100),
+    id: "peak-" + i, title: "Test observation", text: "Detailed evidence ".repeat(100),
     anchor: { kind: "point", dataset_id: "proton", coordinates: { x: [1 + i / 102] } },
   }));
   const cases = [
@@ -699,7 +699,7 @@ test('molecule contracts expose view variants, preserve atomicity and report und
     ['update_molecules',{molecules:{bad:{smiles:'C1('}}},'invalid_smiles','bad'],
     ['update_molecules',{molecules:{ethanol:{smiles:'OCC'}}},'molecule_identity_changed','ethanol'],
     ['update_views',{views:[{id:'missing',label:'Missing',kind:'molecules',molecule_ids:['absent']}]},'unknown_molecule','absent'],
-    ['write_annotations',{annotations:[{id:'wrong',text:'Invalid atom',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},targets:[{molecule_id:'ethanol',atom_ids:['a999']}]}]},'unknown_atom','ethanol'],
+    ['write_annotations',{annotations:[{id:'wrong',title: "Test observation", text:'Invalid atom',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},targets:[{molecule_id:'ethanol',atom_ids:['a999']}]}]},'unknown_atom','ethanol'],
   ];
   for (const [name,payload,code,molecule_id] of failures) {
     const result = await client.callTool({name,arguments:{...args(),...payload}});
@@ -732,7 +732,7 @@ test('MCP exposes persisted CX stereo, groups, file export and atomic entity evi
   const c=m.atoms.find(a=>a.hydrogens===3),ids=m.atoms.filter(a=>a.element==='H'&&a.bonded_to.includes(c.id)).map(a=>a.id);
   await update('update_molecules',{molecules:{product:{groups:{methyl:{atom_ids:ids}}}}});
   await update('write_entities',{entities:[{id:'r1',assignment:{mode:'collective',targets:[{molecule_id:'product',group_id:'methyl'}]}}],annotations:[{
-    id:'multiplet',text:'Synthetic test methyl',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},entities:[{entity_id:'r1',axis:'x'}],
+    id:'multiplet',title: "Test observation", text:'Synthetic test methyl',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},entities:[{entity_id:'r1',axis:'x'}],
   }]});
   const inspected=await call(client,'inspect_report',{report_id:current.report_id,section:'entities'});
   assert.equal(inspected.records[0].assignment.mode,'collective');
@@ -752,7 +752,7 @@ test('unlinked observations accept empty entity lists through import and increme
   const {client} = await clientAt(plugin, {SPECDECK_LIBRARY_HOME: path.join(dir, 'library')});
   t.after(async () => {await client.close(); await fs.rm(dir, {recursive: true, force: true});});
   const observation = {
-    id: 'signal', text: 'Reviewed signal; assignment unresolved',
+    id: 'signal', title: "Test observation", text: 'Reviewed signal; assignment unresolved',
     anchor: {dataset_id: 'proton', kind: 'point', coordinates: {x: [2]}},
     entities: [],
   };
@@ -794,7 +794,7 @@ test('unlinked observations accept empty entity lists through import and increme
   assert.equal((await call(client,'inspect_report',{report_id:current.report_id})).revision,beforeInvalid);
   // An early linked claim can be corrected and unlinked under its original ID.
   const corrected = {
-    id: 'signal', text: 'Revised position; earlier entity association withdrawn',
+    id: 'signal', title: "Test observation", text: 'Revised position; earlier entity association withdrawn',
     anchor: {...observation.anchor, coordinates: {x: [2.1]}},
     classification: 'non-analyte',
   };
@@ -819,8 +819,8 @@ test('inspection counts separate observations and integrals across datasets and 
   const {client} = await clientAt();
   t.after(() => client.close());
   const anchor = (dataset_id, x = [2]) => ({dataset_id, kind: x.length === 1 ? 'point' : 'region', coordinates: {x}});
-  const point = {id: 'peak', anchor: anchor('proton'), text: 'Signal'};
-  const integral = {id: 'area', anchor: anchor('proton', [1, 3]), text: 'Measured region',
+  const point = {id: 'peak', anchor: anchor('proton'), title: "Test observation", text: 'Signal'};
+  const integral = {id: 'area', anchor: anchor('proton', [1, 3]), title: "Test observation", text: 'Measured region',
     integral: {mode: 'computed', baseline: {kind: 'none'}}};
   const grid = {id: 'grid', kind: 'grid', source_ids: [], axes: {...trace.axes, z: {label: 'Intensity', unit: null}},
     data: {x: [1, 2], y: [1, 2], z: [0, 1, -1, 0]}};
@@ -837,8 +837,8 @@ test('inspection counts separate observations and integrals across datasets and 
       {id: 'scheme', label: 'Scheme', kind: 'scheme', steps: [{from: ['carbon'], to: ['water']}]},
     ],
     annotations: [point, integral,
-      {id: 'grid-peak', text: 'Cross peak', anchor: {...anchor('grid'), coordinates: {x: [2], y: [1]}}},
-      {id: 'unshown-peak', text: 'Not in a view', anchor: anchor('unshown')},
+      {id: 'grid-peak', title: "Test observation", text: 'Cross peak', anchor: {...anchor('grid'), coordinates: {x: [2], y: [1]}}},
+      {id: 'unshown-peak', title: "Test observation", text: 'Not in a view', anchor: anchor('unshown')},
     ],
   }});
   const args = () => ({report_id: current.report_id, expected_revision: current.revision});
@@ -922,8 +922,8 @@ test('shared entities support file transport, compact receipts and filtered cros
  t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
  const names=(await client.listTools()).tools.map(t=>t.name); assert.ok(names.includes('write_entities')); assert.ok(!names.includes('write_resonances'));
  let current=await call(client,'open_report',{report:fixture});
- const payload={entities:[{id:'unknown',kind:'unexpected feature',properties:{condition:'test'}}],annotations:[{id:'signal',text:'Unassigned signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},entities:[{entity_id:'unknown'}]}]};
- payload.annotations.push({id:'unrelated',text:'Other signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1]}}});
+ const payload={entities:[{id:'unknown',kind:'unexpected feature',properties:{condition:'test'}}],annotations:[{id:'signal',title: "Test observation", text:'Unassigned signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},entities:[{entity_id:'unknown'}]}]};
+ payload.annotations.push({id:'unrelated',title: "Test observation", text:'Other signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1]}}});
  const file=path.join(dir,'evidence.json'); await fs.writeFile(file,JSON.stringify(payload));
  const receipt=await call(client,'write_entities',{report_id:current.report_id,expected_revision:current.revision,data_path:file});
  assert.equal(receipt.counts.entities,1); assert.deepEqual(receipt.changes.entities.upserted_ids,['unknown']); assert.equal(receipt.annotations,undefined);
@@ -985,7 +985,7 @@ test('MCP accepts paired atom groups from file and rejects overlap without mutat
 test('view grouping roundtrips through MCP without changing evidence and validates file inputs', async t => {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-groups-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
   const {client}=await clientAt();t.after(()=>client.close());
-  const annotation={id:'signal',classification:'analyte',text:'Observed signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},entities:[{entity_id:'resonance'}]};
+  const annotation={id:'signal',classification:'analyte',title: "Test observation", text:'Observed signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},entities:[{entity_id:'resonance'}]};
   const report={...fixture,id:'grouped-test',entities:[{id:'resonance',kind:'nmr-resonance',properties:{nucleus:'1H'}}],annotations:[annotation],views:[{...view,group_path:['Sample A','NMR']}]};
   const opened=await call(client,'open_report',{report});
   const args={report_id:opened.report_id};
@@ -1060,7 +1060,7 @@ test('heatmap and contour styles survive both MCP input paths and reject inappli
 test('series display round-trips through inline and file MCP edits without moving evidence',async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-stack-mcp-'));
  const {client}=await clientAt();t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
- const annotation={id:'peak',text:'Original signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1],y:[3]}},entities:[{entity_id:'signal',axis:'x'}]};
+ const annotation={id:'peak',title:"Test observation",text:'Original signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1],y:[3]}},entities:[{entity_id:'signal',axis:'x'}]};
  let opened=await call(client,'open_report',{report:{...fixture,entities:[{id:'signal',kind:'signal'}],annotations:[annotation]}});
  const inspect=section=>call(client,'inspect_report',{report_id:opened.report_id,section});
  const before=await inspect('annotations');
@@ -1090,7 +1090,7 @@ test('evidence link tool is read-only, validates targets and returns a prose-rea
   assert.equal(schema.minItems,2);assert.equal(schema.maxItems,2);
  }
 
- const ref=await call(c,'open_report',{report:{...fixture,annotations:[{id:'p',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},text:'A signal'}]}});
+ const ref=await call(c,'open_report',{report:{...fixture,annotations:[{id:'p',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},title:"Test observation",text:'A signal'}]}});
  const result=await call(c,'get_view_link',{report_id:ref.report_id,view_id:'proton',annotation_id:'p',bounds:{x:[1.5,2.5]}});
  const url=new URL(result.url);assert.equal(url.protocol,'codex:');assert.match(url.searchParams.get('path'),/view=proton&annotation=p&xmin=1.5&xmax=2.5/);
  assert.equal(result.revision,ref.revision);
@@ -1187,7 +1187,7 @@ test('update_views reorders and regroups atomically without changing evidence or
   const opened = await call(client, 'open_report', {report: {...fixture,
     views: [view, {...view, id: 'second', label: 'Second'}],
     entities: [{id: 'signal', kind: 'nmr_resonance'}],
-    annotations: [{id: 'peak', text: 'Observed peak',
+    annotations: [{id: 'peak', title:"Test observation",text: 'Observed peak',
       anchor: {dataset_id: 'proton', kind: 'point', coordinates: {x: [2]}},
       entities: [{entity_id: 'signal', axis: 'x'}]}],
   }});
@@ -1307,4 +1307,54 @@ test('saved view ranges roundtrip through MCP and reject invalid edits atomicall
  const cleared=await call(client,'update_views',{report_id:opened.report_id,expected_revision:updated.revision,views:[{...region,x:{direction:'descending'}}]});
  assert.ok(cleared.revision!==updated.revision);
  assert.equal((await call(client,'inspect_report',{report_id:opened.report_id,section:'views'})).records.find(v=>v.id==='region').x.range,undefined);
+});
+
+test('observation presentation preserves rich records and evidence across all authoring paths', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sd-observation-presentation-'));
+  const env = {SPECDECK_LIBRARY_HOME:path.join(dir,'library')};
+  let {client} = await clientAt(plugin,env);
+  t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
+  const a = {id:'signal', title:'Unresolved signal', text:'2 ppm; assignment pending.',
+    explanation:'Interpretation with uncertainty.\n' + 'Additional context. '.repeat(50),
+    details:'Full scientific description.\n\n' + 'Measurement and uncertainty. '.repeat(100),
+    anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},
+    entities:[{entity_id:'signal',axis:'x'}], measurements:{method:'external fit',values:[1.2,3.4],extra:{unit:'Hz'}},
+    alternatives:['exchange','overlap']};
+  let current = await call(client,'open_report',{report:{...fixture,entities:[{id:'signal'}],annotations:[a]}});
+  const args=()=>({report_id:current.report_id,expected_revision:current.revision});
+  const read=()=>call(client,'inspect_report',{...args(),section:'annotations'});
+  assert.deepEqual((await read()).records,[a]);
+  for (const tool of ['write_annotations','write_entities']) for(const file of [false,true]) {
+    a.title='Broad signal'; a.text='A longer human-facing paragraph. '.repeat(25);
+    const payload={annotations:[a]},data_path=path.join(dir,'update.json');
+    await fs.writeFile(data_path,JSON.stringify(payload));
+    current={...current,...await call(client,tool,{...args(),...(file?{data_path}:payload)})};
+    assert.deepEqual((await read()).records,[a]);
+  }
+  const before=current.revision;
+  for(const field of ['title','text','explanation','details'])for(const value of [null,42,'','  ']) {
+    const payload={annotations:[{...a,[field]:value}]};
+    const data_path=path.join(dir,'invalid.json');await fs.writeFile(data_path,JSON.stringify(payload));
+    await bad(client,'write_annotations',{...args(),...payload},/Invalid|small|nonblank/i);
+    await bad(client,'write_annotations',{...args(),data_path},/Invalid|small|nonblank/i);
+    const report={...fixture,entities:[{id:'signal'}],annotations:payload.annotations};
+    const package_path=path.join(dir,'invalid-report.json');await fs.writeFile(package_path,JSON.stringify(report));
+    await bad(client,'validate_report',{package_path},/title|text|explanation|details|blank/i);
+  }
+  for(const field of ['title','text']) {
+    const missing={...a};delete missing[field];
+    await bad(client,'write_annotations',{...args(),annotations:[missing]},/Invalid|required/i);
+  }
+  assert.equal((await read()).revision,before);
+  assert.deepEqual((await read()).records,[a]);
+  const state=JSON.parse((await client.readResource({uri:`specdeck://reports/${current.report_id}/state`})).contents[0].text);
+  assert.equal(state.annotations[0].details,a.details);
+  assert.equal(state.annotations[0].explanation,a.explanation);
+  assert.equal(state.annotations[0].evidence[0].entity_id,'signal');
+  await client.close();({client}=await clientAt(plugin,env));
+  assert.deepEqual((await read()).records,[a]);
+  const simple={id:'early',title:'Unresolved feature',text:'A weak feature is visible.',anchor:a.anchor};
+  current={...current,...await call(client,'write_annotations',{...args(),annotations:[simple]})};
+  assert.deepEqual((await read()).records.find(x=>x.id==='early'),simple);
+  await call(client,'viewer_comment',{report_id:current.report_id,action:'create',revision:current.revision,text:'Human comments need no title',anchor:a.anchor});
 });

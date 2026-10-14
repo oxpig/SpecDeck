@@ -35,6 +35,12 @@ test('MCP advertises integral alternatives and numeric arrays on shared annotati
   const tools = (await client.listTools()).tools;
   const schema = tools.find(t => t.name === 'write_annotations').inputSchema.properties.annotations.items;
   assert.ok(!schema.required.includes('integral'));
+  for (const field of ['title', 'text']) assert.ok(schema.required.includes(field));
+  for (const field of ['explanation', 'details']) {
+    assert.ok(!schema.required.includes(field));
+    assert.equal(schema.properties[field].type, 'string');
+    assert.equal(schema.properties[field].minLength, 1);
+  }
   const [computed, provided] = schema.properties.integral.anyOf;
   assert.ok(!computed.required.includes('mode'));
   assert.ok(computed.required.includes('baseline'));
@@ -58,7 +64,7 @@ test('inline and file annotations retain integral defaults, external results, me
   ref = {...ref, ...await call('write_entities', {...args(), entities: [{id: 'signal', kind: 'feature'}]})};
   const inspect = section => call('inspect_report', {report_id: ref.report_id, section});
   const before = (await inspect('datasets')).records;
-  const diamond = {id: 'peak', text: 'Peak', anchor: {dataset_id: 'trace', kind: 'point', coordinates: {x: [1]}}, entities: [{entity_id: 'signal'}]};
+  const diamond = {id: 'peak', title: "Test observation", text: 'Peak', anchor: {dataset_id: 'trace', kind: 'point', coordinates: {x: [1]}}, entities: [{entity_id: 'signal'}]};
   const settings = [
     {baseline: {kind: 'none', note: 'Uncorrected'}, provenance: {software: 'test'}},
     {mode: 'computed', baseline: {kind: 'constant', value: 1}},
@@ -70,7 +76,7 @@ test('inline and file annotations retain integral defaults, external results, me
     {mode: 'provided', area: 7, area_unit: 'A s', method: 'External cumulative integral',
       curve: {x: [0, 2], cumulative: [10, 17], note: 'Offset retained in authored record'}},
   ];
-  const annotations = [diamond, ...settings.map((integral, i) => ({id: `area-${i}`, text: 'Measured region', anchor: region,
+  const annotations = [diamond, ...settings.map((integral, i) => ({id: `area-${i}`, title: "Test observation", text: 'Measured region', explanation: 'Relative area; calibration uncertainty.', details: 'Full integration method.', anchor: region,
     classification: 'non-analyte', entities: [{entity_id: 'signal'}], integral}))];
   for (const fromFile of [false, true]) {
     const data_path = path.join(root, 'annotations.json');

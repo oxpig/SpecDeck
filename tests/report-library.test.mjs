@@ -7,8 +7,8 @@ import { ReportLibrary } from '../plugins/specdeck-dev/src/report-library.mjs';
 import { diamondTier } from '../plugins/specdeck-dev/web/report-library.mjs';
 
 const dataset = {id:'a',kind:'trace',source_ids:[],axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Intensity',unit:null}},data:{x:[1,2,3],y:[0,2,0]}};
-const point = {id:'peak',text:'Visible signal',anchor:{dataset_id:'a',kind:'point',coordinates:{x:[2]}}};
-const integral = {id:'area',text:'Area',anchor:{dataset_id:'a',kind:'region',coordinates:{x:[1,3]}},integral:{mode:'computed',baseline:{kind:'none'}}};
+const point = {id:'peak',title:"Test observation",text:'Visible signal',anchor:{dataset_id:'a',kind:'point',coordinates:{x:[2]}}};
+const integral = {id:'area',title:"Test observation",text:'Area',anchor:{dataset_id:'a',kind:'region',coordinates:{x:[1,3]}},integral:{mode:'computed',baseline:{kind:'none'}}};
 const doc = {format:'specdeck-viewer-v1',id:'first',title:'First sample',datasets:[dataset],views:[{id:'a',kind:'line',label:'¹H NMR',series:[{dataset_id:'a'}]}],annotations:[point,integral]};
 
 test('library totals count saved records, not views, integrals, edits or comments', async t => {

@@ -1,3 +1,4 @@
+import { appendObservationDetails, observationText } from './observation-display.mjs';
 import { initialWindow } from './view-ranges.mjs';
 import { validateDestination } from './view-links.mjs';
 import { spectralAnchors, comparisonRegion, visibleRegion, nearestTraceSelection } from './spectral-selection.mjs';
@@ -439,7 +440,7 @@ function renderInspector() {
     const human = selected.author === "human";
     const detail = el(
         "section",
-        "spectrum-detail-view spectrum-compact-inspector",
+        "spectrum-detail-view spectrum-compact-inspector" + (human ? "" : " observation-card"),
       ),
       header = el("header", "spectrum-compact-header"),
       actions = el("div", "human-comment-actions");
@@ -448,17 +449,10 @@ function renderInspector() {
         "span",
         "spectrum-compact-heading " +
           (human ? "human-comment-title" : "agent-observation-title"),
-        human
-          ? "Human comment"
-          : selected.integral
-            ? "Integral"
-            : "Agent observation · " + (selected.classification ?? "unclassified"),
+        human ? "Human comment" : selected.title,
       ),
-      el(
-        "span",
-        "spectrum-detail-badge" + (human ? " human-comment-chip" : ""),
-        ["region", "regions"].includes(selected.anchor.kind) ? "Region" : "Point",
-      ),
+      ...(human ? [el("span", "spectrum-detail-badge human-comment-chip",
+        ["region", "regions"].includes(selected.anchor.kind) ? "Region" : "Point")] : []),
     );
     const back = el("button", "annotation-edit", "Back");
     back.onclick = () => {
@@ -486,11 +480,12 @@ function renderInspector() {
       cell.append(el("dt", "", row.label), el("dd", "", row.value));
       coordinates.append(cell);
     }
-    detail.append(
-      header,
-      coordinates,
-      el("p", "human-comment-body", selected.text),
-    );
+    detail.append(header);
+    if (human) detail.append(coordinates);
+    detail.append(human ? el("p", "human-comment-body", selected.text) :
+      observationText(document, selected, "human-comment-body observation-body"));
+    if (!human) detail.append(el("p", "observation-coordinates", anchorText(selected.anchor)));
+    const technical = human ? null : appendObservationDetails(detail, selected, {force: !!selected.integral});
     if (selected.evidence?.length) appendEntityEvidence(detail, selected);
     if (selected.integral) {
       const result = state.integrals.get(selected.id);
@@ -524,9 +519,9 @@ function renderInspector() {
         cell.append(el("dt", "", label), el("dd", "", value));
         measurements.append(cell);
       }
-      detail.append(measurements);
+      technical.append(measurements);
       if (selected.integral.normalization)
-        detail.append(
+        technical.append(
           el(
             "p",
             "human-comment-body",
@@ -1342,14 +1337,11 @@ canvas.onpointermove = (e) => {
       el(
         "div",
         "tooltip-title",
-        found.author === "human"
-          ? "Human comment"
-          : found.integral
-            ? "Integral"
-            : "Agent observation · " + (found.classification ?? "unclassified"),
+        found.author === "human" ? "Human comment" : found.title,
       ),
-      el("div", "tooltip-meta", anchorText(found.anchor)),
-      el("div", "tooltip-note", found.text),
+      found.author === "human" ? el("div", "tooltip-note", found.text) :
+        observationText(document, found, "tooltip-note", "div"),
+      el("div", "tooltip-coordinates", anchorText(found.anchor)),
       ...(found.integral
         ? [el("div", "tooltip-meta", integralDetail(found))]
         : []),

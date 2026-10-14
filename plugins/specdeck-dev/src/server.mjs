@@ -33,6 +33,7 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
         "/spectral-selection.mjs": "spectral-selection.mjs",
         "/view-links.mjs": "view-links.mjs",
         "/view-ranges.mjs": "view-ranges.mjs",
+        "/observation-display.mjs": "observation-display.mjs",
         "/view-groups.mjs": "view-groups.mjs",
         "/view-group-model.mjs": "view-group-model.mjs",
         "/transport.mjs": "transport.mjs",

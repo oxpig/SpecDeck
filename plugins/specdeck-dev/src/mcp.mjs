@@ -158,7 +158,10 @@ const integral = z.union([
 const annotation = z
   .object({
     id,
-    text: z.string().min(1),
+    title: z.string().min(1).refine(v => v.trim().length > 0).describe("Chemist-facing headline stating the main finding, including essential uncertainty."),
+    text: z.string().min(1).refine(v => v.trim().length > 0).describe("Compact key measurements or evidence, displayed in bold. Plain text; line breaks are preserved."),
+    explanation: z.string().min(1).refine(v => v.trim().length > 0).optional().describe("Optional human-facing interpretation or qualification, displayed below text. Brief by default; longer when useful."),
+    details: z.string().min(1).refine(v => v.trim().length > 0).optional().describe("Additional scientific explanation, methods or qualifications. Include when useful; arbitrary measurement metadata is also retained."),
     anchor: z.object({
       dataset_id: id,
       kind: z.enum(["point", "region"]),
@@ -799,7 +802,7 @@ tool(
 tool(
   "write_annotations",
   "Add or update observations",
-  "Upsert full annotation records by ID. Supply data coordinates, text and optional atom targets or integral metadata. The agent chooses scientific methods; this tool checks representation. Human comments stay separate. Supply annotations OR data_path containing an annotations array; prefer the file for large generated batches.",
+  "Upsert full annotation records by ID. Supply data coordinates, title, compact text and optional explanation, details, atom targets or integral metadata. Retain existing metadata and links when replacing a record. The agent chooses scientific methods; this tool checks representation. Human comments stay separate. Supply annotations OR data_path containing an annotations array; prefer the file for large generated batches.",
   {
     ...mutation,
     data_path: dataPath,

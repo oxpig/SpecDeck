@@ -8,7 +8,7 @@ import {measureIntegrals} from '../plugins/specdeck-dev/web/integration.mjs';
 const dataset={id:'trace',kind:'trace',source_ids:[],axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Intensity',unit:null}},data:{x:[0,1,2,3,4],y:[0,2,4,2,0]}};
 const full={id:'full',label:'Full',kind:'line',series:[{dataset_id:'trace'}]};
 const focused={...full,id:'focus',label:'Focus',x:{range:[1,2],direction:'descending'}};
-const annotations=[{id:'peak',text:'Shared peak',anchor:{dataset_id:'trace',kind:'point',coordinates:{x:[2]}}},{id:'area',text:'Shared integral',anchor:{dataset_id:'trace',kind:'region',coordinates:{x:[1,3]}},integral:{mode:'computed',baseline:{kind:'none'}}}];
+const annotations=[{id:'peak',title: "Test observation", text:'Shared peak',anchor:{dataset_id:'trace',kind:'point',coordinates:{x:[2]}}},{id:'area',title: "Test observation", text:'Shared integral',anchor:{dataset_id:'trace',kind:'region',coordinates:{x:[1,3]}},integral:{mode:'computed',baseline:{kind:'none'}}}];
 const doc=()=>({format:'specdeck-viewer-v1',id:'ranges',title:'Ranges',datasets:[structuredClone(dataset)],views:[structuredClone(full),structuredClone(focused)],annotations:structuredClone(annotations)});
 
 test('view ranges reuse unchanged data, annotations, fingerprints and integral measurements',async()=>{

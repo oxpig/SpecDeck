@@ -65,6 +65,7 @@ test("running viewer retains its frontend after plugin cache replacement", async
     "spectral-selection.mjs",
     "view-links.mjs",
     "view-ranges.mjs",
+    "observation-display.mjs",
     "plot-style.mjs",
     "view-groups.mjs",
     "view-group-model.mjs",

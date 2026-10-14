@@ -57,7 +57,7 @@ This is an `update_molecules` call. Optional `views` can accompany it so a react
 For example, save this as `/absolute/path/annotations.json` for a report containing dataset `proton`:
 
 ```json
-{"annotations":[{"id":"peak-1","text":"Signal to review","anchor":{"dataset_id":"proton","kind":"point","coordinates":{"x":[1.25]}}}]}
+{"annotations":[{"id":"peak-1","title":"Unresolved signal","text":"Weak peak","anchor":{"dataset_id":"proton","kind":"point","coordinates":{"x":[1.25]}}}]}
 ```
 
 Then call `write_annotations` without reading that file back through the model:

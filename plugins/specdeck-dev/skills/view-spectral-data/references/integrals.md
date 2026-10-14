@@ -13,6 +13,7 @@ Omitting `mode` uses `"computed"`. This is a convenience for signed trapezoidal 
 ```json
 {
   "id": "integral-a",
+  "title": "Envelope integral",
   "text": "Complete envelope with a reviewed local baseline.",
   "anchor": {"dataset_id": "proton", "kind": "region", "coordinates": {"x": [6.0, 6.2]}},
   "integral": {"mode": "computed", "baseline": {"kind": "linear", "y": [120, 140]}}
@@ -26,13 +27,14 @@ Choose its baseline explicitly:
 - `{"kind":"constant","value":120}`: subtract a constant signal offset.
 - `{"kind":"linear","y":[120,140]}`: subtract the line between these baseline values at **low x, high x**, irrespective of bound order or display direction.
 
-Record baseline estimation windows/method in annotation text or metadata. Source data stays unchanged. For a different quadrature rule, fitted component, nonlinear baseline, discrete peak sum, acquisition-path integral or vendor integration, use provided mode instead of forcing the input to fit this calculator.
+Record baseline estimation windows/method in annotation details or metadata. Source data stays unchanged. For a different quadrature rule, fitted component, nonlinear baseline, discrete peak sum, acquisition-path integral or vendor integration, use provided mode instead of forcing the input to fit this calculator.
 
 ## Agent-provided result
 
 ```json
 {
   "id": "integral-fit",
+  "title": "Fitted component integral",
   "text": "Fitted component area; model and uncertainty are recorded in provenance.",
   "anchor": {"dataset_id": "proton", "kind": "region", "coordinates": {"x": [6.0, 6.2]}},
   "integral": {

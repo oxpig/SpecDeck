@@ -23,6 +23,8 @@ Retain `report_id`; add data with `add_datasets` and use targeted updates. Reope
 
 Make findings visible as you work: annotate signals when you first identify them, before detailed analysis. Treat these as working observations and refine them in place. Label uncertainty and correct or remove observations as evidence changes. Use shared entities when linking observations of the same underlying thing, including NMR resonances.
 
+Write annotations for quick reading: lead with the finding and compact key evidence, adding explanation when it helps. Keep important uncertainty visible and avoid repetition. Store fuller methods and supporting information in `details` or measurement metadata; see the [annotation contract and examples](references/contract.md#evidence-and-human-comments).
+
 Set `classification: "non-analyte"` (red) for recognised solvent, impurity and artifact observations, including their integrals, in every spectrum where they appear. An unidentified impurity is still non-analyte. Use `"analyte"` (teal) for signals attributed to the analyte, and `"unclassified"` (grey) only while their role is unresolved. When that role becomes clear, update previously published observations consistently across spectra. Integrals supplement signal diamonds.
 
 When your explanation involves a possible equilibrium or reaction, draw the corresponding scheme in the viewer, including proposed tautomer equilibria. Use molecule views for other consequential interpretations, such as competing structures, stereoisomers or conformational relationships. Choose only visuals that help answer the chemist’s question; distinguish proposed explanations from established findings.

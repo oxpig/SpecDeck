@@ -41,7 +41,7 @@ const fixture = {
 };
 const annotation = (id, r) => ({
   id,
-  text: id,
+  title: "Test observation", text: id,
   anchor: { dataset_id: "proton", kind: "point", coordinates: { x: [2] } },
   entities: [{ entity_id: r, axis: "x" }],
 });

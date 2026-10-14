@@ -1,3 +1,4 @@
+import { appendObservationDetails, observationText } from './observation-display.mjs';
 import { viewTitle } from "./view-group-model.mjs";
 import { createConformerDrawing } from "./conformer.mjs";
 import {
@@ -300,7 +301,7 @@ export function createMoleculeViewer({
         element("p", "molecule-selection", "No linked spectral annotations."),
       );
     for (const a of links) {
-      const entry = element("section", "molecule-evidence-entry");
+      const entry = element("section", "molecule-evidence-entry observation-card");
       entry.append(
         element(
           "div",
@@ -323,7 +324,8 @@ export function createMoleculeViewer({
               .join("; "),
           ),
         );
-      entry.append(element("p", "human-comment-body", a.text));
+      entry.append(element("h3", "observation-heading", a.title), observationText(document, a, "human-comment-body observation-body"));
+      appendObservationDetails(entry, a);
       const dataset = session.datasets.find(
         (d) => d.id === a.anchor.dataset_id,
       );

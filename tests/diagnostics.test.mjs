@@ -38,7 +38,7 @@ test("selective inspection pages tab catalogues and filters integral metadata by
     sources: [{ id: "source", description: "Fixture provenance" }],
     datasets: [{ id: "trace", kind: "trace", source_ids: ["source"], axes: { x: { label: "X", unit: null }, y: { label: "Y", unit: null } }, data: { x: [1, 2, 3], y: [0, 2, 0] } }],
     views: Array.from({ length: 25 }, (_, i) => ({ id: "view-" + i, label: "View " + i, kind: "line", series: [{ dataset_id: "trace" }] })),
-    annotations: [{ id: "area", text: "Integrated region", anchor: { kind: "region", dataset_id: "trace", coordinates: { x: [1, 3] } }, integral: { baseline: { kind: "none" } } }],
+    annotations: [{ id: "area", title: "Test observation", text: "Integrated region", anchor: { kind: "region", dataset_id: "trace", coordinates: { x: [1, 3] } }, integral: { baseline: { kind: "none" } } }],
   });
   const overview = inspectPage(report, {}, 2);
   assert.equal(overview.records.length, 20);

@@ -198,7 +198,7 @@ test("spectral reports gain optional molecules without changing axes; invalid li
     annotations: [
       {
         id: "peak",
-        text: "Example",
+        title: "Test observation", text: "Example",
         anchor: { dataset_id: "d", kind: "point", coordinates: { x: [2] } },
         targets: [{ molecule_id: "alcohol", atom_ids: ["a2"] }],
       },

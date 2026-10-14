@@ -47,6 +47,8 @@ export function createPagedPanel(host) {
   }
   function measure() {
     queued = false;
+    // Measure the full panel first: old paging controls must not force another page.
+    controls.hidden = true;
     const width = viewport.clientWidth;
     if (!width || !viewport.clientHeight) return;
     content.style.columnWidth = width + "px";
@@ -54,8 +56,12 @@ export function createPagedPanel(host) {
       1,
       Math.ceil((content.scrollWidth + 24 - 1) / (width + 24)),
     );
-    page = Math.min(page, pages - 1);
     controls.hidden = pages === 1;
+    if (pages > 1) {
+      // Showing controls reduces the page height and may add another column.
+      pages = Math.max(1, Math.ceil((content.scrollWidth + 24 - 1) / (width + 24)));
+    }
+    page = Math.min(page, pages - 1);
     show();
   }
   function schedule() {

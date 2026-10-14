@@ -436,3 +436,56 @@ button:focus-visible {
 @media print { #commentGuide { display: none !important; } }
 
 .view-group-menu { max-width: calc(100% - 48px); max-height: calc(100% - 46px); overflow-y: auto; }
+
+/* One type scale for authored findings; weight and colour establish hierarchy. */
+.observation-card {
+  --observation-text-size: 0.76rem;
+  font-size: var(--observation-text-size);
+  line-height: 1.45;
+}
+.observation-card .observation-body,
+.observation-card .observation-coordinates,
+.observation-card .observation-heading,
+.observation-card .spectrum-compact-heading,
+.observation-card .entity-evidence > summary,
+.observation-card .observation-details > summary,
+.observation-card .molecule-evidence-mode,
+.observation-card .human-comment-actions .annotation-edit {
+  font-size: inherit;
+  line-height: inherit;
+}
+.observation-body {
+  margin: 0;
+  color: #404040;
+  font-weight: 400;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.observation-coordinates {
+  margin: 4px 0 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.observation-card .entity-evidence { margin-top: 4px; }
+.observation-card .entity-evidence > summary { margin: 0; }
+.observation-heading { margin: 8px 0; }
+.observation-details { margin: 4px 0 0; text-align: left; }
+.observation-details > summary,
+.observation-card .entity-evidence > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-weight: 400;
+}
+.observation-details > .observation-body { margin-top: 8px; }
+.tooltip-coordinates {
+  color: var(--muted);
+  font-size: var(--detail-text-size);
+  line-height: 1.35;
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
+.tooltip-note { color: #404040; white-space: pre-wrap; }
+
+.observation-body > strong, .tooltip-note > strong { font-weight: 650; }
+
+.observation-explanation { display: block; margin-top: 4px; font-weight: 400; }

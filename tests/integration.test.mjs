@@ -31,7 +31,7 @@ test('incomplete or ambiguous integration inputs fail instead of silently bridgi
   assert.throws(()=>integrateTrace([0,1],[1,1],[0,1],undefined),/baseline/);
 });
 const trace={id:'t',kind:'trace',source_ids:[],axes:{x:{label:'Time',unit:'s'},y:{label:'Current',unit:'A'}},data:{x:[0,1,2,3],y:[2,2,2,2]}};
-const annotation=(id,x)=>({id,text:'Measured region',anchor:{dataset_id:'t',kind:'region',coordinates:{x}},integral:{baseline:none}});
+const annotation=(id,x)=>({id,title: "Test observation", text:'Measured region',anchor:{dataset_id:'t',kind:'region',coordinates:{x}},integral:{baseline:none}});
 test('normalization derives ratios from raw reference area, never overwrites it or chains normalization',()=>{
  const a=annotation('ref',[0,1]), b=annotation('other',[1,3]);
  const normalization={reference_id:'ref',value:1,unit:'relative',description:'Reference set to one for comparison'};

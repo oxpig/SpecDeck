@@ -15,7 +15,7 @@ one-resonance-per-atom rule is imposed.
 ## Direct molecular evidence
 
 ```json
-{"id":"carbonyl-band","text":"Proposed carbonyl stretch",
+{"id":"carbonyl-band","title":"Proposed carbonyl stretch","text":"Resolved IR band",
  "anchor":{"dataset_id":"ir","kind":"point","coordinates":{"x":[1718]}},
  "targets":[{"molecule_id":"product","group_id":"carbonyl"}]}
 ```
@@ -35,7 +35,7 @@ Use returned revisions as for every mutation. Inspect `entities` or
  "assignment":{"mode":"collective","targets":[
    {"molecule_id":"product","group_id":"methyl"}
  ]}}],
- "annotations":[{"id":"methyl-1d","text":"Observed methyl multiplet",
+ "annotations":[{"id":"methyl-1d","title":"Methyl protons","text":"Observed multiplet",
  "anchor":{"dataset_id":"proton","kind":"region","coordinates":{"x":[1.1,1.3]}},
  "entities":[{"entity_id":"r-methyl","axis":"x"}]}]}
 ```

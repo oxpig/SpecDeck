@@ -349,10 +349,10 @@ export async function loadDocument(
     isMolecularView(v) ? v : resolveView(v, datasets),
   );
   for (const a of doc.annotations ?? []) {
-    requireValue(
-      typeof a.text === "string" && a.text.trim(),
-      "Annotation text required",
-    );
+    for (const field of ["title", "text", ...["explanation", "details"].filter(field => a[field] !== undefined)]) {
+      requireValue(typeof a[field] === "string" && a[field].trim(),
+        a.id + ": Annotation " + field + " must be nonblank text");
+    }
     validateAnchor(a.anchor, datasets);
     requireValue(a.classification === undefined || ["unclassified", "analyte", "non-analyte"].includes(a.classification),
       "Annotation classification must be unclassified, analyte or non-analyte");

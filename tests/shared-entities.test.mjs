@@ -4,7 +4,7 @@ import {loadDocument, summary} from '../plugins/specdeck-dev/src/package.mjs';
 import {inspectPage, mutationReceipt} from '../plugins/specdeck-dev/src/report-operations.mjs';
 import {convertResonances} from '../scripts/convert-resonances.mjs';
 const dataset = id => ({id,kind:'trace',source_ids:[],axes:{x:{label:'Position',unit:null},y:{label:'Signal',unit:null}},data:{x:[1,2,3],y:[0,2,0]}});
-const annotation = (id, d, e) => ({id,text:id,anchor:{dataset_id:d,kind:'point',coordinates:{x:[2]}},entities:[{entity_id:e,axis:'x'}]});
+const annotation = (id, d, e) => ({id,title: "Test observation", text:id,anchor:{dataset_id:d,kind:'point',coordinates:{x:[2]}},entities:[{entity_id:e,axis:'x'}]});
 const doc = () => ({format:'specdeck-viewer-v1',id:'generic',title:'Generic',datasets:['a','b'].map(dataset),views:['a','b'].map(id=>({id,label:'Source '+id,kind:'line',series:[{dataset_id:id}]})),entities:[{id:'unknown',kind:'something not anticipated',properties:{conditions:{temperature:300}}},{id:'unused'}],annotations:[annotation('a1','a','unknown'),annotation('b1','b','unknown')]});
 test('open kinds link unassigned observations across sources; inspection is bounded and descriptive',async()=>{
  const p=await loadDocument(doc());
