@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {ARROWS} from '../web/scheme-model.mjs';
+import {ARROWS} from '../web/scheme-contract.mjs';
 const id=z.string().regex(/^(?!\.{1,2}$)[\w.-]+$/);
 const point=z.tuple([z.number().finite(),z.number().finite()]);
 const common={id,caption:z.string().max(20000).optional(),position:point.optional(),size:z.tuple([z.number().min(24).max(2000),z.number().min(24).max(2000)]).optional()};

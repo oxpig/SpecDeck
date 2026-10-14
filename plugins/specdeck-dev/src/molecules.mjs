@@ -1,4 +1,4 @@
-import {validateScheme} from '../web/scheme-model.mjs';
+import {validateScheme} from '../web/scheme-contract.mjs';
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { scienceEnvironment, runtimeHome } from "./science-runtime.mjs";

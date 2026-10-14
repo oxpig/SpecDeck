@@ -1,4 +1,4 @@
-import {schemeMoleculeIDs} from '../web/scheme-model.mjs';
+import {schemeMoleculeIDs} from '../web/scheme-contract.mjs';
 import { requireValue, summary, materializedDocument, withMolecularView } from "./package.mjs";
 import { projectedAnnotations } from "./evidence.mjs";
 
