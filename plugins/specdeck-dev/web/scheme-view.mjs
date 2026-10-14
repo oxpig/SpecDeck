@@ -5,7 +5,7 @@ export function createSchemeScene(view, session, card, pick) {
   let layout=layoutScheme(view,session.molecules,session.assets??[]);
   const scene=document.createElement('div');scene.className='scheme-scene';
   const decorations=document.createElementNS('http://www.w3.org/2000/svg','svg');
-  decorations.classList.add('scheme-decoration');decorations.setAttribute('role','img');decorations.setAttribute('aria-label',[...layout.view.connections.map(c=>`${c.above??''} ${c.arrow??'forward'} ${c.below??''}`),layout.view.note??''].join('. '));
+  decorations.classList.add('scheme-decoration');decorations.setAttribute('role','img');decorations.setAttribute('aria-label',layout.view.connections.map(c=>`${c.above??''} ${c.arrow??'forward'} ${c.below??''}`).join('. '));
   scene.append(decorations);
   const hosts=new Map();
   function updateLayout(){

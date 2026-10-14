@@ -60,16 +60,39 @@ test('multiline text is centred above its caption, and undersized text boxes war
  const small={...view,items:[{...view.items[0],size:[24,24]}]};assert.match(layoutScheme(small,{}).warnings.join(' '),/text exceeds/);
 });
 
-test('scheme footers contain only authored notes and preserve molecule qualifications',()=>{
+test('authored descriptions and molecular qualifications stay outside figure geometry',()=>{
  const molecule={label:'Example',atoms:[{x:100,y:100}],svg:'<svg/>',stereo_notes:['Relative configuration; absolute configuration unassigned']};
  const view={id:'stereo',kind:'scheme',items:['a','b'].map(id=>({id,kind:'molecule',molecule_id:'m'}))};
  const svg=renderSchemeSVG(view,{m:molecule}).svg;
  const text=svg.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ');
  assert.ok(!text.includes(molecule.stereo_notes[0]));
  assert.deepEqual(layoutScheme(view,{m:molecule}).noteLines,[]);
- const authored=renderSchemeSVG({...view,note:'Authored figure note'},{m:molecule}).svg;
- assert.match(authored,/Authored figure note/);
+ const described={...view,note_title:'How to read this comparison',note:'Authored description\n\n'+ 'A longer paragraph. '.repeat(50)};
+ const authored=renderSchemeSVG(described,{m:molecule});
+ assert.equal(authored.svg,svg);
+ assert.equal(layoutScheme(described,{m:molecule}).view.note,described.note);
  assert.deepEqual(molecule.stereo_notes,['Relative configuration; absolute configuration unassigned']);
+});
+
+test('legacy long step conditions retain numbered explanations in the figure and export',()=>{
+ const molecule={label:'Example',atoms:[{x:100,y:100}],svg:'<svg/>'};
+ const label='A deliberately long reaction condition with solvent, temperature and work-up details that must remain intact.';
+ const view={id:'legacy',kind:'scheme',note_title:'Reaction overview',note:'Authored prose belongs in the panel.',steps:[
+  {from:['m'],to:['m'],label:'Short condition'},
+  {from:['m'],to:['m'],label},
+ ]};
+ const original=JSON.stringify(view);
+ const normalized=validateScheme(view,new Map([['m',molecule]]));
+ assert.equal(normalized.note,view.note,'conditions must not be mixed into authored prose');
+ assert.equal(normalized.connections[1].above,label);
+ const layout=layoutScheme(view,{m:molecule});
+ assert.deepEqual(layout.connections[1].above,['[1]'],'number only actual footnotes');
+ assert.equal(layout.noteLines.join(' '),'1. '+label);
+ const svg=renderSchemeSVG(view,{m:molecule}).svg;
+ const text=svg.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ');
+ assert.ok(text.includes('1. '+label));
+ assert.ok(!text.includes(view.note));
+ assert.equal(JSON.stringify(view),original);
 });
 
 test('label locations follow distance along a segmented route, not its vertex count',()=>{

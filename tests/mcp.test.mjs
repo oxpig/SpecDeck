@@ -1379,6 +1379,35 @@ test('scheme MCP imports assets atomically and previews retained artwork with re
   await bad(client,'update_views',{report_id:opened.report_id,expected_revision:edited.revision,views:[{...view,items:[{id:'bad',kind:'molecule',molecule_id:'missing',representation:'3d'}]}]},/Unknown scheme molecule/);
 });
 
+test('scheme note headings round-trip and validate equally through inline and file inputs', async t => {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-note-title-'));
+  const {client}=await clientAt();t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
+  const scheme={id:'s',kind:'scheme',label:'Tab title',items:[{id:'a',kind:'text',text:'A'}],note_title:'Reading this reaction',note:'First paragraph.\n\nSecond paragraph.'};
+  const report={format:'specdeck-viewer-v1',id:'note-title-contract',title:'Headings',views:[scheme]};
+  const opened=await call(client,'open_report',{report});
+  const records=await call(client,'inspect_report',{report_id:opened.report_id,section:'views'});
+  assert.equal(records.records[0].note_title,scheme.note_title);
+  assert.equal(records.records[0].note,scheme.note);
+  assert.equal(records.records[0].label,scheme.label);
+  const package_path=path.join(dir,'report.json');
+  for(const note_title of [undefined,'x'.repeat(160),'Literal <b>heading</b>']){
+    const candidate={...report,views:[{...scheme,note_title}]};
+    await call(client,'validate_report',{report:candidate});
+    await fs.writeFile(package_path,JSON.stringify(candidate));
+    await call(client,'validate_report',{package_path});
+  }
+  for(const note_title of ['', ' \n\t ', 'x'.repeat(161), 3, null]){
+    const candidate={...report,views:[{...scheme,note_title}]};
+    await bad(client,'validate_report',{report:candidate},/note_title|160|pattern|Invalid|invalid/);
+    await fs.writeFile(package_path,JSON.stringify(candidate));
+    await bad(client,'validate_report',{package_path},/note_title/);
+  }
+  const changed={...scheme,note_title:'A different perspective'};
+  await call(client,'update_views',{report_id:opened.report_id,expected_revision:opened.revision,views:[changed]});
+  const updated=await call(client,'inspect_report',{report_id:opened.report_id,section:'views'});
+  assert.equal(updated.records[0].note_title,changed.note_title);
+});
+
 test('reaction diagnostics-only matches preview metadata and preserves default output and guards', async t => {
   const {client}=await clientAt();t.after(()=>client.close());
   const scheme={id:'crossing',kind:'scheme',label:'Authored crossing',layout:{kind:'manual'},

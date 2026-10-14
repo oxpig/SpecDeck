@@ -134,6 +134,8 @@
   font-size: 12px;
   color: #78716c;
 }
+.scheme-description { margin-bottom: 16px; }
+.scheme-description > .spectrum-compact-heading { margin-top: 0; }
 .molecule-evidence-entry {
   border-top: 1px solid var(--border);
   padding: 8px 0;

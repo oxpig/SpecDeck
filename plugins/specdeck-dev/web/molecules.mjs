@@ -210,6 +210,14 @@ export function createMoleculeViewer({
     });
   }
   function renderEvidence(details) {
+    if (visible && view?.kind === "scheme" && view.note?.trim()) {
+      const description = element("section", "scheme-description observation-card");
+      description.append(
+        element("h3", "spectrum-compact-heading", view.note_title ?? "Scheme description"),
+        element("p", "observation-body", view.note),
+      );
+      details.append(description);
+    }
     details.append(
       element("div", "spectrum-compact-heading", "Molecular evidence"),
     );

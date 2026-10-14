@@ -60,7 +60,8 @@ export function prepareSchemeScene(view, molecules, assets = []) {
     };
     items.push(b);
   }
-  const notes = v.note ? [v.note] : [];
+  // Authored prose belongs in the inspector, not the drawing bounds.
+  const notes = [];
   return { view: v, items, notes };
 }
 

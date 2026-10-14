@@ -22,8 +22,7 @@ export function normalizeScheme(view) {
     };
   const items = [],
     groups = [],
-    connections = [],
-    notes = [];
+    connections = [];
   for (const [i, s] of (view.steps ?? []).entries()) {
     for (const side of ["from", "to"]) {
       const ids = s[side].map((m, j) => {
@@ -33,14 +32,12 @@ export function normalizeScheme(view) {
       });
       groups.push({ id: `s${i}-${side}`, item_ids: ids, separator: "plus" });
     }
-    const long = (s.label ?? "").length > 85;
-    if (long) notes.push(`${i + 1}. ${s.label}`);
     connections.push({
       id: `step-${i}`,
       from: { group: `s${i}-from` },
       to: { group: `s${i}-to` },
       arrow: s.arrow ?? "forward",
-      above: long ? `[${i + 1}]` : s.label,
+      above: s.label,
     });
   }
   return {
@@ -49,7 +46,6 @@ export function normalizeScheme(view) {
     groups,
     connections,
     layout: { kind: "rows" },
-    note: [view.note, ...notes].filter(Boolean).join("\n"),
   };
 }
 export function schemeMoleculeIDs(view) {
@@ -259,5 +255,11 @@ export function validateScheme(view, molecules, assets = []) {
       "Manual layout requires every top-level position",
     );
   text(v.note, "Scheme note");
+  check(
+    v.note_title === undefined ||
+      (typeof v.note_title === "string" &&
+        /\S/.test(v.note_title) && v.note_title.length <= 160),
+    "Scheme note_title must be nonblank text (at most 160 characters)",
+  );
   return v;
 }
