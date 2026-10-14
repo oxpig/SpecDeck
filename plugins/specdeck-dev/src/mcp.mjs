@@ -799,8 +799,8 @@ tool(
 );
 server.registerTool('render_view', {
   title:'Preview a reaction scheme',
-  description:'Render a saved scheme as a self-contained SVG resource with its revision, dimensions and layout warnings. Does not alter the report or open a browser. 3D items use their authored initial orientation; atom interaction remains available in the viewer. Currently supports scheme views only.',
-  inputSchema:{report_id:session.report_id,view_id:id,expected_revision:z.string().optional()},
+  description:'Render a saved scheme as a self-contained SVG resource with its revision, dimensions and layout warnings. Does not alter the report or open a browser. 3D items use their authored initial orientation; atom interaction remains available in the viewer. Currently supports scheme views only. Set diagnostics_only to true to return revision, dimensions and layout warnings without the SVG resource.',
+  inputSchema:{report_id:session.report_id,view_id:id,expected_revision:z.string().optional(),diagnostics_only:z.boolean().default(false)},
   annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
   outputSchema:z.object({report_id:z.string(),view_id:z.string(),revision:z.string(),width:z.number(),height:z.number(),warnings:z.array(z.string())}),
 }, async args => {
@@ -811,7 +811,9 @@ server.registerTool('render_view', {
       requireValue(view?.kind==='scheme','render_view requires an existing scheme view');
       const {svg,...result}=renderSchemeSVG(view,Object.fromEntries(pkg.molecules),pkg.assets);
       const metadata={report_id:args.report_id,view_id:args.view_id,revision:pkg.revision,...result};
-      return {structuredContent:metadata,content:[{type:'text',text:JSON.stringify(metadata)},{type:'resource',resource:{uri:`specdeck://reports/${args.report_id}/schemes/${args.view_id}/${pkg.revision}.svg`,mimeType:'image/svg+xml',text:svg}}]};
+      const content=[{type:'text',text:JSON.stringify(metadata)}];
+      if(!args.diagnostics_only)content.push({type:'resource',resource:{uri:`specdeck://reports/${args.report_id}/schemes/${args.view_id}/${pkg.revision}.svg`,mimeType:'image/svg+xml',text:svg}});
+      return {structuredContent:metadata,content};
     });
   } catch(error) {return {isError:true,content:[{type:'text',text:JSON.stringify(errorDetails(error))}]};}
 });

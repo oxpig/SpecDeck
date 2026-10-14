@@ -1,6 +1,6 @@
 ---
 name: view-spectral-data
-description: Open supplied experimental data in SpecDeck2 before interpretation; use for spectrum, molecule, annotation and evidence-link updates. Excludes original SpecDeck package/checker workflows.
+description: Open supplied experimental data in SpecDeck2 before interpretation; use for spectrum, molecule, reaction-scheme, annotation and evidence-link updates. Excludes original SpecDeck package/checker workflows.
 ---
 
 # SpecDeck2

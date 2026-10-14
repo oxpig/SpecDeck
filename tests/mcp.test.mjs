@@ -1378,3 +1378,31 @@ test('scheme MCP imports assets atomically and previews retained artwork with re
   const current=await call(client,'inspect_report',{report_id:opened.report_id});assert.equal(current.revision,edited.revision);
   await bad(client,'update_views',{report_id:opened.report_id,expected_revision:edited.revision,views:[{...view,items:[{id:'bad',kind:'molecule',molecule_id:'missing',representation:'3d'}]}]},/Unknown scheme molecule/);
 });
+
+test('reaction diagnostics-only matches preview metadata and preserves default output and guards', async t => {
+  const {client}=await clientAt();t.after(()=>client.close());
+  const scheme={id:'crossing',kind:'scheme',label:'Authored crossing',layout:{kind:'manual'},
+    items:[['a',0,0],['b',300,200],['c',0,200],['d',300,0]].map(([id,x,y])=>({id,kind:'text',text:id,size:[50,30],position:[x,y]})),
+    connections:[{id:'ab',from:{item:'a'},to:{item:'b'},via:[[175,115]]},{id:'cd',from:{item:'c'},to:{item:'d'},via:[[175,115]]}]};
+  const opened=await call(client,'open_report',{report:{...fixture,id:'diagnostics-modes',views:[view,scheme]}});
+  const args={report_id:opened.report_id,view_id:scheme.id,expected_revision:opened.revision};
+  const before=await call(client,'inspect_report',{report_id:opened.report_id,section:'views'});
+  const full=await client.callTool({name:'render_view',arguments:args});
+  const explicitFull=await client.callTool({name:'render_view',arguments:{...args,diagnostics_only:false}});
+  const diagnostic=await client.callTool({name:'render_view',arguments:{...args,diagnostics_only:true}});
+  for(const result of [full,explicitFull,diagnostic])assert.ok(!result.isError,JSON.stringify(result));
+  assert.deepEqual(full,explicitFull,'omitting the option must preserve the complete preview');
+  assert.deepEqual(diagnostic.structuredContent,full.structuredContent);
+  assert.ok(full.structuredContent.warnings.some(w=>w.includes('Routes cross')),'compare real warnings, not only empty lists');
+  assert.equal(full.content.length,2);assert.equal(full.content[1].resource.mimeType,'image/svg+xml');
+  assert.match(full.content[1].resource.text,/<svg/);
+  assert.equal(diagnostic.content.length,1);assert.equal(diagnostic.content[0].type,'text');
+  assert.deepEqual(JSON.parse(diagnostic.content[0].text),full.structuredContent);
+  assert.deepEqual(await call(client,'inspect_report',{report_id:opened.report_id,section:'views'}),before);
+  for(const diagnostics_only of [false,true]){
+    await bad(client,'render_view',{...args,diagnostics_only,expected_revision:'stale'},/Revision conflict/);
+    await bad(client,'render_view',{...args,diagnostics_only,view_id:'missing'},/existing scheme view/);
+    await bad(client,'render_view',{...args,diagnostics_only,view_id:view.id},/existing scheme view/);
+  }
+  await bad(client,'render_view',{...args,diagnostics_only:'true'},/boolean|diagnostics_only/);
+});

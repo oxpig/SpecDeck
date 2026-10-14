@@ -16,7 +16,7 @@ To import a report, call `open_report` with exactly one of these inputs:
 
 For an inline report with binary file descriptors, give an absolute `base_dir`. Binary files must remain beneath that directory. `validate_report` accepts the same report inputs when a separate preparation check is useful; opening and updates always validate too. Validation returns validity, report identity, revision and record counts, without echoing report records.
 
-Results are in `structuredContent.result`. Opening returns `report_id`, `id` (document ID), `title`, `revision` and `reused`. The host renders the associated MCP App resource. No separate browser launch is required. Verify actual rendering when host inspection is available.
+Results normally appear in `structuredContent.result`. `render_view` returns its metadata directly in `structuredContent`. Opening returns `report_id`, `id` (document ID), `title`, `revision` and `reused`. The host renders the associated MCP App resource. No separate browser launch is required. Verify actual rendering when host inspection is available.
 
 Saved reports live under the user's SpecDeck2 application-data library, outside the plugin cache. They survive MCP exit and panel closure. Reopen with `open_report({report_id})`; `list_reports` finds saved work. Importing the same path or inline document ID reopens accepted work rather than replacing it. Use explicit update tools to change it.
 

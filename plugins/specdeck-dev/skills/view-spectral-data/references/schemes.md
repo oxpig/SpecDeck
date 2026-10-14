@@ -87,11 +87,15 @@ foreign objects and unsupported CSS/XML fail with an error. Rasterize unsupporte
 artwork externally if needed. Do not submit image bytes in conversation.
 
 `inspect_report(section:"assets")` returns metadata without image data.
-`render_view({report_id,view_id,expected_revision?})` returns revision, dimensions,
+`render_view({report_id,view_id,expected_revision?,diagnostics_only?})` returns revision, dimensions,
 layout warnings and an embedded self-contained `image/svg+xml` resource. It does
 not write an export file or change the report. It currently supports schemes only.
 Native 3D appears at the authored initial orientation in this static preview.
-Inspect the visible interactive viewer too; hosts differ in SVG-resource preview.
+Set `diagnostics_only:true` to return the same metadata directly in
+`structuredContent` without the SVG resource; the default is false.
+Use diagnostics-only output for programmatic layout checks. Visual inspection is
+optional unless requested; an empty warning list does not establish publication
+quality. Hosts differ in SVG-resource preview.
 
 Legacy `steps:[{from:[moleculeIds],to:[moleculeIds],label?,arrow?}]` is supported as
 row shorthand and uses the same compositor. Supply steps OR items, never both;
