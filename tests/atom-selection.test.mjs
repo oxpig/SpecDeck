@@ -79,3 +79,33 @@ test('3D forwards Shift on clicks and keyboard activation, while rotation and ca
   hit.onkeydown({key:'Enter',shiftKey:true,preventDefault(){}});assert.deepEqual(picks.at(-1),['a1',true]);
  } finally {globalThis.document=oldDocument;globalThis.requestAnimationFrame=oldRAF;}
 });
+
+test('atom context excludes a saved-comment draft anchor while preserving the draft',async()=>{
+ const h=await harness({comment:true});
+ const anchor={kind:'region',dataset_id:'old-spectrum',coordinates:{x:[1,2]}};
+ h.state.editing='saved-comment';h.state.pending=anchor;
+ h.click('m','a1');h.click('m','a2',true);
+ await h.flush();
+ const value=JSON.parse(h.contexts.at(-1).content[0].text.split('\n')[1]);
+ assert.deepEqual(value.molecular_targets,[{molecule_id:'m',atom_ids:['a1','a2']}]);
+ assert.deepEqual(value.selected_anchor,{kind:'molecule',molecule_id:'m',atom_ids:['a1','a2']});
+ assert.equal(value.dataset,undefined);
+ assert.strictEqual(h.state.pending,anchor);
+ assert.equal(h.state.editing,'saved-comment');
+ h.click('m','a1',true);h.click('m','a2',true);
+ await h.flush();
+ assert.equal(h.contexts.at(-1).content.length,0);
+ assert.strictEqual(h.state.pending,anchor);
+});
+
+test('saving a molecular comment can replace its temporary context without a duplicate',async()=>{
+ const h=await harness({comment:true});
+ h.click('m','a1');h.click('m','a2',true);
+ await h.flush();
+ assert.deepEqual(h.chatSelection.values()[0].selected_anchor,structuredClone(h.state.pending));
+ // The comment save handler removes its temporary anchor before adding the record.
+ h.chatSelection.remove({selected_anchor:h.state.pending});
+ h.chatSelection.select({selected_annotation_id:'saved',selected_anchor:h.state.pending},{collect:true});
+ assert.equal(h.chatSelection.values().length,1);
+ assert.equal(h.chatSelection.values()[0].selected_annotation_id,'saved');
+});

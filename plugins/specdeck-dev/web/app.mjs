@@ -87,7 +87,7 @@ const molecules = createMoleculeViewer({
     }
     renderInspector();
     // The molecular selection already contains the complete atom set.
-    shareContext({collect: false});
+    shareContext({collect: false, molecularTargets: targets});
     draw();
   },
   commentActions,
@@ -1572,12 +1572,15 @@ setInterval(async () => {
   }
 }, 2500);
 
-function shareContext({toggle = true, collect = state.comment} = {}) {
+function shareContext({toggle = true, collect = state.comment, molecularTargets = null} = {}) {
   if (!state.session || !state.view) return;
   const comment = state.session.comments.find(r => r.id === state.selected);
-  const selected = records().find(r => r.id === state.selected) || (comment && {...comment, author:'human'});
-  const anchor = state.pending || selected?.anchor;
-  const targets = selected?.targets || molecules.targets;
+  // An explicit atom selection is independent of any unsent comment draft.
+  const selected = molecularTargets ? undefined : records().find(r => r.id === state.selected) || (comment && {...comment, author:'human'});
+  const anchor = molecularTargets
+    ? (molecularTargets.length === 1 ? {kind: 'molecule', ...molecularTargets[0]} : undefined)
+    : state.pending || selected?.anchor;
+  const targets = molecularTargets ?? selected?.targets ?? molecules.targets;
   if (!anchor && !targets.length) {
     if (!collect) {chatSelection.replace([]);transport.context?.(null);}
     return;
