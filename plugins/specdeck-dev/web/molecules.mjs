@@ -1,7 +1,7 @@
 import {createSchemeScene} from './scheme-view.mjs';
 import {schemeMoleculeIDs} from './scheme-model.mjs';
-import { appendObservationDetails, observationText } from './observation-display.mjs';
-import { viewTitle } from "./view-group-model.mjs";
+import { format } from './geometry.mjs';
+import { evidenceView, viewTitle } from "./view-group-model.mjs";
 import { createConformerDrawing } from "./conformer.mjs";
 import {
   collectionLayout,
@@ -32,6 +32,158 @@ export function matchesTargets(annotation, selected) {
           s.atom_ids.some((id) => t.atom_ids?.includes(id))),
     ),
   );
+}
+
+// Group for navigation only: retain the exact observations and entity paths.
+export function molecularEvidenceGroups(session, targets, currentViewId) {
+  const groups = new Map();
+  for (const annotation of session.annotations || []) {
+    if (!matchesTargets(annotation, targets)) continue;
+    const matching = (annotation.targets || []).filter(t => matchesTargets({targets:[t]}, targets));
+    const ids = new Set(matching.map(t => t.entity_id).filter(Boolean));
+    const evidence = (annotation.evidence || []).filter(e => ids.has(e.entity_id));
+    const labels = {exact:"Assigned", collective:"Group assignment", ambiguous:"Ambiguous assignment", "paired ambiguity":"Alternative assignment"};
+    const status = [...new Set([
+      ...evidence.map(e => labels[e.mode] || e.mode),
+      ...(matching.some(t => !t.entity_id) ? ["Direct link"] : []),
+    ])].join(" · ");
+    const id = annotation.anchor.dataset_id;
+    if (!groups.has(id)) groups.set(id, {
+      dataset: session.datasets.find(d => d.id === id),
+      view: evidenceView(session.views, currentViewId, annotation),
+      rows: [],
+    });
+    groups.get(id).rows.push({annotation, evidence, status});
+  }
+  return [...groups.values()];
+}
+
+let evidenceIndexSequence = 0;
+export function renderMolecularEvidenceIndex(parent, session, targets, currentViewId, onEvidence) {
+  const groups = molecularEvidenceGroups(session, targets, currentViewId);
+  const sourceName = group => group.view?.series?.length === 1
+    ? group.view.label : group.dataset?.label || group.dataset?.id;
+  const pathText = row => [
+    row.evidence.length ? "via " + row.evidence.map(e => e.label || e.entity_id).join("; ") : "",
+    row.status,
+  ].filter(Boolean).join(" · ");
+  if (!groups.length) parent.append(element("p", "molecule-selection", "No linked spectral annotations."));
+  if (!groups.length) return;
+  const id = "molecular-evidence-" + ++evidenceIndexSequence;
+  const tabs = element("div", "molecular-evidence-tabs");
+  tabs.setAttribute("role", "tablist");
+  tabs.setAttribute("aria-label", "Evidence sources");
+  parent.append(tabs);
+  const controls = [];
+  function select(index) {
+    controls.forEach(({heading, section}, i) => {
+      heading.setAttribute("aria-selected", String(i === index));
+      heading.tabIndex = i === index ? 0 : -1;
+      section.hidden = i !== index;
+    });
+  }
+  for (const [index, group] of groups.entries()) {
+    const section = element("section", "molecular-evidence-source-group");
+    section.id = id + "-panel-" + index;
+    section.setAttribute("role", "tabpanel");
+    const shortName = sourceName(group);
+    const name = groups.filter(g => sourceName(g) === shortName).length > 1
+      ? [viewTitle(group.view), group.view?.series?.length > 1 ? shortName : ""].filter(Boolean).join(" · ")
+      : shortName;
+    const heading = element("button", "molecule-evidence-source", name);
+    heading.type = "button";
+    heading.id = id + "-tab-" + index;
+    heading.setAttribute("role", "tab");
+    heading.setAttribute("aria-controls", section.id);
+    section.setAttribute("aria-labelledby", heading.id);
+    section.tabIndex = 0;
+    heading.onclick = () => select(index);
+    heading.onkeydown = event => {
+      const next = event.key === "ArrowRight" ? (index + 1) % groups.length
+        : event.key === "ArrowLeft" ? (index + groups.length - 1) % groups.length
+        : event.key === "Home" ? 0 : event.key === "End" ? groups.length - 1 : null;
+      if (next === null) return;
+      event.preventDefault();
+      select(next);
+      controls[next].heading.focus();
+    };
+    controls.push({heading, section});
+    heading.title = viewTitle(group.view) || name;
+    heading.setAttribute("aria-label", name + " · " + group.rows.length + (group.rows.length === 1 ? " observation" : " observations"));
+    heading.append(element("span", "evidence-source-count", String(group.rows.length)));
+    tabs.append(heading);
+    for (const row of group.rows) {
+      const {annotation} = row;
+      const coords = Object.entries(annotation.anchor.coordinates).map(([axis, values]) => {
+        const config = group.dataset?.axes[axis];
+        const label = Object.keys(annotation.anchor.coordinates).length > 1 ? (config?.label || axis) + " " : "";
+        return label + values.map(format).join("–") + (config?.unit ? " " + config.unit : "");
+      }).join(" · ");
+      const button = element("button", "molecular-evidence-row");
+      button.type = "button";
+      button.title = ["Show in spectrum", pathText(row)].filter(Boolean).join(" · ");
+      button.append(element("span", "evidence-row-coordinates", coords), element("span", "evidence-row-title", annotation.title));
+      const uncertainty = [...new Set(row.evidence.map(e =>
+        e.mode === "ambiguous" ? "Ambiguous assignment" : e.mode === "paired ambiguity" ? "Alternative assignment" : ""
+      ).filter(Boolean))].join(" · ");
+      if (uncertainty) button.append(element("span", "evidence-row-status", uncertainty));
+      const arrow = element("span", "evidence-row-arrow", "↗");
+      arrow.setAttribute("aria-hidden", "true");
+      button.append(arrow);
+      button.onclick = () => onEvidence(annotation);
+      section.append(button);
+    }
+    parent.append(section);
+  }
+  select(Math.max(0, groups.findIndex(group => group.view?.id === currentViewId)));
+}
+
+// Atom/group selections share the header, with molecule prose kept in its labelled popover.
+function atomDisplayLabel(atom) {
+  return atom ? atom.element + atom.id.replace(/^a(?=\d+$)/, "") : "Atom";
+}
+
+export function renderMoleculeInformation(parent, session, targets) {
+  for (const target of targets) {
+    const molecule = session.molecules[target.molecule_id];
+    const whole = !target.atom_ids && !target.group_id;
+    const section = element("section", "molecule-information");
+    const header = element("div", "molecule-information-header");
+    const name = molecule.label + (target.atom_ids ? " · " + target.atom_ids.map(id => atomDisplayLabel(molecule.atoms.find(atom => atom.id === id))).join(", ") : target.group_id ? " · " + (molecule.groups?.[target.group_id]?.label || target.group_id) : "");
+    header.append(element("h3", "spectrum-compact-heading", name));
+    section.append(header);
+    const entries = [["Details", molecule.details], ["Structure notes", molecule.stereo_notes?.join(" · ")]].filter(([,text]) => text?.trim());
+    if (entries.length) {
+      const button = element("button", "molecule-information-button", "ⓘ");
+      button.type = "button";
+      button.title = "Additional information";
+      button.setAttribute("aria-label", "Additional information for " + molecule.label);
+      const popup = element("div", "molecule-information-popover");
+      popup.setAttribute("popover", "auto");
+      popup.setAttribute("role", "region");
+      popup.setAttribute("aria-label", "Additional information for " + molecule.label);
+      popup.append(element("div", "spectrum-compact-heading", "About " + molecule.label));
+      for (const [label,text] of entries) {
+        popup.append(element("h4", "", label), element("p", "", text));
+        if (label === "Structure notes") popup.append(element("p", "molecule-information-origin", "Derived from the supplied structure; not an experimental conclusion."));
+      }
+      button.popoverTargetElement = popup;
+      popup.onbeforetoggle = event => {
+        if (event.newState !== "open") return;
+        const rect = button.getBoundingClientRect();
+        const width = Math.min(360, window.innerWidth - 16);
+        popup.style.width = width + "px";
+        popup.style.left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)) + "px";
+        const above = rect.top > window.innerHeight - rect.bottom;
+        popup.style.top = above ? "auto" : (rect.bottom + 6) + "px";
+        popup.style.bottom = above ? (window.innerHeight - rect.top + 6) + "px" : "auto";
+        popup.style.maxHeight = Math.max(40, (above ? rect.top : window.innerHeight - rect.bottom) - 14) + "px";
+      };
+      header.append(button, popup);
+    }
+    if (whole && molecule.explanation?.trim()) section.append(element("p", "", molecule.explanation));
+    parent.append(section);
+  }
 }
 
 // Drawings and coordinates come from the same RDKit operation. Atom IDs refer to
@@ -218,9 +370,7 @@ export function createMoleculeViewer({
       );
       details.append(description);
     }
-    details.append(
-      element("div", "spectrum-compact-heading", "Molecular evidence"),
-    );
+    if (!visible || !targets.length) details.append(element("div", "spectrum-compact-heading", "Molecular evidence"));
     if (!visible) {
       details.append(
         element("p", "molecule-selection", "Annotations are hidden."),
@@ -237,100 +387,8 @@ export function createMoleculeViewer({
       );
       return;
     }
-    details.append(
-      element(
-        "p",
-        "molecule-selection",
-        targets
-          .map(
-            (t) =>
-              session.molecules[t.molecule_id].label +
-              (t.atom_ids ? " · " + t.atom_ids.join(", ") : ""),
-          )
-          .join("; "),
-      ),
-    );
-    const selectedMolecules = new Set(targets.map((target) => target.molecule_id));
-    for (const id of selectedMolecules) {
-      const molecule = session.molecules[id];
-      if (molecule.stereo_notes?.length)
-        details.append(element(
-          "p", "molecule-stereo-note",
-          (selectedMolecules.size > 1 ? `${molecule.label}: ` : "") +
-            molecule.stereo_notes.join(" · "),
-        ));
-    }
-    for (const target of targets) {
-      const m = session.molecules[target.molecule_id];
-      const selected = new Set(target.atom_ids || []);
-      const hydrogens = m.atoms.filter(
-        (a) => a.element === "H" && a.bonded_to?.some((id) => selected.has(id)),
-      );
-      if (hydrogens.length) {
-        const row = element("div", "molecular-site-options");
-        row.append(element("span", "", "Individual hydrogens: "));
-        for (const h of hydrogens) {
-          const button = element("button", "molecule-evidence-link", h.id);
-          button.onclick = () => pick(m.id, h.id);
-          row.append(button);
-        }
-        details.append(row);
-      }
-    }
-    const searchTargets = evidenceTargets();
-    const links = (session.annotations || []).filter(
-      (a) =>
-        matchesTargets(a, searchTargets),
-    );
-    if (!links.length)
-      details.append(
-        element("p", "molecule-selection", "No linked spectral annotations."),
-      );
-    for (const a of links) {
-      const entry = element("section", "molecule-evidence-entry observation-card");
-      entry.append(
-        element(
-          "div",
-          "molecule-evidence-source",
-          viewTitle(session.views.find((v) =>
-            v.series?.some((s) => s.dataset_id === a.anchor.dataset_id),
-          )) || a.anchor.dataset_id,
-        ),
-      );
-      if (a.evidence?.length)
-        entry.append(
-          element(
-            "div",
-            "molecule-evidence-mode",
-            a.evidence
-              .map(
-                (e) =>
-                  e.label + " · " + e.mode + (e.axis ? " · " + e.axis : ""),
-              )
-              .join("; "),
-          ),
-        );
-      entry.append(element("h3", "observation-heading", a.title), observationText(document, a, "human-comment-body observation-body"));
-      appendObservationDetails(entry, a);
-      const dataset = session.datasets.find(
-        (d) => d.id === a.anchor.dataset_id,
-      );
-      const coordinates = Object.entries(a.anchor.coordinates)
-        .map(
-          ([axis, values]) =>
-            values.join(" – ") +
-            (dataset?.axes[axis].unit ? " " + dataset.axes[axis].unit : ""),
-        )
-        .join(" · ");
-      const button = element(
-        "button",
-        "molecule-evidence-link",
-        "Show in spectrum · " + coordinates,
-      );
-      button.onclick = () => onEvidence(a);
-      entry.append(button);
-      details.append(entry);
-    }
+    renderMoleculeInformation(details, session, targets);
+    renderMolecularEvidenceIndex(details, session, evidenceTargets(), view.id, onEvidence);
     for (const comment of session.comments || []) {
       if (
         comment.anchor.kind !== "molecule" ||

@@ -75,6 +75,8 @@ export async function loadMolecules(records = {}) {
       r.label === undefined || (typeof r.label === "string" && r.label.trim()),
       `${id}: label must be nonempty text`,
     );
+    for (const field of ["explanation", "details"])
+      check(r[field] === undefined || typeof r[field] === "string", id + ": " + field + " must be text");
   }
   const keys = entries.map(([, r]) =>
     JSON.stringify([

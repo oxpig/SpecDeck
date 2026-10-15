@@ -427,6 +427,7 @@ function renderInspector() {
   const selectedAnnotation = records().find((r) => r.id === state.selected);
   if (selectedAnnotation)
     molecules.selectTargets(selectedAnnotation.targets || []);
+  inspector.setScrollable(isMolecularView(state.view) || (!state.selected && molecules.targets.length > 0));
   const target = inspector.content;
   target.replaceChildren();
   if (isMolecularView(state.view)) {

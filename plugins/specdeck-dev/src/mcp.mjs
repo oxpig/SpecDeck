@@ -58,7 +58,9 @@ const molecule = z
       .describe(
         "SMILES/CXSMILES required for new molecules. Omit for metadata, group or geometry updates.",
       ),
-    label: z.string().optional(),
+    label: z.string().optional().describe("Short molecule name or identifier for display."),
+    explanation: z.string().optional().describe("Optional concise molecule-level interpretation or essential qualification."),
+    details: z.string().optional().describe("Optional fuller reasoning, provenance or limitations. Avoid repeating the explanation; retain observation-specific evidence on linked observations."),
     groups: z
       .record(
         id,
@@ -774,7 +776,7 @@ tool(
 tool(
   "update_molecules",
   "Add or update molecules",
-  "Create molecules from SMILES/CXSMILES; atom IDs and the expanded graph are persisted. For an existing molecule omit smiles to patch labels, groups or geometry while retaining other fields. Each supplied groups or geometry field replaces that field completely. Supplying smiles replaces the complete authored record. Changed structure requires a new molecule ID. Never submit graph or atom tables as structural input. Optional views are upserted in the same transaction. If no molecular view exists, a Molecules tab is automatic. Supply inline molecules and optional views OR data_path containing those fields.",
+  "Create molecules from SMILES/CXSMILES; atom IDs and the expanded graph are persisted. For an existing molecule omit smiles to patch labels, explanation, details, groups or geometry while retaining other fields. Each supplied groups or geometry field replaces that field completely. Supplying smiles replaces the complete authored record. Changed structure requires a new molecule ID. Never submit graph or atom tables as structural input. Optional views are upserted in the same transaction. If no molecular view exists, a Molecules tab is automatic. Supply inline molecules and optional views OR data_path containing those fields.",
   {
     ...mutation,
     data_path: dataPath,

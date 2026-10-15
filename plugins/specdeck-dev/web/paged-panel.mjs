@@ -22,7 +22,8 @@ export function createPagedPanel(host) {
   host.append(viewport, controls);
   let page = 0,
     pages = 1,
-    queued = false;
+    queued = false,
+    scrollable = false;
   const originalTabIndex = new WeakMap();
   function show() {
     const width = viewport.clientWidth;
@@ -51,6 +52,13 @@ export function createPagedPanel(host) {
     controls.hidden = true;
     const width = viewport.clientWidth;
     if (!width || !viewport.clientHeight) return;
+    if (scrollable) {
+      page = 0;
+      pages = 1;
+      content.style.columnWidth = "auto";
+      show();
+      return;
+    }
     content.style.columnWidth = width + "px";
     pages = Math.max(
       1,
@@ -85,5 +93,10 @@ export function createPagedPanel(host) {
     page = 0;
     schedule();
   }).observe(content, { childList: true, subtree: true, characterData: true });
-  return { content };
+  return { content, setScrollable(value) {
+    scrollable = value;
+    host.classList.toggle("evidence-index-panel", value);
+    viewport.scrollTop = 0;
+    schedule();
+  } };
 }

@@ -690,6 +690,24 @@ test('molecule contracts expose view variants, preserve atomicity and report und
   // An unrestricted spectrum-side selector offers newly added molecules.
   receipt = await update({molecules:{water:{smiles:'O'}},views:[view]});
   assert.deepEqual(receipt.warnings,[]);
+  // Molecule prose survives metadata patches and inspection, without touching structure.
+  const beforeText = await call(client,'inspect_molecule',{report_id:initial.report_id,molecule_id:'ethanol'});
+  const fields = tools.find(t=>t.name==='update_molecules').inputSchema.properties.molecules.additionalProperties.properties;
+  assert.match(fields.label.description,/Short molecule/);
+  assert.ok(fields.explanation && fields.details);
+  await update({molecules:{ethanol:{explanation:'Identity supported',details:'Full reasoning\nAdditional provenance'}}});
+  await update({molecules:{ethanol:{label:'Short label'}}});
+  const afterText = await call(client,'inspect_molecule',{report_id:initial.report_id,molecule_id:'ethanol'});
+  assert.equal(afterText.molecule.explanation,'Identity supported');
+  assert.equal(afterText.molecule.details,'Full reasoning\nAdditional provenance');
+  assert.deepEqual(afterText.molecule.graph,beforeText.molecule.graph);
+  assert.deepEqual(afterText.molecule.provenance,{source:'test'});
+  const inspected=await call(client,'inspect_report',{report_id:initial.report_id,section:'molecules',ids:['ethanol']});
+  assert.equal(inspected.records[0].details,afterText.molecule.details);
+  const invalid=await client.callTool({name:'update_molecules',arguments:{...args(),molecules:{ethanol:{explanation:{bad:true}}}}});
+  assert.ok(invalid.isError);
+  await update({molecules:{ethanol:{details:''}}});
+  assert.equal((await call(client,'inspect_molecule',{report_id:initial.report_id,molecule_id:'ethanol'})).molecule.details,'');
   // Complete replacement removes omitted metadata, without changing atom IDs.
   await update({molecules:{ethanol:{smiles:'CCO',label:'Renamed'}}});
   const molecule = await call(client,'inspect_molecule',{report_id:initial.report_id,molecule_id:'ethanol'});

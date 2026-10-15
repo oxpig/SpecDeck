@@ -19,6 +19,11 @@ stereo are not supported in this first version; submit ordinary molecular topolo
 supported stereo and separately labelled coordinates. Trailing molecule names are
 not accepted. Reaction SMILES must be split into molecule records and scheme steps.
 
+Molecule presentation uses a short `label`, optional `explanation` for a concise
+interpretation or essential qualification, and optional `details` for fuller
+reasoning or provenance. Select the molecule name to read these; atom selection
+shows linked evidence. Empty strings clear explanation/details in a metadata update.
+
 ## Stable atom identities
 
 SpecDeck expands hydrogen atoms once and stores an explicit graph. Call
