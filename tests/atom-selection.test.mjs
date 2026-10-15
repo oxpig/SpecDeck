@@ -35,6 +35,7 @@ async function harness({comment=false}={}) {
  ({${navigation}selectTargets(next,{linked=true}={}){targets=next;linkedSelection=linked;},getTargets:()=>selectedTargets(),pick,clearEvidenceFilter,filter:ids=>{evidenceAtoms=ids;onSelect(selectedTargets());},hit:(id,atom)=>{const hit={};${handlers};return hit;}})`,h);
  Object.defineProperties(h,Object.getOwnPropertyDescriptors(api));
  h.click=(m,a,shift=false)=>h.hit(m,{id:a}).onclick({shiftKey:shift});
+ h.doubleClick=(m,a,shift=false)=>{h.click(m,a,shift);h.click(m,a,shift);h.hit(m,{id:a}).ondblclick({shiftKey:shift,preventDefault(){}});};
  h.setChatSelection=runInNewContext(app.slice(app.indexOf('export function setChatSelection('),app.indexOf('export async function reloadReport(')).replace('export function','function')+';setChatSelection',h);
  h.blank=(root=0,{shift=false,interactive=false}={})=>roots[root].click({shiftKey:shift,target:{closest:()=>interactive ? {} : null}});
  h.flush=()=>new Promise(resolve=>setImmediate(resolve));
@@ -73,17 +74,22 @@ test('comment mode does not accumulate stale selections or attach only the first
 });
 
 test('3D forwards Shift on clicks and keyboard activation, while rotation and cancellation never select',()=>{
- const picks=[];
+ const picks=[],whole=[];
  const make=()=>({children:[],dataset:{},setAttribute(k,v){this[k]=v;},append(...xs){this.children.push(...xs);},replaceChildren(...xs){this.children=xs;},setPointerCapture(){},hasPointerCapture(){return false;}});
  const oldDocument=globalThis.document,oldRAF=globalThis.requestAnimationFrame;
  globalThis.document={createElementNS:make};globalThis.requestAnimationFrame=()=>1;
  try {
   const molecule={id:'m',label:'M',atoms:[{id:'a1',element:'C'}],bonds:[],geometry:{coordinates:{a1:[0,0,0]}}};
-  const svg=createConformerDrawing(molecule,{onPick:(id,shift)=>picks.push([id,shift])}).element;
+  const svg=createConformerDrawing(molecule,{onPick:(id,shift)=>picks.push([id,shift]),onSelectMolecule:shift=>whole.push(shift)}).element;
   const event=(x,shift=true)=>({button:0,pointerId:1,clientX:x,clientY:0,shiftKey:shift,target:{dataset:{atomId:'a1'}},stopPropagation(){}});
   svg.onpointerdown(event(0));svg.onpointerup(event(0,false));assert.deepEqual(picks,[['a1',true]]);
+  svg.ondblclick({shiftKey:true,preventDefault(){}});assert.deepEqual(whole,[true]);
   svg.onpointerdown(event(0));svg.onpointermove(event(10));svg.onpointermove(event(0));svg.onpointerup(event(0));assert.equal(picks.length,1);
   svg.onpointerdown(event(0));svg.onpointercancel();svg.onpointerup(event(0));assert.equal(picks.length,1);
+  svg.ondblclick({shiftKey:false,preventDefault(){}});assert.equal(whole.length,1);
+  const blank=event(0);blank.target.dataset={};
+  svg.onpointerdown(blank);svg.onpointerup(blank);
+  svg.ondblclick({shiftKey:false,preventDefault(){}});assert.equal(whole.length,1);
   const hit=svg.children.flatMap(g=>g.children).find(n=>n.class==='atom-target');
   hit.onkeydown({key:'Enter',shiftKey:true,preventDefault(){}});assert.deepEqual(picks.at(-1),['a1',true]);
  } finally {globalThis.document=oldDocument;globalThis.requestAnimationFrame=oldRAF;}
@@ -238,4 +244,20 @@ test('molecule navigation snapshot preserves unfiltered atoms alongside the acti
  assert.deepEqual(h.getTargets(),[{molecule_id:'m',atom_ids:['a3']}]);
  h.clearEvidenceFilter();assert.deepEqual(h.getTargets(),[{molecule_id:'m',atom_ids:['a1']}]);
  assert.deepEqual(saved.evidenceAtoms,['a3']);
+});
+
+
+test('double-click selects the whole molecule and publishes whole-molecule context',async()=>{
+ const h=await harness();
+ h.click('m','a1');h.filter(['a3']);
+ h.doubleClick('m','a2');await h.flush();
+ assert.deepEqual(h.getTargets(),[{molecule_id:'m'}]);
+ const value=JSON.parse(h.contexts.at(-1).content[0].text.split('\n')[1]);
+ assert.deepEqual(value.selected_anchor,{kind:'molecule',molecule_id:'m'});
+ assert.deepEqual(value.molecular_targets,[{molecule_id:'m'}]);
+ h.click('m','a1');assert.deepEqual(h.getTargets(),[{molecule_id:'m',atom_ids:['a1']}]);
+ h.doubleClick('n','a1',true);await h.flush();
+ assert.deepEqual(h.getTargets(),[{molecule_id:'m',atom_ids:['a1']},{molecule_id:'n'}]);
+ assert.equal(h.contexts.at(-1).content.length,2);
+ h.blank();assert.equal(h.getTargets().length,0);
 });

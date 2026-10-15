@@ -528,6 +528,7 @@ export function createMoleculeViewer({
           if (atom) pick(id, atom, additive);
           else if (!additive) clear();
         },
+        onSelectMolecule: additive => pick(id, undefined, additive),
         onRender: () => highlight(),
       });
       conformers.add(drawing);
@@ -545,7 +546,7 @@ export function createMoleculeViewer({
     svg.removeAttribute("height");
     svg.classList.add("molecule-drawing");
     svg.setAttribute("role", "group");
-    svg.setAttribute("aria-label", molecule.label + ": select an atom; Shift-click to add or remove");
+    svg.setAttribute("aria-label", molecule.label + ": select an atom; double-click for the whole molecule; Shift-click to add or remove");
     const layer = svgElement("g", { class: "atom-targets" });
     for (const atom of molecule.atoms.filter((a) => a.visible !== false)) {
       const hit = svgElement("circle", {
@@ -568,9 +569,13 @@ export function createMoleculeViewer({
         "aria-label": `${molecule.label}: ${atom.element} ${atom.id}${atom.map_number ? ` (map ${atom.map_number})` : ""}`,
       });
       const hint = svgElement("title", {});
-      hint.textContent = hit.getAttribute("aria-label") + " · Shift-click to add or remove";
+      hint.textContent = hit.getAttribute("aria-label") + " · Double-click for the whole molecule · Shift-click to add or remove";
       hit.append(hint);
       hit.onclick = (event) => pick(id, atom.id, event.shiftKey);
+      hit.ondblclick = (event) => {
+        event.preventDefault();
+        pick(id, undefined, event.shiftKey);
+      };
       hit.onkeydown = (event) => {
         if (["Enter", " "].includes(event.key)) {
           event.preventDefault();

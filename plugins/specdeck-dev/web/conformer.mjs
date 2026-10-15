@@ -48,16 +48,17 @@ export function projectConformer(coordinates, yaw = 0, pitch = 0, zoom = 1) {
     }),
   );
 }
-export function createConformerDrawing(molecule, { onPick, onRender, orientation = [0.25, -0.2, 1] }) {
+export function createConformerDrawing(molecule, { onPick, onSelectMolecule, onRender, orientation = [0.25, -0.2, 1] }) {
   const svg = node("svg", {
     viewBox: "0 0 360 220",
     class: "molecule-drawing molecule-3d",
     role: "group",
-    "aria-label": molecule.label + ": 3D molecule, drag to rotate; Shift-click atoms to add or remove",
+    "aria-label": molecule.label + ": 3D molecule, drag to rotate; double-click an atom for the whole molecule; Shift-click atoms to add or remove",
   });
   let [yaw, pitch, zoom] = orientation;
   let
     drag = null,
+    clickedAtom = null,
     frame = 0,
     disposed = false;
   const ids = molecule.geometry.coordinates;
@@ -129,7 +130,7 @@ export function createConformerDrawing(molecule, { onPick, onRender, orientation
         "aria-label": `${molecule.label}: ${atom.element} ${atom.id}`,
       });
       const title = node("title");
-      title.textContent = `${atom.element} ${atom.id}`;
+      title.textContent = `${atom.element} ${atom.id} · Double-click for the whole molecule`;
       hit.append(title);
       hit.onkeydown = (e) => {
         if (["Enter", " "].includes(e.key)) {
@@ -151,6 +152,7 @@ export function createConformerDrawing(molecule, { onPick, onRender, orientation
   svg.onpointerdown = (e) => {
     if (e.button !== 0) return;
     e.stopPropagation();
+    clickedAtom = null;
     svg.setPointerCapture(e.pointerId);
     drag = {
       x: e.clientX,
@@ -185,9 +187,18 @@ export function createConformerDrawing(molecule, { onPick, onRender, orientation
     drag = null;
     if (svg.hasPointerCapture(e.pointerId))
       svg.releasePointerCapture(e.pointerId);
-    if (!old.moved) onPick(old.atom, old.additive);
+    if (!old.moved) {
+      clickedAtom = old.atom;
+      onPick(old.atom, old.additive);
+    }
+  };
+  svg.ondblclick = (e) => {
+    if (!clickedAtom) return;
+    e.preventDefault();
+    onSelectMolecule?.(e.shiftKey);
   };
   svg.onpointercancel = () => {
+    clickedAtom = null;
     drag = null;
   };
   svg.onwheel = (e) => {
