@@ -124,7 +124,8 @@ export function renderMolecularEvidenceIndex(parent, session, targets, currentVi
       button.title = ["Show in spectrum", pathText(row)].filter(Boolean).join(" · ");
       button.append(element("span", "evidence-row-coordinates", coords), element("span", "evidence-row-title", annotation.title));
       const uncertainty = [...new Set(row.evidence.map(e =>
-        e.mode === "ambiguous" ? "Ambiguous assignment" : e.mode === "paired ambiguity" ? "Alternative assignment" : ""
+        e.mode === "ambiguous" ? "Ambiguous assignment" : e.mode === "paired ambiguity" ? "Alternative assignment"
+          : e.mode === "collective" && targets.some(t => t.atom_ids?.length === 1) ? "Group assignment" : ""
       ).filter(Boolean))].join(" · ");
       if (uncertainty) button.append(element("span", "evidence-row-status", uncertainty));
       const arrow = element("span", "evidence-row-arrow", "↗");
@@ -143,14 +144,74 @@ function atomDisplayLabel(atom) {
   return atom ? atom.element + atom.id.replace(/^a(?=\d+$)/, "") : "Atom";
 }
 
-export function renderMoleculeInformation(parent, session, targets) {
+export function molecularEvidenceTargets(session, targets, atomIds = null) {
+  return targets.map(target => {
+    if (!target.atom_ids) return target;
+    const attached = session.molecules[target.molecule_id].atoms.filter(atom =>
+      atom.element === "H" && atom.bonded_to?.some(id => target.atom_ids.includes(id))
+    ).map(atom => atom.id);
+    const ids = [...new Set([...target.atom_ids, ...attached])];
+    return {...target, atom_ids: atomIds?.length && atomIds.every(id => ids.includes(id)) ? [...atomIds] : ids};
+  });
+}
+
+// Group only identical observation/entity links, never infer chemical equivalence.
+export function molecularSiteChoices(session, target) {
+  const molecule = session.molecules[target.molecule_id];
+  const ids = molecularEvidenceTargets(session, [target])[0].atom_ids;
+  const choices = [], hydrogens = new Map();
+  for (const id of ids) {
+    const atom = molecule.atoms.find(atom => atom.id === id);
+    const choice = {atomIds: [id], label: atomDisplayLabel(atom)};
+    if (atom.element === "H") {
+      const links = (session.annotations || []).flatMap(annotation =>
+        (annotation.targets || []).filter(t => t.molecule_id === target.molecule_id && t.atom_ids?.includes(id))
+          .map(t => JSON.stringify([annotation.id, t.entity_id || null]))
+      );
+      const key = JSON.stringify([...new Set(links)].sort());
+      const shared = hydrogens.get(key);
+      if (shared) {
+        shared.atomIds.push(id);
+        shared.label = shared.atomIds.length + "H";
+        continue;
+      }
+      hydrogens.set(key, choice);
+    }
+    choices.push(choice);
+  }
+  return choices;
+}
+
+export function renderMoleculeInformation(parent, session, targets, selection = null) {
   for (const target of targets) {
     const molecule = session.molecules[target.molecule_id];
     const whole = !target.atom_ids && !target.group_id;
     const section = element("section", "molecule-information");
     const header = element("div", "molecule-information-header");
-    const name = molecule.label + (target.atom_ids ? " · " + target.atom_ids.map(id => atomDisplayLabel(molecule.atoms.find(atom => atom.id === id))).join(", ") : target.group_id ? " · " + (molecule.groups?.[target.group_id]?.label || target.group_id) : "");
-    header.append(element("h3", "spectrum-compact-heading", name));
+    const site = selection && targets.length === 1 && target.atom_ids?.length === 1 && !target.group_id
+      ? molecularEvidenceTargets(session, [target])[0].atom_ids : null;
+    const name = molecule.label + (site ? "" : target.atom_ids ? " · " + target.atom_ids.map(id => atomDisplayLabel(molecule.atoms.find(atom => atom.id === id))).join(", ") : target.group_id ? " · " + (molecule.groups?.[target.group_id]?.label || target.group_id) : "");
+    const heading = element("h3", "spectrum-compact-heading", name);
+    if (site) heading.title = name;
+    header.append(heading);
+    if (site) {
+      const choices = element("div", "molecule-site-chips");
+      choices.setAttribute("role", "group");
+      choices.setAttribute("aria-label", "Evidence for selected atoms");
+      for (const {atomIds, label} of molecularSiteChoices(session, target)) {
+        const key = atomIds.join(",");
+        const active = selection.atomIds?.join(",") === key;
+        const button = element("button", "molecule-site-chip", label);
+        button.type = "button";
+        button.setAttribute("data-site-atom", key);
+        button.setAttribute("aria-label", "Show evidence for " + label);
+        button.title = (atomIds.length > 1 ? atomIds.map(id => atomDisplayLabel(molecule.atoms.find(atom => atom.id === id))).join(", ") + " · shared evidence. " : "") + "Click again to show all evidence.";
+        button.setAttribute("aria-pressed", String(active));
+        button.onclick = () => selection.onSelect(active ? null : atomIds, key);
+        choices.append(button);
+      }
+      header.append(choices);
+    }
     section.append(header);
     const entries = [["Details", molecule.details], ["Structure notes", molecule.stereo_notes?.join(" · ")]].filter(([,text]) => text?.trim());
     if (entries.length) {
@@ -201,6 +262,7 @@ export function createMoleculeViewer({
     view,
     current,
     targets = [],
+    evidenceAtoms = null,
     rendered = "",
     stage,
     visible = true,
@@ -314,7 +376,7 @@ export function createMoleculeViewer({
       for (const atom of root.querySelectorAll(".atom-target")) {
         const selected =
           (visible || commenting) &&
-          targets.some(
+          selectedTargets().some(
             (t) =>
               t.molecule_id === atom.dataset.moleculeId &&
               (!t.atom_ids ||
@@ -344,22 +406,12 @@ export function createMoleculeViewer({
       }
     }
   }
-  // A selected heavy atom projects its attached protons in 2D. Explicit H
-  // selections remain exact, including in 3D and human context attachments.
+  // Evidence filtering does not change the molecular site used by the heading.
   function evidenceTargets() {
-    return targets.map((t) => {
-      if (!t.atom_ids) return t;
-      const atoms = session.molecules[t.molecule_id].atoms;
-      const hydrogens = atoms.filter(
-        (a) =>
-          a.element === "H" &&
-          a.bonded_to?.some((id) => t.atom_ids.includes(id)),
-      );
-      return {
-        ...t,
-        atom_ids: [...new Set([...t.atom_ids, ...hydrogens.map((a) => a.id)])],
-      };
-    });
+    return molecularEvidenceTargets(session, targets, evidenceAtoms);
+  }
+  function selectedTargets() {
+    return evidenceAtoms ? evidenceTargets() : targets;
   }
   function renderEvidence(details) {
     if (visible && view?.kind === "scheme" && view.note?.trim()) {
@@ -387,12 +439,22 @@ export function createMoleculeViewer({
       );
       return;
     }
-    renderMoleculeInformation(details, session, targets);
+    renderMoleculeInformation(details, session, targets, linkedSelection ? null : {
+      atomIds: evidenceAtoms,
+      onSelect(ids, key) {
+        evidenceAtoms = ids;
+        highlight();
+        onSelect(selectedTargets());
+        // The inspector is rebuilt by onSelect; keep keyboard focus on this chip.
+        [...details.querySelectorAll(".molecule-site-chip")]
+          .find(button => button.getAttribute("data-site-atom") === key)?.focus();
+      },
+    });
     renderMolecularEvidenceIndex(details, session, evidenceTargets(), view.id, onEvidence);
     for (const comment of session.comments || []) {
       if (
         comment.anchor.kind !== "molecule" ||
-        !matchesTargets({ targets: [comment.anchor] }, targets)
+        !matchesTargets({ targets: [comment.anchor] }, selectedTargets())
       )
         continue;
       const entry = element("section", "molecule-evidence-entry");
@@ -488,6 +550,7 @@ export function createMoleculeViewer({
   function pick(id, atom) {
     current = id;
     linkedSelection = false;
+    evidenceAtoms = null;
     targets = [{ molecule_id: id, ...(atom ? { atom_ids: [atom] } : {}) }];
     // Updating highlights in place preserves keyboard focus on the selected atom.
     highlight();
@@ -512,6 +575,7 @@ export function createMoleculeViewer({
     },
     selectTargets(next) {
       linkedSelection = true;
+      evidenceAtoms = null;
       targets = next || [];
       if (targets.length) current = targets[0].molecule_id;
       if (session && view) render();
@@ -534,7 +598,7 @@ export function createMoleculeViewer({
       return linkedSelection ? [] : evidenceTargets();
     },
     get targets() {
-      return targets;
+      return selectedTargets();
     },
   };
 }

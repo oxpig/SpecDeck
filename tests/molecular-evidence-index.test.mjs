@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {molecularEvidenceGroups,renderMolecularEvidenceIndex,renderMoleculeInformation} from '../plugins/specdeck-dev/web/molecules.mjs';
+import {molecularEvidenceGroups,renderMolecularEvidenceIndex,renderMoleculeInformation,molecularEvidenceTargets,molecularSiteChoices} from '../plugins/specdeck-dev/web/molecules.mjs';
 const target=(atom,entity_id)=>({molecule_id:'m',atom_ids:[atom],...(entity_id?{entity_id}:{})});
 const observation=(id,dataset_id,targets,evidence=[])=>({id,title:'Finding '+id,text:'Full evidence',details:'Detailed methods',anchor:{dataset_id,kind:'point',coordinates:{x:[2]}},targets,evidence});
 function fixture(){return {
@@ -97,7 +97,7 @@ test('source tabs switch one panel at a time, retain exact observations, and sup
    assert.ok(!card.children.some(c=>c.textContent?.includes('Shared label')));
    card.onclick();assert.strictEqual(clicked[i],session.annotations[i]);
   }
-  assert.ok(!cards[0].children.some(c=>c.className==='evidence-row-status'));
+  assert.equal(cards[0].children.find(c=>c.className==='evidence-row-status').textContent,'Group assignment');
   assert.equal(cards[1].children.find(c=>c.className==='evidence-row-status').textContent,'Alternative assignment');
   delete globalThis.document;
  });
@@ -136,5 +136,70 @@ test('molecule heading and explanation are visible; dense information uses one n
  session.molecules.m={label:'M',explanation:'',details:' '};
  const empty=document.createElement('div');renderMoleculeInformation(empty,session,[{molecule_id:'m'}]);
  assert.equal(empty.children[0].children[0].children.length,1);
+ delete globalThis.document;
+});
+
+test('site filters distinguish carbon and individual hydrogens without altering collective or ambiguous evidence',()=>{
+ const session=fixture();
+ session.molecules={m:{atoms:[{id:'C1',element:'C'},{id:'H1',element:'H',bonded_to:['C1']},{id:'H2',element:'H',bonded_to:['C1']},{id:'H9',element:'H',bonded_to:['C9']}]}};
+ const site=[target('C1')],before=structuredClone(site);
+ assert.deepEqual(molecularEvidenceTargets(session,site)[0].atom_ids,['C1','H1','H2']);
+ assert.deepEqual(molecularEvidenceTargets(session,site,['C1'])[0].atom_ids,['C1']);
+ assert.deepEqual(molecularEvidenceTargets(session,site,['H2'])[0].atom_ids,['H2']);
+ assert.deepEqual(molecularEvidenceTargets(session,[target('H1')])[0].atom_ids,['H1']);
+ assert.deepEqual(molecularEvidenceTargets(session,site,['H9'])[0].atom_ids,['C1','H1','H2']);
+ assert.deepEqual(site,before);
+ session.annotations=[observation('h1','h',[target('H1')]),observation('h2','h',[target('H2')]),observation('shared','h',[target('H1','r'),target('H2','r')],[{entity_id:'r',mode:'ambiguous'}])];
+ const rows=molecularEvidenceGroups(session,molecularEvidenceTargets(session,site,['H2']))[0].rows;
+ assert.deepEqual(rows.map(r=>r.annotation.id),['h2','shared']);
+ assert.equal(rows[1].status,'Ambiguous assignment');assert.strictEqual(rows[1].annotation,session.annotations[2]);
+});
+
+function chipFixture() {
+ return {molecules:{m:{label:'M',atoms:[{id:'a1',element:'C'},{id:'a2',element:'H',bonded_to:['a1']},{id:'a3',element:'H',bonded_to:['a1']},{id:'a4',element:'H',bonded_to:['a1']}]}},annotations:[
+ observation('shared','h',[target('a2','r'),target('a3','r'),target('a4','r')],[{entity_id:'r',mode:'ambiguous'}])],
+ datasets:fixture().datasets,views:fixture().views};
+}
+
+test('hydrogens group only with identical observation and entity paths, without mutating evidence',()=>{
+ const session=chipFixture(),before=structuredClone(session);
+ assert.deepEqual(molecularSiteChoices(session,target('a1')), [{atomIds:['a1'],label:'C1'},{atomIds:['a2','a3','a4'],label:'3H'}]);
+ const filtered=molecularEvidenceTargets(session,[target('a1')],['a2','a3','a4']);
+ const rows=molecularEvidenceGroups(session,filtered)[0].rows;
+ assert.equal(rows.length,1);assert.strictEqual(rows[0].annotation,session.annotations[0]);assert.equal(rows[0].status,'Ambiguous assignment');
+ assert.deepEqual(session,before);
+ session.annotations.push(observation('individual','h',[target('a2')]));
+ assert.deepEqual(molecularSiteChoices(session,target('a1')).map(c=>c.atomIds),[['a1'],['a2'],['a3','a4']]);
+ session.annotations[0].targets[2].entity_id='different';
+ assert.deepEqual(molecularSiteChoices(session,target('a1')).map(c=>c.atomIds),[['a1'],['a2'],['a3'],['a4']]);
+ // A direct path and an entity path to the same observation remain distinct.
+ delete session.annotations[0].targets[2].entity_id;
+ assert.equal(molecularSiteChoices(session,target('a1')).length,4);
+ // Explicit hydrogen selection never expands to its siblings.
+ assert.deepEqual(molecularSiteChoices(session,target('a2')),[{atomIds:['a2'],label:'H2'}]);
+});
+
+test('grouped chips have no All button and active chips toggle back to combined evidence',()=>{
+ globalThis.document=document;
+ const session=chipFixture(),clicked=[],site=[target('a1')];
+ const render=atomIds=>{
+  const parent=document.createElement('div');
+  renderMoleculeInformation(parent,session,site,{atomIds,onSelect:(ids,key)=>clicked.push([ids,key])});
+  const header=parent.children[0].children[0];
+  assert.equal(header.children[0].textContent,'M');
+  return header.children[1].children;
+ };
+ let chips=render(null);
+ assert.deepEqual(chips.map(c=>c.textContent),['C1','3H']);
+ assert.deepEqual(chips.map(c=>c.attributes['aria-pressed']),['false','false']);
+ chips[1].onclick();
+ assert.deepEqual(clicked.pop(),[['a2','a3','a4'],'a2,a3,a4']);
+ chips=render(['a2','a3','a4']);
+ assert.deepEqual(chips.map(c=>c.attributes['aria-pressed']),['false','true']);
+ assert.match(chips[1].title,/H2, H3, H4 · shared evidence/);
+ chips[1].onclick();assert.deepEqual(clicked.pop(),[null,'a2,a3,a4']);
+ chips[0].onclick();assert.deepEqual(clicked.pop(),[['a1'],'a1']);
+ chips=render(['a1']);chips[0].onclick();assert.deepEqual(clicked.pop(),[null,'a1']);
+ assert.deepEqual(molecularEvidenceTargets(session,site,null)[0].atom_ids,['a1','a2','a3','a4']);
  delete globalThis.document;
 });
