@@ -210,7 +210,24 @@ export function molecularSiteChoices(session, target) {
   return choices;
 }
 
-export function renderMoleculeInformation(parent, session, targets, selection = null) {
+// Collapse identical navigation results, not chemical identities or assignments.
+export function spectrumSiteChoices(session, target, annotations) {
+  const groups = new Map();
+  for (const choice of molecularSiteChoices(session, target)) {
+    const ids = annotations.filter(annotation => matchesTargets(annotation,
+      [{molecule_id: target.molecule_id, atom_ids: choice.atomIds}])).map(annotation => annotation.id);
+    if (!ids.length) continue;
+    const key = JSON.stringify([...new Set(ids)].sort());
+    const previous = groups.get(key);
+    if (previous) {
+      previous.atomIds.push(...choice.atomIds);
+      previous.label += " / " + choice.label;
+    } else groups.set(key, {...choice, atomIds: [...choice.atomIds]});
+  }
+  return [...groups.values()];
+}
+
+export function renderMoleculeInformation(parent, session, targets, selection = null, spectrumView = false) {
   for (const target of targets) {
     const molecule = session.molecules[target.molecule_id];
     const whole = !target.atom_ids && !target.group_id;
@@ -218,15 +235,17 @@ export function renderMoleculeInformation(parent, session, targets, selection = 
     const header = element("div", "molecule-information-header");
     const site = selection && target.atom_ids?.length && !target.group_id
       ? molecularEvidenceTargets(session, [target])[0].atom_ids : null;
-    const siteChoices = site ? molecularSiteChoices(session, target).filter(choice =>
+    const siteChoices = site ? spectrumView && selection.annotations
+      ? spectrumSiteChoices(session, target, selection.annotations)
+      : molecularSiteChoices(session, target).filter(choice =>
       !selection.annotations || selection.annotations.some(annotation =>
         matchesTargets(annotation, [{molecule_id: target.molecule_id, atom_ids: choice.atomIds}]))
     ) : [];
-    const showChoices = site && (!selection.annotations || siteChoices.length > 1);
+    const showChoices = site && (spectrumView ? siteChoices.length > 1 : !selection.annotations || siteChoices.length > 1);
     const name = molecule.label + (site ? (showChoices || !siteChoices.length ? "" : " · " + siteChoices[0].label) : target.atom_ids ? " · " + target.atom_ids.map(id => atomDisplayLabel(molecule.atoms.find(atom => atom.id === id))).join(", ") : target.group_id ? " · " + (molecule.groups?.[target.group_id]?.label || target.group_id) : "");
     const heading = element("h3", "spectrum-compact-heading", name);
     if (site) heading.title = name;
-    header.append(heading);
+    if (!spectrumView) header.append(heading);
     if (showChoices) {
       const choices = element("div", "molecule-site-chips");
       choices.setAttribute("role", "group");
@@ -249,9 +268,9 @@ export function renderMoleculeInformation(parent, session, targets, selection = 
       }
       header.append(choices);
     }
-    section.append(header);
+    if (header.children.length) section.append(header);
     if (whole && molecule.explanation?.trim()) section.append(element("p", "", molecule.explanation));
-    parent.append(section);
+    if (section.children.length) parent.append(section);
   }
 }
 
@@ -300,7 +319,7 @@ export function createMoleculeViewer({
     visible = true,
     commenting = false,
     linkedSelection = false;
-  function card(id, small = false, occurrence = null) {
+  function card(id, small = false, occurrence = null, choices = []) {
     const molecule = session.molecules[id];
     const box = element("section", "molecule-card" + (small ? " compact" : ""));
     box.dataset.moleculeId = id;
@@ -308,36 +327,44 @@ export function createMoleculeViewer({
     title.onclick = event => pick(id, undefined, event.shiftKey);
     const representation =
       representations.get(occurrence?.id ?? id) ?? occurrence?.representation ?? view.representation ?? "2d";
+    box.append(title);
+    const controls = element("div", "molecule-controls");
+    if (small && choices.length > 1) {
+      // The native select retains full option names; its compact label shows position.
+      const chooser = element("label", "molecule-chooser");
+      const caption = element("span", "", 'Molecules · ' + (choices.indexOf(id) + 1) + '/' + choices.length + ' ▾');
+      caption.setAttribute("aria-hidden", "true");
+      const selector = element("select", "molecule-selector");
+      selector.setAttribute("aria-label", "Displayed molecule");
+      for (const choice of choices) {
+        const option = element("option", "", session.molecules[choice].label);
+        option.value = choice;
+        selector.append(option);
+      }
+      selector.value = id;
+      selector.onchange = () => {current = selector.value; render();};
+      chooser.append(caption, selector);
+      controls.append(chooser);
+    }
     if (molecule.geometry) {
-      const toggle = element(
-        "button",
-        "molecule-dimension",
-        representation === "3d" ? "2D" : "3D",
-      );
-      toggle.setAttribute(
-        "aria-label",
-        "Show " +
-          molecule.label +
-          " in " +
-          (representation === "3d" ? "2D" : "3D"),
-      );
-      toggle.onclick = () => {
-        representations.set(occurrence?.id ?? id, representation === "3d" ? "2d" : "3d");
-        rendered = "";
-        render();
-      };
-      const bar = element("div", "molecule-title-row");
-      bar.append(title, toggle);
-      box.append(bar);
-    } else box.append(title);
-    const notices = [
-      ...(molecule.stereo_notes ?? []),
-      ...(representation === "3d" && molecule.geometry?.method
-        ? [molecule.geometry.method]
-        : []),
-    ];
-    if (notices.length)
-      box.append(element("div", "molecule-stereo-note", notices.join(" · ")));
+      const modes = element("div", "molecule-dimensions");
+      modes.setAttribute("role", "group");
+      modes.setAttribute("aria-label", "Molecule representation");
+      for (const mode of ["2d", "3d"]) {
+        const toggle = element("button", "molecule-dimension", mode.toUpperCase());
+        toggle.setAttribute("aria-label", "Show " + molecule.label + " in " + mode.toUpperCase());
+        toggle.setAttribute("aria-pressed", String(representation === mode));
+        toggle.onclick = () => {
+          if (representation === mode) return;
+          representations.set(occurrence?.id ?? id, mode);
+          rendered = "";
+          render();
+        };
+        modes.append(toggle);
+      }
+      controls.append(modes);
+    }
+    box.append(controls);
     if (representation === "3d" && molecule.geometry) {
       const drawing = createConformerDrawing(molecule, {
         orientation: occurrence?.orientation,
@@ -481,7 +508,7 @@ export function createMoleculeViewer({
         [...details.querySelectorAll(".molecule-site-chip")]
           .find(button => button.getAttribute("data-site-atom") === key && button.getAttribute("data-site-molecule") === moleculeId)?.focus();
       },
-    });
+    }, spectrumView);
     renderMolecularEvidenceIndex(details, {...session, annotations}, evidenceTargets(), view.id, onEvidence, spectrumView);
     for (const comment of session.comments || []) {
       if (
@@ -526,42 +553,7 @@ export function createMoleculeViewer({
     const molecular = isMolecularView(view);
     compact.hidden = molecular || !ids.length;
     compact.parentElement.classList.toggle("has-molecules", !compact.hidden);
-    if (!compact.hidden) {
-      const heading = element("div", "molecule-controls");
-      if (ids.length > 1) {
-        const selector = element("select", "molecule-selector");
-        selector.setAttribute("aria-label", "Displayed molecule");
-        for (const id of ids) {
-          const option = element("option", "", session.molecules[id].label);
-          option.value = id;
-          selector.append(option);
-        }
-        selector.value = current;
-        selector.onchange = () => {
-          current = selector.value;
-          render();
-        };
-        const change = (delta) => {
-          current =
-            ids[(ids.indexOf(current) + delta + ids.length) % ids.length];
-          render();
-        };
-        for (const [text, label, delta] of [
-          ["‹", "Previous molecule", -1],
-          ["›", "Next molecule", 1],
-        ]) {
-          const button = element("button", "molecule-cycle", text);
-          button.setAttribute("aria-label", label);
-          button.onclick = () => change(delta);
-          if (delta === -1) heading.append(button, selector);
-          else heading.append(button);
-        }
-      }
-      const structure = card(current, true);
-      if (ids.length > 1)
-        structure.querySelector(".molecule-name").hidden = true;
-      compact.append(heading, structure);
-    }
+    if (!compact.hidden) compact.append(card(current, true, null, ids));
     if (molecular) {
       const scene = element("div", "");
       if (view.kind === "molecules") {
@@ -586,6 +578,13 @@ export function createMoleculeViewer({
     linkedSelection = false;
     highlight();
     onSelect(targets);
+  }
+  function clearEvidenceFilter() {
+    if (!evidenceAtoms) return;
+    evidenceAtoms = null;
+    evidenceMoleculeId = null;
+    highlight();
+    onSelect(selectedTargets());
   }
   // Stage drags suppress their click; 3D drawings handle clicks versus rotation.
   for (const root of [compact, overview]) root.addEventListener("click", event => {
@@ -641,6 +640,7 @@ export function createMoleculeViewer({
     },
     zoom: (factor) => stage?.zoom(factor),
     renderEvidence,
+    clearEvidenceFilter,
     get evidenceTargets() {
       // Derived molecular highlights must not feed back into spectrum selection.
       return linkedSelection ? [] : evidenceTargets();

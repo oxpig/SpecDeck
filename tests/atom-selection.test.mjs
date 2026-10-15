@@ -31,7 +31,7 @@ async function harness({comment=false}={}) {
  const onSelect=${callback};
  function contextTargets(){return chatSelection.values().filter(v=>!v.selected_annotation_id && v.selected_anchor?.kind==='molecule').flatMap(v=>v.molecular_targets || []); }
  ${publisher}\n${pick}
- ({selectTargets(next,{linked=true}={}){targets=next;linkedSelection=linked;},getTargets:()=>selectedTargets(),pick,filter:ids=>{evidenceAtoms=ids;onSelect(selectedTargets());},hit:(id,atom)=>{const hit={};${handlers};return hit;}})`,h);
+ ({selectTargets(next,{linked=true}={}){targets=next;linkedSelection=linked;},getTargets:()=>selectedTargets(),pick,clearEvidenceFilter,filter:ids=>{evidenceAtoms=ids;onSelect(selectedTargets());},hit:(id,atom)=>{const hit={};${handlers};return hit;}})`,h);
  Object.assign(h,api);
  h.click=(m,a,shift=false)=>h.hit(m,{id:a}).onclick({shiftKey:shift});
  h.setChatSelection=runInNewContext(app.slice(app.indexOf('export function setChatSelection('),app.indexOf('export async function reloadReport(')).replace('export function','function')+';setChatSelection',h);
@@ -202,4 +202,26 @@ test('whole-molecule title and scheme captions forward Shift to selection',async
   runInNewContext(handler,{[name]:target,i:{molecule_id:'n'},pick:(...args)=>picks.push(args)});
   target.onclick({shiftKey:true});assert.deepEqual(picks.at(-1),['n',undefined,true]);
  }
+});
+
+
+test('clicking blank evidence space clears only the site filter and restores context',async()=>{
+ const h=await harness();
+ let click;
+ runInNewContext(app.slice(app.indexOf('$("annotationList").addEventListener("click"'),app.indexOf('const dataLoader =')), {
+  $:()=>({addEventListener:(type,handler)=>{click=handler;}}),
+  molecules:{clearEvidenceFilter:h.clearEvidenceFilter},
+ });
+ h.click('m','a1');h.filter(['a3']);
+ for(const event of [{shiftKey:true,target:{matches:()=>true}},{shiftKey:false,target:{matches:()=>false}}]) {
+  click(event);assert.deepEqual(h.getTargets(),[{molecule_id:'m',atom_ids:['a3']}]);
+ }
+ click({shiftKey:false,target:{matches:selector=>selector.includes('.inspector-page-viewport')}});
+ await h.flush();
+ assert.deepEqual(h.getTargets(),[{molecule_id:'m',atom_ids:['a1']}]);
+ const value=JSON.parse(h.contexts.at(-1).content[0].text.split('\n')[1]);
+ assert.deepEqual(value.molecular_targets,[{molecule_id:'m',atom_ids:['a1']}]);
+ const count=h.contexts.length;
+ click({shiftKey:false,target:{matches:()=>true}});await h.flush();
+ assert.equal(h.contexts.length,count);
 });

@@ -21,31 +21,36 @@
 }
 .molecule-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 4px 10px 0;
+  gap: 6px;
+  padding: 3px 10px 5px;
+  flex-shrink: 0;
 }
-.molecule-controls:empty {
-  display: none;
+.molecule-controls:empty { display: none; }
+.molecule-chooser {
+  position: relative;
+  font-size: 11px;
+  color: #57534e;
+  border: 1px solid #e7e5e1;
+  border-radius: 5px;
+  padding: 3px 6px;
+  background: white;
+}
+.molecule-chooser:focus-within {
+  outline: 2px solid var(--teal, #0f766e);
+  outline-offset: 2px;
 }
 .molecule-selector {
-  max-width: min(250px, 60%);
-  border: 0;
-  background: transparent;
-  font: inherit;
-  font-size: 12px;
-  color: #57534e;
-}
-.molecule-cycle {
-  background: white;
-  border: 1px solid #e7e5e1;
-  border-radius: 6px;
-  width: 27px;
-  height: 25px;
-  font-size: 19px;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
   cursor: pointer;
 }
+.molecule-dimensions { display: flex; gap: 3px; }
 .molecule-card {
   display: flex;
   flex-direction: column;
@@ -75,7 +80,11 @@
 }
 .compact .molecule-name {
   font-size: 12px;
-  padding: 3px 10px;
+  padding: 6px 10px 2px;
+  width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  flex-shrink: 0;
 }
 .compact .molecule-drawing {
   flex: 1;
@@ -285,12 +294,6 @@
   }
 }
 
-.molecule-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-}
 .molecule-dimension {
   font: inherit;
   font-size: 11px;
@@ -301,12 +304,9 @@
   padding: 3px 6px;
   cursor: pointer;
 }
-.molecule-stereo-note {
-  font-size: 10px;
-  color: var(--muted, #78716c);
-  text-align: center;
-  max-width: 340px;
-  padding: 0 8px 3px;
+.molecule-dimension[aria-pressed="true"] {
+  background: #eae9e6;
+  color: #44403c;
 }
 .molecule-3d {
   touch-action: none;
@@ -326,9 +326,6 @@
 .molecular-scene .molecule-name {
   font-size: calc(14px * var(--molecule-label-scale, 1));
 }
-.molecular-scene .molecule-stereo-note {
-  font-size: calc(11px * var(--molecule-label-scale, 1));
-}
 .molecular-scene .molecule-dimension {
   font-size: calc(11px * var(--molecule-label-scale, 1));
   padding: calc(3px * var(--molecule-label-scale, 1))
@@ -347,8 +344,7 @@
 .scheme-item-drawing { width:100%; }
 .scheme-item .molecule-card { width:100%; height:100%; }
 .scheme-item .molecule-card > .molecule-name,
-.scheme-item .molecule-title-row,
-.scheme-item .molecule-stereo-note { display:none; }
+.scheme-item .molecule-controls { display:none; }
 .scheme-item .molecule-drawing { width:100%; height:100%; }
 .scheme-item-content { border:0; background:transparent; padding:0; width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:#44403c; }
 button.scheme-item-content { cursor:pointer; }
@@ -396,11 +392,7 @@ button.scheme-item-content { cursor:pointer; }
 .molecule-site-chip:hover, .molecule-site-chip[aria-pressed="true"] { background: #eae9e6; }
 .molecule-site-chip:focus-visible { outline: 2px solid #0f766e; outline-offset: -2px; }
 
-/* Headings in both viewer layouts wrap naturally; atom choices follow the text. */
-.spectrum-view-active .molecule-information { margin-bottom: 10px; }
-.spectrum-view-active .molecule-information-header { display: block; }
-.spectrum-view-active .molecule-information-header h3 { display: inline; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
-.spectrum-view-active .molecule-site-chips { display: inline; }
-.spectrum-view-active .molecule-site-chips::before { content: " "; }
-.spectrum-view-active .molecule-site-chip { margin-right: 3px; vertical-align: baseline; }
-.spectrum-view-active .molecule-site-chip:last-child { margin-right: 0; }
+/* Spectrum site filters align with the cards and use the same vertical gap. */
+.spectrum-view-active .molecule-information { margin-bottom: 6px; }
+.spectrum-view-active .molecule-information-header { align-items: flex-start; }
+.spectrum-view-active .molecule-site-chips { display: flex; flex-wrap: wrap; }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {molecularEvidenceGroups,renderMolecularEvidenceIndex,renderMoleculeInformation,molecularEvidenceTargets,molecularSiteChoices} from '../plugins/specdeck-dev/web/molecules.mjs';
+import {molecularEvidenceGroups,renderMolecularEvidenceIndex,renderMoleculeInformation,molecularEvidenceTargets,molecularSiteChoices,spectrumSiteChoices} from '../plugins/specdeck-dev/web/molecules.mjs';
 const target=(atom,entity_id)=>({molecule_id:'m',atom_ids:[atom],...(entity_id?{entity_id}:{})});
 const observation=(id,dataset_id,targets,evidence=[])=>({id,title:'Finding '+id,text:'Full evidence',details:'Detailed methods',anchor:{dataset_id,kind:'point',coordinates:{x:[2]}},targets,evidence});
 function fixture(){return {
@@ -336,3 +336,69 @@ test('spectrum atom choices omit unrelated sites and redundant selectors without
   }
   delete globalThis.document;
  });
+
+
+test('split spectrum omits molecule headings and empty headers while retaining site controls',()=>{
+ globalThis.document=document;
+ try {
+  const session={molecules:{m:{label:'Molecule name',atoms:[{id:'a1',element:'C'},{id:'a2',element:'H',bonded_to:['a1']}]}},annotations:[]};
+  const before=structuredClone(session),clicked=[];
+  const whole=document.createElement('div');
+  renderMoleculeInformation(whole,session,[{molecule_id:'m'}],null,true);
+  assert.equal(whole.children.length,0);
+  const sites=[{molecule_id:'m',atom_ids:['a1']}];
+  const options={onSelect:(...args)=>clicked.push(args)};
+  const split=document.createElement('div'),components=document.createElement('div');
+  renderMoleculeInformation(split,session,sites,options,true);
+  renderMoleculeInformation(components,session,sites,options);
+  const header=split.children[0].children[0],fullHeader=components.children[0].children[0];
+  assert.equal(header.children.length,1);
+  assert.equal(header.children[0].className,'molecule-site-chips');
+  assert.deepEqual(header.children[0].children.map(c=>c.textContent),['C1','H1']);
+  header.children[0].children[1].onclick();assert.deepEqual(clicked,[[['a2'],'a2','m']]);
+  assert.equal(fullHeader.children[0].textContent,'Molecule name');
+  assert.deepEqual(session,before);
+ } finally {delete globalThis.document;}
+});
+
+
+test('spectrum filters compare observation identities, preserve separate proton evidence and leave Components unchanged',()=>{
+ globalThis.document=document;
+ try {
+  const site=target('a1'), session={molecules:{m:{label:'M',atoms:[
+   {id:'a1',element:'C'},{id:'a2',element:'H',bonded_to:['a1']},{id:'a3',element:'H',bonded_to:['a1']}
+  ]}},annotations:[
+   observation('cross-a','hsqc',[target('a1','carbon'),target('a2','ha')]),
+   observation('cross-b','hsqc',[target('a1','carbon'),target('a3','hb')]),
+   observation('other','ir',[target('a2')]),
+  ]};
+  const before=structuredClone(session), local=session.annotations.slice(0,2);
+  assert.deepEqual(spectrumSiteChoices(session,site,local).map(c=>c.label),['C1','H1a','H1b']);
+  // Same coordinates or title do not make distinct observations the same evidence.
+  assert.deepEqual(local[0].anchor,local[1].anchor);
+  const one=[local[0]];
+  assert.deepEqual(spectrumSiteChoices(session,site,one),[{label:'C1 / H1a',atomIds:['a1','a2']}]);
+  const empty=document.createElement('div');
+  renderMoleculeInformation(empty,session,[site],{annotations:one,onSelect(){}},true);
+  assert.equal(empty.children.length,0);
+  assert.deepEqual(spectrumSiteChoices(session,site,[]),[]);
+  const clicked=[],parent=document.createElement('div');
+  renderMoleculeInformation(parent,session,[site],{annotations:local,atomIds:['a2'],moleculeId:'m',onSelect:(...v)=>clicked.push(v)},true);
+  const buttons=parent.children[0].children[0].children[0].children;
+  assert.equal(buttons[1].attributes['aria-pressed'],'true');buttons[1].onclick();
+  assert.deepEqual(clicked,[[null,'a2','m']]);
+  const components=document.createElement('div');
+  renderMoleculeInformation(components,session,[site],{onSelect(){}});
+  assert.deepEqual(components.children[0].children[0].children[1].children.map(c=>c.textContent),['C1','H1a','H1b']);
+  assert.deepEqual(session,before);
+ } finally {delete globalThis.document;}
+});
+
+test('identical options merge their exact atom IDs when another distinct choice remains',()=>{
+ const session={molecules:{m:{atoms:[{id:'a1',element:'C'},{id:'a2',element:'H',bonded_to:['a1']},{id:'a3',element:'H',bonded_to:['a1']}]}},annotations:[
+  observation('shared','hsqc',[target('a1'),target('a2')]),observation('separate','hsqc',[target('a3')])
+ ]};
+ assert.deepEqual(spectrumSiteChoices(session,target('a1'),session.annotations),[
+  {label:'C1 / H1a',atomIds:['a1','a2']},{label:'H1b',atomIds:['a3']}
+ ]);
+});

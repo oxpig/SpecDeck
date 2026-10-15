@@ -124,6 +124,12 @@ async function showEvidence(annotation) {
   draw();
 }
 const inspector = createPagedPanel($("annotationList"));
+$("annotationList").addEventListener("click", event => {
+  // Only blank layout space clears a site filter; cards and controls own their clicks.
+  if (!event.shiftKey && event.target.matches(
+    "#annotationList, .inspector-page-viewport, .inspector-page-content, .molecule-information, .molecule-information-header, .molecule-site-chips, .molecular-evidence-tabs, .molecular-evidence-source-group",
+  )) molecules.clearEvidenceFilter();
+});
 const dataLoader = createDatasetLoader((...args) => transport.fetch(...args));
 const C = {
   agent: "#0f766e",
