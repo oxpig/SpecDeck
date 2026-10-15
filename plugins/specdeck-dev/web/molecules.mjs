@@ -155,12 +155,30 @@ export function molecularEvidenceTargets(session, targets, atomIds = null) {
   });
 }
 
+const atomIDOrder = (a, b) => a.localeCompare(b, "en", {numeric: true});
+function hydrogenParent(molecule, atom) {
+  const parents = molecule.atoms.filter(a => a.element !== "H" && atom.bonded_to?.includes(a.id));
+  return parents.length === 1 ? parents[0] : null;
+}
+function hydrogenChoiceLabel(molecule, atomIds) {
+  const atoms = atomIds.map(id => molecule.atoms.find(a => a.id === id));
+  const parent = hydrogenParent(molecule, atoms[0]);
+  const number = parent?.id.match(/^a(\d+)$/)?.[1];
+  if (!number || atoms.some(a => hydrogenParent(molecule, a)?.id !== parent.id))
+    return atoms.map(atomDisplayLabel).join("/");
+  const siblings = molecule.atoms.filter(a => a.element === "H" && hydrogenParent(molecule, a)?.id === parent.id)
+    .map(a => a.id).sort(atomIDOrder);
+  if (atomIds.length === siblings.length) return "H" + number;
+  // Suffixes follow stable atom IDs, not evidence order or stereochemistry.
+  return atomIds.map(id => "H" + number + String.fromCharCode(97 + siblings.indexOf(id))).join("/");
+}
+
 // Group only identical observation/entity links, never infer chemical equivalence.
 export function molecularSiteChoices(session, target) {
   const molecule = session.molecules[target.molecule_id];
   const ids = molecularEvidenceTargets(session, [target])[0].atom_ids;
   const choices = [], hydrogens = new Map();
-  for (const id of ids) {
+  for (const id of [...ids].sort(atomIDOrder)) {
     const atom = molecule.atoms.find(atom => atom.id === id);
     const choice = {atomIds: [id], label: atomDisplayLabel(atom)};
     if (atom.element === "H") {
@@ -168,16 +186,20 @@ export function molecularSiteChoices(session, target) {
         (annotation.targets || []).filter(t => t.molecule_id === target.molecule_id && t.atom_ids?.includes(id))
           .map(t => JSON.stringify([annotation.id, t.entity_id || null]))
       );
-      const key = JSON.stringify([...new Set(links)].sort());
+      const parent = hydrogenParent(molecule, atom);
+      const key = JSON.stringify([parent?.id || id, [...new Set(links)].sort()]);
       const shared = hydrogens.get(key);
       if (shared) {
         shared.atomIds.push(id);
-        shared.label = shared.atomIds.length + "H";
         continue;
       }
       hydrogens.set(key, choice);
     }
     choices.push(choice);
+  }
+  for (const choice of choices) {
+    if (molecule.atoms.find(a => a.id === choice.atomIds[0]).element === "H")
+      choice.label = hydrogenChoiceLabel(molecule, choice.atomIds);
   }
   return choices;
 }
@@ -205,7 +227,10 @@ export function renderMoleculeInformation(parent, session, targets, selection = 
         button.type = "button";
         button.setAttribute("data-site-atom", key);
         button.setAttribute("aria-label", "Show evidence for " + label);
-        button.title = (atomIds.length > 1 ? atomIds.map(id => atomDisplayLabel(molecule.atoms.find(atom => atom.id === id))).join(", ") + " · shared evidence. " : "") + "Click again to show all evidence.";
+        button.title = "Atom IDs: " + atomIds.join(", ")
+          + (atomIds.length > 1 ? " · shared evidence" : "")
+          + (molecule.atoms.find(a => a.id === atomIds[0]).element === "H" ? ". Display labels do not specify stereochemistry." : ".")
+          + " Click again to show all evidence.";
         button.setAttribute("aria-pressed", String(active));
         button.onclick = () => selection.onSelect(active ? null : atomIds, key);
         choices.append(button);

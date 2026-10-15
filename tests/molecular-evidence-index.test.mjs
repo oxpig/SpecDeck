@@ -163,7 +163,7 @@ function chipFixture() {
 
 test('hydrogens group only with identical observation and entity paths, without mutating evidence',()=>{
  const session=chipFixture(),before=structuredClone(session);
- assert.deepEqual(molecularSiteChoices(session,target('a1')), [{atomIds:['a1'],label:'C1'},{atomIds:['a2','a3','a4'],label:'3H'}]);
+ assert.deepEqual(molecularSiteChoices(session,target('a1')), [{atomIds:['a1'],label:'C1'},{atomIds:['a2','a3','a4'],label:'H1'}]);
  const filtered=molecularEvidenceTargets(session,[target('a1')],['a2','a3','a4']);
  const rows=molecularEvidenceGroups(session,filtered)[0].rows;
  assert.equal(rows.length,1);assert.strictEqual(rows[0].annotation,session.annotations[0]);assert.equal(rows[0].status,'Ambiguous assignment');
@@ -176,7 +176,7 @@ test('hydrogens group only with identical observation and entity paths, without 
  delete session.annotations[0].targets[2].entity_id;
  assert.equal(molecularSiteChoices(session,target('a1')).length,4);
  // Explicit hydrogen selection never expands to its siblings.
- assert.deepEqual(molecularSiteChoices(session,target('a2')),[{atomIds:['a2'],label:'H2'}]);
+ assert.deepEqual(molecularSiteChoices(session,target('a2')),[{atomIds:['a2'],label:'H1a'}]);
 });
 
 test('grouped chips have no All button and active chips toggle back to combined evidence',()=>{
@@ -190,16 +190,51 @@ test('grouped chips have no All button and active chips toggle back to combined 
   return header.children[1].children;
  };
  let chips=render(null);
- assert.deepEqual(chips.map(c=>c.textContent),['C1','3H']);
+ assert.deepEqual(chips.map(c=>c.textContent),['C1','H1']);
  assert.deepEqual(chips.map(c=>c.attributes['aria-pressed']),['false','false']);
  chips[1].onclick();
  assert.deepEqual(clicked.pop(),[['a2','a3','a4'],'a2,a3,a4']);
  chips=render(['a2','a3','a4']);
  assert.deepEqual(chips.map(c=>c.attributes['aria-pressed']),['false','true']);
- assert.match(chips[1].title,/H2, H3, H4 · shared evidence/);
+ assert.match(chips[1].title,/Atom IDs: a2, a3, a4 · shared evidence/);
  chips[1].onclick();assert.deepEqual(clicked.pop(),[null,'a2,a3,a4']);
  chips[0].onclick();assert.deepEqual(clicked.pop(),[['a1'],'a1']);
  chips=render(['a1']);chips[0].onclick();assert.deepEqual(clicked.pop(),[null,'a1']);
  assert.deepEqual(molecularEvidenceTargets(session,site,null)[0].atom_ids,['a1','a2','a3','a4']);
  delete globalThis.document;
+});
+
+
+test('parent hydrogen labels stay tied to atom IDs across partial grouping and reordered data',()=>{
+ const session=chipFixture();
+ session.annotations.push(observation('individual','h',[target('a2')]));
+ assert.deepEqual(molecularSiteChoices(session,target('a1')).map(c=>c.label),['C1','H1a','H1b/H1c']);
+ const before=molecularSiteChoices(session,target('a1'));
+ session.molecules.m.atoms.reverse();session.annotations.reverse();
+ for(const a of session.annotations) a.targets.reverse();
+ assert.deepEqual(molecularSiteChoices(session,target('a1')),before);
+ for(const [id,label] of [['a2','H1a'],['a3','H1b'],['a4','H1c']])
+  assert.deepEqual(molecularSiteChoices(session,target(id)),[{atomIds:[id],label}]);
+ session.annotations=[];
+ assert.deepEqual(molecularSiteChoices(session,target('a1')).map(c=>c.label),['C1','H1']);
+});
+
+test('single hydrogens and heteroatom attachments use the parent number; detached and bridging H retain IDs',()=>{
+ const session={annotations:[],molecules:{m:{atoms:[
+ {id:'a10',element:'N'},{id:'a2',element:'O'},
+ {id:'a11',element:'H',bonded_to:['a10']},{id:'a3',element:'H',bonded_to:['a2']},
+ {id:'a12',element:'H',bonded_to:['a10','a2']},{id:'a13',element:'H',bonded_to:[]}
+ ]}}};
+ assert.deepEqual(molecularSiteChoices(session,target('a11')),[{atomIds:['a11'],label:'H10'}]);
+ assert.deepEqual(molecularSiteChoices(session,target('a3')),[{atomIds:['a3'],label:'H2'}]);
+ assert.deepEqual(molecularSiteChoices(session,target('a12')),[{atomIds:['a12'],label:'H12'}]);
+ assert.deepEqual(molecularSiteChoices(session,target('a13')),[{atomIds:['a13'],label:'H13'}]);
+});
+
+test('hydrogen suffixes follow numeric ID order, not lexicographic order or observation order',()=>{
+ const session={annotations:[observation('one','h',[target('a9')])],molecules:{m:{atoms:[
+ {id:'a1',element:'C'},{id:'a10',element:'H',bonded_to:['a1']},{id:'a9',element:'H',bonded_to:['a1']}
+ ]}}};
+ assert.deepEqual(molecularSiteChoices(session,target('a1')).map(c=>c.label),['C1','H1a','H1b']);
+ assert.deepEqual(molecularSiteChoices(session,target('a10')),[{atomIds:['a10'],label:'H1b'}]);
 });
