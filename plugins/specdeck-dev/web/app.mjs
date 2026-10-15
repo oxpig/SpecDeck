@@ -1143,7 +1143,7 @@ function controls() {
     $(id).title = label;
   }
   canvas.setAttribute('aria-label',
-    'Spectrum: drag to zoom, shift-drag to pan, Ctrl-wheel to zoom; ' +
+    'Spectrum: click a diamond to select, Shift-click to add or remove; drag to zoom, Shift-drag to pan, Ctrl-wheel to zoom; ' +
     (wheelSignalFactor(state.view, {deltaY:-1,deltaX:0,deltaMode:0}, 1) !== null
       ? 'scroll vertically to scale signal, horizontally to pan' : 'scroll to pan'));
   $("commentModeButton").title = molecular
@@ -1284,6 +1284,7 @@ canvas.onpointerdown = (e) => {
     start: p,
     end: p,
     pan: e.shiftKey,
+    moved: false,
     window: structuredClone(win()),
   };
 };
@@ -1306,7 +1307,8 @@ canvas.onpointermove = (e) => {
   }
   if (state.drag) {
     state.drag.end = p;
-    if (state.drag.pan) {
+    state.drag.moved ||= Math.hypot(p.x - state.drag.start.x, p.y - state.drag.start.y) > 6;
+    if (state.drag.pan && state.drag.moved) {
       const r = rect(),
         f = fullWindow();
       for (const a of navigationAxes(state.view)) {
@@ -1374,13 +1376,26 @@ canvas.onpointerup = (e) => {
   if (!state.drag) return;
   const drag = state.drag;
   state.drag = null;
+  const p = pointer(e),
+    distance = Math.hypot(p.x - drag.start.x, p.y - drag.start.y);
   if (drag.pan) {
+    // Shift-click collects evidence; crossing the drag threshold stays a pan,
+    // even if the pointer returns to its starting position before release.
+    if (!drag.moved && distance <= 6) {
+      const found = state.visible ? hitRecord(p) : null;
+      if (found) {
+        clearSelection();
+        state.selected = found.id;
+        state.pending = state.comment ? found.anchor : null;
+        shareContext({collect: true});
+        if (state.comment) composer();
+        renderInspector();
+      }
+    }
     draw();
     return;
   }
-  const p = pointer(e),
-    distance = Math.hypot(p.x - drag.start.x, p.y - drag.start.y),
-    region = (state.comment && multiTrace() ? Math.abs(p.x-drag.start.x) : distance) > 6;
+  const region = (state.comment && multiTrace() ? Math.abs(p.x-drag.start.x) : distance) > 6;
   const coord = {
     x: region
       ? [unproject(drag.start.x, "x"), unproject(p.x, "x")].sort(
@@ -1555,14 +1570,14 @@ setInterval(async () => {
   }
 }, 2500);
 
-function shareContext({toggle = true} = {}) {
-  if (!state.session || !state.view || !transport.context) return;
+function shareContext({toggle = true, collect = state.comment} = {}) {
+  if (!state.session || !state.view) return;
   const comment = state.session.comments.find(r => r.id === state.selected);
   const selected = records().find(r => r.id === state.selected) || (comment && {...comment, author:'human'});
   const anchor = state.pending || selected?.anchor;
-  const targets = molecules.targets;
+  const targets = selected?.targets || molecules.targets;
   if (!anchor && !targets.length) {
-    if (!state.comment) {chatSelection.replace([]);transport.context(null);}
+    if (!collect) {chatSelection.replace([]);transport.context?.(null);}
     return;
   }
   const dataset = state.session.datasets.find(d => d.id === anchor?.dataset_id);
@@ -1581,9 +1596,9 @@ function shareContext({toggle = true} = {}) {
     molecular_targets: targets,
     selected_comment: selected?.author === 'human' ? {id:selected.id,text:selected.text,anchor:selected.anchor} : undefined,
   };
-  const included = chatSelection.select(value, {collect:state.comment, toggle});
+  const included = chatSelection.select(value, {collect, toggle});
   if (!included) {clearSelection();state.pending=null;}
-  transport.context(chatSelection.values());
+  transport.context?.(chatSelection.values());
 }
 function contextRegions() {
   const ids = new Set(state.loaded.map(d => d.id));
