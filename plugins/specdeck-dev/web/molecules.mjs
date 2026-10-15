@@ -379,17 +379,23 @@ export function selectMolecularAtom(targets, moleculeId, atomId, additive = fals
   return result;
 }
 
-// Drawings and coordinates come from the same RDKit operation. Atom IDs refer to
-// the persisted graph, never SVG path order or a browser-generated molecule graph.
-// Enlarge only when the existing centred drawing has room; never shrink it.
-export function compactMoleculeScale(bounds, viewBox, width, height) {
-  if (!(width > 0 && height > 0 && viewBox.width > 0 && viewBox.height > 0)) return 1;
-  const fit = Math.min(width / viewBox.width, height / viewBox.height);
-  const cx = viewBox.x + viewBox.width / 2, cy = viewBox.y + viewBox.height / 2;
-  // getBBox includes the atom hit circles; allow another two SVG units for strokes.
-  const rx = Math.max(Math.abs(bounds.x - cx), Math.abs(bounds.x + bounds.width - cx)) + 2;
-  const ry = Math.max(Math.abs(bounds.y - cy), Math.abs(bounds.y + bounds.height - cy)) + 2;
-  return Math.max(1, Math.min(1.1, (width / 2 - 8) / (fit * rx), (height / 2 - 8) / (fit * ry)));
+// Fit artwork and atom hit circles directly, independent of the renderer's canvas.
+export function compactMoleculeViewBox(bounds, width, height, bondLength = 45) {
+  if (!(width > 16 && height > 16 && bounds.width > 0 && bounds.height > 0)) return null;
+  // Eight display pixels of border; two source units cover strokes around getBBox.
+  // Cap typical bonds at 27 display pixels so small solvents stay proportionate.
+  const scale = Math.min((width - 16) / (bounds.width + 4), (height - 16) / (bounds.height + 4), 27 / bondLength);
+  const w = width / scale, h = height / scale;
+  return {x: bounds.x + bounds.width / 2 - w / 2, y: bounds.y + bounds.height / 2 - h / 2, width: w, height: h};
+}
+
+function drawingBondLength(molecule) {
+  const atoms = new Map(molecule.atoms.filter(a => a.visible !== false).map(a => [a.id, a]));
+  const lengths = molecule.bonds.flatMap(b => {
+    const [a, c] = b.atoms.map(id => atoms.get(id));
+    return a && c ? [Math.hypot(a.x - c.x, a.y - c.y)] : [];
+  }).filter(n => n > 0).sort((a, b) => a - b);
+  return lengths.length ? lengths[Math.floor(lengths.length / 2)] : 45;
 }
 
 export function createMoleculeViewer({
@@ -406,15 +412,13 @@ export function createMoleculeViewer({
   const compactArtwork = new WeakMap();
   let compactSVG;
   const fitCompact = () => {
-    const group = compactArtwork.get(compactSVG);
-    if (!group || !compactSVG.isConnected) return;
+    const drawing = compactArtwork.get(compactSVG);
+    if (!drawing || !compactSVG.isConnected) return;
     const style = getComputedStyle(compactSVG);
     const width = compactSVG.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     const height = compactSVG.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-    const vb = compactSVG.viewBox.baseVal;
-    const scale = compactMoleculeScale(group.getBBox(), vb, width, height);
-    const cx = vb.x + vb.width / 2, cy = vb.y + vb.height / 2;
-    group.setAttribute("transform", "translate(" + cx + " " + cy + ") scale(" + scale + ") translate(" + -cx + " " + -cy + ")");
+    const vb = compactMoleculeViewBox(drawing.group.getBBox(), width, height, drawing.bondLength);
+    if (vb) compactSVG.setAttribute("viewBox", [vb.x, vb.y, vb.width, vb.height].join(" "));
   };
   const compactResize = new ResizeObserver(fitCompact);
   const watchCompact = () => {
@@ -568,7 +572,7 @@ export function createMoleculeViewer({
       const group = svgElement("g", {class: "compact-molecule-artwork"});
       group.append(...svg.childNodes);
       svg.append(group);
-      compactArtwork.set(svg, group);
+      compactArtwork.set(svg, {group, bondLength: drawingBondLength(molecule)});
     }
     box.append(svg);
     if (small) box.append(header);
