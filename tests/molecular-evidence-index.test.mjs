@@ -238,3 +238,41 @@ test('hydrogen suffixes follow numeric ID order, not lexicographic order or obse
  assert.deepEqual(molecularSiteChoices(session,target('a1')).map(c=>c.label),['C1','H1a','H1b']);
  assert.deepEqual(molecularSiteChoices(session,target('a10')),[{atomIds:['a10'],label:'H1b'}]);
 });
+
+test('multi-atom selections retain clickable site tabs and restore combined evidence',()=>{
+ globalThis.document=document;
+ try {
+  const session=chipFixture();
+  session.molecules.m.atoms.push({id:'a10',element:'C'},{id:'a11',element:'H',bonded_to:['a10']});
+  const sites=[{molecule_id:'m',atom_ids:['a1','a10']}],clicked=[];
+  const render=atomIds=>{
+   const parent=document.createElement('div');
+   renderMoleculeInformation(parent,session,sites,{atomIds,moleculeId:'m',onSelect:(...args)=>clicked.push(args)});
+   const header=parent.children[0].children[0];
+   assert.equal(header.children[0].textContent,'M');
+   return header.children[1].children;
+  };
+  let chips=render(null);
+  assert.deepEqual(chips.map(c=>c.textContent),['C1','H1','C10','H10']);
+  assert.ok(chips.every(c=>c.tag==='button' && c.className==='molecule-site-chip'));
+  chips[3].onclick();assert.deepEqual(clicked.pop(),[['a11'],'a11','m']);
+  assert.deepEqual(molecularEvidenceTargets(session,sites,['a11'],'m'),[{molecule_id:'m',atom_ids:['a11']}]);
+  chips=render(['a11']);assert.equal(chips[3].attributes['aria-pressed'],'true');
+  chips[3].onclick();assert.deepEqual(clicked.pop(),[null,'a11','m']);
+  assert.deepEqual(molecularEvidenceTargets(session,sites,null,'m')[0].atom_ids,['a1','a10','a2','a3','a4','a11']);
+ } finally { delete globalThis.document; }
+});
+
+test('site tabs scope filtering and active state to the molecule when atom IDs repeat',()=>{
+ globalThis.document=document;
+ try {
+  const session=chipFixture();session.molecules.n=structuredClone(session.molecules.m);session.molecules.n.label='N';
+  const sites=[target('a1'),{molecule_id:'n',atom_ids:['a1']}],parent=document.createElement('div'),clicked=[];
+  renderMoleculeInformation(parent,session,sites,{atomIds:['a1'],moleculeId:'n',onSelect:(...args)=>clicked.push(args)});
+  const chips=parent.children.map(s=>s.children[0].children[1].children[0]);
+  assert.deepEqual(chips.map(c=>c.attributes['aria-pressed']),['false','true']);
+  chips[0].onclick();assert.deepEqual(clicked.pop(),[['a1'],'a1','m']);
+  assert.deepEqual(molecularEvidenceTargets(session,sites,['a1'],'n'),[{molecule_id:'n',atom_ids:['a1']}]);
+  assert.equal(molecularEvidenceTargets(session,sites,null,'n').length,2);
+ } finally { delete globalThis.document; }
+});

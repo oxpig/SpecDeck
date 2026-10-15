@@ -144,8 +144,8 @@ function atomDisplayLabel(atom) {
   return atom ? atom.element + atom.id.replace(/^a(?=\d+$)/, "") : "Atom";
 }
 
-export function molecularEvidenceTargets(session, targets, atomIds = null) {
-  return targets.map(target => {
+export function molecularEvidenceTargets(session, targets, atomIds = null, moleculeId = null) {
+  return targets.filter(target => !atomIds?.length || !moleculeId || target.molecule_id === moleculeId).map(target => {
     if (!target.atom_ids) return target;
     const attached = session.molecules[target.molecule_id].atoms.filter(atom =>
       atom.element === "H" && atom.bonded_to?.some(id => target.atom_ids.includes(id))
@@ -210,7 +210,7 @@ export function renderMoleculeInformation(parent, session, targets, selection = 
     const whole = !target.atom_ids && !target.group_id;
     const section = element("section", "molecule-information");
     const header = element("div", "molecule-information-header");
-    const site = selection && targets.length === 1 && target.atom_ids?.length === 1 && !target.group_id
+    const site = selection && target.atom_ids?.length && !target.group_id
       ? molecularEvidenceTargets(session, [target])[0].atom_ids : null;
     const name = molecule.label + (site ? "" : target.atom_ids ? " · " + target.atom_ids.map(id => atomDisplayLabel(molecule.atoms.find(atom => atom.id === id))).join(", ") : target.group_id ? " · " + (molecule.groups?.[target.group_id]?.label || target.group_id) : "");
     const heading = element("h3", "spectrum-compact-heading", name);
@@ -222,17 +222,18 @@ export function renderMoleculeInformation(parent, session, targets, selection = 
       choices.setAttribute("aria-label", "Evidence for selected atoms");
       for (const {atomIds, label} of molecularSiteChoices(session, target)) {
         const key = atomIds.join(",");
-        const active = selection.atomIds?.join(",") === key;
+        const active = (!selection.moleculeId || selection.moleculeId === target.molecule_id) && selection.atomIds?.join(",") === key;
         const button = element("button", "molecule-site-chip", label);
         button.type = "button";
         button.setAttribute("data-site-atom", key);
+        button.setAttribute("data-site-molecule", target.molecule_id);
         button.setAttribute("aria-label", "Show evidence for " + label);
         button.title = "Atom IDs: " + atomIds.join(", ")
           + (atomIds.length > 1 ? " · shared evidence" : "")
           + (molecule.atoms.find(a => a.id === atomIds[0]).element === "H" ? ". Display labels do not specify stereochemistry." : ".")
           + " Click again to show all evidence.";
         button.setAttribute("aria-pressed", String(active));
-        button.onclick = () => selection.onSelect(active ? null : atomIds, key);
+        button.onclick = () => selection.onSelect(active ? null : atomIds, key, target.molecule_id);
         choices.append(button);
       }
       header.append(choices);
@@ -303,6 +304,7 @@ export function createMoleculeViewer({
     current,
     targets = [],
     evidenceAtoms = null,
+    evidenceMoleculeId = null,
     rendered = "",
     stage,
     visible = true,
@@ -449,7 +451,7 @@ export function createMoleculeViewer({
   }
   // Evidence filtering does not change the molecular site used by the heading.
   function evidenceTargets() {
-    return molecularEvidenceTargets(session, targets, evidenceAtoms);
+    return molecularEvidenceTargets(session, targets, evidenceAtoms, evidenceMoleculeId);
   }
   function selectedTargets() {
     return evidenceAtoms ? evidenceTargets() : targets;
@@ -482,13 +484,15 @@ export function createMoleculeViewer({
     }
     renderMoleculeInformation(details, session, targets, linkedSelection ? null : {
       atomIds: evidenceAtoms,
-      onSelect(ids, key) {
+      moleculeId: evidenceMoleculeId,
+      onSelect(ids, key, moleculeId) {
         evidenceAtoms = ids;
+        evidenceMoleculeId = moleculeId;
         highlight();
         onSelect(selectedTargets());
         // The inspector is rebuilt by onSelect; keep keyboard focus on this chip.
         [...details.querySelectorAll(".molecule-site-chip")]
-          .find(button => button.getAttribute("data-site-atom") === key)?.focus();
+          .find(button => button.getAttribute("data-site-atom") === key && button.getAttribute("data-site-molecule") === moleculeId)?.focus();
       },
     });
     renderMolecularEvidenceIndex(details, session, evidenceTargets(), view.id, onEvidence);
