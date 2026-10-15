@@ -131,3 +131,35 @@ test('leaving a hovered card immediately restores the selected molecule without 
     assert.deepEqual(h.choices, ['b']);
   } finally {h.restore();}
 });
+
+test('caption handles only unmodified picker keys and isolates them from spectrum shortcuts', () => {
+  const h = harness();
+  const keyEvent = (key, modifiers = {}) => ({
+    key, ...modifiers, prevented: false, stopped: false,
+    preventDefault() {this.prevented = true;},
+    stopPropagation() {this.stopped = true;},
+  });
+  try {
+    for (const modifier of ['ctrlKey', 'metaKey', 'altKey', 'shiftKey']) {
+      const e = keyEvent('ArrowDown', {[modifier]: true});
+      h.button.onkeydown(e);
+      assert.equal(!!h.menu.open, false);
+      assert.equal(e.prevented, false);
+      assert.equal(e.stopped, false);
+    }
+    const closedEscape = keyEvent('Escape');
+    h.button.onkeydown(closedEscape);
+    assert.equal(closedEscape.stopped, false);
+    const down = keyEvent('ArrowDown');
+    h.button.onkeydown(down);
+    assert.equal(h.menu.open, true);
+    assert.equal(down.prevented, true);
+    assert.equal(down.stopped, true);
+    const escape = keyEvent('Escape');
+    h.button.onkeydown(escape);
+    assert.equal(h.menu.open, false);
+    assert.equal(escape.prevented, true);
+    assert.equal(escape.stopped, true);
+    assert.equal(h.panel.inert, false);
+  } finally {h.restore();}
+});

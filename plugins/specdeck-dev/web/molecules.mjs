@@ -20,6 +20,11 @@ const svgElement = (tag, attrs) => {
     node.setAttribute(key, value);
   return node;
 };
+const COMPACT_BORDER = 8;
+const ARTWORK_STROKE_MARGIN = 2;
+const MAX_COMPACT_BOND_LENGTH = 27;
+const DEFAULT_DRAWING_BOND_LENGTH = 45;
+
 let moleculeChooserSequence = 0;
 export function createMoleculeChooser(molecules, ids, current, onSelect, onPreview, button) {
   button.type = "button";
@@ -71,12 +76,14 @@ export function createMoleculeChooser(molecules, ids, current, onSelect, onPrevi
   };
   button.onclick = event => {event.preventDefault(); open();};
   button.onkeydown = event => {
-    if (event.key === "Escape") {event.preventDefault(); close();}
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      if (!menu.matches(":popover-open")) open();
-      else focusCurrent();
-    }
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const expanded = menu.matches(":popover-open");
+    if (event.key !== "ArrowDown" && !(event.key === "Escape" && expanded)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === "Escape") close();
+    else if (expanded) focusCurrent();
+    else open();
   };
   menu.addEventListener("beforetoggle", event => {
     if (event.newState === "closed") {
@@ -380,11 +387,16 @@ export function selectMolecularAtom(targets, moleculeId, atomId, additive = fals
 }
 
 // Fit artwork and atom hit circles directly, independent of the renderer's canvas.
-export function compactMoleculeViewBox(bounds, width, height, bondLength = 45) {
-  if (!(width > 16 && height > 16 && bounds.width > 0 && bounds.height > 0)) return null;
-  // Eight display pixels of border; two source units cover strokes around getBBox.
-  // Cap typical bonds at 27 display pixels so small solvents stay proportionate.
-  const scale = Math.min((width - 16) / (bounds.width + 4), (height - 16) / (bounds.height + 4), 27 / bondLength);
+export function compactMoleculeViewBox(bounds, width, height, bondLength = DEFAULT_DRAWING_BOND_LENGTH) {
+  const availableWidth = width - 2 * COMPACT_BORDER;
+  const availableHeight = height - 2 * COMPACT_BORDER;
+  if (!(availableWidth > 0 && availableHeight > 0 && bounds.width > 0 && bounds.height > 0)) return null;
+  // Include strokes around getBBox; cap bond size so small solvents stay proportionate.
+  const scale = Math.min(
+    availableWidth / (bounds.width + 2 * ARTWORK_STROKE_MARGIN),
+    availableHeight / (bounds.height + 2 * ARTWORK_STROKE_MARGIN),
+    MAX_COMPACT_BOND_LENGTH / bondLength,
+  );
   const w = width / scale, h = height / scale;
   return {x: bounds.x + bounds.width / 2 - w / 2, y: bounds.y + bounds.height / 2 - h / 2, width: w, height: h};
 }
@@ -395,7 +407,7 @@ function drawingBondLength(molecule) {
     const [a, c] = b.atoms.map(id => atoms.get(id));
     return a && c ? [Math.hypot(a.x - c.x, a.y - c.y)] : [];
   }).filter(n => n > 0).sort((a, b) => a - b);
-  return lengths.length ? lengths[Math.floor(lengths.length / 2)] : 45;
+  return lengths.length ? lengths[Math.floor(lengths.length / 2)] : DEFAULT_DRAWING_BOND_LENGTH;
 }
 
 export function createMoleculeViewer({
@@ -407,7 +419,7 @@ export function createMoleculeViewer({
   commentActions,
 }) {
   const representations = new Map();
-  let conformers = [];
+  const conformers = new Set();
   const cardDrawings = new WeakMap();
   const compactArtwork = new WeakMap();
   let compactSVG;
@@ -466,7 +478,7 @@ export function createMoleculeViewer({
         original ??= {title: molecule.label, body: [...box.children].filter(child => child !== header)};
         if (previewDrawing) {
           previewDrawing.destroy();
-          conformers = conformers.filter(item => item !== previewDrawing);
+          conformers.delete(previewDrawing);
           previewDrawing = null;
         }
         let content = original;
@@ -518,7 +530,7 @@ export function createMoleculeViewer({
         },
         onRender: () => highlight(),
       });
-      conformers.push(drawing);
+      conformers.add(drawing);
       cardDrawings.set(box, drawing);
       box.append(drawing.element);
       if (small) box.append(header);
@@ -699,7 +711,7 @@ export function createMoleculeViewer({
     rendered = signature;
     compact.querySelector(".molecule-chooser-menu:popover-open")?.hidePopover();
     for (const c of conformers) c.destroy();
-    conformers = [];
+    conformers.clear();
     compactResize.disconnect();
     compactSVG = null;
     compact.replaceChildren();
