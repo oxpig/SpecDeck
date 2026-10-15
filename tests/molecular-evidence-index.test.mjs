@@ -13,7 +13,7 @@ function fixture(){return {
  observation('other','h',[target('H9')]),
  ],
 };}
-const document={createElement(tag){return {tag,children:[],attributes:{},append(...children){this.children.push(...children);},setAttribute(k,v){this.attributes[k]=v;},focus(){this.focused=true;}};}};
+const document={createElement(tag){return {tag,children:[],style:{},attributes:{},append(...children){this.children.push(...children);},setAttribute(k,v){this.attributes[k]=v;},focus(){this.focused=true;}};}};
 
 test('source groups retain each exact observation, direct links and ambiguous entity paths',()=>{
  const session=fixture(),before=structuredClone(session);
@@ -354,3 +354,14 @@ test('diamond entity disclosure counts and opens only observations in displayed 
  assert.deepEqual(clicked.map(a=>a.id),['resonance','other']);
  assert.strictEqual(clicked[0],session.annotations[1]);
 });
+
+ test('evidence cards use the same classification colour as their diamond',()=>{
+  globalThis.document=document;
+  for(const [classification,color] of [['analyte','#0f766e'],['non-analyte','#dc2626'],[undefined,'#72777b']]) {
+   const session=fixture();session.annotations[2].classification=classification;
+   const parent=document.createElement('div');
+   renderMolecularEvidenceIndex(parent,session,[target('C1')],null,()=>{});
+   assert.equal(parent.children[1].children[0].style.color,color);
+  }
+  delete globalThis.document;
+ });

@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
 import {createChatSelection} from '../plugins/specdeck-dev/web/chat-selection.mjs';
 import {createNativeTransport} from '../plugins/specdeck-dev/web/native-transport.mjs';
-import {normalize} from '../plugins/specdeck-dev/web/geometry.mjs';
+import {normalize, hitAnnotation} from '../plugins/specdeck-dev/web/geometry.mjs';
 
 // Exercise the actual canvas handlers and context publisher with deterministic
 // hit targets. Canvas drawing/DOM layout are covered by the browser smoke test.
@@ -29,6 +29,8 @@ async function harness({native = true, comment = false} = {}) {
     pointer:e=>({x:e.clientX,y:e.clientY}),structuredClone,normalize,
     rect:()=>({left:0,top:0,width:100,height:100}),fullWindow:()=>({x:[0,100],y:[0,100]}),win:()=>window,
     navigationAxes:()=>['x','y'],cfg:()=>({direction:'ascending',scale:'linear'}),
+    focusAnchor:anchor=>{h.focused=anchor;},markerFor:anchor=>({x:anchor.coordinates.x[0],y:50}),
+    hitAnnotation,
     hitRecord:p=>annotations.find((_,i)=>Math.hypot(p.x-(20+i*40),p.y-50)<=7),
     clearSelection(){state.selected=null;},setHover(){},draw(){},composer(){},
     renderInspector(){h.inspected=state.selected;},
@@ -43,6 +45,7 @@ async function harness({native = true, comment = false} = {}) {
   h.move=(x,y)=>canvas.onpointermove(event(x,y));
   h.up=(x,y)=>canvas.onpointerup(event(x,y));
   h.click=(x,y=50,shift=false)=>{h.down(x,y,shift);h.up(x,y);};
+  h.doubleClick=(x,y=50,shift=false)=>{h.click(x,y,shift);h.click(x,y,shift);canvas.ondblclick(event(x,y,shift));};
   h.ids=()=>chatSelection.values().map(v=>v.selected_annotation_id);
   h.flush=()=>new Promise(resolve=>setImmediate(resolve));
   return h;
@@ -104,3 +107,22 @@ test('browser-only selection works, and pencil collection still toggles existing
   assert.deepEqual(pencil.ids(),['a','b']);pencil.click(60,50,true);
   assert.deepEqual(pencil.ids(),['a']);assert.equal(pencil.state.pending,null);
 });
+
+ test('double-click focuses the exact diamond and leaves it selected and attached',async()=>{
+  for (const comment of [false,true]) {
+   const h=await harness({comment}); h.doubleClick(20);
+   assert.strictEqual(h.focused,h.annotations[0].anchor);
+   assert.equal(h.state.selected,'a');assert.equal(h.inspected,'a');assert.deepEqual(h.ids(),['a']);
+   await h.flush();assert.equal(h.contexts.at(-1).content.length,1);
+  }
+ });
+ test('double-click blank space, hidden markers, or Shift gestures do not focus',async()=>{
+  for (const mode of ['blank','hidden','shift','editing','integral']) {
+   const h=await harness();
+   if(mode==='hidden')h.state.visible=false;
+   if(mode==='editing')h.state.editing='draft';
+   if(mode==='integral')h.annotations[0].integral={};
+   h.doubleClick(mode==='blank'?95:20,50,mode==='shift');
+   assert.equal(h.focused,undefined,mode);
+  }
+ });

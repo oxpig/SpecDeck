@@ -446,6 +446,7 @@ function renderInspector() {
       ),
       header = el("header", "spectrum-compact-header"),
       actions = el("div", "human-comment-actions");
+    if (!human) detail.style.setProperty("--annotation-color", annotationAppearance(selected.classification).color);
     header.append(
       el(
         "span",
@@ -1145,7 +1146,7 @@ function controls() {
     $(id).title = label;
   }
   canvas.setAttribute('aria-label',
-    'Spectrum: click a diamond to select, Shift-click to add or remove; drag to zoom, Shift-drag to pan, Ctrl-wheel to zoom; ' +
+    'Spectrum: click a diamond to select, double-click to focus, Shift-click to add or remove; drag to zoom, Shift-drag to pan, Ctrl-wheel to zoom; ' +
     (wheelSignalFactor(state.view, {deltaY:-1,deltaX:0,deltaMode:0}, 1) !== null
       ? 'scroll vertically to scale signal, horizontally to pan' : 'scroll to pan'));
   $("commentModeButton").title = molecular
@@ -1463,6 +1464,19 @@ canvas.onpointerup = (e) => {
     shareContext();
   }
   draw();
+};
+canvas.ondblclick = (e) => {
+  if (!state.loaded.length || state.editing || !state.visible || e.shiftKey || e.button !== 0) return;
+  const found = hitAnnotation(records(), pointer(e), markerFor, 7);
+  if (!found) return;
+  clearSelection();
+  state.selected = found.id;
+  state.pending = state.comment ? found.anchor : null;
+  shareContext({toggle: false});
+  if (state.comment) composer();
+  $("annotationTooltip").hidden = true;
+  renderInspector();
+  focusAnchor(found.anchor);
 };
 canvas.addEventListener(
   "wheel",

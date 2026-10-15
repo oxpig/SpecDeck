@@ -380,7 +380,7 @@ button.scheme-item-content { cursor:pointer; }
 .evidence-row-coordinates { grid-column: 1 / -1; grid-row: 2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .evidence-row-title { grid-column: 1; grid-row: 1; color: #44403c; font-weight: 600; overflow-wrap: anywhere; }
 .evidence-row-status { grid-column: 1 / -1; grid-row: 3; color: #57534e; }
-.evidence-row-arrow { grid-column: 2; grid-row: 1; }
+.evidence-row-arrow { grid-column: 2; grid-row: 1; color: #78716c; }
 
 .evidence-index-panel .molecule-selection { margin: 6px 0 8px; }
 

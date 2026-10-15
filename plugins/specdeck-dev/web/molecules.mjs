@@ -1,6 +1,6 @@
 import {createSchemeScene} from './scheme-view.mjs';
 import {schemeMoleculeIDs} from './scheme-model.mjs';
-import { format } from './geometry.mjs';
+import { format, annotationAppearance } from './geometry.mjs';
 import { annotationsForView, evidenceView, viewTitle } from "./view-group-model.mjs";
 import { createConformerDrawing } from "./conformer.mjs";
 import {
@@ -125,6 +125,7 @@ export function renderMolecularEvidenceIndex(parent, session, targets, currentVi
         return label + values.map(format).join("–") + (config?.unit ? " " + config.unit : "");
       }).join(" · ");
       const button = element("button", "molecular-evidence-row");
+      button.style.color = annotationAppearance(annotation.classification).color;
       button.type = "button";
       button.title = ["Show in spectrum", pathText(row)].filter(Boolean).join(" · ");
       button.append(element("span", "evidence-row-coordinates", coords), element("span", "evidence-row-title", annotation.title));
