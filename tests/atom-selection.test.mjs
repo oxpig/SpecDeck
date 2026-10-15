@@ -194,7 +194,7 @@ test('Shift molecular selection preserves diamonds and restores explicit molecul
 test('whole-molecule title and scheme captions forward Shift to selection',async()=>{
  const picks=[];
  const title={};
- runInNewContext(source.slice(source.indexOf('    title.onclick ='),source.indexOf('    const representation =')), {title,id:'m',pick:(...args)=>picks.push(args)});
+ runInNewContext(source.slice(source.indexOf('    if (!small) title.onclick ='),source.indexOf('    const representation =')), {title,small:false,id:'m',pick:(...args)=>picks.push(args)});
  title.onclick({shiftKey:true});assert.deepEqual(picks,[['m',undefined,true]]);
  const scheme=await fs.readFile(new URL('../plugins/specdeck-dev/web/scheme-view.mjs',import.meta.url),'utf8');
  for (const name of ['body','caption']) {

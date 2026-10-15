@@ -21,15 +21,10 @@ const svgElement = (tag, attrs) => {
   return node;
 };
 let moleculeChooserSequence = 0;
-export function createMoleculeChooser(molecules, ids, current, onSelect, onPreview = () => {}) {
-  const button = element("button", "molecule-chooser");
+export function createMoleculeChooser(molecules, ids, current, onSelect, onPreview, button) {
   button.type = "button";
-  button.title = "Choose molecule";
   button.setAttribute("aria-label", "Choose molecule");
   button.setAttribute("aria-expanded", "false");
-  const icon = svgElement("svg", {viewBox: "0 0 16 16", width: 14, height: 14, "aria-hidden": "true"});
-  icon.append(svgElement("path", {d: "M4 6 L8 10 L12 6", fill: "none", stroke: "currentColor", "stroke-width": 1.5, "stroke-linecap": "round", "stroke-linejoin": "round"}));
-  button.append(icon);
   const menu = element("nav", "view-group-menu molecule-chooser-menu");
   menu.id = "molecule-chooser-" + ++moleculeChooserSequence;
   menu.setAttribute("popover", "auto");
@@ -37,7 +32,10 @@ export function createMoleculeChooser(molecules, ids, current, onSelect, onPrevi
   button.setAttribute("aria-controls", menu.id);
   button.setAttribute("popovertarget", menu.id);
   const rows = ids.map(id => {
-    const row = element("button", "group-menu-choice", molecules[id].label);
+    const row = element("button", "molecular-evidence-row molecule-choice");
+    const arrow = element("span", "evidence-row-arrow", "↗");
+    arrow.setAttribute("aria-hidden", "true");
+    row.append(element("span", "evidence-row-title", molecules[id].label), arrow);
     row.type = "button";
     if (id === current) row.setAttribute("aria-current", "true");
     row.onpointerenter = event => {if (event.pointerType === "mouse") onPreview(id);};
@@ -46,7 +44,8 @@ export function createMoleculeChooser(molecules, ids, current, onSelect, onPrevi
     menu.append(row);
     return row;
   });
-  let hoverOpened = false;
+  const panel = document.getElementById("annotationList");
+  let previousInert;
   const withinNavigation = target => button.contains(target) || menu.contains(target);
   const close = () => {
     const restoreFocus = menu.contains(document.activeElement);
@@ -54,43 +53,36 @@ export function createMoleculeChooser(molecules, ids, current, onSelect, onPrevi
     if (restoreFocus) button.focus({preventScroll: true});
   };
   const position = () => {
-    const r = button.getBoundingClientRect();
-    const below = window.innerHeight - r.bottom - 8, above = r.top - 8;
-    const upwards = below < 200 && above > below;
-    menu.style.maxHeight = Math.max(0, Math.min(320, upwards ? above : below)) + "px";
-    menu.style.left = Math.max(7, Math.min(r.left, window.innerWidth - menu.offsetWidth - 7)) + "px";
-    menu.style.top = (upwards ? r.top - menu.offsetHeight : r.bottom) + "px";
+    const r = panel.getBoundingClientRect();
+    Object.assign(menu.style, {left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px"});
   };
+  const resize = new ResizeObserver(position);
   const focusCurrent = () => rows[ids.indexOf(current)]?.focus({preventScroll: true});
-  const open = (hover = false) => {
-    if (menu.matches(":popover-open")) {
-      if (hover) return;
-      if (hoverOpened) {hoverOpened = false; focusCurrent(); return;}
-      close();
-      return;
-    }
-    hoverOpened = hover;
+  const open = () => {
+    if (menu.matches(":popover-open")) {close(); return;}
+    previousInert = panel.inert;
+    panel.inert = true;
     menu.showPopover();
     position();
-    if (!hover) focusCurrent();
+    resize.observe(panel);
+    focusCurrent();
     rows[ids.indexOf(current)]?.scrollIntoView({block: "nearest"});
   };
-  // Match grouped-view navigation: hover opens, adjacent surfaces need no delay.
-  button.addEventListener("pointerenter", event => {if (event.pointerType === "mouse") open(true);});
   button.onclick = event => {event.preventDefault(); open();};
   button.onkeydown = event => {
     if (event.key === "Escape") {event.preventDefault(); close();}
     if (event.key === "ArrowDown") {
       event.preventDefault();
       if (!menu.matches(":popover-open")) open();
-      else {hoverOpened = false; focusCurrent();}
+      else focusCurrent();
     }
   };
-  for (const surface of [button, menu]) surface.addEventListener("pointerleave", event => {
-    if (event.pointerType === "mouse" && !withinNavigation(event.relatedTarget)) close();
-  });
   menu.addEventListener("beforetoggle", event => {
-    if (event.newState === "closed") {hoverOpened = false; onPreview(current);}
+    if (event.newState === "closed") {
+      resize.disconnect();
+      panel.inert = previousInert;
+      onPreview(current);
+    }
   });
   menu.addEventListener("toggle", () => button.setAttribute("aria-expanded", String(menu.matches(":popover-open"))));
   menu.addEventListener("click", event => event.stopPropagation());
@@ -107,7 +99,7 @@ export function createMoleculeChooser(molecules, ids, current, onSelect, onPrevi
   for (const surface of [button, menu]) surface.addEventListener("focusout", event => {
     if (event.relatedTarget && !withinNavigation(event.relatedTarget)) menu.hidePopover();
   });
-  return [button, menu];
+  return menu;
 }
 
 export const isMolecularView = (view) =>
@@ -414,8 +406,8 @@ export function createMoleculeViewer({
     const molecule = session.molecules[id];
     const box = element("section", "molecule-card" + (small ? " compact" : ""));
     box.dataset.moleculeId = id;
-    const title = element("button", "molecule-name", molecule.label);
-    title.onclick = event => pick(id, undefined, event.shiftKey);
+    const title = element(small && choices.length < 2 ? "span" : "button", "molecule-name", molecule.label);
+    if (!small) title.onclick = event => pick(id, undefined, event.shiftKey);
     const representation =
       representations.get(occurrence?.id ?? id) ?? occurrence?.representation ?? view.representation ?? "2d";
     const header = small ? element("div", "molecule-header") : box;
@@ -427,7 +419,7 @@ export function createMoleculeViewer({
       const preview = next => {
         if (next === shown || !box.isConnected) return;
         // Retain the original drawing, including its 3D orientation, until a choice is made.
-        original ??= {title: header.querySelector(".molecule-name"), body: [...box.children].filter(child => child !== header)};
+        original ??= {title: molecule.label, body: [...box.children].filter(child => child !== header)};
         if (previewDrawing) {
           previewDrawing.destroy();
           conformers = conformers.filter(item => item !== previewDrawing);
@@ -437,11 +429,11 @@ export function createMoleculeViewer({
         if (next !== id) {
           const replacement = card(next, true);
           previewDrawing = cardDrawings.get(replacement);
-          content = {title: replacement.querySelector(".molecule-name"), body: [...replacement.children].filter(child => !child.classList.contains("molecule-header"))};
+          content = {title: session.molecules[next].label, body: [...replacement.children].filter(child => !child.classList.contains("molecule-header"))};
         }
-        header.querySelector(".molecule-name").replaceWith(content.title);
+        title.textContent = content.title;
         for (const child of [...box.children]) if (child !== header) child.remove();
-        box.append(...content.body);
+        header.before(...content.body);
         box.dataset.moleculeId = next;
         shown = next;
         highlight();
@@ -449,9 +441,9 @@ export function createMoleculeViewer({
       const chooser = createMoleculeChooser(session.molecules, choices, id, next => {
         current = next;
         render();
-        compact.querySelector(".molecule-chooser")?.focus({preventScroll: true});
-      }, preview);
-      header.prepend(...chooser);
+        compact.querySelector("button.molecule-name")?.focus({preventScroll: true});
+      }, preview, title);
+      header.append(chooser);
     }
     if (molecule.geometry) {
       const modes = element("div", "molecule-dimensions");
@@ -484,6 +476,7 @@ export function createMoleculeViewer({
       conformers.push(drawing);
       cardDrawings.set(box, drawing);
       box.append(drawing.element);
+      if (small) box.append(header);
       return box;
     }
     const graphic = new DOMParser().parseFromString(
@@ -531,6 +524,7 @@ export function createMoleculeViewer({
     }
     svg.append(layer);
     box.append(svg);
+    if (small) box.append(header);
     return box;
   }
   function highlight() {
@@ -652,6 +646,7 @@ export function createMoleculeViewer({
       return;
     }
     rendered = signature;
+    compact.querySelector(".molecule-chooser-menu:popover-open")?.hidePopover();
     for (const c of conformers) c.destroy();
     conformers = [];
     compact.replaceChildren();
