@@ -729,7 +729,13 @@ export function createMoleculeViewer({
         scene.classList.add("molecule-collection");
         for (const id of view.molecule_ids) scene.append(card(id));
         stage = createMoleculeStage(overview, scene, (w, h) => {
-          const size = collectionLayout(view.molecule_ids.length, w, h);
+          // Measure at natural text size; camera enlargement can only shrink labels.
+          scene.style.setProperty("--molecule-label-scale", 1);
+          // Caption height may grow, but every drawing retains the same fixed viewport.
+          const rowHeight = Math.max(250, ...[...scene.querySelectorAll('.molecule-name')]
+            .map(name => 220 + name.offsetHeight));
+          const size = collectionLayout(view.molecule_ids.length, w, h, rowHeight);
+          scene.style.gridAutoRows = rowHeight + 'px';
           scene.style.gridTemplateColumns = `repeat(${size.columns},360px)`;
           return size;
         });

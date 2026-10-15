@@ -40,3 +40,14 @@ test('scheme camera caps enlargement while still fitting every scene edge',()=>{
   assert.ok(c.x+w*c.scale<=900&&c.y+h*c.scale<=650);
  }
 });
+
+test('wrapped captions contribute to collection bounds without changing drawing width', () => {
+  for (const rowHeight of [250, 290, 400]) {
+    const layout = collectionLayout(7, 500, 700, rowHeight);
+    const rows = Math.ceil(7 / layout.columns);
+    assert.equal(layout.height, rows * rowHeight + (rows - 1) * 16);
+    assert.equal(layout.width, layout.columns * 360 + (layout.columns - 1) * 16);
+    const camera = fittedCamera(560, 760, layout.width, layout.height);
+    assert.ok(camera.y + layout.height * camera.scale <= 760);
+  }
+});

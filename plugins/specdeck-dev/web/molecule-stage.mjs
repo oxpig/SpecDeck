@@ -1,10 +1,10 @@
 // Layout is independent of chemical identity: fit the complete authored scene.
-export function collectionLayout(count, width, height) {
+export function collectionLayout(count, width, height, rowHeight = 250) {
   let best;
   for (let columns = 1; columns <= count; columns++) {
     const rows = Math.ceil(count / columns);
     const w = columns * 360 + (columns - 1) * 16;
-    const h = rows * 250 + (rows - 1) * 16;
+    const h = rows * rowHeight + (rows - 1) * 16;
     const scale = Math.min(width / w, height / h);
     if (!best || scale > best.scale)
       best = { columns, width: w, height: h, scale };

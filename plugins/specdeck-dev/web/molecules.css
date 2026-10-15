@@ -175,6 +175,33 @@
   grid-auto-rows: 250px;
   gap: 16px;
 }
+.molecule-collection > .molecule-card {
+  position: relative;
+  display: grid;
+  grid-template-rows: 220px auto;
+  align-content: start;
+  width: 360px;
+}
+.molecule-collection .molecule-drawing {
+  grid-area: 1 / 1;
+  height: 220px;
+  min-height: 0;
+}
+.molecule-collection .molecule-name {
+  grid-area: 2 / 1;
+  align-self: start;
+  box-sizing: border-box;
+  width: 100%;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.molecule-collection .molecule-controls {
+  position: absolute;
+  top: 6px;
+  right: 7px;
+  z-index: 1;
+  padding: 0;
+}
 .molecule-selection {
   font-size: 12px;
   color: #78716c;
