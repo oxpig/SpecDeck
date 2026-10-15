@@ -39,6 +39,7 @@ export function createMoleculeChooser(molecules, ids, current, onSelect, onPrevi
     row.type = "button";
     if (id === current) row.setAttribute("aria-current", "true");
     row.onpointerenter = event => {if (event.pointerType === "mouse") onPreview(id);};
+    row.onpointerleave = event => {if (event.pointerType === "mouse") onPreview(current);};
     row.onfocus = () => onPreview(id);
     row.onclick = () => {menu.hidePopover(); onSelect(id);};
     menu.append(row);
@@ -380,6 +381,17 @@ export function selectMolecularAtom(targets, moleculeId, atomId, additive = fals
 
 // Drawings and coordinates come from the same RDKit operation. Atom IDs refer to
 // the persisted graph, never SVG path order or a browser-generated molecule graph.
+// Enlarge only when the existing centred drawing has room; never shrink it.
+export function compactMoleculeScale(bounds, viewBox, width, height) {
+  if (!(width > 0 && height > 0 && viewBox.width > 0 && viewBox.height > 0)) return 1;
+  const fit = Math.min(width / viewBox.width, height / viewBox.height);
+  const cx = viewBox.x + viewBox.width / 2, cy = viewBox.y + viewBox.height / 2;
+  // getBBox includes the atom hit circles; allow another two SVG units for strokes.
+  const rx = Math.max(Math.abs(bounds.x - cx), Math.abs(bounds.x + bounds.width - cx)) + 2;
+  const ry = Math.max(Math.abs(bounds.y - cy), Math.abs(bounds.y + bounds.height - cy)) + 2;
+  return Math.max(1, Math.min(1.1, (width / 2 - 8) / (fit * rx), (height / 2 - 8) / (fit * ry)));
+}
+
 export function createMoleculeViewer({
   compact,
   overview,
@@ -391,6 +403,28 @@ export function createMoleculeViewer({
   const representations = new Map();
   let conformers = [];
   const cardDrawings = new WeakMap();
+  const compactArtwork = new WeakMap();
+  let compactSVG;
+  const fitCompact = () => {
+    const group = compactArtwork.get(compactSVG);
+    if (!group || !compactSVG.isConnected) return;
+    const style = getComputedStyle(compactSVG);
+    const width = compactSVG.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const height = compactSVG.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    const vb = compactSVG.viewBox.baseVal;
+    const scale = compactMoleculeScale(group.getBBox(), vb, width, height);
+    const cx = vb.x + vb.width / 2, cy = vb.y + vb.height / 2;
+    group.setAttribute("transform", "translate(" + cx + " " + cy + ") scale(" + scale + ") translate(" + -cx + " " + -cy + ")");
+  };
+  const compactResize = new ResizeObserver(fitCompact);
+  const watchCompact = () => {
+    compactResize.disconnect();
+    compactSVG = compact.querySelector("svg.molecule-drawing");
+    if (compactArtwork.has(compactSVG)) {
+      compactResize.observe(compactSVG);
+      fitCompact();
+    }
+  };
   let session,
     view,
     current,
@@ -415,6 +449,12 @@ export function createMoleculeViewer({
     if (small) box.append(header);
     const controls = element("div", "molecule-controls");
     if (small && choices.length > 1) {
+      // Overlapping hidden captions reserve the tallest wrapped label at this width.
+      // This keeps both previews and committed choices in the same drawing viewport.
+      const captionSize = element("div", "molecule-caption-size");
+      captionSize.setAttribute("aria-hidden", "true");
+      for (const choice of choices) captionSize.append(element("span", "molecule-name", session.molecules[choice].label));
+      header.append(captionSize);
       let shown = id, original, previewDrawing;
       const preview = next => {
         if (next === shown || !box.isConnected) return;
@@ -436,6 +476,7 @@ export function createMoleculeViewer({
         header.before(...content.body);
         box.dataset.moleculeId = next;
         shown = next;
+        watchCompact();
         highlight();
       };
       const chooser = createMoleculeChooser(session.molecules, choices, id, next => {
@@ -523,6 +564,12 @@ export function createMoleculeViewer({
       layer.append(hit);
     }
     svg.append(layer);
+    if (small) {
+      const group = svgElement("g", {class: "compact-molecule-artwork"});
+      group.append(...svg.childNodes);
+      svg.append(group);
+      compactArtwork.set(svg, group);
+    }
     box.append(svg);
     if (small) box.append(header);
     return box;
@@ -649,6 +696,8 @@ export function createMoleculeViewer({
     compact.querySelector(".molecule-chooser-menu:popover-open")?.hidePopover();
     for (const c of conformers) c.destroy();
     conformers = [];
+    compactResize.disconnect();
+    compactSVG = null;
     compact.replaceChildren();
     stage?.destroy();
     stage = null;
@@ -657,6 +706,7 @@ export function createMoleculeViewer({
     compact.hidden = molecular || !ids.length;
     compact.parentElement.classList.toggle("has-molecules", !compact.hidden);
     if (!compact.hidden) compact.append(card(current, true, null, ids));
+    watchCompact();
     if (molecular) {
       const scene = element("div", "");
       if (view.kind === "molecules") {

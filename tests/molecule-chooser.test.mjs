@@ -114,3 +114,20 @@ test('touch does not hover-preview; choosing commits once after restoring the ev
     assert.equal(h.panel.inert, false);
   } finally {h.restore();}
 });
+
+test('leaving a hovered card immediately restores the selected molecule without closing the picker', () => {
+  const h = harness();
+  try {
+    h.button.onclick(event());
+    h.menu.children[1].onpointerenter(mouse);
+    assert.equal(h.previews.at(-1), 'b');
+    h.menu.children[1].onpointerleave(mouse);
+    assert.equal(h.previews.at(-1), 'a');
+    assert.equal(h.menu.open, true);
+    assert.deepEqual(h.choices, []);
+    h.menu.children[1].onpointerenter(mouse);
+    assert.equal(h.previews.at(-1), 'b');
+    h.menu.children[1].onclick();
+    assert.deepEqual(h.choices, ['b']);
+  } finally {h.restore();}
+});
