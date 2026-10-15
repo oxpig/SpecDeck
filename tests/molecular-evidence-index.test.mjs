@@ -111,32 +111,22 @@ test('source tabs switch one panel at a time, retain exact observations, and sup
   delete globalThis.document;
  });
 
-test('molecule heading and explanation are visible; dense information uses one native popover',()=>{
+test('molecule details and structure notes remain intact without appearing in the human panel',()=>{
  globalThis.document=document;
- const session={molecules:{m:{label:'M',atoms:[{id:'a1',element:'C'}],explanation:'Proposed structure',details:'<b>Full reasoning</b>\nSecond line',stereo_notes:['Unspecified stereocentres: a1']}}};
- const whole=document.createElement('div');renderMoleculeInformation(whole,session,[{molecule_id:'m'}]);
- const info=whole.children[0],header=info.children[0],popup=header.children[2];
- assert.equal(header.children[0].textContent,'M');assert.equal(info.children[1].textContent,'Proposed structure');
- assert.equal(popup.attributes.popover,'auto');assert.strictEqual(header.children[1].popoverTargetElement,popup);
- assert.equal(header.children[1].attributes['aria-label'],'Additional information for M');
- assert.equal(header.children[1].textContent,'ⓘ');
- assert.equal(popup.children[0].textContent,'About M');
- assert.equal(popup.children[2].textContent,'<b>Full reasoning</b>\nSecond line');assert.equal(popup.children[2].innerHTML,undefined);
- assert.equal(popup.children[3].textContent,'Structure notes');
- for(const selected of [[target('a1')],[{molecule_id:'m',group_id:'g'}]]) {
-  const parent=document.createElement('div');renderMoleculeInformation(parent,session,selected);
-  const section=parent.children[0],header=section.children[0];
-  assert.equal(section.children.length,1);assert.equal(header.children.length,3);
-  assert.equal(header.children[0].textContent,selected[0].atom_ids ? 'M · C1' : 'M · g');
-  assert.equal(header.children[2].children[0].textContent,'About M');
-  assert.strictEqual(header.children[1].popoverTargetElement,header.children[2]);
-  assert.ok(JSON.stringify(header.children[2]).includes('Full reasoning'));
-  assert.ok(!JSON.stringify(section).includes('Proposed structure'));
- }
- session.molecules.m={label:'M',explanation:'',details:' '};
- const empty=document.createElement('div');renderMoleculeInformation(empty,session,[{molecule_id:'m'}]);
- assert.equal(empty.children[0].children[0].children.length,1);
- delete globalThis.document;
+ try {
+  const session={molecules:{m:{label:'M',atoms:[{id:'a1',element:'C'}],explanation:'Proposed structure',details:'Full reasoning',stereo_notes:['Unspecified stereocentres: a1']}}};
+  const before=structuredClone(session);
+  for (const target of [{molecule_id:'m'},{molecule_id:'m',atom_ids:['a1']}]) {
+   const parent=document.createElement('div');renderMoleculeInformation(parent,session,[target]);
+   const info=parent.children[0],header=info.children[0];
+   assert.equal(header.children.length,1);
+   assert.equal(header.children[0].textContent,target.atom_ids ? 'M · C1' : 'M');
+   assert.ok(!JSON.stringify(info).includes('Full reasoning'));
+   assert.ok(!JSON.stringify(info).includes('Unspecified stereocentres'));
+   if (!target.atom_ids) assert.equal(info.children[1].textContent,'Proposed structure');
+   assert.deepEqual(session,before);
+  }
+ } finally {delete globalThis.document;}
 });
 
 test('site filters distinguish carbon and individual hydrogens without altering collective or ambiguous evidence',()=>{

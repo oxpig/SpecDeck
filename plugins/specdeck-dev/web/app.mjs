@@ -1,4 +1,3 @@
-import {informationPopover} from './information-popover.mjs';
 import { observationText } from './observation-display.mjs';
 import { initialWindow } from './view-ranges.mjs';
 import { validateDestination } from './view-links.mjs';
@@ -463,57 +462,6 @@ function renderInspector() {
     detail.append(human ? el("p", "human-comment-body", selected.text) :
       observationText(document, selected, "observation-body"));
     if (!human) detail.append(el("p", "observation-coordinates", anchorText(selected.anchor)));
-    const information = human ? null : informationPopover(document, selected.title);
-    const technical = human ? null : information.popup;
-    if (!human && selected.details) {
-      technical.append(el("h4", "", "Details"), el("p", "observation-body", selected.details));
-    }
-    if (!human && (selected.details || selected.integral)) {
-      actions.prepend(information.button);
-      detail.append(information.popup);
-    }
-    if (selected.integral) {
-      const result = state.integrals.get(selected.id);
-      const measurements = el(
-        "dl",
-        "spectrum-detail-grid spectrum-compact-grid human-comment-coordinate-grid",
-      );
-      for (const [label, value] of [
-        [
-          result.origin === "provided" ? "Provided area" : "Measured area",
-          format(result.area) + " " + (result.area_unit || "(signal × x)"),
-        ],
-        [
-          result.normalized_value === undefined
-            ? "Scale"
-            : result.normalization_origin === "provided"
-              ? "Provided normalization"
-              : "Normalized integral",
-          result.normalized_value === undefined
-            ? "Unnormalized"
-            : integralLabel(result),
-        ],
-        ["Method", result.method],
-        [
-          "Baseline",
-          selected.integral.baseline?.kind || "See method description",
-        ],
-        ["Area units", result.area_unit || "Signal units unspecified"],
-      ]) {
-        const cell = el("div", "");
-        cell.append(el("dt", "", label), el("dd", "", value));
-        measurements.append(cell);
-      }
-      technical.append(measurements);
-      if (selected.integral.normalization)
-        technical.append(
-          el(
-            "p",
-            "human-comment-body",
-            selected.integral.normalization.description,
-          ),
-        );
-    }
     target.append(detail);
   } else {
     const empty = el("section", "spectrum-inspector-empty");

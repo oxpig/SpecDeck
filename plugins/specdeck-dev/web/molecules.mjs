@@ -1,4 +1,3 @@
-import {informationPopover} from './information-popover.mjs';
 import {createSchemeScene} from './scheme-view.mjs';
 import {schemeMoleculeIDs} from './scheme-model.mjs';
 import { format, annotationAppearance } from './geometry.mjs';
@@ -251,16 +250,6 @@ export function renderMoleculeInformation(parent, session, targets, selection = 
       header.append(choices);
     }
     section.append(header);
-    const entries = [["Details", molecule.details], ["Structure notes", molecule.stereo_notes?.join(" · ")]].filter(([,text]) => text?.trim());
-    if (entries.length) {
-      const {button, popup} = informationPopover(document, molecule.label);
-      popup.append(element("div", "spectrum-compact-heading", "About " + molecule.label));
-      for (const [label,text] of entries) {
-        popup.append(element("h4", "", label), element("p", "", text));
-        if (label === "Structure notes") popup.append(element("p", "molecule-information-origin", "Derived from the supplied structure; not an experimental conclusion."));
-      }
-      header.append(button, popup);
-    }
     if (whole && molecule.explanation?.trim()) section.append(element("p", "", molecule.explanation));
     parent.append(section);
   }

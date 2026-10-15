@@ -34,7 +34,6 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
         "/view-links.mjs": "view-links.mjs",
         "/view-ranges.mjs": "view-ranges.mjs",
         "/observation-display.mjs": "observation-display.mjs",
-        "/information-popover.mjs": "information-popover.mjs",
         "/view-groups.mjs": "view-groups.mjs",
         "/view-group-model.mjs": "view-group-model.mjs",
         "/transport.mjs": "transport.mjs",

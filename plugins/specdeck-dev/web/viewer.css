@@ -445,9 +445,7 @@ button:focus-visible {
 }
 .observation-card .observation-body,
 .observation-card .observation-coordinates,
-.observation-card .observation-heading,
 .observation-card .spectrum-compact-heading,
-.observation-card .observation-details > summary,
 .observation-card .human-comment-actions .annotation-edit {
   font-size: inherit;
   line-height: inherit;
@@ -464,14 +462,6 @@ button:focus-visible {
   color: var(--muted);
   overflow-wrap: anywhere;
 }
-.observation-heading { margin: 8px 0; }
-.observation-details { margin: 4px 0 0; text-align: left; }
-.observation-details > summary {
-  cursor: pointer;
-  color: var(--muted);
-  font-weight: 400;
-}
-.observation-details > .observation-body { margin-top: 8px; }
 .tooltip-coordinates {
   color: var(--muted);
   font-size: var(--detail-text-size);
