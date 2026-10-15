@@ -19,8 +19,8 @@ async function harness({native = true, comment = false} = {}) {
   }) : {};
   if (native) await transport.activate('report');
   const annotations = ['a','b'].map((id, i) => ({id, targets:[{molecule_id:'m',atom_ids:[id]}], anchor:{kind:'point',dataset_id:'trace',coordinates:{x:[20+i*40]}}}));
-  const state = {loaded:[{}], editing:null, comment, visible:true, selected:null, pending:null,
-    view:{id:'one',label:'One'},session:{revision:'r',title:'Report',comments:[],datasets:[{id:'trace',axes:{},source_ids:[]}]}};
+  const state = {windows:new Map(),generation:0,loaded:[{}], editing:null, comment, visible:true, selected:null, pending:null,
+    view:{id:'one',label:'One'},session:{revision:'r',title:'Report',views:[{id:'one'},{id:'two'}],comments:[],datasets:[{id:'trace',axes:{},source_ids:[]}]}};
   const chatSelection = createChatSelection();
   const window = {x:[20,80],y:[20,80]};
   const nodes = new Map();
@@ -30,16 +30,18 @@ async function harness({native = true, comment = false} = {}) {
     rect:()=>({left:0,top:0,width:100,height:100}),fullWindow:()=>({x:[0,100],y:[0,100]}),win:()=>window,
     navigationAxes:()=>['x','y'],cfg:()=>({direction:'ascending',scale:'linear'}),
     focusAnchor:anchor=>{h.focused=anchor;},markerFor:anchor=>({x:anchor.coordinates.x[0],y:50}),
-    hitAnnotation,
+    hitAnnotation,observationHistory:[],
     hitRecord:p=>annotations.find((_,i)=>Math.hypot(p.x-(20+i*40),p.y-50)<=7),
     clearSelection(){state.selected=null;},setHover(){},draw(){},composer(){},
     renderInspector(){h.inspected=state.selected;},
     multiTrace:()=>false,navigatesY:()=>true,isGrid:()=>false,
     unproject:(v)=>v,forward:v=>v,records:()=>annotations,
-    molecules:{targets:[]},anchorText:a=>String(a.coordinates.x[0]),viewTitle:v=>v.label,
+    molecules:{targets:[],selectTargets(targets){this.targets=targets;}},anchorText:a=>String(a.coordinates.x[0]),viewTitle:v=>v.label,
     $:id=>{if(!nodes.has(id))nodes.set(id,{});return nodes.get(id);},
   };
-  runInNewContext(handlers+'\n'+publisher,h);
+  const navigation=source.slice(source.indexOf('function inspectorSnapshot('),source.indexOf('function clearSelection('));
+  h.select=async id=>{h.state.generation++;h.state.view=h.state.session.views.find(v=>v.id===id);};
+  runInNewContext(navigation+'\n'+handlers+'\n'+publisher,h);
   function event(x,y,shiftKey=false){return {clientX:x,clientY:y,button:0,pointerId:1,shiftKey};}
   h.down=(x,y,shift=false)=>canvas.onpointerdown(event(x,y,shift));
   h.move=(x,y)=>canvas.onpointermove(event(x,y));
@@ -126,3 +128,64 @@ test('browser-only selection works, and pencil collection still toggles existing
    assert.equal(h.focused,undefined,mode);
   }
  });
+
+ test('Back restores the preceding atom selection, plot window and context',async()=>{
+  const h=await harness();
+  h.state.windows.set('one',{x:[10,90]});
+  h.molecules.targets=[{molecule_id:'m',atom_ids:['a']}];
+  const previous=h.inspectorSnapshot();
+  h.state.view={id:'two'};h.selectObservation(h.annotations[0],previous);
+  h.state.windows.set('one',{x:[19,21]});
+  await h.returnFromObservation();
+  assert.equal(h.state.selected,null);
+  assert.deepEqual(h.molecules.targets,[{molecule_id:'m',atom_ids:['a']}]);
+  assert.deepEqual(h.state.windows.get('one'),{x:[10,90]});
+  assert.deepEqual(h.ids(),[]);
+ });
+ test('Back unwinds linked observations and cross-view navigation without duplicate entries',async()=>{
+  const h=await harness();h.click(20);h.doubleClick(20);
+  // Double-click selection toggling is allowed, but the focused observation is selected.
+  const previous=h.inspectorSnapshot();
+  h.state.view={id:'two'};h.selectObservation(h.annotations[1],previous);
+  await h.returnFromObservation();
+  assert.equal(h.state.view.id,'one');assert.equal(h.state.selected,'a');
+ });
+ test('Back ignores history from a replaced report and superseded asynchronous navigation',async()=>{
+  const h=await harness();h.click(20);h.state.session={...h.state.session};
+  await h.returnFromObservation();assert.equal(h.state.selected,null);
+  const previous=h.inspectorSnapshot();h.state.view={id:'two'};h.selectObservation(h.annotations[0],previous);
+  let finish;h.select=()=>{h.state.generation++;return new Promise(r=>finish=r);};
+  const pending=h.returnFromObservation();h.state.generation++;h.state.selected='newer';finish();
+  await pending;assert.equal(h.state.selected,'newer');
+ });
+
+test('hover previews only the finding and measurements; selecting retains the full observation',async()=>{
+  const h=await harness({native:false});
+  const {observationText}=await import('../plugins/specdeck-dev/web/observation-display.mjs');
+  const document={createElement:tag=>({tag,children:[],append(...children){this.children.push(...children);}})};
+  const tip={style:{setProperty(){}},replaceChildren(...children){this.children=children;},offsetWidth:80,offsetHeight:30};
+  Object.assign(h,{document,observationText,$:()=>tip,
+    el:(tag,className,textContent)=>Object.assign(document.createElement(tag),{className,textContent}),
+    annotationAppearance:()=>({color:'#0f766e'}),tooltipLayout:()=>({left:0,top:0,maxHeight:100})});
+  Object.assign(h.annotations[0],{title:'Finding',text:'Measured feature',explanation:'Essential caveat',details:'Complete provenance',integral:{}});
+  h.move(20,50);
+  assert.equal(tip.hidden,false);assert.equal(tip.children.length,3);
+  assert.equal(tip.children[0].textContent,'Finding');
+  assert.equal(tip.children[2].textContent,'20');
+  assert.equal(tip.children[1].children.length,1);
+  assert.equal(tip.children[1].children[0].textContent,'Measured feature');
+  h.click(20);assert.equal(h.state.selected,'a');
+  assert.equal(h.annotations[0].explanation,'Essential caveat');
+  assert.equal(h.annotations[0].details,'Complete provenance');
+});
+
+test('return is available only after a cross-tab jump; local diamond selection retains that destination',async()=>{
+  const h=await harness();h.click(20);h.click(60);
+  assert.equal(h.canReturnFromObservation(),false);assert.equal(h.observationHistory.length,0);
+  const previous=h.inspectorSnapshot();h.state.view={id:'two'};
+  h.selectObservation(h.annotations[0],previous);
+  assert.equal(h.canReturnFromObservation(),true);
+  h.click(60);assert.equal(h.observationHistory.length,1);
+  await h.returnFromObservation();assert.equal(h.state.view.id,'one');
+  assert.equal(h.state.selected,'b');assert.equal(h.canReturnFromObservation(),false);
+});

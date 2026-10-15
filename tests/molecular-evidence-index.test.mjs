@@ -336,25 +336,6 @@ test('spectrum atom choices omit unrelated sites and redundant selectors without
  } finally {delete globalThis.document;}
 });
 
-test('diamond entity disclosure counts and opens only observations in displayed datasets',async()=>{
- const {annotationsForView}=await import('../plugins/specdeck-dev/web/view-group-model.mjs');
- const {readFile}=await import('node:fs/promises'),{runInNewContext}=await import('node:vm');
- const app=await readFile(new URL('../plugins/specdeck-dev/web/app.mjs',import.meta.url),'utf8');
- const source=app.slice(app.indexOf('function appendEntityEvidence('),app.indexOf('function renderInspector('));
- const session=fixture(),view=session.views[0],clicked=[];
- session.entities=[{id:'r',label:'Shared identity'}];
- for(const a of session.annotations) {a.entities=[{entity_id:'r'}];a.evidence=[{entity_id:'r',mode:'ambiguous'}];}
- const el=(tag,cls,text)=>Object.assign(document.createElement(tag),{className:cls,textContent:text,remove(){}});
- const append=runInNewContext(source+';appendEntityEvidence',{state:{session,view},annotationsForView,el,format:String,appendAssignmentAlternatives(){},showEvidence:a=>{clicked.push(a);return Promise.resolve();},fail:assert.fail});
- const parent=document.createElement('div');append(parent,session.annotations[0]);
- const section=parent.children[0];assert.match(section.children[0].textContent,/2 linked observations$/);
- section.open=true;section.ontoggle();
- const links=section.children.filter(c=>c.className==='molecule-evidence-link');assert.equal(links.length,2);
- for(const link of links) link.onclick();
- assert.deepEqual(clicked.map(a=>a.id),['resonance','other']);
- assert.strictEqual(clicked[0],session.annotations[1]);
-});
-
  test('evidence cards use the same classification colour as their diamond',()=>{
   globalThis.document=document;
   for(const [classification,color] of [['analyte','#0f766e'],['non-analyte','#dc2626'],[undefined,'#72777b']]) {

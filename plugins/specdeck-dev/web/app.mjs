@@ -1,4 +1,5 @@
-import { appendObservationDetails, observationText } from './observation-display.mjs';
+import {informationPopover} from './information-popover.mjs';
+import { observationText } from './observation-display.mjs';
 import { initialWindow } from './view-ranges.mjs';
 import { validateDestination } from './view-links.mjs';
 import { spectralAnchors, comparisonRegion, visibleRegion, nearestTraceSelection } from './spectral-selection.mjs';
@@ -76,10 +77,12 @@ const state = {
   integrals: new Map(),
   integralHits: [],
 };
+const observationHistory = [];
 const molecules = createMoleculeViewer({
   compact: $("moleculePanel"),
   overview: $("molecularView"),
   onSelect: (targets) => {
+    observationHistory.length = 0;
     state.selected = null;
     if (state.comment && !state.editing) {
       state.pending = targets.length === 1 ? { kind: "molecule", ...targets[0] } : null;
@@ -99,8 +102,9 @@ async function showEvidence(annotation) {
     fail(new Error("This annotation's dataset has no spectral view."));
     return;
   }
+  const previous = inspectorSnapshot();
   if (view.id !== state.view.id) {
-    const pending = select(view.id);
+    const pending = select(view.id, {preserveInspectorHistory: true});
     const generation = state.generation;
     await pending;
     if (generation !== state.generation) return;
@@ -113,7 +117,7 @@ async function showEvidence(annotation) {
     "Hide annotations",
   );
   $("annotationVisibilityButton").setAttribute("aria-pressed", "true");
-  state.selected = annotation.id;
+  selectObservation(annotation, previous);
   renderInspector();
   focusAnchor(annotation.anchor);
   shareContext();
@@ -219,7 +223,8 @@ function renderTabs() {
     appendTab(strip, view.label, view.id === state.view?.id,
       () => select(view.id).catch(fail));
 }
-async function select(id) {
+async function select(id, {preserveInspectorHistory = false} = {}) {
+  if (!preserveInspectorHistory) observationHistory.length = 0;
   const generation = ++state.generation;
   if (draftSnapshot()) await viewerSession?.save();
   if (generation !== state.generation) return;
@@ -346,6 +351,47 @@ function commentActions(comment) {
 function syncInteraction() {
   molecules.setInteraction({ visible: state.visible, comment: state.comment });
 }
+// Inspector history is local navigation, never part of the report or MCP contract.
+function inspectorSnapshot() {
+  return {session: state.session, viewId: state.view.id, selected: state.selected,
+    targets: structuredClone(molecules.targets), window: structuredClone(state.windows.get(state.view.id)),
+    context: structuredClone(chatSelection.values())};
+}
+function selectObservation(annotation, previous = inspectorSnapshot()) {
+  if (previous && !state.comment && previous.viewId !== state.view.id) {
+    observationHistory.push(previous);
+    if (observationHistory.length > 32) observationHistory.shift();
+  }
+  clearSelection();
+  state.selected = annotation.id;
+}
+function canReturnFromObservation() {
+  const previous = observationHistory.at(-1);
+  return !!previous && previous.session === state.session && previous.viewId !== state.view.id &&
+    state.session.views.some(view => view.id === previous.viewId);
+}
+async function returnFromObservation() {
+  const previous = observationHistory.pop();
+  if (!previous || previous.session !== state.session || !state.session.views.some(v => v.id === previous.viewId)) {
+    observationHistory.length = 0;
+    clearSelection({preserveMolecularSelection: true});
+    renderInspector(); draw();
+    return;
+  }
+  if (previous.viewId !== state.view.id) {
+    const pending = select(previous.viewId, {preserveInspectorHistory: true});
+    const generation = state.generation;
+    await pending;
+    if (generation !== state.generation || previous.session !== state.session) return;
+  }
+  if (previous.window) state.windows.set(previous.viewId, previous.window);
+  else state.windows.delete(previous.viewId);
+  state.selected = previous.selected;
+  molecules.selectTargets(previous.targets, {linked: !!previous.selected});
+  chatSelection.replace(previous.context);
+  transport.context?.(chatSelection.values());
+  renderInspector(); draw();
+}
 function clearSelection({ preserveMolecularSelection = false } = {}) {
   state.selected = null;
   if (!preserveMolecularSelection || !molecules.evidenceTargets.length)
@@ -353,82 +399,13 @@ function clearSelection({ preserveMolecularSelection = false } = {}) {
   setHover(null);
   $("annotationTooltip").hidden = true;
 }
-// Keep complete possibilities visible: a group is assigned together, not one atom from it.
-function appendAssignmentAlternatives(parent, entityId) {
-  const group = (state.session.assignment_alternatives ?? []).find(g =>
-    g.alternatives[0].some(pair => pair.entity_id === entityId));
-  if (!group) return;
-  const details = el("details", "entity-evidence");
-  details.append(el("summary", "molecule-evidence-mode",
-    (group.label ?? "Alternative assignments") + " · pairing unresolved"));
-  const options = el("ol", "molecule-evidence-mode");
-  for (const option of group.alternatives) {
-    const item = el("li");
-    for (const { entity_id, target } of option) {
-      const entity = state.session.entities.find(e => e.id === entity_id);
-      const molecule = state.session.molecules[target.molecule_id];
-      const named = molecule.groups?.[target.group_id];
-      const atoms = named?.atom_ids ?? target.atom_ids;
-      const label = named?.label ?? target.group_id ?? atoms.join(", ");
-      item.append(el("p", "molecule-evidence-mode",
-        (entity.label ?? entity_id) + " → " + (molecule.label ?? target.molecule_id) +
-        " · " + label + (atoms.length > 1 ? " (all " + atoms.length + " atoms together)" : "")));
-    }
-    options.append(item);
-  }
-  details.append(options);
-  parent.append(details);
-}
-// Expand on demand so a shared identity with many observations stays inexpensive.
-function appendEntityEvidence(parent, observation) {
-  for (const id of new Set((observation.entities ?? []).map(link => link.entity_id))) {
-    const entity = state.session.entities.find(e => e.id === id);
-    const evidence = observation.evidence.filter(e => e.entity_id === id);
-    const linked = annotationsForView(state.session, state.view).filter(a => a.id !== observation.id &&
-      a.entities?.some(link => link.entity_id === id));
-    const section = el("details", "entity-evidence");
-    section.append(el("summary", "molecule-evidence-mode",
-      (entity.label ?? id) + " · " + evidence[0].mode +
-      (evidence.some(e => e.axis) ? " · " + evidence.map(e => e.axis).filter(Boolean).join(", ") : "") +
-      " · " + linked.length + " linked observation" + (linked.length === 1 ? "" : "s")));
-    let rendered = false;
-    section.ontoggle = () => {
-      if (!section.open || rendered) return;
-      rendered = true;
-      if (entity.kind) section.append(el("p", "molecule-evidence-mode", entity.kind));
-      for (const [key, value] of Object.entries(entity.properties ?? {}))
-        section.append(el("p", "molecule-evidence-mode", key + ": " +
-          (typeof value === "string" ? value : JSON.stringify(value))));
-      appendAssignmentAlternatives(section, id);
-      let offset = 0;
-      const more = el("button", "annotation-edit", "Show more");
-      const appendPage = () => {
-        more.remove();
-        for (const a of linked.slice(offset, offset + 20)) {
-          const label = state.session.views.find(v => v.series?.some(s => s.dataset_id === a.anchor.dataset_id))?.label ?? a.anchor.dataset_id;
-          const dataset = state.session.datasets.find(d => d.id === a.anchor.dataset_id);
-          const coordinates = Object.entries(a.anchor.coordinates).map(([axis, values]) =>
-            values.map(format).join("–") + (dataset.axes[axis].unit ? " " + dataset.axes[axis].unit : "")).join(", ");
-          const button = el("button", "molecule-evidence-link", label + " · " + coordinates);
-          button.onclick = () => showEvidence(a).catch(fail);
-          section.append(button);
-        }
-        offset += 20;
-        if (offset < linked.length) section.append(more);
-      };
-      more.onclick = appendPage;
-      appendPage();
-    };
-    parent.append(section);
-  }
-}
 function renderInspector() {
   syncInteraction();
   molecules.update(state.session, state.view);
   const selectedAnnotation = records().find((r) => r.id === state.selected);
   if (selectedAnnotation)
     molecules.selectTargets(selectedAnnotation.targets || []);
-  inspector.setScrollable(isMolecularView(state.view) || (!state.selected && molecules.targets.length > 0));
+  inspector.setScrollable(isMolecularView(state.view) || !!selectedAnnotation || molecules.targets.length > 0);
   const target = inspector.content;
   target.replaceChildren();
   if (isMolecularView(state.view)) {
@@ -457,16 +434,14 @@ function renderInspector() {
       ...(human ? [el("span", "spectrum-detail-badge human-comment-chip",
         ["region", "regions"].includes(selected.anchor.kind) ? "Region" : "Point")] : []),
     );
-    const back = el("button", "annotation-edit", "Back");
-    back.onclick = () => {
-      clearSelection();
-      if (!state.comment) {chatSelection.replace([]);transport.context?.(null);}
-      renderInspector();
-      draw();
-    };
-    const focus = el("button", "annotation-edit", "Focus");
-    focus.onclick = () => focusAnchor(selected.anchor);
-    actions.append(back, focus);
+    if (canReturnFromObservation()) {
+      const back = el("button", "observation-back", "›");
+      back.type = "button";
+      back.title = "Return to previous tab";
+      back.setAttribute("aria-label", "Return to previous tab");
+      back.onclick = () => returnFromObservation().catch(fail);
+      actions.append(back);
+    }
     if (human) {
       actions.append(...commentActions(selected).children);
     }
@@ -486,10 +461,17 @@ function renderInspector() {
     detail.append(header);
     if (human) detail.append(coordinates);
     detail.append(human ? el("p", "human-comment-body", selected.text) :
-      observationText(document, selected, "human-comment-body observation-body"));
+      observationText(document, selected, "observation-body"));
     if (!human) detail.append(el("p", "observation-coordinates", anchorText(selected.anchor)));
-    const technical = human ? null : appendObservationDetails(detail, selected, {force: !!selected.integral});
-    if (selected.evidence?.length) appendEntityEvidence(detail, selected);
+    const information = human ? null : informationPopover(document, selected.title);
+    const technical = human ? null : information.popup;
+    if (!human && selected.details) {
+      technical.append(el("h4", "", "Details"), el("p", "observation-body", selected.details));
+    }
+    if (!human && (selected.details || selected.integral)) {
+      actions.prepend(information.button);
+      detail.append(information.popup);
+    }
     if (selected.integral) {
       const result = state.integrals.get(selected.id);
       const measurements = el(
@@ -809,21 +791,6 @@ function integralLabel(result) {
     return result.normalized_value.toFixed(2) + " " + result.normalized_unit;
   return (
     format(result.area) + (result.area_unit ? " " + result.area_unit : " area")
-  );
-}
-function integralDetail(row) {
-  const result = state.integrals.get(row.id);
-  if (!result) return "";
-  return (
-    (result.origin === "provided" ? "Provided area: " : "Measured area: ") +
-    format(result.area) +
-    " " +
-    (result.area_unit || "(signal × x; signal units unspecified)") +
-    (result.normalized_value !== undefined
-      ? " · Normalized: " + integralLabel(result)
-      : "") +
-    " · Method: " +
-    result.method
   );
 }
 const integralScaleKey = (result) =>
@@ -1345,11 +1312,8 @@ canvas.onpointermove = (e) => {
         found.author === "human" ? "Human comment" : found.title,
       ),
       found.author === "human" ? el("div", "tooltip-note", found.text) :
-        observationText(document, found, "tooltip-note", "div"),
+        observationText(document, {text: found.text}, "tooltip-note", "div"),
       el("div", "tooltip-coordinates", anchorText(found.anchor)),
-      ...(found.integral
-        ? [el("div", "tooltip-meta", integralDetail(found))]
-        : []),
     );
     tip.style.setProperty("--annotation-color",
       found.author === "human" ? C.human : annotationAppearance(found.classification).color);
@@ -1387,8 +1351,7 @@ canvas.onpointerup = (e) => {
     if (!drag.moved && distance <= 6) {
       const found = state.visible ? hitRecord(p) : null;
       if (found) {
-        clearSelection();
-        state.selected = found.id;
+        selectObservation(found);
         state.pending = state.comment ? found.anchor : null;
         shareContext({collect: true});
         if (state.comment) composer();
@@ -1420,12 +1383,12 @@ canvas.onpointerup = (e) => {
       id: JSON.stringify(item.selected_anchor), anchor: item.selected_anchor, item,
     })), p, markerFor, 7);
     if (found || temporary) {
-      clearSelection();
       if (found) {
+        selectObservation(found);
         state.pending = found.anchor;
-        state.selected = found.id;
         shareContext();
       } else {
+        clearSelection();
         chatSelection.remove(temporary.item);
         state.pending = null;
         transport.context?.(chatSelection.values());
@@ -1458,8 +1421,8 @@ canvas.onpointerup = (e) => {
       );
   } else {
     const found = state.visible ? hitRecord(p, state.selected) : null;
-    clearSelection();
-    state.selected = found?.id ?? null;
+    if (found) selectObservation(found);
+    else {observationHistory.length = 0; clearSelection();}
     renderInspector();
     shareContext();
   }
@@ -1469,8 +1432,8 @@ canvas.ondblclick = (e) => {
   if (!state.loaded.length || state.editing || !state.visible || e.shiftKey || e.button !== 0) return;
   const found = hitAnnotation(records(), pointer(e), markerFor, 7);
   if (!found) return;
-  clearSelection();
-  state.selected = found.id;
+  // The preceding pointer clicks already recorded the return destination.
+  selectObservation(found, null);
   state.pending = state.comment ? found.anchor : null;
   shareContext({toggle: false});
   if (state.comment) composer();
@@ -1646,6 +1609,7 @@ export function setChatSelection(values) {
   draw();
 }
 export async function reloadReport() {
+  observationHistory.length = 0;
   viewGroups.reset();
   chatSelection.replace([]);
   dataLoader.cancel(); ++state.generation;

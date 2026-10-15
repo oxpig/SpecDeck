@@ -19,7 +19,7 @@ async function harness({comment=false}={}) {
  for(const root of roots) root.addEventListener=(type,fn)=>{root[type]=fn;};
  const transport=createNativeTransport({getHostCapabilities:()=>({updateModelContext:{}}),updateModelContext:async value=>contexts.push(value)},{selectionChanged:values=>h.setChatSelection(values)});
  await transport.activate('report');
- const h={compact:roots[0],overview:roots[1],roots,selectMolecularAtom,molecularEvidenceTargets,chatSelection,transport,contexts,structuredClone,
+ const h={observationHistory:[],compact:roots[0],overview:roots[1],roots,selectMolecularAtom,molecularEvidenceTargets,chatSelection,transport,contexts,structuredClone,
  state:{comment,selected:null,pending:null,editing:null,view:{id:'v',label:'View'},session:{revision:'r',title:'Report',comments:[],datasets:[],molecules:{m:{label:'M',atoms:[{id:'a1',element:'C'},{id:'a2',element:'C'},{id:'a3',element:'H',bonded_to:['a1']}]},n:{label:'N',atoms:[]}}}},
  highlight(){},renderInspector(){},draw(){},composer(){},records:()=>[],viewTitle:v=>v.label,anchorText:()=>'',clearSelection(){h.selectTargets([]);},draftSnapshot:()=>null,
  };

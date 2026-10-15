@@ -447,9 +447,7 @@ button:focus-visible {
 .observation-card .observation-coordinates,
 .observation-card .observation-heading,
 .observation-card .spectrum-compact-heading,
-.observation-card .entity-evidence > summary,
 .observation-card .observation-details > summary,
-.observation-card .molecule-evidence-mode,
 .observation-card .human-comment-actions .annotation-edit {
   font-size: inherit;
   line-height: inherit;
@@ -466,12 +464,9 @@ button:focus-visible {
   color: var(--muted);
   overflow-wrap: anywhere;
 }
-.observation-card .entity-evidence { margin-top: 4px; }
-.observation-card .entity-evidence > summary { margin: 0; }
 .observation-heading { margin: 8px 0; }
 .observation-details { margin: 4px 0 0; text-align: left; }
-.observation-details > summary,
-.observation-card .entity-evidence > summary {
+.observation-details > summary {
   cursor: pointer;
   color: var(--muted);
   font-weight: 400;
@@ -489,3 +484,21 @@ button:focus-visible {
 .observation-body > strong, .tooltip-note > strong { font-weight: 650; }
 
 .observation-explanation { display: block; margin-top: 4px; font-weight: 400; }
+
+/* A finding stays on one continuous page; controls do not compete with its title. */
+.annotation-list:has(.observation-card) { padding-top: 6px; }
+.observation-card .spectrum-compact-header {
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 7px;
+  min-height: 22px; padding: 0; margin: 0 0 6px; border: 0;
+}
+.observation-card .spectrum-compact-heading { display: block; flex: 1; overflow-wrap: anywhere; }
+.observation-card .human-comment-actions:empty { display: none; }
+.observation-back {
+  flex: none; border: 0; border-radius: 4px; background: transparent;
+  color: #57534e; font: inherit; font-size: 18px; line-height: 1;
+  padding: 0 4px; cursor: pointer;
+}
+.observation-back:hover { background: #eae9e6; }
+.observation-card .observation-body > strong { font-weight: 600; }
+.observation-card .observation-explanation { margin-top: 6px; }
+.observation-card .observation-coordinates { margin-top: 6px; }
