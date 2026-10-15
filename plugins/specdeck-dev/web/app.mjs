@@ -82,11 +82,12 @@ const molecules = createMoleculeViewer({
   onSelect: (targets) => {
     state.selected = null;
     if (state.comment && !state.editing) {
-      state.pending = targets.length ? { kind: "molecule", ...targets[0] } : null;
+      state.pending = targets.length === 1 ? { kind: "molecule", ...targets[0] } : null;
       composer();
     }
     renderInspector();
-    shareContext();
+    // The molecular selection already contains the complete atom set.
+    shareContext({collect: false});
     draw();
   },
   commentActions,

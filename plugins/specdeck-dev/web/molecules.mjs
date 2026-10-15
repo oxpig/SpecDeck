@@ -272,6 +272,21 @@ export function renderMoleculeInformation(parent, session, targets, selection = 
   }
 }
 
+// User selections contain atom IDs only; inferred assignment metadata stays on evidence.
+export function selectMolecularAtom(targets, moleculeId, atomId, additive = false) {
+  if (!additive || !atomId) return [{molecule_id: moleculeId, ...(atomId ? {atom_ids: [atomId]} : {})}];
+  const atoms = new Map();
+  for (const target of targets) {
+    const ids = atoms.get(target.molecule_id) || new Set();
+    for (const id of target.atom_ids || []) ids.add(id);
+    atoms.set(target.molecule_id, ids);
+  }
+  const ids = atoms.get(moleculeId) || new Set();
+  if (ids.has(atomId)) ids.delete(atomId); else ids.add(atomId);
+  atoms.set(moleculeId, ids);
+  return [...atoms].filter(([, ids]) => ids.size).map(([molecule_id, ids]) => ({molecule_id, atom_ids: [...ids]}));
+}
+
 // Drawings and coordinates come from the same RDKit operation. Atom IDs refer to
 // the persisted graph, never SVG path order or a browser-generated molecule graph.
 export function createMoleculeViewer({
@@ -334,10 +349,11 @@ export function createMoleculeViewer({
     if (representation === "3d" && molecule.geometry) {
       const drawing = createConformerDrawing(molecule, {
         orientation: occurrence?.orientation,
-        onPick: (atom) => {
-          if (atom) pick(id, atom);
-          else {
+        onPick: (atom, additive) => {
+          if (atom) pick(id, atom, additive);
+          else if (!additive) {
             targets = [];
+            evidenceAtoms = null;
             linkedSelection = false;
             highlight();
             onSelect(targets);
@@ -358,7 +374,7 @@ export function createMoleculeViewer({
     svg.removeAttribute("height");
     svg.classList.add("molecule-drawing");
     svg.setAttribute("role", "group");
-    svg.setAttribute("aria-label", molecule.label + ": select an atom");
+    svg.setAttribute("aria-label", molecule.label + ": select an atom; Shift-click to add or remove");
     const layer = svgElement("g", { class: "atom-targets" });
     for (const atom of molecule.atoms.filter((a) => a.visible !== false)) {
       const hit = svgElement("circle", {
@@ -381,13 +397,13 @@ export function createMoleculeViewer({
         "aria-label": `${molecule.label}: ${atom.element} ${atom.id}${atom.map_number ? ` (map ${atom.map_number})` : ""}`,
       });
       const hint = svgElement("title", {});
-      hint.textContent = hit.getAttribute("aria-label");
+      hint.textContent = hit.getAttribute("aria-label") + " · Shift-click to add or remove";
       hit.append(hint);
-      hit.onclick = () => pick(id, atom.id);
+      hit.onclick = (event) => pick(id, atom.id, event.shiftKey);
       hit.onkeydown = (event) => {
         if (["Enter", " "].includes(event.key)) {
           event.preventDefault();
-          pick(id, atom.id);
+          pick(id, atom.id, event.shiftKey);
         }
       };
       layer.append(hit);
@@ -572,11 +588,11 @@ export function createMoleculeViewer({
     }
     highlight();
   }
-  function pick(id, atom) {
+  function pick(id, atom, additive = false) {
     current = id;
+    targets = selectMolecularAtom(linkedSelection ? [] : selectedTargets(), id, atom, additive);
     linkedSelection = false;
     evidenceAtoms = null;
-    targets = [{ molecule_id: id, ...(atom ? { atom_ids: [atom] } : {}) }];
     // Updating highlights in place preserves keyboard focus on the selected atom.
     highlight();
     onSelect(targets);

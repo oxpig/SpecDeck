@@ -53,7 +53,7 @@ export function createConformerDrawing(molecule, { onPick, onRender, orientation
     viewBox: "0 0 360 220",
     class: "molecule-drawing molecule-3d",
     role: "group",
-    "aria-label": molecule.label + ": 3D molecule, drag to rotate",
+    "aria-label": molecule.label + ": 3D molecule, drag to rotate; Shift-click atoms to add or remove",
   });
   let [yaw, pitch, zoom] = orientation;
   let
@@ -134,7 +134,7 @@ export function createConformerDrawing(molecule, { onPick, onRender, orientation
       hit.onkeydown = (e) => {
         if (["Enter", " "].includes(e.key)) {
           e.preventDefault();
-          onPick(atom.id);
+          onPick(atom.id, e.shiftKey);
         }
       };
       g.append(hit);
@@ -158,6 +158,7 @@ export function createConformerDrawing(molecule, { onPick, onRender, orientation
       startX: e.clientX,
       startY: e.clientY,
       atom: e.target.dataset.atomId,
+      additive: e.shiftKey,
       moved: false,
     };
   };
@@ -184,7 +185,7 @@ export function createConformerDrawing(molecule, { onPick, onRender, orientation
     drag = null;
     if (svg.hasPointerCapture(e.pointerId))
       svg.releasePointerCapture(e.pointerId);
-    if (!old.moved) onPick(old.atom);
+    if (!old.moved) onPick(old.atom, old.additive);
   };
   svg.onpointercancel = () => {
     drag = null;
