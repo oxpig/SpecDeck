@@ -439,9 +439,8 @@ button:focus-visible {
 
 /* One type scale for authored findings; weight and colour establish hierarchy. */
 .observation-card {
-  --observation-text-size: 0.76rem;
-  font-size: var(--observation-text-size);
-  line-height: 1.45;
+  font-size: var(--evidence-text-size);
+  line-height: 1.4;
 }
 .observation-card .observation-body,
 .observation-card .observation-coordinates,
@@ -476,12 +475,18 @@ button:focus-visible {
 .observation-explanation { display: block; margin-top: 4px; font-weight: 400; }
 
 /* A finding stays on one continuous page; controls do not compete with its title. */
-.annotation-list:has(.observation-card) { padding-top: 6px; }
+/* Use the evidence-card surface for a selected finding, without button behavior. */
+.spectrum-compact-inspector.observation-card {
+  padding: 7px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: white;
+}
 .observation-card .spectrum-compact-header {
   display: flex; flex-wrap: nowrap; align-items: center; gap: 7px;
-  min-height: 22px; padding: 0; margin: 0 0 6px; border: 0;
+  min-height: 0; padding: 0; margin: 0 0 6px; border: 0;
 }
-.observation-card .spectrum-compact-heading { display: block; flex: 1; overflow-wrap: anywhere; }
+.observation-card .spectrum-compact-heading { display: block; flex: 1; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .observation-card .human-comment-actions:empty { display: none; }
 .observation-back {
   flex: none; border: 0; border-radius: 4px; background: transparent;

@@ -10,6 +10,7 @@ import {createConformerDrawing} from '../plugins/specdeck-dev/web/conformer.mjs'
 const source=await fs.readFile(new URL('../plugins/specdeck-dev/web/molecules.mjs',import.meta.url),'utf8');
 const app=await fs.readFile(new URL('../plugins/specdeck-dev/web/app.mjs',import.meta.url),'utf8');
 const pick=source.slice(source.indexOf('  function clear()'),source.indexOf('  return {\n    update(next'));
+const navigation=source.slice(source.indexOf('    get navigationState()'),source.indexOf('    setInteraction(options)'));
 const handlers=source.slice(source.indexOf('      hit.onclick ='),source.indexOf('      layer.append(hit)'));
 const publisher=app.slice(app.indexOf('function shareContext('),app.indexOf('function contextRegions('));
 const callback=app.slice(app.indexOf('  onSelect: (targets, additive = false) => {')+12,app.indexOf('  commentActions,')).trim().replace(/,$/,'');
@@ -31,8 +32,8 @@ async function harness({comment=false}={}) {
  const onSelect=${callback};
  function contextTargets(){return chatSelection.values().filter(v=>!v.selected_annotation_id && v.selected_anchor?.kind==='molecule').flatMap(v=>v.molecular_targets || []); }
  ${publisher}\n${pick}
- ({selectTargets(next,{linked=true}={}){targets=next;linkedSelection=linked;},getTargets:()=>selectedTargets(),pick,clearEvidenceFilter,filter:ids=>{evidenceAtoms=ids;onSelect(selectedTargets());},hit:(id,atom)=>{const hit={};${handlers};return hit;}})`,h);
- Object.assign(h,api);
+ ({${navigation}selectTargets(next,{linked=true}={}){targets=next;linkedSelection=linked;},getTargets:()=>selectedTargets(),pick,clearEvidenceFilter,filter:ids=>{evidenceAtoms=ids;onSelect(selectedTargets());},hit:(id,atom)=>{const hit={};${handlers};return hit;}})`,h);
+ Object.defineProperties(h,Object.getOwnPropertyDescriptors(api));
  h.click=(m,a,shift=false)=>h.hit(m,{id:a}).onclick({shiftKey:shift});
  h.setChatSelection=runInNewContext(app.slice(app.indexOf('export function setChatSelection('),app.indexOf('export async function reloadReport(')).replace('export function','function')+';setChatSelection',h);
  h.blank=(root=0,{shift=false,interactive=false}={})=>roots[root].click({shiftKey:shift,target:{closest:()=>interactive ? {} : null}});
@@ -224,4 +225,17 @@ test('clicking blank evidence space clears only the site filter and restores con
  const count=h.contexts.length;
  click({shiftKey:false,target:{matches:()=>true}});await h.flush();
  assert.equal(h.contexts.length,count);
+});
+
+
+test('molecule navigation snapshot preserves unfiltered atoms alongside the active proton filter', async()=>{
+ const h=await harness();
+ h.click('m','a1');h.filter(['a3']);
+ const saved=h.navigationState;
+ assert.deepEqual(saved.targets,[{molecule_id:'m',atom_ids:['a1']}]);
+ assert.deepEqual(saved.evidenceAtoms,['a3']);
+ h.click('m','a2');h.restoreNavigation(saved);
+ assert.deepEqual(h.getTargets(),[{molecule_id:'m',atom_ids:['a3']}]);
+ h.clearEvidenceFilter();assert.deepEqual(h.getTargets(),[{molecule_id:'m',atom_ids:['a1']}]);
+ assert.deepEqual(saved.evidenceAtoms,['a3']);
 });

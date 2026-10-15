@@ -117,7 +117,7 @@ async function showEvidence(annotation) {
     "Hide annotations",
   );
   $("annotationVisibilityButton").setAttribute("aria-pressed", "true");
-  selectObservation(annotation, previous);
+  selectObservation(annotation, previous, {fromEvidence: true});
   renderInspector();
   focusAnchor(annotation.anchor);
   shareContext();
@@ -361,27 +361,33 @@ function syncInteraction() {
 // Inspector history is local navigation, never part of the report or MCP contract.
 function inspectorSnapshot() {
   return {session: state.session, viewId: state.view.id, selected: state.selected,
-    targets: structuredClone(molecules.targets), window: structuredClone(state.windows.get(state.view.id)),
+    molecular: molecules.navigationState, window: structuredClone(state.windows.get(state.view.id)),
+    evidenceTab: [...$("annotationList").querySelectorAll(".molecule-evidence-source")].findIndex(tab => tab.getAttribute("aria-selected") === "true"),
+    evidenceScroll: $("annotationList").querySelector(".inspector-page-viewport").scrollTop,
     context: structuredClone(chatSelection.values())};
 }
-function selectObservation(annotation, previous = inspectorSnapshot()) {
-  if (previous && !state.comment && previous.viewId !== state.view.id) {
-    observationHistory.push(previous);
-    if (observationHistory.length > 32) observationHistory.shift();
+function selectObservation(annotation, previous = inspectorSnapshot(), {fromEvidence = false} = {}) {
+  // Retain one evidence destination, never a chain of previously opened diamonds.
+  if (previous && !previous.selected && !state.comment &&
+      (fromEvidence || (previous.molecular.targets.length && !previous.molecular.linkedSelection))) {
+    observationHistory.splice(0, observationHistory.length, previous);
   }
   clearSelection();
   state.selected = annotation.id;
 }
 function canReturnFromObservation() {
   const previous = observationHistory.at(-1);
-  return !!previous && previous.session === state.session && previous.viewId !== state.view.id &&
+  return !!previous && previous.session === state.session &&
     state.session.views.some(view => view.id === previous.viewId);
 }
 async function returnFromObservation() {
   const previous = observationHistory.pop();
   if (!previous || previous.session !== state.session || !state.session.views.some(v => v.id === previous.viewId)) {
     observationHistory.length = 0;
-    clearSelection({preserveMolecularSelection: true});
+    chatSelection.removeRecord(state.selected);
+    clearSelection();
+    if (state.comment && !state.editing) {state.pending = null; composer();}
+    transport.context?.(chatSelection.values());
     renderInspector(); draw();
     return;
   }
@@ -394,10 +400,13 @@ async function returnFromObservation() {
   if (previous.window) state.windows.set(previous.viewId, previous.window);
   else state.windows.delete(previous.viewId);
   state.selected = previous.selected;
-  molecules.selectTargets(previous.targets, {linked: !!previous.selected});
+  molecules.restoreNavigation(previous.molecular);
   chatSelection.replace(previous.context);
   transport.context?.(chatSelection.values());
-  renderInspector(); draw();
+  renderInspector();
+  $("annotationList").querySelectorAll(".molecule-evidence-source")[previous.evidenceTab]?.click();
+  $("annotationList").querySelector(".inspector-page-viewport").scrollTop = previous.evidenceScroll;
+  draw();
 }
 function clearSelection({ preserveMolecularSelection = false } = {}) {
   state.selected = null;
@@ -441,11 +450,11 @@ function renderInspector() {
       ...(human ? [el("span", "spectrum-detail-badge human-comment-chip",
         ["region", "regions"].includes(selected.anchor.kind) ? "Region" : "Point")] : []),
     );
-    if (canReturnFromObservation()) {
-      const back = el("button", "observation-back", "›");
+    if (!human || canReturnFromObservation()) {
+      const back = el("button", "observation-back", "‹");
       back.type = "button";
-      back.title = "Return to previous tab";
-      back.setAttribute("aria-label", "Return to previous tab");
+      back.title = canReturnFromObservation() ? "Return to evidence" : "Clear selection";
+      back.setAttribute("aria-label", back.title);
       back.onclick = () => returnFromObservation().catch(fail);
       actions.append(back);
     }

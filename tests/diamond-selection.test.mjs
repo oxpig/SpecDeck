@@ -32,12 +32,12 @@ async function harness({native = true, comment = false} = {}) {
     focusAnchor:anchor=>{h.focused=anchor;},markerFor:anchor=>({x:anchor.coordinates.x[0],y:50}),
     hitAnnotation,observationHistory:[],
     hitRecord:p=>annotations.find((_,i)=>Math.hypot(p.x-(20+i*40),p.y-50)<=7),
-    clearSelection(){state.selected=null;},setHover(){},draw(){},composer(){},
+    clearSelection(){state.selected=null;h.molecules.selectTargets([]);},setHover(){},draw(){},composer(){},
     renderInspector(){h.inspected=state.selected;},
     multiTrace:()=>false,navigatesY:()=>true,isGrid:()=>false,
     unproject:(v)=>v,forward:v=>v,records:()=>annotations,
-    molecules:{targets:[],selectTargets(targets){this.targets=targets;}},anchorText:a=>String(a.coordinates.x[0]),viewTitle:v=>v.label,
-    $:id=>{if(!nodes.has(id))nodes.set(id,{});return nodes.get(id);},
+    molecules:{targets:[],filter:null,get navigationState(){return structuredClone({targets:this.targets,filter:this.filter});},restoreNavigation(value){this.targets=value.targets;this.filter=value.filter;},selectTargets(targets){this.targets=targets;}},anchorText:a=>String(a.coordinates.x[0]),viewTitle:v=>v.label,
+    $:id=>{if(!nodes.has(id)){const viewport={scrollTop:0};nodes.set(id,{querySelectorAll:()=>[],querySelector:()=>viewport});}return nodes.get(id);},
   };
   const navigation=source.slice(source.indexOf('function inspectorSnapshot('),source.indexOf('function clearSelection('));
   h.select=async id=>{h.state.generation++;h.state.view=h.state.session.views.find(v=>v.id===id);};
@@ -142,17 +142,21 @@ test('browser-only selection works, and pencil collection still toggles existing
   assert.deepEqual(h.state.windows.get('one'),{x:[10,90]});
   assert.deepEqual(h.ids(),[]);
  });
- test('Back unwinds linked observations and cross-view navigation without duplicate entries',async()=>{
-  const h=await harness();h.click(20);h.doubleClick(20);
-  // Double-click selection toggling is allowed, but the focused observation is selected.
-  const previous=h.inspectorSnapshot();
-  h.state.view={id:'two'};h.selectObservation(h.annotations[1],previous);
+ test('direct diamonds retain one atom-evidence destination across repeated selections',async()=>{
+  const h=await harness();
+  const targets=[{molecule_id:'m',atom_ids:['a']}];
+  h.molecules.targets=targets;
+  h.click(20);h.click(60);h.doubleClick(20);
+  assert.equal(h.observationHistory.length,1);
+  assert.equal(h.canReturnFromObservation(),true);
   await h.returnFromObservation();
-  assert.equal(h.state.view.id,'one');assert.equal(h.state.selected,'a');
+  assert.equal(h.state.selected,null);assert.deepEqual(h.molecules.targets,targets);
+  assert.equal(h.observationHistory.length,0);
  });
  test('Back ignores history from a replaced report and superseded asynchronous navigation',async()=>{
   const h=await harness();h.click(20);h.state.session={...h.state.session};
   await h.returnFromObservation();assert.equal(h.state.selected,null);
+  h.molecules.targets=[{molecule_id:'m',atom_ids:['a']}];
   const previous=h.inspectorSnapshot();h.state.view={id:'two'};h.selectObservation(h.annotations[0],previous);
   let finish;h.select=()=>{h.state.generation++;return new Promise(r=>finish=r);};
   const pending=h.returnFromObservation();h.state.generation++;h.state.selected='newer';finish();
@@ -164,7 +168,8 @@ test('hover previews only the finding and measurements; selecting retains the fu
   const {observationText}=await import('../plugins/specdeck-dev/web/observation-display.mjs');
   const document={createElement:tag=>({tag,children:[],append(...children){this.children.push(...children);}})};
   const tip={style:{setProperty(){}},replaceChildren(...children){this.children=children;},offsetWidth:80,offsetHeight:30};
-  Object.assign(h,{document,observationText,$:()=>tip,
+  const lookup=h.$;
+  Object.assign(h,{document,observationText,$:id=>id==='annotationTooltip'?tip:lookup(id),
     el:(tag,className,textContent)=>Object.assign(document.createElement(tag),{className,textContent}),
     annotationAppearance:()=>({color:'#0f766e'}),tooltipLayout:()=>({left:0,top:0,maxHeight:100})});
   Object.assign(h.annotations[0],{title:'Finding',text:'Measured feature',explanation:'Essential caveat',details:'Complete provenance',integral:{}});
@@ -179,17 +184,33 @@ test('hover previews only the finding and measurements; selecting retains the fu
   assert.equal(h.annotations[0].details,'Complete provenance');
 });
 
-test('return is available only after a cross-tab jump; local diamond selection retains that destination',async()=>{
-  const h=await harness();h.click(20);h.click(60);
+test('direct diamonds without evidence clear selection and attached context without changing zoom',async()=>{
+  const h=await harness();h.state.windows.set('one',{x:[19,21]});
+  h.click(20);h.click(60);
   assert.equal(h.canReturnFromObservation(),false);assert.equal(h.observationHistory.length,0);
-  const previous=h.inspectorSnapshot();h.state.view={id:'two'};
-  h.selectObservation(h.annotations[0],previous);
-  assert.equal(h.canReturnFromObservation(),true);
-  h.click(60);assert.equal(h.observationHistory.length,1);
-  await h.returnFromObservation();assert.equal(h.state.view.id,'one');
-  assert.equal(h.state.selected,'b');assert.equal(h.canReturnFromObservation(),false);
+  // Annotation-linked atoms are not an independent evidence selection.
+  h.molecules.targets=[{molecule_id:'m',atom_ids:['b']}];
+  await h.returnFromObservation();await h.flush();
+  assert.equal(h.state.selected,null);assert.deepEqual(h.molecules.targets,[]);
+  assert.deepEqual(h.ids(),[]);assert.equal(h.contexts.at(-1).content.length,0);
+  assert.deepEqual(h.state.windows.get('one'),{x:[19,21]});
 });
 
+test('clearing a direct diamond preserves other independently attached context',async()=>{
+  const h=await harness();h.click(20);h.click(60,50,true);
+  await h.returnFromObservation();await h.flush();
+  assert.equal(h.state.selected,null);assert.deepEqual(h.ids(),['a']);
+  assert.equal(h.contexts.at(-1).content.length,1);
+});
+
+test('cross-view diamond selection never becomes a return destination',async()=>{
+  const h=await harness();h.click(20);
+  const previous=h.inspectorSnapshot();h.state.view={id:'two'};
+  h.selectObservation(h.annotations[1],previous,{fromEvidence:true});
+  assert.equal(h.observationHistory.length,0);
+  await h.returnFromObservation();
+  assert.equal(h.state.selected,null);assert.equal(h.state.view.id,'two');
+});
 
 test('diamond attachments include the authored finding and classification without copying full prose', async () => {
   const h=await harness();
@@ -224,4 +245,31 @@ test('Shift-clicking a diamond retains independently selected whole molecules',a
  assert.equal(values.length,2);assert.deepEqual(values[0],{report_id:'report',...molecule});
  assert.equal(values[1].selected_annotation_id,'a');
  h.click(20,50,true);assert.deepEqual(h.chatSelection.values(),[molecule]);
+});
+
+
+test('same-spectrum evidence return restores the original atoms, filter, source tab, scroll, zoom and context', async () => {
+  const h=await harness();
+  h.molecules.targets=[{molecule_id:'m',atom_ids:['a','b']}];
+  h.molecules.filter={moleculeId:'m',atomIds:['b']};
+  h.state.windows.set('one',{x:[10,90]});
+  const context={selected_anchor:{kind:'molecule',molecule_id:'m',atom_ids:['b']}};
+  h.chatSelection.replace([context]);
+  const panel=h.$('annotationList'),viewport=panel.querySelector();
+  viewport.scrollTop=37;
+  let restoredTab;
+  panel.querySelectorAll=()=>[0,1,2].map(i=>({getAttribute:()=>String(i===1),click:()=>{restoredTab=i;}}));
+  const previous=h.inspectorSnapshot();
+  h.selectObservation(h.annotations[0],previous,{fromEvidence:true});
+  assert.equal(h.canReturnFromObservation(),true);
+  h.molecules.targets=[];h.molecules.filter=null;h.chatSelection.replace([]);
+  h.state.windows.set('one',{x:[19,21]});viewport.scrollTop=0;
+  await h.returnFromObservation();
+  assert.equal(h.state.selected,null);assert.equal(h.state.view.id,'one');
+  assert.deepEqual(h.molecules.targets,[{molecule_id:'m',atom_ids:['a','b']}]);
+  assert.deepEqual(h.molecules.filter,{moleculeId:'m',atomIds:['b']});
+  assert.deepEqual(h.state.windows.get('one'),{x:[10,90]});
+  assert.deepEqual(h.chatSelection.values(),[context]);
+  assert.equal(restoredTab,1);assert.equal(viewport.scrollTop,37);
+  assert.equal(h.canReturnFromObservation(),false);
 });
