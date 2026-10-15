@@ -1601,8 +1601,18 @@ function shareContext({toggle = true, collect = state.comment, molecularTargets 
     molecular_targets: targets,
     selected_comment: selected?.author === 'human' ? {id:selected.id,text:selected.text,anchor:selected.anchor} : undefined,
   };
-  const included = chatSelection.select(value, {collect, toggle});
-  if (!included) {clearSelection();state.pending=null;}
+  if (molecularTargets) {
+    // One independently removable context per molecule, retaining exact atom IDs.
+    chatSelection.replace(targets.map(target => ({
+      ...value,
+      selected_anchor: {kind: 'molecule', ...target},
+      molecular_targets: [target],
+      selection_label: viewTitle(state.view) + ' · ' + anchorText({kind: 'molecule', ...target}),
+    })));
+  } else {
+    const included = chatSelection.select(value, {collect, toggle});
+    if (!included) {clearSelection();state.pending=null;}
+  }
   transport.context?.(chatSelection.values());
 }
 function contextRegions() {
@@ -1612,6 +1622,9 @@ function contextRegions() {
 export function setChatSelection(values) {
   chatSelection.replace(values);
   clearSelection();
+  const targets = values.filter(value => !value.selected_annotation_id && value.selected_anchor?.kind === 'molecule')
+    .flatMap(value => value.molecular_targets || []);
+  if (targets.length) molecules.selectTargets(targets, {linked: false});
   // Keep any unsent saved-comment draft and its anchor private.
   if (!draftSnapshot()) state.pending = null;
   composer();

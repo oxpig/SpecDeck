@@ -363,13 +363,7 @@ export function createMoleculeViewer({
         orientation: occurrence?.orientation,
         onPick: (atom, additive) => {
           if (atom) pick(id, atom, additive);
-          else if (!additive) {
-            targets = [];
-            evidenceAtoms = null;
-            linkedSelection = false;
-            highlight();
-            onSelect(targets);
-          }
+          else if (!additive) clear();
         },
         onRender: () => highlight(),
       });
@@ -605,6 +599,18 @@ export function createMoleculeViewer({
     }
     highlight();
   }
+  function clear() {
+    targets = [];
+    evidenceAtoms = null;
+    evidenceMoleculeId = null;
+    linkedSelection = false;
+    highlight();
+    onSelect(targets);
+  }
+  // Stage drags suppress their click; 3D drawings handle clicks versus rotation.
+  for (const root of [compact, overview]) root.addEventListener("click", event => {
+    if (!event.shiftKey && !event.target.closest('button, select, input, textarea, a, [role="button"], .molecule-3d')) clear();
+  });
   function pick(id, atom, additive = false) {
     current = id;
     targets = selectMolecularAtom(linkedSelection ? [] : selectedTargets(), id, atom, additive);
@@ -635,8 +641,8 @@ export function createMoleculeViewer({
       );
       render();
     },
-    selectTargets(next) {
-      linkedSelection = true;
+    selectTargets(next, {linked = true} = {}) {
+      linkedSelection = linked;
       evidenceAtoms = null;
       targets = next || [];
       if (targets.length) current = targets[0].molecule_id;
