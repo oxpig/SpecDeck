@@ -5,7 +5,7 @@ import { spectralAnchors, comparisonRegion, visibleRegion, nearestTraceSelection
 import { displayValue, sourceValue, hasDisplayTransform, seriesProjection } from './series-display.mjs';
 import { traceStyle, contourStyle, heatmapScale } from "./plot-style.mjs";
 import { createViewGroups } from "./view-groups.mjs";
-import { evidenceView, viewTitle } from "./view-group-model.mjs";
+import { annotationsForView, evidenceView, viewTitle } from "./view-group-model.mjs";
 import { getTransport } from "./transport.mjs";
 const transport = getTransport();
 import { createChatSelection } from "./chat-selection.mjs";
@@ -384,7 +384,7 @@ function appendEntityEvidence(parent, observation) {
   for (const id of new Set((observation.entities ?? []).map(link => link.entity_id))) {
     const entity = state.session.entities.find(e => e.id === id);
     const evidence = observation.evidence.filter(e => e.entity_id === id);
-    const linked = state.session.annotations.filter(a => a.id !== observation.id &&
+    const linked = annotationsForView(state.session, state.view).filter(a => a.id !== observation.id &&
       a.entities?.some(link => link.entity_id === id));
     const section = el("details", "entity-evidence");
     section.append(el("summary", "molecule-evidence-mode",

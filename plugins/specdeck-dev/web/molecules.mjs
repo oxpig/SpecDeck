@@ -1,7 +1,7 @@
 import {createSchemeScene} from './scheme-view.mjs';
 import {schemeMoleculeIDs} from './scheme-model.mjs';
 import { format } from './geometry.mjs';
-import { evidenceView, viewTitle } from "./view-group-model.mjs";
+import { annotationsForView, evidenceView, viewTitle } from "./view-group-model.mjs";
 import { createConformerDrawing } from "./conformer.mjs";
 import {
   collectionLayout,
@@ -59,21 +59,25 @@ export function molecularEvidenceGroups(session, targets, currentViewId) {
 }
 
 let evidenceIndexSequence = 0;
-export function renderMolecularEvidenceIndex(parent, session, targets, currentViewId, onEvidence) {
+export function renderMolecularEvidenceIndex(parent, session, targets, currentViewId, onEvidence, spectrumView = false) {
   const groups = molecularEvidenceGroups(session, targets, currentViewId);
-  const sourceName = group => group.view?.series?.length === 1
+  const currentView = session.views.find(view => view.id === currentViewId);
+  const showTabs = !spectrumView || currentView.series.length > 1;
+  const sourceName = group => spectrumView && currentView.series.length > 1
+    ? currentView.series.find(series => series.dataset_id === group.dataset.id)?.label || group.dataset.label || group.dataset.id
+    : group.view?.series?.length === 1
     ? group.view.label : group.dataset?.label || group.dataset?.id;
   const pathText = row => [
     row.evidence.length ? "via " + row.evidence.map(e => e.label || e.entity_id).join("; ") : "",
     row.status,
   ].filter(Boolean).join(" · ");
-  if (!groups.length) parent.append(element("p", "molecule-selection", "No linked spectral annotations."));
+  if (!groups.length) parent.append(element("p", "molecule-selection", spectrumView ? "No linked observations in this spectrum." : "No linked spectral annotations."));
   if (!groups.length) return;
   const id = "molecular-evidence-" + ++evidenceIndexSequence;
   const tabs = element("div", "molecular-evidence-tabs");
   tabs.setAttribute("role", "tablist");
   tabs.setAttribute("aria-label", "Evidence sources");
-  parent.append(tabs);
+  if (showTabs) parent.append(tabs);
   const controls = [];
   function select(index) {
     controls.forEach(({heading, section}, i) => {
@@ -85,7 +89,7 @@ export function renderMolecularEvidenceIndex(parent, session, targets, currentVi
   for (const [index, group] of groups.entries()) {
     const section = element("section", "molecular-evidence-source-group");
     section.id = id + "-panel-" + index;
-    section.setAttribute("role", "tabpanel");
+    section.setAttribute("role", showTabs ? "tabpanel" : "group");
     const shortName = sourceName(group);
     const name = groups.filter(g => sourceName(g) === shortName).length > 1
       ? [viewTitle(group.view), group.view?.series?.length > 1 ? shortName : ""].filter(Boolean).join(" · ")
@@ -95,7 +99,8 @@ export function renderMolecularEvidenceIndex(parent, session, targets, currentVi
     heading.id = id + "-tab-" + index;
     heading.setAttribute("role", "tab");
     heading.setAttribute("aria-controls", section.id);
-    section.setAttribute("aria-labelledby", heading.id);
+    if (showTabs) section.setAttribute("aria-labelledby", heading.id);
+    else section.setAttribute("aria-label", "Linked observations");
     section.tabIndex = 0;
     heading.onclick = () => select(index);
     heading.onkeydown = event => {
@@ -212,15 +217,20 @@ export function renderMoleculeInformation(parent, session, targets, selection = 
     const header = element("div", "molecule-information-header");
     const site = selection && target.atom_ids?.length && !target.group_id
       ? molecularEvidenceTargets(session, [target])[0].atom_ids : null;
-    const name = molecule.label + (site ? "" : target.atom_ids ? " · " + target.atom_ids.map(id => atomDisplayLabel(molecule.atoms.find(atom => atom.id === id))).join(", ") : target.group_id ? " · " + (molecule.groups?.[target.group_id]?.label || target.group_id) : "");
+    const siteChoices = site ? molecularSiteChoices(session, target).filter(choice =>
+      !selection.annotations || selection.annotations.some(annotation =>
+        matchesTargets(annotation, [{molecule_id: target.molecule_id, atom_ids: choice.atomIds}]))
+    ) : [];
+    const showChoices = site && (!selection.annotations || siteChoices.length > 1);
+    const name = molecule.label + (site ? (showChoices || !siteChoices.length ? "" : " · " + siteChoices[0].label) : target.atom_ids ? " · " + target.atom_ids.map(id => atomDisplayLabel(molecule.atoms.find(atom => atom.id === id))).join(", ") : target.group_id ? " · " + (molecule.groups?.[target.group_id]?.label || target.group_id) : "");
     const heading = element("h3", "spectrum-compact-heading", name);
     if (site) heading.title = name;
     header.append(heading);
-    if (site) {
+    if (showChoices) {
       const choices = element("div", "molecule-site-chips");
       choices.setAttribute("role", "group");
       choices.setAttribute("aria-label", "Evidence for selected atoms");
-      for (const {atomIds, label} of molecularSiteChoices(session, target)) {
+      for (const {atomIds, label} of siteChoices) {
         const key = atomIds.join(",");
         const active = (!selection.moleculeId || selection.moleculeId === target.molecule_id) && selection.atomIds?.join(",") === key;
         const button = element("button", "molecule-site-chip", label);
@@ -482,7 +492,10 @@ export function createMoleculeViewer({
       );
       return;
     }
+    const spectrumView = !isMolecularView(view);
+    const annotations = annotationsForView(session, view);
     renderMoleculeInformation(details, session, targets, linkedSelection ? null : {
+      annotations: spectrumView ? annotations : null,
       atomIds: evidenceAtoms,
       moleculeId: evidenceMoleculeId,
       onSelect(ids, key, moleculeId) {
@@ -495,7 +508,7 @@ export function createMoleculeViewer({
           .find(button => button.getAttribute("data-site-atom") === key && button.getAttribute("data-site-molecule") === moleculeId)?.focus();
       },
     });
-    renderMolecularEvidenceIndex(details, session, evidenceTargets(), view.id, onEvidence);
+    renderMolecularEvidenceIndex(details, {...session, annotations}, evidenceTargets(), view.id, onEvidence, spectrumView);
     for (const comment of session.comments || []) {
       if (
         comment.anchor.kind !== "molecule" ||
@@ -603,6 +616,10 @@ export function createMoleculeViewer({
   }
   return {
     update(next, nextView) {
+      if (view?.id !== nextView.id) {
+        evidenceAtoms = null;
+        evidenceMoleculeId = null;
+      }
       session = next;
       view = nextView;
       const visibleIDs =

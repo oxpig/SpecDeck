@@ -276,3 +276,81 @@ test('site tabs scope filtering and active state to the molecule when atom IDs r
   assert.equal(molecularEvidenceTargets(session,sites,null,'n').length,2);
  } finally { delete globalThis.document; }
 });
+
+test('spectrum evidence shows local cards without experiment tabs and preserves exact source records',async()=>{
+ const {annotationsForView}=await import('../plugins/specdeck-dev/web/view-group-model.mjs');
+ globalThis.document=document;
+ try {
+  const session=fixture(),before=structuredClone(session),view=session.views[1];
+  view.x={range:[8,9]}; // Observations outside the current framing remain navigable.
+  const annotations=annotationsForView(session,view),parent=document.createElement('div'),clicked=[];
+  renderMolecularEvidenceIndex(parent,{...session,annotations},[target('H1'),target('C1')],view.id,a=>clicked.push(a),true);
+  assert.equal(parent.children.length,1);
+  const panel=parent.children[0];assert.equal(panel.attributes.role,'group');
+  assert.equal(panel.attributes['aria-labelledby'],undefined);
+  assert.equal(panel.children.length,2);
+  panel.children[0].onclick();assert.strictEqual(clicked[0],session.annotations[0]);
+  assert.deepEqual(session.annotations,before.annotations);
+  const empty=document.createElement('div');
+  renderMolecularEvidenceIndex(empty,{...session,annotations},[target('C1')],view.id,()=>{},true);
+  assert.equal(empty.children[0].textContent,'No linked observations in this spectrum.');
+  assert.strictEqual(annotationsForView(session,{kind:'molecules'}),session.annotations);
+ } finally {delete globalThis.document;}
+});
+
+test('overlay navigation retains all displayed sources and authored trace labels',async()=>{
+ const {annotationsForView}=await import('../plugins/specdeck-dev/web/view-group-model.mjs');
+ globalThis.document=document;
+ try {
+  const session=fixture(),view={id:'overlay',series:[{dataset_id:'h',label:'Measured'},{dataset_id:'c',label:'Reference'}]};
+  session.views.push(view);session.annotations.push(observation('excluded','other',[target('H1')]));
+  const parent=document.createElement('div');
+  renderMolecularEvidenceIndex(parent,{...session,annotations:annotationsForView(session,view)},[target('H1'),target('C1')],view.id,()=>{},true);
+  assert.deepEqual(parent.children[0].children.map(c=>c.textContent),['Measured','Reference']);
+  assert.equal(parent.children[2].children[0].children.find(c=>c.className==='evidence-row-status').textContent,'Ambiguous assignment');
+ } finally {delete globalThis.document;}
+});
+
+test('spectrum atom choices omit unrelated sites and redundant selectors without inferring element rules',()=>{
+ globalThis.document=document;
+ try {
+  const session=chipFixture(),sites=[target('a1')];
+  session.annotations.push(observation('carbon','c',[target('a1')]));
+  const local=session.annotations.filter(a=>a.anchor.dataset_id==='h');
+  const render=annotations=>{
+   const parent=document.createElement('div');
+   renderMoleculeInformation(parent,session,sites,{annotations,onSelect(){}});
+   return parent.children[0].children[0];
+  };
+  let header=render(local);
+  assert.equal(header.children.length,1);assert.equal(header.children[0].textContent,'M · H1');
+  assert.equal(render([]).children.length,1);
+  // The Components view still offers both the carbon and its grouped hydrogens.
+  assert.deepEqual(render(null).children[1].children.map(c=>c.textContent),['C1','H1']);
+  // Explicit carbon evidence in this dataset must be retained.
+  assert.deepEqual(render([...local,session.annotations[1]]).children[1].children.map(c=>c.textContent),['C1','H1']);
+  // Different hydrogen evidence remains separately selectable with stable labels.
+  session.annotations.push(observation('separate','h',[target('a2')]));
+  header=render(session.annotations.filter(a=>a.anchor.dataset_id==='h'));
+  assert.deepEqual(header.children[1].children.map(c=>c.textContent),['H1a','H1b/H1c']);
+ } finally {delete globalThis.document;}
+});
+
+test('diamond entity disclosure counts and opens only observations in displayed datasets',async()=>{
+ const {annotationsForView}=await import('../plugins/specdeck-dev/web/view-group-model.mjs');
+ const {readFile}=await import('node:fs/promises'),{runInNewContext}=await import('node:vm');
+ const app=await readFile(new URL('../plugins/specdeck-dev/web/app.mjs',import.meta.url),'utf8');
+ const source=app.slice(app.indexOf('function appendEntityEvidence('),app.indexOf('function renderInspector('));
+ const session=fixture(),view=session.views[0],clicked=[];
+ session.entities=[{id:'r',label:'Shared identity'}];
+ for(const a of session.annotations) {a.entities=[{entity_id:'r'}];a.evidence=[{entity_id:'r',mode:'ambiguous'}];}
+ const el=(tag,cls,text)=>Object.assign(document.createElement(tag),{className:cls,textContent:text,remove(){}});
+ const append=runInNewContext(source+';appendEntityEvidence',{state:{session,view},annotationsForView,el,format:String,appendAssignmentAlternatives(){},showEvidence:a=>{clicked.push(a);return Promise.resolve();},fail:assert.fail});
+ const parent=document.createElement('div');append(parent,session.annotations[0]);
+ const section=parent.children[0];assert.match(section.children[0].textContent,/2 linked observations$/);
+ section.open=true;section.ontoggle();
+ const links=section.children.filter(c=>c.className==='molecule-evidence-link');assert.equal(links.length,2);
+ for(const link of links) link.onclick();
+ assert.deepEqual(clicked.map(a=>a.id),['resonance','other']);
+ assert.strictEqual(clicked[0],session.annotations[1]);
+});

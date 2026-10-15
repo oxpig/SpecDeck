@@ -20,6 +20,12 @@ export function groupViews(views) {
   }
   return {root,groups};
 }
+// Scope navigation to displayed datasets, independent of labels and zoom bounds.
+export function annotationsForView(session, view) {
+  if (!view?.series) return session.annotations || [];
+  const ids = new Set(view.series.map(series => series.dataset_id));
+  return (session.annotations || []).filter(annotation => ids.has(annotation.anchor.dataset_id));
+}
 export function evidenceView(views, currentId, annotation) {
   const matches = view => view.series?.some(series => series.dataset_id === annotation.anchor.dataset_id);
   return views.find(view => view.id === currentId && matches(view)) || views.find(matches);
