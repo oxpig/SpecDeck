@@ -80,7 +80,8 @@ const observationHistory = [];
 const molecules = createMoleculeViewer({
   compact: $("moleculePanel"),
   overview: $("molecularView"),
-  onSelect: (targets) => {
+  contextTargets: () => chatSelection.values().filter(value => !value.selected_annotation_id && value.selected_anchor?.kind === 'molecule').flatMap(value => value.molecular_targets || []),
+  onSelect: (targets, additive = false) => {
     observationHistory.length = 0;
     state.selected = null;
     if (state.comment && !state.editing) {
@@ -89,7 +90,7 @@ const molecules = createMoleculeViewer({
     }
     renderInspector();
     // The molecular selection already contains the complete atom set.
-    shareContext({collect: false, molecularTargets: targets});
+    shareContext({collect: additive, molecularTargets: targets});
     draw();
   },
   commentActions,
@@ -303,7 +304,7 @@ function coordinateRows(anchor) {
       (d.axes[key].unit ? " " + d.axes[key].unit : ""),
   }));
 }
-function anchorText(anchor) {
+function anchorText(anchor, {compact = false} = {}) {
   if (anchor.kind === 'regions') {
     const a = visibleRegion(anchor, new Set(anchor.anchors.map(a=>a.dataset_id)));
     return coordinateRows(a).map(row=>row.label + ': ' + row.value).join(' · ') + ' · ' + anchor.anchors.length + ' spectra';
@@ -316,8 +317,9 @@ function anchorText(anchor) {
         : " · whole molecule")
     );
   const label = state.loaded.length > 1 ? (state.view.series?.find(s=>s.dataset_id===anchor.dataset_id)?.label || anchor.dataset_id) : "";
-  return (label ? label + " · " : "") + coordinateRows(anchor)
-    .map((row) => row.label + ": " + row.value)
+  const rows = coordinateRows(anchor);
+  return (label ? label + " · " : "") + rows
+    .map((row) => compact && rows.length === 1 ? row.value : row.label + ": " + row.value)
     .join(" · ");
 }
 function commentActions(comment) {
@@ -1506,13 +1508,13 @@ function shareContext({toggle = true, collect = state.comment, molecularTargets 
     ? (molecularTargets.length === 1 ? {kind: 'molecule', ...molecularTargets[0]} : undefined)
     : state.pending || selected?.anchor;
   const targets = molecularTargets ?? selected?.targets ?? molecules.targets;
-  if (!anchor && !targets.length) {
+  if (!anchor && !targets.length && !molecularTargets) {
     if (!collect) {chatSelection.replace([]);transport.context?.(null);}
     return;
   }
   const dataset = state.session.datasets.find(d => d.id === anchor?.dataset_id);
   const datasets = anchor?.kind === 'regions' ? anchor.anchors.map(a => state.session.datasets.find(d=>d.id===a.dataset_id)).map(d=>({id:d.id,axes:d.axes,source_ids:d.source_ids})) : undefined;
-  const selectionLabel = anchor ? anchorText(anchor) : targets.map(target =>
+  const selectionLabel = anchor ? anchorText(anchor, {compact: true}) : targets.map(target =>
     state.session.molecules[target.molecule_id]?.label +
     (target.atom_ids?.length ? ' · atoms ' + target.atom_ids.join(', ') : '')).join('; ');
   const value = {
@@ -1522,18 +1524,21 @@ function shareContext({toggle = true, collect = state.comment, molecularTargets 
     dataset: dataset ? {id: dataset.id, axes: dataset.axes, source_ids: dataset.source_ids} : undefined,
     datasets,
     selected_annotation_id: selected?.id,
+    selected_annotation_title: selected?.author !== 'human' ? selected?.title : undefined,
+    selected_annotation_classification: selected?.author !== 'human' ? selected?.classification : undefined,
     selected_anchor: anchor,
     molecular_targets: targets,
     selected_comment: selected?.author === 'human' ? {id:selected.id,text:selected.text,anchor:selected.anchor} : undefined,
   };
   if (molecularTargets) {
     // One independently removable context per molecule, retaining exact atom IDs.
-    chatSelection.replace(targets.map(target => ({
+    const retained = collect ? chatSelection.values().filter(item => item.selected_annotation_id || item.selected_anchor?.kind !== 'molecule') : [];
+    chatSelection.replace([...retained, ...targets.map(target => ({
       ...value,
       selected_anchor: {kind: 'molecule', ...target},
       molecular_targets: [target],
       selection_label: viewTitle(state.view) + ' · ' + anchorText({kind: 'molecule', ...target}),
-    })));
+    }))]);
   } else {
     const included = chatSelection.select(value, {collect, toggle});
     if (!included) {clearSelection();state.pending=null;}

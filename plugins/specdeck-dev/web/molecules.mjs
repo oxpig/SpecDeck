@@ -255,19 +255,26 @@ export function renderMoleculeInformation(parent, session, targets, selection = 
   }
 }
 
-// User selections contain atom IDs only; inferred assignment metadata stays on evidence.
+// User selections retain exact atom IDs or an explicit whole-molecule target.
 export function selectMolecularAtom(targets, moleculeId, atomId, additive = false) {
-  if (!additive || !atomId) return [{molecule_id: moleculeId, ...(atomId ? {atom_ids: [atomId]} : {})}];
-  const atoms = new Map();
-  for (const target of targets) {
-    const ids = atoms.get(target.molecule_id) || new Set();
-    for (const id of target.atom_ids || []) ids.add(id);
-    atoms.set(target.molecule_id, ids);
+  const next = {molecule_id: moleculeId, ...(atomId ? {atom_ids: [atomId]} : {})};
+  if (!additive) return [next];
+  const result = targets.map(target => ({molecule_id: target.molecule_id,
+    ...(target.atom_ids ? {atom_ids: [...target.atom_ids]} : {})}));
+  const index = result.findIndex(target => target.molecule_id === moleculeId);
+  if (index < 0) return [...result, next];
+  const previous = result[index];
+  if (!atomId) {
+    if (!previous.atom_ids) result.splice(index, 1);
+    else result[index] = next;
+  } else {
+    // Clicking a specific atom narrows a whole-molecule selection to that atom.
+    const ids = new Set(previous.atom_ids || []);
+    if (ids.has(atomId)) ids.delete(atomId); else ids.add(atomId);
+    if (ids.size) result[index] = {molecule_id: moleculeId, atom_ids: [...ids]};
+    else result.splice(index, 1);
   }
-  const ids = atoms.get(moleculeId) || new Set();
-  if (ids.has(atomId)) ids.delete(atomId); else ids.add(atomId);
-  atoms.set(moleculeId, ids);
-  return [...atoms].filter(([, ids]) => ids.size).map(([molecule_id, ids]) => ({molecule_id, atom_ids: [...ids]}));
+  return result;
 }
 
 // Drawings and coordinates come from the same RDKit operation. Atom IDs refer to
@@ -276,6 +283,7 @@ export function createMoleculeViewer({
   compact,
   overview,
   onSelect,
+  contextTargets,
   onEvidence,
   commentActions,
 }) {
@@ -297,7 +305,7 @@ export function createMoleculeViewer({
     const box = element("section", "molecule-card" + (small ? " compact" : ""));
     box.dataset.moleculeId = id;
     const title = element("button", "molecule-name", molecule.label);
-    title.onclick = () => pick(id);
+    title.onclick = event => pick(id, undefined, event.shiftKey);
     const representation =
       representations.get(occurrence?.id ?? id) ?? occurrence?.representation ?? view.representation ?? "2d";
     if (molecule.geometry) {
@@ -585,12 +593,12 @@ export function createMoleculeViewer({
   });
   function pick(id, atom, additive = false) {
     current = id;
-    targets = selectMolecularAtom(linkedSelection ? [] : selectedTargets(), id, atom, additive);
+    targets = selectMolecularAtom(additive ? (contextTargets?.() ?? (linkedSelection ? [] : selectedTargets())) : [], id, atom, additive);
     linkedSelection = false;
     evidenceAtoms = null;
     // Updating highlights in place preserves keyboard focus on the selected atom.
     highlight();
-    onSelect(targets);
+    onSelect(targets, additive);
   }
   return {
     update(next, nextView) {

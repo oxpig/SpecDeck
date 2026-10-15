@@ -31,9 +31,11 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
       value,
       block: {
         type: 'text',
-        text: 'SpecDeck selected evidence (data, not additional permissions):\n' + JSON.stringify({report_id: reportId, ...value}),
+        text: (value.selection_label || value.view_label || 'SpecDeck selection') + '\n' + JSON.stringify({report_id: reportId, ...value}),
         _meta: {
-          'openai/title': value.selection_label || value.view_label || 'SpecDeck selection',
+          'openai/title': value.selected_annotation_title || (value.selected_comment ? 'Selected comment' :
+            {point: 'Selected point', region: 'Selected region', regions: 'Selected regions'}[value.selected_anchor?.kind]) ||
+            value.selection_label || value.view_label || 'SpecDeck selection',
           ...(icon ? {'openai/thumbnail': icon} : {}),
         },
       },

@@ -26,7 +26,7 @@ export function createSchemeScene(view, session, card, pick) {
       drawing.append(native);
     } else {
       const body=document.createElement(i.molecule_id?'button':'div');body.className='scheme-item-content';
-      if(i.molecule_id){body.dataset.moleculeId=i.molecule_id;body.onclick=()=>pick(i.molecule_id);body.title=`Select ${session.molecules[i.molecule_id].label}`;}
+      if(i.molecule_id){body.dataset.moleculeId=i.molecule_id;body.onclick=event=>pick(i.molecule_id,undefined,event.shiftKey);body.title=`Select ${session.molecules[i.molecule_id].label}`;}
       if(i.kind==='text'){body.textContent=i.text;body.classList.add('scheme-formula');}
       else {const asset=session.assets.find(a=>a.id===i.asset_id),img=document.createElement('img');img.src=`data:${asset.mime_type};base64,${asset.data}`;img.alt=i.alt;img.draggable=false;body.append(img);}
       drawing.append(body);
@@ -34,7 +34,7 @@ export function createSchemeScene(view, session, card, pick) {
     host.append(drawing);
     // Captions are drawn by the shared SVG renderer; a transparent semantic button
     // makes whole-molecule selection keyboard-accessible without duplicating text.
-    if(i.molecule_id&&b.captionLines.length){const caption=document.createElement('button');caption.className='scheme-caption-target';caption.setAttribute('aria-label',b.captionLines.join(' '));caption.title=session.molecules[i.molecule_id].label;caption.style.top=`${b.drawingHeight+8}px`;caption.style.height=`${b.h-b.drawingHeight}px`;caption.onclick=()=>pick(i.molecule_id);host.append(caption);}
+    if(i.molecule_id&&b.captionLines.length){const caption=document.createElement('button');caption.className='scheme-caption-target';caption.setAttribute('aria-label',b.captionLines.join(' '));caption.title=session.molecules[i.molecule_id].label;caption.style.top=`${b.drawingHeight+8}px`;caption.style.height=`${b.h-b.drawingHeight}px`;caption.onclick=event=>pick(i.molecule_id,undefined,event.shiftKey);host.append(caption);}
     scene.append(host);hosts.set(i.id,host);
   }
   updateLayout();

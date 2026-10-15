@@ -249,3 +249,37 @@ test('host removal during final write is reconciled after acknowledgement', asyn
  bridge.hostContext({'openai/modelContext':null});gate.resolve();await write;
  assert.deepEqual(changes,[[]]);
 });
+
+
+test('human-friendly selection previews preserve agent data and host removal matching', async () => {
+  const contexts = [], removals = [];
+  const bridge = createNativeTransport({getHostCapabilities: () => ({updateModelContext: {}}),
+    updateModelContext: async value => {contexts.push(value);}}, {selectionChanged: value => removals.push(value)});
+  await bridge.activate('report');
+  const observation = {revision:'r', view_id:'v', selected_annotation_id:'nh',
+    selected_annotation_title:'Broad NH · site unresolved', selected_annotation_classification:'analyte',
+    selection_label:'¹H NMR · 12.25 – 12.75 ppm',
+    dataset:{id:'nmr', source_ids:['source'], axes:{x:{label:'1H',unit:'ppm'}}},
+    selected_anchor:{kind:'region', dataset_id:'nmr', coordinates:{x:[12.25,12.75]}},
+    molecular_targets:[{molecule_id:'m',entity_id:'nh',mode:'exact'}]};
+  const region = {...observation, selected_annotation_id:undefined, selected_annotation_title:undefined,
+    selected_annotation_classification:undefined};
+  await bridge.context([observation, region]);
+  const blocks = contexts.at(-1).content;
+  assert.deepEqual(blocks.map(b=>b._meta['openai/title']), ['Broad NH · site unresolved','Selected region']);
+  for (const [i, selection] of [observation, region].entries()) {
+    assert.equal(blocks[i].text.split('\n')[0], selection.selection_label);
+    assert.deepEqual(JSON.parse(blocks[i].text.split('\n')[1]), JSON.parse(JSON.stringify({report_id:'report',...selection})));
+  }
+  bridge.hostContext({'openai/modelContext':{content:[blocks[1]]}});
+  assert.deepEqual(removals.at(-1), [region]);
+  for (const [selection, title] of [
+    [{selected_anchor:{kind:'point'},selection_label:'UV–Vis · 520 nm'},'Selected point'],
+    [{selected_anchor:{kind:'regions'},selection_label:'IR · 1500 – 1700 cm⁻¹ · 3 spectra'},'Selected regions'],
+    [{selected_anchor:{kind:'molecule'},selection_label:'Product · a1'},'Product · a1'],
+    [{selected_comment:{id:'c',text:'Check this'},selection_label:'¹H · 7 ppm'},'Selected comment'],
+  ]) {
+    await bridge.context(selection);
+    assert.equal(contexts.at(-1).content[0]._meta['openai/title'],title);
+  }
+});

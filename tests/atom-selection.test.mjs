@@ -12,7 +12,7 @@ const app=await fs.readFile(new URL('../plugins/specdeck-dev/web/app.mjs',import
 const pick=source.slice(source.indexOf('  function clear()'),source.indexOf('  return {\n    update(next'));
 const handlers=source.slice(source.indexOf('      hit.onclick ='),source.indexOf('      layer.append(hit)'));
 const publisher=app.slice(app.indexOf('function shareContext('),app.indexOf('function contextRegions('));
-const callback=app.slice(app.indexOf('  onSelect: (targets) => {')+12,app.indexOf('  commentActions,')).trim().replace(/,$/,'');
+const callback=app.slice(app.indexOf('  onSelect: (targets, additive = false) => {')+12,app.indexOf('  commentActions,')).trim().replace(/,$/,'');
 async function harness({comment=false}={}) {
  const contexts=[],chatSelection=createChatSelection();
  const roots=[{},{}];
@@ -29,8 +29,9 @@ async function harness({comment=false}={}) {
  const session=state.session;
  function selectedTargets(){return evidenceAtoms ? molecularEvidenceTargets(session,targets,evidenceAtoms) : targets;}
  const onSelect=${callback};
+ function contextTargets(){return chatSelection.values().filter(v=>!v.selected_annotation_id && v.selected_anchor?.kind==='molecule').flatMap(v=>v.molecular_targets || []); }
  ${publisher}\n${pick}
- ({selectTargets(next,{linked=true}={}){targets=next;linkedSelection=linked;},getTargets:()=>selectedTargets(),filter:ids=>{evidenceAtoms=ids;},hit:(id,atom)=>{const hit={};${handlers};return hit;}})`,h);
+ ({selectTargets(next,{linked=true}={}){targets=next;linkedSelection=linked;},getTargets:()=>selectedTargets(),pick,filter:ids=>{evidenceAtoms=ids;onSelect(selectedTargets());},hit:(id,atom)=>{const hit={};${handlers};return hit;}})`,h);
  Object.assign(h,api);
  h.click=(m,a,shift=false)=>h.hit(m,{id:a}).onclick({shiftKey:shift});
  h.setChatSelection=runInNewContext(app.slice(app.indexOf('export function setChatSelection('),app.indexOf('export async function reloadReport(')).replace('export function','function')+';setChatSelection',h);
@@ -157,4 +158,48 @@ test('collection panning suppresses click-away even when the pointer returns to 
   listeners.pointerdown(event(0));listeners.pointerup(event(0));assert.equal(click(),false);
   await h.flush();assert.equal(h.contexts.at(-1).content.length,0);
  } finally {globalThis.document=oldDocument;globalThis.ResizeObserver=oldResizeObserver;}
+});
+
+
+test('Shift-click whole molecules toggles independent contexts and preserves whole targets alongside atoms',async()=>{
+ const h=await harness();
+ h.pick('m');h.pick('n',undefined,true);await h.flush();
+ assert.deepEqual(structuredClone(h.chatSelection.values().map(v=>v.selected_anchor)),[{kind:'molecule',molecule_id:'m'},{kind:'molecule',molecule_id:'n'}]);
+ assert.equal(h.contexts.at(-1).content.length,2);
+ h.pick('m',undefined,true);assert.deepEqual(h.getTargets(),[{molecule_id:'n'}]);
+ h.pick('m','a1',true);assert.deepEqual(h.getTargets(),[{molecule_id:'n'},{molecule_id:'m',atom_ids:['a1']}]);
+ h.pick('m',undefined,true);assert.deepEqual(h.getTargets(),[{molecule_id:'n'},{molecule_id:'m'}]);
+ h.pick('m','a2',true);assert.deepEqual(h.getTargets(),[{molecule_id:'n'},{molecule_id:'m',atom_ids:['a2']}]);
+ h.pick('n');assert.deepEqual(h.getTargets(),[{molecule_id:'n'}]);
+});
+
+test('Shift molecular selection preserves diamonds and restores explicit molecular context after linked highlights',async()=>{
+ const h=await harness();
+ const diamond={revision:'r',selected_annotation_id:'peak',selected_anchor:{kind:'point',dataset_id:'trace',coordinates:{x:[7]}},molecular_targets:[{molecule_id:'m',atom_ids:['a2']}]};
+ h.pick('n');
+ // A Shift-selected diamond contributes context but its molecular highlight is derived.
+ h.chatSelection.select(diamond,{collect:true});h.selectTargets(diamond.molecular_targets);
+ h.pick('m',undefined,true);await h.flush();
+ assert.equal(h.contexts.at(-1).content.length,3);
+ assert.deepEqual(h.chatSelection.values()[0],diamond);
+ assert.deepEqual(h.getTargets(),[{molecule_id:'n'},{molecule_id:'m'}]);
+ h.pick('n',undefined,true);h.pick('m',undefined,true);await h.flush();
+ assert.deepEqual(h.chatSelection.values(),[diamond]);
+ assert.equal(h.contexts.at(-1).content.length,1);
+ h.pick('m');assert.equal(h.chatSelection.values().length,1);
+ assert.equal(h.chatSelection.values()[0].selected_annotation_id,undefined);
+});
+
+test('whole-molecule title and scheme captions forward Shift to selection',async()=>{
+ const picks=[];
+ const title={};
+ runInNewContext(source.slice(source.indexOf('    title.onclick ='),source.indexOf('    const representation =')), {title,id:'m',pick:(...args)=>picks.push(args)});
+ title.onclick({shiftKey:true});assert.deepEqual(picks,[['m',undefined,true]]);
+ const scheme=await fs.readFile(new URL('../plugins/specdeck-dev/web/scheme-view.mjs',import.meta.url),'utf8');
+ for (const name of ['body','caption']) {
+  const target={},start=scheme.indexOf(name+'.onclick=');
+  const handler=scheme.slice(start,scheme.indexOf(';',start));
+  runInNewContext(handler,{[name]:target,i:{molecule_id:'n'},pick:(...args)=>picks.push(args)});
+  target.onclick({shiftKey:true});assert.deepEqual(picks.at(-1),['n',undefined,true]);
+ }
 });

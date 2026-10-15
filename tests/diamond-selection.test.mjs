@@ -189,3 +189,39 @@ test('return is available only after a cross-tab jump; local diamond selection r
   await h.returnFromObservation();assert.equal(h.state.view.id,'one');
   assert.equal(h.state.selected,'b');assert.equal(h.canReturnFromObservation(),false);
 });
+
+
+test('diamond attachments include the authored finding and classification without copying full prose', async () => {
+  const h=await harness();
+  Object.assign(h.annotations[0], {title:'Broad NH · site unresolved',classification:'analyte',text:'Measured feature',details:'Full provenance'});
+  h.click(20);await h.flush();
+  const block=h.contexts.at(-1).content[0], value=JSON.parse(block.text.split('\n')[1]);
+  assert.equal(block._meta['openai/title'],h.annotations[0].title);
+  assert.equal(value.selected_annotation_title,h.annotations[0].title);
+  assert.equal(value.selected_annotation_classification,'analyte');
+  assert.equal(value.selected_annotation_id,'a');
+  assert.deepEqual(value.selected_anchor,h.annotations[0].anchor);
+  assert.ok(!block.text.includes('Full provenance'));
+});
+
+test('compact context coordinates omit a redundant single axis label but retain both axes for 2D', () => {
+  const code=source.slice(source.indexOf('function anchorText('),source.indexOf('function commentActions('));
+  const h={state:{loaded:[{}]},coordinateRows:anchor=>anchor.rows};
+  runInNewContext(code,h);
+  const one={kind:'region',rows:[{label:'1H range',value:'7.05 – 7.75 ppm'}]};
+  assert.equal(h.anchorText(one,{compact:true}),'7.05 – 7.75 ppm');
+  assert.equal(h.anchorText(one),'1H range: 7.05 – 7.75 ppm');
+  const two={kind:'point',rows:[{label:'1H',value:'7.2 ppm'},{label:'13C',value:'120 ppm'}]};
+  assert.equal(h.anchorText(two,{compact:true}),'1H: 7.2 ppm · 13C: 120 ppm');
+});
+
+
+test('Shift-clicking a diamond retains independently selected whole molecules',async()=>{
+ const h=await harness();
+ const molecule={revision:'r',selected_anchor:{kind:'molecule',molecule_id:'m'},molecular_targets:[{molecule_id:'m'}]};
+ h.chatSelection.select(molecule);h.click(20,50,true);await h.flush();
+ const values=h.contexts.at(-1).content.map(b=>JSON.parse(b.text.split('\n')[1]));
+ assert.equal(values.length,2);assert.deepEqual(values[0],{report_id:'report',...molecule});
+ assert.equal(values[1].selected_annotation_id,'a');
+ h.click(20,50,true);assert.deepEqual(h.chatSelection.values(),[molecule]);
+});
