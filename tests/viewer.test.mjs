@@ -717,3 +717,23 @@ test("unclassified diamonds have a white dot; explicit analytes and human commen
     assert.equal(calls.find(c=>c.name==="fill").color,"#a16207");
   }
 });
+
+test('2D selection ticks preserve diamond classifications and leave a clear fixed-size gap', async () => {
+  const {drawDiamondMarker, drawMarkerSelectionTicks, annotationAppearance} = await import('../plugins/specdeck-dev/web/geometry.mjs');
+  for (const classification of ['analyte', 'non-analyte', 'unclassified']) {
+    const calls=[],ctx={};
+    for (const name of ['save','restore','translate','beginPath','moveTo','lineTo','closePath','fill','rotate','fillRect','arc','setLineDash','stroke'])
+      ctx[name]=(...args)=>calls.push({name,args,color:name==='stroke'?ctx.strokeStyle:ctx.fillStyle,width:ctx.lineWidth});
+    drawDiamondMarker(ctx,{x:100,y:200},classification,true);
+    assert.equal(calls.find(c=>c.name==='fill').color,annotationAppearance(classification).color);
+    calls.length=0;
+    drawMarkerSelectionTicks(ctx,{x:100,y:200});
+    assert.deepEqual(calls.filter(c=>c.name==='moveTo').map(c=>c.args),[[-12,0],[8,0],[0,-12],[0,8]]);
+    assert.deepEqual(calls.filter(c=>c.name==='lineTo').map(c=>c.args),[[-8,0],[12,0],[0,-8],[0,12]]);
+    assert.deepEqual(calls.filter(c=>c.name==='stroke').map(c=>[c.color,c.width]),[['#45413c',1.5]]);
+    assert.equal(calls.at(-1).name,'restore');
+    calls.length=0;
+    drawMarkerSelectionTicks(ctx,{x:NaN,y:200});
+    assert.equal(calls.length,0);
+  }
+});

@@ -47,6 +47,7 @@ import {
   wheelSignalFactor,
   annotationAppearance,
   drawDiamondMarker,
+  drawMarkerSelectionTicks,
   annotationSelectionShape,
   drawAnnotationSelection,
 } from "./geometry.mjs";
@@ -749,7 +750,9 @@ function markerFor(anchor, marker) {
   return markerLayout?.(anchor, marker) ?? { x: NaN, y: NaN };
 }
 function overlay(anchor, color, selected = false, marker, classification) {
-  drawDiamondMarker(ctx, markerFor(anchor, marker), classification, selected, color);
+  const point = markerFor(anchor, marker);
+  drawDiamondMarker(ctx, point, classification, selected && !isGrid(), color);
+  if (selected && isGrid()) drawMarkerSelectionTicks(ctx, point);
 }
 function integralLabel(result) {
   if (result.normalized_value !== undefined)

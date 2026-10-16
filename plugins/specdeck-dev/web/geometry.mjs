@@ -419,6 +419,24 @@ export function drawDiamondMarker(ctx, point, classification, selected = false, 
   ctx.restore();
 }
 
+// Screen-space ticks stay legible even when the selected region is smaller than its marker.
+export function drawMarkerSelectionTicks(ctx, point) {
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+  ctx.save();
+  ctx.translate(point.x, point.y);
+  ctx.globalAlpha = 1;
+  ctx.setLineDash([]);
+  ctx.lineCap = "butt";
+  ctx.beginPath();
+  for (const [x1, y1, x2, y2] of [[-12, 0, -8, 0], [8, 0, 12, 0], [0, -12, 0, -8], [0, 8, 0, 12]]) {
+    ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+  }
+  ctx.strokeStyle = "#45413c";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+}
+
 // Selection is a display overlay only; source bounds and marker hit targets stay intact.
 export function annotationSelectionShape(anchor, grid, project, rect) {
   const c = anchor.coordinates, x = c.x.map(v => project(v, "x"));
