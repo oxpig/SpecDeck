@@ -11,6 +11,12 @@ Build a small vendor-independent viewer and reporting runtime, distributed as a 
 - Use `npm test`, syntax checks and a real browser smoke test for affected interactions. Do not claim support merely because a parser returned an array.
 - All user-facing plot styling should match the original SpecDeck viewer unless a change is requested. Tab labels and order belong to the agent-authored views.
 
+## Development approach
+
+- Consult relevant current official OpenAI documentation on plugins, skills, MCP and prompting during planning and before implementation; cite the guidance used.
+- Keep work focused on the requested outcome. Propose exact changes to AGENTS.md, skills and MCP interfaces for user approval before applying them.
+- Keep instructions concise and nonduplicative; put syntax/examples in references. Verify new and changed behaviour with targeted checks.
+
 ## Verification during rapid development
 
 Use targeted checks for the affected behavior. Run the full local suite for broad changes when warranted. Platform CI is manual-only; do not add automatic push/PR checks or treat release certification as a development gate unless the user asks.

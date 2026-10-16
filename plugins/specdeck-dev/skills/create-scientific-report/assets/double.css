@@ -1,0 +1,4 @@
+body{font-size:var(--body);line-height:1.28}
+.body{column-count:2;column-gap:var(--gap);column-fill:auto}
+figure,figure.hero{max-width:100%;width:100%}
+figcaption{width:100%}h2{font-size:9.8pt}table{font-size:6.7pt}th,td{padding:2.5pt 3pt}
