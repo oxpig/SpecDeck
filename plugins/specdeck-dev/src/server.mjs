@@ -27,6 +27,7 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
       Object.entries({
         "/": "index.html",
         "/app.mjs": "app.mjs",
+        "/image-view.mjs": "image-view.mjs",
         "/plot-style.mjs": "plot-style.mjs",
         "/series-display.mjs": "series-display.mjs",
         "/spectral-selection.mjs": "spectral-selection.mjs",

@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import crypto from 'node:crypto';
 import { requireValue, loadDocument, materializedDocument } from './package.mjs';
 import { checkMoleculeIdentity } from './molecules.mjs';
+import { checkAssetIdentity } from './assets.mjs';
 import { applyEdits, mutationReceipt } from './report-operations.mjs';
 export async function atomic(filename, value) {
   const tmp = filename + "." + crypto.randomUUID() + ".tmp";
@@ -26,6 +27,7 @@ export async function acceptReport(pkg, body, base, edit) {
   const next = await loadDocument(edit ? applyEdits(pkg, body.edit) : body.package, {base});
   requireValue(next.doc.id === pkg.doc.id, 'Publish must retain package id');
   checkMoleculeIdentity(pkg, next);
+  checkAssetIdentity(pkg, next);
   const document = materializedDocument(next);
   const accepted = await loadDocument(document, {base});
   return {document, accepted, receipt: mutationReceipt(pkg, accepted, edit ? body.edit : undefined)};

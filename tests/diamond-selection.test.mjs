@@ -6,6 +6,7 @@ import {createChatSelection, selectionKey} from '../plugins/specdeck-dev/web/cha
 import {createNativeTransport} from '../plugins/specdeck-dev/web/native-transport.mjs';
 import {regionModifier, selectedRegion, spectralAnchors} from '../plugins/specdeck-dev/web/spectral-selection.mjs';
 import {normalize, hitAnnotation} from '../plugins/specdeck-dev/web/geometry.mjs';
+import {imageRegion, imageContext} from '../plugins/specdeck-dev/web/image-view.mjs';
 
 // Exercise the actual canvas handlers and context publisher with deterministic
 // hit targets. Canvas drawing/DOM layout are covered by the browser smoke test.
@@ -37,6 +38,9 @@ async function harness({native = true, regionMode = false} = {}) {
     clearSelection(){state.selected=null;h.molecules.selectTargets([]);},draw(){},
     renderInspector(){h.inspected=state.selected;},
     navigatesY:()=>true,isGrid:()=>false,
+    ready:()=>h.isImage() ? !!state.image : state.loaded.length > 0,
+    isImage:()=>state.view.kind==='image',isPlane:()=>h.isGrid()||h.isImage(),insideImage:()=>true,
+    imageRegion,imageContext,
     unproject:(v)=>v,forward:v=>v,records:()=>annotations,
     molecules:{targets:[],filter:null,get navigationState(){return structuredClone({targets:this.targets,filter:this.filter});},restoreNavigation(value){this.targets=value.targets;this.filter=value.filter;},selectTargets(targets){this.targets=targets;}},anchorText:a=>String((a.coordinates || a.anchors[0].coordinates).x[0]),viewTitle:v=>v.label,
     $:id=>{if(!nodes.has(id)){const viewport={scrollTop:0};nodes.set(id,{querySelectorAll:()=>[],querySelector:()=>viewport});}return nodes.get(id);},
@@ -55,6 +59,27 @@ async function harness({native = true, regionMode = false} = {}) {
   h.flush=()=>new Promise(resolve=>setImmediate(resolve));
   return h;
 }
+
+test('image Alt-drag sends two coordinate contexts without pixels, with image identity and source reference', async () => {
+  const h = await harness();
+  h.state.view={id:'image',kind:'image',asset_id:'photo',label:'Photo'};
+  h.state.loaded=[];h.state.image={};
+  h.state.session.assets=[{id:'photo',width:800,height:400,sha256:'hash',provenance:{path:'/source.png'},data:'pixels not sent'}];
+  h.unproject=v=>v/100;
+  h.down(10,20,false,true);h.up(40,60);
+  h.down(60,30,false,true);h.up(90,80);
+  await h.flush();
+  const contexts=h.contexts.at(-1).content.map(b=>JSON.parse(b.text.split('\n')[1]));
+  assert.equal(contexts.length,2);
+  assert.deepEqual(contexts[0].selected_anchor,{asset_id:'photo',kind:'region',coordinates:{x:[0.1,0.4],y:[0.2,0.6]}});
+  assert.deepEqual(contexts[1].selected_anchor.coordinates,{x:[0.6,0.9],y:[0.3,0.8]});
+  assert.equal(contexts[0].image.width,800);
+  assert.equal(contexts[0].image.data,undefined);
+  assert.equal(contexts[0].image.provenance.path,'/source.png');
+  assert.match(contexts[0].image.coordinate_system,/top-left/);
+  h.click(95,95);await h.flush();
+  assert.equal(h.contexts.at(-1).content.length,0);
+});
 
 test('Alt-drag cannot create region context when host selection is unavailable', async () => {
   const h = await harness();
@@ -256,6 +281,8 @@ test('compact context coordinates omit a redundant single axis label but retain 
   assert.equal(h.anchorText(one),'1H range: 7.05 – 7.75 ppm');
   const two={kind:'point',rows:[{label:'1H',value:'7.2 ppm'},{label:'13C',value:'120 ppm'}]};
   assert.equal(h.anchorText(two,{compact:true}),'1H: 7.2 ppm · 13C: 120 ppm');
+  assert.equal(h.anchorText({asset_id:'photo',kind:'region',coordinates:{x:[0.1,0.3],y:[0.4,0.5]}},{compact:true}),'Image region');
+  assert.equal(h.anchorText({asset_id:'photo',kind:'point',coordinates:{x:[0.1],y:[0.4]}}),'Image point');
 });
 
 

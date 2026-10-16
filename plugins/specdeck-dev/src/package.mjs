@@ -1,4 +1,4 @@
-import {resolveAssets} from './scheme-assets.mjs';
+import {resolveAssets} from './assets.mjs';
 import { validateViewRange } from '../web/view-ranges.mjs';
 import { validateSeriesDisplay } from '../web/series-display.mjs';
 import { validatePlotStyle } from "../web/plot-style.mjs";
@@ -106,9 +106,12 @@ function withinBoundaryRoundoff(value, bound) {
   return Math.abs(value - bound) <=
     4 * Number.EPSILON * Math.max(Math.abs(value), Math.abs(bound));
 }
-export function validateAnchor(anchor, datasets) {
-  const d = datasets.get(anchor?.dataset_id);
-  requireValue(d, "Anchor must reference an existing dataset_id");
+export function validateAnchor(anchor, datasets, assets = []) {
+  const image = anchor?.asset_id !== undefined;
+  requireValue(image ? anchor.dataset_id === undefined : anchor?.dataset_id !== undefined,
+    'Anchor must reference exactly one dataset_id or asset_id');
+  const d = image ? assets.find(a => a.id === anchor.asset_id) : datasets.get(anchor?.dataset_id);
+  requireValue(d, image ? 'Anchor must reference an existing asset_id' : "Anchor must reference an existing dataset_id");
   requireValue(
     ["point", "region"].includes(anchor.kind),
     "Anchor kind must be point or region",
@@ -120,7 +123,7 @@ export function validateAnchor(anchor, datasets) {
   );
   for (const axis of [
     "x",
-    ...(d.kind === "grid" || c.y !== undefined ? ["y"] : []),
+    ...(image || d.kind === "grid" || c.y !== undefined ? ["y"] : []),
   ]) {
     const v = c[axis];
     requireValue(
@@ -129,14 +132,15 @@ export function validateAnchor(anchor, datasets) {
         v.every(Number.isFinite),
       `Anchor ${axis} needs ${anchor.kind === "point" ? "one coordinate" : "two bounds"}`,
     );
-    const [lo, hi] = d.bounds[axis];
+    const [lo, hi] = image ? [0, 1] : d.bounds[axis];
     requireValue(
       v.every((n) =>
-        (n >= lo || withinBoundaryRoundoff(n, lo)) &&
-        (n <= hi || withinBoundaryRoundoff(n, hi)),
+        (n >= lo || !image && withinBoundaryRoundoff(n, lo)) &&
+        (n <= hi || !image && withinBoundaryRoundoff(n, hi)),
       ),
-      `Anchor ${axis} lies outside dataset bounds`,
+      `Anchor ${axis} lies outside ${image ? 'image [0,1]' : 'dataset'} bounds`,
     );
+    if (image && anchor.kind === 'region') requireValue(v[0] !== v[1], 'Image region must have nonzero width and height');
   }
 }
 async function loadDataset(record, sources, doc, base) {
@@ -342,20 +346,25 @@ export async function loadDocument(
     );
     if (isMolecularView(view)) validateMolecularView(view, molecules, assets);
     else {
-      validateView(view, datasets);
+      if (view.kind === 'image') {
+        requireValue(assets.some(a => a.id === view.asset_id), view.id + ': image view requires an existing asset_id');
+        requireValue(typeof view.alt === 'string' && view.alt.trim(), view.id + ': image alt text required');
+        requireValue(view.series === undefined, view.id + ': image views do not contain spectral series');
+      } else validateView(view, datasets);
       if (view.molecule_ids !== undefined)
         moleculeIDs(view.molecule_ids, molecules, view.id, true);
     }
   }
   const views = requestedViews.map((v) =>
-    isMolecularView(v) ? v : resolveView(v, datasets),
+    isMolecularView(v) || v.kind === 'image' ? v : resolveView(v, datasets),
   );
   for (const a of doc.annotations ?? []) {
     for (const field of ["title", "text", ...["explanation", "details"].filter(field => a[field] !== undefined)]) {
       requireValue(typeof a[field] === "string" && a[field].trim(),
         a.id + ": Annotation " + field + " must be nonblank text");
     }
-    validateAnchor(a.anchor, datasets);
+    validateAnchor(a.anchor, datasets, assets);
+    requireValue(!a.anchor.asset_id || a.integral === undefined, 'Image observations cannot define numerical integrals');
     requireValue(a.classification === undefined || ["unclassified", "analyte", "non-analyte"].includes(a.classification),
       "Annotation classification must be unclassified, analyte or non-analyte");
     if (a.marker !== undefined) {
@@ -377,7 +386,7 @@ export async function loadDocument(
     views,
     datasets,
     revision: hash(
-      raw + [...datasets.values()].map((d) => d.fingerprint).join(""),
+      raw + [...datasets.values()].map((d) => d.fingerprint).join("") + assets.map(a => a.sha256).join(''),
     ),
   };
 }

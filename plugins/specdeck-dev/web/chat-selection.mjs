@@ -4,7 +4,7 @@ export function selectionKey(value) {
   const anchor = value.selected_anchor;
   return 'anchor:' + JSON.stringify(anchor ? {
     anchors: anchor.kind === 'regions' ? [...anchor.anchors].sort((a,b) => a.dataset_id.localeCompare(b.dataset_id)) : undefined,
-    kind: anchor.kind, dataset_id: anchor.dataset_id, molecule_id: anchor.molecule_id,
+    kind: anchor.kind, dataset_id: anchor.dataset_id, asset_id: anchor.asset_id, molecule_id: anchor.molecule_id,
     atom_ids: anchor.atom_ids?.slice().sort(),
     coordinates: anchor.coordinates && Object.fromEntries(Object.entries(anchor.coordinates).sort()),
   } : value.molecular_targets);

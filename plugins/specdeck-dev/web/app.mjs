@@ -1,4 +1,5 @@
 import { observationText } from './observation-display.mjs';
+import { fitImageWindow, drawImageView, imageRegion, imageContext } from './image-view.mjs';
 import { initialWindow } from './view-ranges.mjs';
 import { validateDestination } from './view-links.mjs';
 import { spectralAnchors, selectedRegion, regionModifier, visibleRegion } from './spectral-selection.mjs';
@@ -59,6 +60,7 @@ const state = {
   view: null,
   windows: new Map(),
   loaded: [],
+  image: null,
   generation: 0,
   visible: true,
   regionMode: false,
@@ -88,7 +90,7 @@ const molecules = createMoleculeViewer({
 async function showEvidence(annotation) {
   const view = evidenceView(state.session.views, state.view.id, annotation);
   if (!view) {
-    fail(new Error("This annotation's dataset has no spectral view."));
+    fail(new Error("This annotation has no matching view."));
     return;
   }
   const previous = inspectorSnapshot();
@@ -99,7 +101,7 @@ async function showEvidence(annotation) {
     if (generation !== state.generation) return;
   }
   // Selection or publication can supersede an evidence click while data loads.
-  if (state.view !== view || !state.loaded.some((d) => d.id === annotation.anchor.dataset_id)) return;
+  if (state.view !== view || !records().some(a => a.id === annotation.id) || !ready()) return;
   state.visible = true;
   $("annotationVisibilityButton").setAttribute(
     "aria-label",
@@ -132,8 +134,12 @@ function fail(e) {
 $("errorBanner").onclick = () => ($("errorBanner").hidden = true);
 const api = (route, options = {}) => transport.request(route, options);
 const isGrid = () => ["contour", "heatmap"].includes(state.view?.kind);
+const isImage = () => state.view?.kind === 'image';
+const isPlane = () => isGrid() || isImage();
+const ready = () => isImage() ? !!state.image : state.loaded.length > 0;
+const imageAsset = () => state.session?.assets?.find(a => a.id === state.view?.asset_id);
 const navigatesY = () => navigationAxes(state.view).includes("y");
-const cfg = (a) => state.view?.[a] || {};
+const cfg = (a) => isImage() ? {direction:a === 'y' ? 'descending' : 'ascending'} : state.view?.[a] || {};
 function rect() {
   return {
     left: 18,
@@ -164,6 +170,7 @@ const projectFor = id => dataProjection(id).project;
 function project(v, a) { return projection.project(v, a); }
 function unproject(v, a) { return projection.unproject(v, a); }
 function fullWindow() {
+  if (isImage()) return fitImageWindow(imageAsset(), {x:[0, 1], y:[0, 1]}, rect());
   const out = {};
   for (const a of ["x", "y"]) {
     let lo = Infinity,
@@ -189,7 +196,7 @@ function reset() {
     molecules.fit();
     return;
   }
-  if (!state.loaded.length) return;
+  if (!ready()) return;
   state.windows.set(state.view.id, initialWindow(state.view, fullWindow()));
   draw();
 }
@@ -224,6 +231,7 @@ async function select(id, {preserveInspectorHistory = false} = {}) {
   displays = new Map((state.view?.series || []).map(s => [s.dataset_id, s.display]));
   seriesProjections.clear();
   state.loaded = [];
+  state.image = null;
   markerLayout = null;
   spectrumFrameKey = null;
   state.integrals.clear();
@@ -243,6 +251,23 @@ async function select(id, {preserveInspectorHistory = false} = {}) {
   renderInspector();
   draw();
   if (isMolecularView(state.view)) return;
+  if (isImage()) {
+    const asset = imageAsset(), image = new Image();
+    $("plotStatus").textContent = 'Loading image…';
+    image.src = `data:${asset.mime_type};base64,${asset.data}`;
+    try { await image.decode(); }
+    catch (error) {
+      if (generation !== state.generation) return;
+      $("plotStatus").textContent = 'Could not load image';
+      throw error;
+    }
+    if (generation !== state.generation) return;
+    state.image = image;
+    if (!win()) reset();
+    $("plotStatus").textContent = '';
+    renderInspector(); draw();
+    return;
+  }
   $("plotStatus").textContent = "Loading spectrum…";
   let loaded;
   try {
@@ -267,11 +292,11 @@ async function select(id, {preserveInspectorHistory = false} = {}) {
   draw();
 }
 function records() {
-  if (!state.view?.series) return [];
-  const ids = new Set(state.view.series.map((s) => s.dataset_id));
-  return (state.session.annotations || []).filter(r => ids.has(r.anchor.dataset_id));
+  if (!state.view || isMolecularView(state.view)) return [];
+  return annotationsForView(state.session, state.view);
 }
 function coordinateRows(anchor) {
+  if (anchor.asset_id) return [];
   if (anchor.kind === 'regions') return anchor.anchors.flatMap(a => coordinateRows(a).map(row => ({
     ...row, label: (state.view.series?.find(s=>s.dataset_id===a.dataset_id)?.label || a.dataset_id) + ' · ' + row.label,
   })));
@@ -284,6 +309,7 @@ function coordinateRows(anchor) {
   }));
 }
 function anchorText(anchor, {compact = false} = {}) {
+  if (anchor.asset_id) return anchor.kind === 'region' ? 'Image region' : 'Image point';
   if (anchor.kind === 'regions') {
     const a = visibleRegion(anchor, new Set(anchor.anchors.map(a=>a.dataset_id)));
     return coordinateRows(a).map(row=>row.label + ': ' + row.value).join(' · ') + ' · ' + anchor.anchors.length + ' spectra';
@@ -372,7 +398,7 @@ function renderInspector() {
     molecules.renderEvidence(target);
     return;
   }
-  if (!state.loaded.length) return;
+  if (!ready()) return;
   const rows = records(),
     selected = rows.find((r) => r.id === state.selected);
   if (selected && state.visible) {
@@ -398,8 +424,9 @@ function renderInspector() {
       back.onclick = () => returnFromObservation().catch(fail);
       header.prepend(back);
     }
-    detail.append(header, observationText(document, selected, "observation-body"),
-      el("p", "observation-coordinates", anchorText(selected.anchor)));
+    detail.append(header, observationText(document, selected, "observation-body"));
+    if (!selected.anchor.asset_id)
+      detail.append(el("p", "observation-coordinates", anchorText(selected.anchor)));
     target.append(detail);
   } else {
     const empty = el("section", "spectrum-inspector-empty");
@@ -429,6 +456,7 @@ function renderInspector() {
   }
 }
 function viewAnchor(anchor) {
+  if (isImage()) return anchor?.asset_id === state.view.asset_id ? anchor : null;
   return visibleRegion(anchor, new Set(state.loaded.map(d=>d.id)));
 }
 function focusAnchor(anchor) {
@@ -444,7 +472,7 @@ function focusAnchor(anchor) {
     const pad = Math.max((hi - lo) * 0.25, (full[a][1] - full[a][0]) * 0.025);
     w[a] = normalize([lo - pad, hi + pad], full[a]);
   }
-  state.windows.set(state.view.id, w);
+  state.windows.set(state.view.id, isImage() ? fitImageWindow(imageAsset(), w, rect()) : w);
   draw();
 }
 function axes() {
@@ -503,6 +531,10 @@ function axes() {
   ctx.fillText(axisLabel("x"), r.left + r.width / 2, r.height + 34);
   ctx.textAlign = "right";
   ctx.fillText(axisLabel("y"), r.left + r.width - 6, 14);
+  frame(r);
+}
+function frame(r) {
+  ctx.lineWidth = 1;
   ctx.strokeStyle = "#c9c3ba";
   ctx.strokeRect(r.left + 0.5, r.top + 0.5, r.width - 1, r.height - 1);
 }
@@ -663,6 +695,8 @@ function legend() {
 const showRegionMarkers = false;
 let markerLayout;
 function markerFor(anchor, marker) {
+  if (anchor.asset_id && isImage()) return Object.fromEntries(['x', 'y'].map(axis => [axis,
+    project((anchor.coordinates[axis][0] + anchor.coordinates[axis].at(-1)) / 2, axis)]));
   if (anchor.kind === 'regions') {
     const region = viewAnchor(anchor);
     return region ? {x:project((region.coordinates.x[0]+region.coordinates.x[1])/2, 'x'), y:rect().top+32} : {x:NaN,y:NaN};
@@ -671,8 +705,8 @@ function markerFor(anchor, marker) {
 }
 function overlay(anchor, color, selected = false, marker, classification) {
   const point = markerFor(anchor, marker);
-  drawDiamondMarker(ctx, point, classification, selected && !isGrid(), color);
-  if (selected && isGrid()) drawMarkerSelectionTicks(ctx, point);
+  drawDiamondMarker(ctx, point, classification, selected && !isPlane(), color);
+  if (selected && isPlane()) drawMarkerSelectionTicks(ctx, point);
 }
 function integralLabel(result) {
   if (result.normalized_value !== undefined)
@@ -792,33 +826,39 @@ function drawNow() {
   ctx.clearRect(0, 0, w, h);
   ctx.fillStyle = "white";
   ctx.fillRect(0, 0, w, h);
-  if (!state.loaded.length || !win()) return;
+  if (!ready() || !win()) return;
   const r = rect();
+  if (isImage()) state.windows.set(state.view.id, fitImageWindow(imageAsset(), win(), r));
   const key = JSON.stringify([state.session.revision, state.view, win(),
     state.thresholds.get(state.view.id), w, h, dpr]);
   if (key !== spectrumFrameKey) {
     projection = createPlotProjection(r, win(), { x: cfg("x"), y: cfg("y") });
-    const sampleKey = JSON.stringify([state.generation, state.session.revision, state.view, win()]);
-    if (sampleKey !== sampleFrameKey) {
-      sampleFor = createAnnotationSampleCache(state.loaded, project, projectFor);
-      sampleFrameKey = sampleKey;
-    }
-    markerLayout = createAnnotationMarkerLayout(state.loaded, project, r, sampleFor, projectFor);
-    integralLayout = null;
-    axes();
-    ctx.save();
-    ctx.beginPath(); ctx.rect(r.left, r.top, r.width, r.height); ctx.clip();
-    if (isGrid()) grid(state.loaded[0]);
-    else {
-      if (cfg("y").scale !== "log" && win().y[0] < 0) {
-        ctx.strokeStyle = "#e7e5e1"; ctx.beginPath();
-        ctx.moveTo(r.left, project(0, "y")); ctx.lineTo(r.left + r.width, project(0, "y")); ctx.stroke();
+    if (isImage()) {
+      drawImageView(ctx, state.image, win(), r);
+      frame(r);
+    } else {
+      const sampleKey = JSON.stringify([state.generation, state.session.revision, state.view, win()]);
+      if (sampleKey !== sampleFrameKey) {
+        sampleFor = createAnnotationSampleCache(state.loaded, project, projectFor);
+        sampleFrameKey = sampleKey;
       }
-      state.loaded.forEach(line);
+      markerLayout = createAnnotationMarkerLayout(state.loaded, project, r, sampleFor, projectFor);
+      integralLayout = null;
+      axes();
+      ctx.save();
+      ctx.beginPath(); ctx.rect(r.left, r.top, r.width, r.height); ctx.clip();
+      if (isGrid()) grid(state.loaded[0]);
+      else {
+        if (cfg("y").scale !== "log" && win().y[0] < 0) {
+          ctx.strokeStyle = "#e7e5e1"; ctx.beginPath();
+          ctx.moveTo(r.left, project(0, "y")); ctx.lineTo(r.left + r.width, project(0, "y")); ctx.stroke();
+        }
+        state.loaded.forEach(line);
+      }
+      ctx.restore();
+      if (state.view.kind === "heatmap") { axes(); colorbar(); }
+      legend();
     }
-    ctx.restore();
-    if (state.view.kind === "heatmap") { axes(); colorbar(); }
-    legend();
     spectrumFrame.width = canvas.width; spectrumFrame.height = canvas.height;
     spectrumFrame.getContext("2d").drawImage(canvas, 0, 0);
     spectrumFrameKey = key;
@@ -833,11 +873,11 @@ function drawNow() {
     for (const row of annotations.filter(row => !row.integral && emphasized(row))) {
       const anchor = viewAnchor(row.anchor), dataset = state.loaded.find(d => d.id === anchor.dataset_id);
       drawAnnotationSelection(ctx,
-        annotationSelectionShape(anchor, dataset?.kind === "grid", projectFor(anchor.dataset_id), r),
+        annotationSelectionShape(anchor, isImage() || dataset?.kind === "grid", projectFor(anchor.dataset_id), r),
         annotationAppearance(row.classification).color);
     }
     // Integrals are standalone curves; only observations get diamonds.
-    drawIntegrals();
+    if (!isImage()) drawIntegrals();
     for (const row of annotations.filter(row => !row.integral))
       overlay(
         row.anchor,
@@ -850,7 +890,7 @@ function drawNow() {
   for (const item of contextRegions()) {
     const anchor = viewAnchor(item.selected_anchor);
     const dataset = state.loaded.find(d => d.id === anchor.dataset_id);
-    drawAnnotationSelection(ctx, annotationSelectionShape(anchor, dataset?.kind === 'grid', projectFor(anchor.dataset_id), r), C.selection);
+    drawAnnotationSelection(ctx, annotationSelectionShape(anchor, isImage() || dataset?.kind === 'grid', projectFor(anchor.dataset_id), r), C.selection);
     if (showRegionMarkers) overlay(item.selected_anchor, C.selection, true);
   }
   if (state.drag && !state.drag.pan) {
@@ -859,9 +899,9 @@ function drawNow() {
     ctx.setLineDash([4, 3]);
     ctx.strokeRect(
       Math.min(b.start.x, b.end.x),
-      (state.drag.selectRegion ? isGrid() : navigatesY()) ? Math.min(b.start.y, b.end.y) : r.top,
+      (state.drag.selectRegion ? isPlane() : navigatesY()) ? Math.min(b.start.y, b.end.y) : r.top,
       Math.abs(b.end.x - b.start.x),
-      (state.drag.selectRegion ? isGrid() : navigatesY()) ? Math.abs(b.end.y - b.start.y) : r.height,
+      (state.drag.selectRegion ? isPlane() : navigatesY()) ? Math.abs(b.end.y - b.start.y) : r.height,
     );
     ctx.setLineDash([]);
   }
@@ -898,8 +938,14 @@ function signal(factor) {
     molecules.zoom(factor);
     return;
   }
-  if (!state.loaded.length) return;
-  if (isGrid()) {
+  if (!ready()) return;
+  if (isImage()) {
+    const full = fullWindow();
+    for (const axis of ['x', 'y']) {
+      const range = win()[axis], center = (range[0] + range[1]) / 2;
+      win()[axis] = normalize(range.map(v => center + (v - center) / factor), full[axis]);
+    }
+  } else if (isGrid()) {
     state.thresholds.set(
       state.view.id,
       clamp(
@@ -922,18 +968,18 @@ function controls() {
     ["resetViewButton", molecular ? "Fit molecules" : "Reset view"],
     [
       "increaseSignalButton",
-      molecular ? "Enlarge molecules" : "Increase signal",
+      molecular ? "Enlarge molecules" : isImage() ? "Zoom in" : "Increase signal",
     ],
     [
       "decreaseSignalButton",
-      molecular ? "Reduce molecules" : "Decrease signal",
+      molecular ? "Reduce molecules" : isImage() ? "Zoom out" : "Decrease signal",
     ],
   ]) {
     $(id).setAttribute("aria-label", label);
     $(id).title = label;
   }
   canvas.setAttribute('aria-label',
-    'Spectrum: click a diamond to select, double-click to focus, Shift-click to add or remove; Option/Alt-drag to add a region to chat; drag to zoom, Shift-drag to pan, Ctrl-wheel to zoom; ' +
+    (isImage() ? 'Image: ' + state.view.alt + '. ' : 'Spectrum: ') + 'Click a diamond to select, double-click to focus, Shift-click to add or remove; Option/Alt-drag to add a region to chat; drag to zoom, Shift-drag to pan, Ctrl-wheel to zoom; ' +
     (wheelSignalFactor(state.view, {deltaY:-1,deltaX:0,deltaMode:0}, 1) !== null
       ? 'scroll vertically to scale signal, horizontally to pan' : 'scroll to pan'));
   $("regionModeButton").hidden = molecular;
@@ -967,8 +1013,14 @@ function pointer(e) {
     y: clamp(e.clientY - b.top, r.top, r.top + r.height),
   };
 }
+function insideImage(e) {
+  if (!isImage()) return true;
+  const bounds = canvas.getBoundingClientRect(), r = rect();
+  const x = e.clientX - bounds.left, y = e.clientY - bounds.top;
+  return x >= r.left && x <= r.left + r.width && y >= r.top && y <= r.top + r.height;
+}
 canvas.onpointerdown = (e) => {
-  if (!state.loaded.length || e.button !== 0) return;
+  if (!ready() || e.button !== 0 || !insideImage(e)) return;
   canvas.focus();
   canvas.setPointerCapture(e.pointerId);
   const p = pointer(e);
@@ -985,7 +1037,7 @@ canvas.onpointerdown = (e) => {
   updateRegionCursor();
 };
 canvas.onpointermove = (e) => {
-  if (!state.loaded.length) return;
+  if (!ready()) return;
   const p = pointer(e);
   if (state.drag) {
     state.drag.end = p;
@@ -1013,7 +1065,7 @@ canvas.onpointermove = (e) => {
     $("annotationTooltip").hidden = true;
     return;
   }
-  const found = state.visible && hitRecord(p);
+  const found = state.visible && insideImage(e) && hitRecord(p);
   const tip = $("annotationTooltip");
   tip.hidden = !found;
   if (found) {
@@ -1024,7 +1076,7 @@ canvas.onpointermove = (e) => {
         found.title,
       ),
       observationText(document, {text: found.text}, "tooltip-note", "div"),
-      el("div", "tooltip-coordinates", anchorText(found.anchor)),
+      ...(!found.anchor.asset_id ? [el("div", "tooltip-coordinates", anchorText(found.anchor))] : []),
     );
     tip.style.setProperty("--annotation-color",
       annotationAppearance(found.classification).color);
@@ -1071,11 +1123,11 @@ canvas.onpointerup = (e) => {
   if (drag.selectRegion) {
     // Latch the gesture at pointer-down; releasing Alt must never turn it into zoom.
     const wide = Math.abs(p.x - drag.start.x) > 6;
-    const tall = !isGrid() || Math.abs(p.y - drag.start.y) > 6;
+    const tall = !isPlane() || Math.abs(p.y - drag.start.y) > 6;
     if (wide && tall) {
       const coordinates = {x: [unproject(drag.start.x, "x"), unproject(p.x, "x")]};
-      if (isGrid()) coordinates.y = [unproject(drag.start.y, "y"), unproject(p.y, "y")];
-      const anchor = selectedRegion(state.loaded, coordinates);
+      if (isPlane()) coordinates.y = [unproject(drag.start.y, "y"), unproject(p.y, "y")];
+      const anchor = isImage() ? imageRegion(state.view.asset_id, coordinates) : selectedRegion(state.loaded, coordinates);
       if (anchor) shareContext({anchor, collect: true, toggle: false});
     }
     draw();
@@ -1091,6 +1143,7 @@ canvas.onpointerup = (e) => {
         coord[a].map((v) => forward(v, cfg(a).scale)),
         full[a],
       );
+    if (isImage()) state.windows.set(state.view.id, fitImageWindow(imageAsset(), win(), rect()));
   } else {
     const found = state.visible ? hitRecord(p, state.selected) : null;
     if (found) selectObservation(found);
@@ -1101,7 +1154,7 @@ canvas.onpointerup = (e) => {
   draw();
 };
 canvas.ondblclick = (e) => {
-  if (!state.loaded.length || regionGesture(e) || !state.visible || e.shiftKey || e.button !== 0) return;
+  if (!ready() || !insideImage(e) || regionGesture(e) || !state.visible || e.shiftKey || e.button !== 0) return;
   const found = hitAnnotation(records(), pointer(e), markerFor, 7);
   if (!found) return;
   // The preceding pointer clicks already recorded the return destination.
@@ -1114,7 +1167,7 @@ canvas.ondblclick = (e) => {
 canvas.addEventListener(
   "wheel",
   (e) => {
-    if (!state.loaded.length) return;
+    if (!ready() || !insideImage(e)) return;
     e.preventDefault();
     const p = pointer(e),
       r = rect(),
@@ -1221,6 +1274,7 @@ function shareContext({toggle = true, collect = false, molecularTargets = null, 
     selection_label: viewTitle(state.view) + ' · ' + selectionLabel,
     dataset: dataset ? {id: dataset.id, axes: dataset.axes, source_ids: dataset.source_ids} : undefined,
     datasets,
+    image: anchor?.asset_id ? imageContext(state.session.assets.find(a => a.id === anchor.asset_id)) : undefined,
     selected_annotation_id: selected?.id,
     selected_annotation_title: selected?.title,
     selected_annotation_classification: selected?.classification,
@@ -1243,6 +1297,7 @@ function shareContext({toggle = true, collect = false, molecularTargets = null, 
   transport.context?.(chatSelection.values());
 }
 function contextRegions() {
+  if (isImage()) return chatSelection.values().filter(item => !item.selected_annotation_id && item.selected_anchor?.asset_id === state.view.asset_id);
   const ids = new Set(state.loaded.map(d => d.id));
   return chatSelection.values().filter(item => !item.selected_annotation_id && spectralAnchors(item.selected_anchor).some(a=>ids.has(a.dataset_id)));
 }

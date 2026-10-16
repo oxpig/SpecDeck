@@ -61,6 +61,7 @@ test("running viewer retains its frontend after plugin cache replacement", async
   const routes = [
     "",
     "app.mjs",
+    "image-view.mjs",
     "series-display.mjs",
     "spectral-selection.mjs",
     "view-links.mjs",

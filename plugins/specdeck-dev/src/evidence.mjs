@@ -146,7 +146,7 @@ export function validateEvidence(doc, molecules, datasets) {
       );
       need(
         link.axis === undefined ||
-          Object.hasOwn(datasets.get(a.anchor.dataset_id).axes, link.axis),
+          (a.anchor.asset_id ? ['x', 'y'].includes(link.axis) : Object.hasOwn(datasets.get(a.anchor.dataset_id).axes, link.axis)),
         "Unknown entity axis",
       );
     }

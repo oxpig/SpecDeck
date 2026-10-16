@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {validateScheme,layoutScheme,normalizeScheme,schemeMoleculeIDs,ARROWS,arcPoint} from '../plugins/specdeck-dev/web/scheme-model.mjs';
-import {resolveAssets,staticSVG} from '../plugins/specdeck-dev/src/scheme-assets.mjs';
+import {resolveAssets,staticSVG} from '../plugins/specdeck-dev/src/assets.mjs';
 import {renderSchemeSVG,arrowSVG,arrowShaft} from '../plugins/specdeck-dev/web/scheme-svg.mjs';
 import {loadDocument,materializedDocument} from '../plugins/specdeck-dev/src/package.mjs';
 import {applyEdits,inspectPage} from '../plugins/specdeck-dev/src/report-operations.mjs';

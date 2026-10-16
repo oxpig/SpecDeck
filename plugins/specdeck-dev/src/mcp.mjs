@@ -1,5 +1,6 @@
-import {schemeFields, assetInput} from './scheme-schema.mjs';
-import {resolveAssets} from './scheme-assets.mjs';
+import {schemeFields} from './scheme-schema.mjs';
+import {assetInput} from './asset-schema.mjs';
+import {resolveAssets} from './assets.mjs';
 import {renderSchemeSVG} from '../web/scheme-svg.mjs';
 import { validateDestination, viewLink } from '../web/view-links.mjs';
 import { LINE_PATTERNS, TRACE_PALETTES, COLOR_SCALES, HEX_COLOR } from "../web/plot-style.mjs";
@@ -167,14 +168,18 @@ const annotation = z
     text: z.string().min(1).refine(v => v.trim().length > 0).describe("Compact key measurements or evidence, displayed in bold. Plain text; line breaks are preserved."),
     explanation: z.string().min(1).refine(v => v.trim().length > 0).optional().describe("Optional interpretation or essential qualification, displayed below text. Avoid repeating title or text."),
     details: z.string().min(1).refine(v => v.trim().length > 0).optional().describe("Optional fuller scientific record: reasoning, methods, supporting evidence and limitations. Shown on expansion and returned by inspection. Keep essential uncertainty visible in title, text or explanation."),
-    anchor: z.object({
+    anchor: z.union([z.object({
       dataset_id: id,
       kind: z.enum(["point", "region"]),
       coordinates: z.object({
         x: z.array(z.number()).min(1).max(2),
         y: z.array(z.number()).min(1).max(2).optional(),
       }),
-    }),
+    }).strict(), z.object({
+      asset_id: id,
+      kind: z.enum(['point', 'region']),
+      coordinates: z.object({x:z.array(z.number().min(0).max(1)).min(1).max(2),y:z.array(z.number().min(0).max(1)).min(1).max(2)}).strict(),
+    }).strict()]).describe('Spectral anchor: dataset coordinates. Image anchor: asset_id and normalized x/y in [0,1], origin top-left, y downward. Point uses one value per axis; region uses two bounds.'),
     classification: z.enum(["unclassified", "analyte", "non-analyte"]).optional().describe(
       "Classify recognised solvents, impurities and artifacts as non-analyte (red slash), even if their exact identity is unknown. Analyte is solid teal; omitted/unclassified is grey with a dot only while the signal role is unresolved. Apply consistently across spectra and integrals; revise earlier records as evidence changes. Independent of atom-assignment certainty.",
     ),
@@ -219,6 +224,10 @@ const viewBase = {
     ),
 };
 const view = z.union([
+  z.object({...viewBase, kind:z.literal('image'), asset_id:id,
+    alt:z.string().min(1).describe('Description of the displayed image.'),
+    molecule_ids:z.array(id).optional().describe('Optional molecules beside the image; omitted means all, [] hides the panel.'),
+  }).strict(),
   z
     .object({
       ...viewBase,

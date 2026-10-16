@@ -20,14 +20,18 @@ export function groupViews(views) {
   }
   return {root,groups};
 }
-// Scope navigation to displayed datasets, independent of labels and zoom bounds.
+// A view displays an anchor by source identity, never by label or zoom bounds.
+export function viewDisplaysAnchor(view, anchor) {
+  if (view?.kind === 'image') return anchor.asset_id === view.asset_id;
+  return !!view?.series?.some(series => series.dataset_id === anchor.dataset_id);
+}
+// Collection/scheme evidence remains report-wide; data views scope to their source.
 export function annotationsForView(session, view) {
-  if (!view?.series) return session.annotations || [];
-  const ids = new Set(view.series.map(series => series.dataset_id));
-  return (session.annotations || []).filter(annotation => ids.has(annotation.anchor.dataset_id));
+  if (view?.kind !== 'image' && !view?.series) return session.annotations || [];
+  return (session.annotations || []).filter(annotation => viewDisplaysAnchor(view, annotation.anchor));
 }
 export function evidenceView(views, currentId, annotation) {
-  const matches = view => view.series?.some(series => series.dataset_id === annotation.anchor.dataset_id);
+  const matches = view => viewDisplaysAnchor(view, annotation.anchor);
   return views.find(view => view.id === currentId && matches(view)) || views.find(matches);
 }
 // Each menu page contains only the current group's immediate children.

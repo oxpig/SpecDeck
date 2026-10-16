@@ -6,6 +6,7 @@ The product is in plugins/specdeck-dev. The official MCP SDK is bundled for agen
 | --- | --- |
 | src/report-library.mjs | Persistent report IDs, short cross-process transactions, bounded array resources |
 | src/report-state.mjs | Shared persistence and report publication validation |
+| src/assets.mjs, asset-schema.mjs | Shared retained-image ingestion, inert SVG validation, provenance and anchored-asset identity |
 | src/native-ui.mjs | MCP App resource, OpenAI entrypoints and human-interface tools |
 | web/native-entry.mjs, native-transport.mjs | Host bridge, report library, selection context |
 | web/transport.mjs | Host-independent renderer transport boundary |
@@ -32,6 +33,7 @@ The product is in plugins/specdeck-dev. The official MCP SDK is bundled for agen
 | src/server.mjs | Local HTTP routes, serialized writes, atomic persistence and session ownership |
 | web/data-loader.mjs | Decode little-endian arrays, cancel superseded selections, cache complete datasets by report revision |
 | web/geometry.mjs | Coordinate transforms, trace reduction, contours and selection geometry |
+| web/image-view.mjs | Image fitting, intrinsic-pixel drawing, normalized region coordinates and coordinate-only context metadata |
 | web/integration.mjs | Optional integration calculator, provided measurements and curve/normalization checks |
 | web/app.mjs | Browser state, rendering, inspector and human interaction |
 | web/view-group-model.mjs | Pure group-path contract, navigation tree and evidence view lookup shared by MCP and viewer |
@@ -46,6 +48,8 @@ The dataset loader owns its cache and request cancellation. A view change cancel
 The server snapshots its frontend assets on startup so an installed-plugin cache update cannot break an existing session. Add new browser modules to that asset list and to the cache-replacement regression test. Restart the server for code updates; publish for data updates.
 
 Temporary selections retain original dataset coordinates or stable molecule/atom IDs and live only in the viewer/host context. Original experimental files are provenance inputs, not files the viewer rewrites. A new report revision clears temporary selections and display windows/gains. X-only point annotations with no sample at their nearest coordinate are marked at the plot edge; no zero intensity is invented.
+
+Image views reference retained assets, not numerical datasets. Image observations use `asset_id` with normalized x/y coordinates in [0,1], top-left origin and downward y. They share evidence links, diamond selection and inspector navigation with spectra. Temporary image regions send asset identity, dimensions, provenance and coordinates; they do not send pixels or persist comments. Imported assets retain only their displayed bytes and an optional original path/page/conversion reference, never an automatic PDF archive. Annotated assets cannot change content under the same ID. Skill workflow guidance for image views is deferred pending review.
 
 Tests are grouped by package/geometry behaviour, axis conventions, integration, asynchronous dataset loading and server/MCP lifecycle. Run `npm test` with the prepared scientific runtime, then browser-check affected interactions on real data. The refactor regression suite includes stale successes and failures, revision cache invalidation, corrupt transport values, valid hidden filenames, and symlink containment.
 

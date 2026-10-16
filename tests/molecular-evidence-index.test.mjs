@@ -15,6 +15,28 @@ function fixture(){return {
 };}
 const document={createElement(tag){return {tag,children:[],style:{},attributes:{},append(...children){this.children.push(...children);},setAttribute(k,v){this.attributes[k]=v;},focus(){this.focused=true;}};}};
 
+test('image evidence shares molecule cards and navigation without borrowing spectral axes', () => {
+ globalThis.document=document;
+ try {
+  const session=fixture();
+  session.views.push({id:'image',kind:'image',asset_id:'photo',label:'IR image'});
+  session.annotations.push({id:'band',title:'Visible band',text:'Image evidence',targets:[target('C1')],
+   anchor:{asset_id:'photo',kind:'region',coordinates:{x:[0.1,0.2],y:[0.3,0.4]}}});
+  const groups=molecularEvidenceGroups(session,[target('C1')],'image');
+  assert.deepEqual(groups.map(g=>g.view.id),['c','image']);
+  const scoped={...session,annotations:session.annotations.filter(a=>a.anchor.asset_id==='photo')};
+  const parent=document.createElement('div'),clicked=[];
+  renderMolecularEvidenceIndex(parent,scoped,[target('C1')],'image',a=>clicked.push(a),true);
+  assert.equal(parent.children.length,1);
+  const card=parent.children[0].children[0];
+  assert.match(card.title,/Show in image/);
+  assert.equal(card.children[0].textContent,'Visible band');
+  assert.ok(!card.children.some(child=>child.className==='evidence-row-coordinates'));
+  card.onclick();assert.equal(clicked[0].id,'band');
+  assert.deepEqual(clicked[0].anchor.coordinates,{x:[0.1,0.2],y:[0.3,0.4]});
+ } finally {delete globalThis.document;}
+});
+
 test('source groups retain each exact observation, direct links and ambiguous entity paths',()=>{
  const session=fixture(),before=structuredClone(session);
  const groups=molecularEvidenceGroups(session,[{molecule_id:'m',atom_ids:['H1','C1']}],'h-focus');

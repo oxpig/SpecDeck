@@ -1,4 +1,5 @@
 import {schemeMoleculeIDs} from '../web/scheme-contract.mjs';
+import {viewDisplaysAnchor} from '../web/view-group-model.mjs';
 import { requireValue, summary, materializedDocument, withMolecularView } from "./package.mjs";
 import { projectedAnnotations } from "./evidence.mjs";
 
@@ -264,9 +265,8 @@ export function mutationReceipt(before, after, edit) {
       for (const id of configured) displayed.add(id);
       // Selecting linked evidence can bring its targets into an enabled selector.
       if (configured.length) {
-        const datasets = new Set(view.series.map((s) => s.dataset_id));
         for (const annotation of projectedAnnotations(after)) {
-          if (datasets.has(annotation.anchor.dataset_id))
+          if (viewDisplaysAnchor(view, annotation.anchor))
             for (const target of annotation.targets ?? [])
               displayed.add(target.molecule_id);
         }
@@ -306,7 +306,7 @@ function annotationCountsByDataset(pkg) {
     [id, { observation_count: 0, integral_count: 0 }]));
   for (const annotation of pkg.doc.annotations ?? []) {
     const count = counts.get(annotation.anchor.dataset_id);
-    count[annotation.integral ? "integral_count" : "observation_count"]++;
+    if (count) count[annotation.integral ? "integral_count" : "observation_count"]++;
   }
   return counts;
 }
@@ -364,6 +364,9 @@ export function inspectPage(pkg, options = {}) {
     case "integrals":
       records = [...pkg.integrals.values()];
       break;
+    case "assets":
+      records = pkg.assets;
+      break;
     default:
       records = pkg.doc[section] ?? [];
   }
@@ -391,7 +394,9 @@ export function inspectPage(pkg, options = {}) {
     if (section === "overview") {
       const { id, label, kind } = record;
       const result = { id, label, kind, ...(record.group_path !== undefined ? {group_path:record.group_path} : {}) };
-      if (kind !== "molecules" && kind !== "scheme") {
+      if (kind === 'image') {
+        result.observation_count = (pkg.doc.annotations || []).filter(a => a.anchor.asset_id === record.asset_id).length;
+      } else if (kind !== "molecules" && kind !== "scheme") {
         result.observation_count = 0;
         result.integral_count = 0;
         for (const datasetId of new Set(record.series.map((s) => s.dataset_id))) {
@@ -404,7 +409,8 @@ export function inspectPage(pkg, options = {}) {
     }
     if (section === "annotations" && entity_ids !== undefined) {
       const dataset = pkg.datasets.get(record.anchor.dataset_id);
-      return { ...record, dataset_label: dataset.label ?? pkg.views.find(v => v.series?.some(s => s.dataset_id === dataset.id))?.label ?? dataset.id };
+      return { ...record, ...(dataset ? {dataset_label: dataset.label ?? pkg.views.find(v => v.series?.some(s => s.dataset_id === dataset.id))?.label ?? dataset.id} :
+        {image_label:pkg.views.find(v => v.kind === 'image' && v.asset_id === record.anchor.asset_id)?.label ?? record.anchor.asset_id}) };
     }
     if (section === "assets") {
       const {data, ...metadata} = record; return metadata;

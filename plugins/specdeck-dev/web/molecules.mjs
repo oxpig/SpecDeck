@@ -137,9 +137,9 @@ export function molecularEvidenceGroups(session, targets, currentViewId) {
       ...evidence.map(e => labels[e.mode] || e.mode),
       ...(matching.some(t => !t.entity_id) ? ["Direct link"] : []),
     ])].join(" · ");
-    const id = annotation.anchor.dataset_id;
+    const id = annotation.anchor.asset_id ? 'image:' + annotation.anchor.asset_id : 'dataset:' + annotation.anchor.dataset_id;
     if (!groups.has(id)) groups.set(id, {
-      dataset: session.datasets.find(d => d.id === id),
+      dataset: session.datasets.find(d => d.id === annotation.anchor.dataset_id),
       view: evidenceView(session.views, currentViewId, annotation),
       rows: [],
     });
@@ -152,8 +152,8 @@ let evidenceIndexSequence = 0;
 export function renderMolecularEvidenceIndex(parent, session, targets, currentViewId, onEvidence, spectrumView = false) {
   const groups = molecularEvidenceGroups(session, targets, currentViewId);
   const currentView = session.views.find(view => view.id === currentViewId);
-  const showTabs = !spectrumView || currentView.series.length > 1;
-  const sourceName = group => spectrumView && currentView.series.length > 1
+  const showTabs = !spectrumView || currentView.series?.length > 1;
+  const sourceName = group => group.view?.kind === 'image' ? group.view.label : spectrumView && currentView.series?.length > 1
     ? currentView.series.find(series => series.dataset_id === group.dataset.id)?.label || group.dataset.label || group.dataset.id
     : group.view?.series?.length === 1
     ? group.view.label : group.dataset?.label || group.dataset?.id;
@@ -161,7 +161,9 @@ export function renderMolecularEvidenceIndex(parent, session, targets, currentVi
     row.evidence.length ? "via " + row.evidence.map(e => e.label || e.entity_id).join("; ") : "",
     row.status,
   ].filter(Boolean).join(" · ");
-  if (!groups.length) parent.append(element("p", "molecule-selection", spectrumView ? "No linked observations in this spectrum." : "No linked spectral annotations."));
+  if (!groups.length) parent.append(element("p", "molecule-selection", spectrumView
+    ? currentView.kind === 'image' ? "No linked observations in this image." : "No linked observations in this spectrum."
+    : "No linked observations."));
   if (!groups.length) return;
   const id = "molecular-evidence-" + ++evidenceIndexSequence;
   const tabs = element("div", "molecular-evidence-tabs");
@@ -209,7 +211,7 @@ export function renderMolecularEvidenceIndex(parent, session, targets, currentVi
     tabs.append(heading);
     for (const row of group.rows) {
       const {annotation} = row;
-      const coords = Object.entries(annotation.anchor.coordinates).map(([axis, values]) => {
+      const coords = annotation.anchor.asset_id ? '' : Object.entries(annotation.anchor.coordinates).map(([axis, values]) => {
         const config = group.dataset?.axes[axis];
         const label = Object.keys(annotation.anchor.coordinates).length > 1 ? (config?.label || axis) + " " : "";
         return label + values.map(format).join("–") + (config?.unit ? " " + config.unit : "");
@@ -217,8 +219,9 @@ export function renderMolecularEvidenceIndex(parent, session, targets, currentVi
       const button = element("button", "molecular-evidence-row");
       button.style.color = annotationAppearance(annotation.classification).color;
       button.type = "button";
-      button.title = ["Show in spectrum", pathText(row)].filter(Boolean).join(" · ");
-      button.append(element("span", "evidence-row-coordinates", coords), element("span", "evidence-row-title", annotation.title));
+      button.title = [annotation.anchor.asset_id ? "Show in image" : "Show in spectrum", pathText(row)].filter(Boolean).join(" · ");
+      if (coords) button.append(element("span", "evidence-row-coordinates", coords));
+      button.append(element("span", "evidence-row-title", annotation.title));
       const uncertainty = [...new Set(row.evidence.map(e =>
         e.mode === "ambiguous" ? "Ambiguous assignment" : e.mode === "paired ambiguity" ? "Alternative assignment"
           : e.mode === "collective" && targets.some(t => t.atom_ids?.length === 1) ? "Group assignment" : ""

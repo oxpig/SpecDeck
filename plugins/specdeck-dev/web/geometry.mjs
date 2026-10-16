@@ -258,7 +258,7 @@ export function scaleSignalWindow(bounds, factor, scale = "linear") {
 
 // Interaction is a view choice, independent of whether samples form a trace or grid.
 export const navigationAxes = (view) =>
-  (view.navigation ?? (["contour", "heatmap"].includes(view.kind) ? "xy" : "x")) === "xy"
+  (view.navigation ?? (["contour", "heatmap", "image"].includes(view.kind) ? "xy" : "x")) === "xy"
     ? ["x", "y"] : ["x"];
 
 // Vertical wheel motion uses the same display gain as +/- for trace views.

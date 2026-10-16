@@ -2,6 +2,31 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 const check=(ok,message)=>{if(!ok)throw new Error(message);};
+
+// Shared by image views and scheme items. Once observations refer to an image,
+// its ID identifies evidence bytes, not a replaceable presentation thumbnail.
+export function checkAssetIdentity(before, after) {
+  const anchored = new Set([...(before.doc.annotations ?? []), ...(after.doc.annotations ?? [])]
+    .map(annotation => annotation.anchor.asset_id).filter(Boolean));
+  const replacements = new Map(after.assets.map(asset => [asset.id, asset]));
+  for (const asset of before.assets) {
+    const replacement = replacements.get(asset.id);
+    check(!replacement || !anchored.has(asset.id) || replacement.sha256 === asset.sha256,
+      'An annotated image cannot change under the same asset_id; add a new asset and re-anchor its observations');
+  }
+}
+
+function assetProvenance(asset, base) {
+  const value = asset.provenance;
+  if (value === undefined) return asset.file ? {path:path.resolve(base, asset.file)} : undefined;
+  check(value && typeof value === 'object' && !Array.isArray(value) &&
+    Object.keys(value).every(key => ['path', 'page', 'note'].includes(key)) &&
+    typeof value.path === 'string' && value.path.trim() &&
+    (value.page === undefined || Number.isSafeInteger(value.page) && value.page > 0) &&
+    (value.note === undefined || typeof value.note === 'string' && value.note.trim()),
+    'Invalid asset provenance');
+  return {...value};
+}
 const tags=new Set(['svg','g','defs','path','rect','circle','ellipse','line','polyline','polygon','text','tspan','linearGradient','radialGradient','stop','clipPath']);
 const attrs=new Set(['xmlns','version','width','height','viewBox','preserveAspectRatio','id','d','x','y','x1','y1','x2','y2','cx','cy','r','rx','ry','points','transform','fill','fill-opacity','fill-rule','stroke','stroke-width','stroke-opacity','stroke-linecap','stroke-linejoin','stroke-dasharray','stroke-dashoffset','opacity','font-family','font-size','font-weight','font-style','text-anchor','dominant-baseline','dx','dy','offset','stop-color','stop-opacity','gradientUnits','gradientTransform','clip-path','clipPathUnits']);
 const escape=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -63,6 +88,8 @@ export async function resolveAssets(records=[],base=process.cwd()){
       else throw new Error('Unsupported WebP encoding');
     } else {const svg=staticSVG(bytes.toString('utf8'));bytes=Buffer.from(svg.text);mime_type='image/svg+xml';({width,height}=svg);}
     check(width>0&&height>0&&width<=20000&&height<=20000,'Invalid or excessive asset dimensions');
-    return {id:a.id,mime_type,width,height,data:bytes.toString('base64'),sha256:crypto.createHash('sha256').update(bytes).digest('hex')};
+    const provenance = assetProvenance(a, base);
+    return {id:a.id,mime_type,width,height,data:bytes.toString('base64'),sha256:crypto.createHash('sha256').update(bytes).digest('hex'),
+      ...(provenance ? {provenance} : {})};
   }));
 }

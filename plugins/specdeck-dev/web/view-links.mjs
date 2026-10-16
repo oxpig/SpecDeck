@@ -1,4 +1,5 @@
 import { validRange, validateViewRange } from './view-ranges.mjs';
+import { viewDisplaysAnchor } from './view-group-model.mjs';
 
 // A destination is presentation state; it never changes report records.
 const recordId = /^(?!\.{1,2}$)[\w.-]+$/;
@@ -19,7 +20,7 @@ export function validateDestination(value, report) {
   const annotation = value.annotation_id === undefined ? undefined : report.annotations.find(a => a.id === value.annotation_id);
   if (value.annotation_id !== undefined) {
     check(annotation, 'Linked observation no longer exists');
-    check(view.series?.some(s => s.dataset_id === annotation.anchor.dataset_id), 'Observation is not displayed in the linked view');
+    check(viewDisplaysAnchor(view, annotation.anchor), 'Observation is not displayed in the linked view');
   }
   for (const [axis, range] of Object.entries(bounds || {})) {
     check(view.series?.length, 'Axis bounds require a spectral view');

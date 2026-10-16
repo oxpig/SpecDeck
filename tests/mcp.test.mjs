@@ -61,6 +61,36 @@ async function bad(client, name, args, pattern) {
   assert.match(r.content[0].text, pattern);
 }
 
+test('image views publish through existing MCP tools and preserve annotation/entity inspection', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'specdeck-image-mcp-'));
+  const {client} = await clientAt();
+  t.after(async () => {await client.close(); await fs.rm(dir,{recursive:true,force:true});});
+  const file = path.join(dir,'image.svg');
+  await fs.writeFile(file,'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="600" fill="white"/></svg>');
+  const opened = await call(client,'open_report',{report:fixture});
+  const scope = {report_id:opened.report_id,expected_revision:opened.revision};
+  const imageView = {id:'image',kind:'image',label:'Source image',asset_id:'image',alt:'A source image'};
+  let result = await call(client,'update_views',{...scope,assets:[{id:'image',file,provenance:{path:'/source.pdf',page:1}}],views:[imageView]});
+  scope.expected_revision = result.revision;
+  const annotation = {id:'image-finding',title:'Visible finding',text:'Read from the image',
+    anchor:{asset_id:'image',kind:'point',coordinates:{x:[0.25],y:[0.75]}}};
+  result = await call(client,'write_annotations',{...scope,annotations:[annotation]});
+  scope.expected_revision = result.revision;
+  await bad(client,'write_annotations',{...scope,annotations:[{...annotation,anchor:{...annotation.anchor,dataset_id:'proton'}}]},/Invalid|Unrecognized|exactly one/i);
+  result = await call(client,'write_entities',{...scope,entities:[{id:'feature',kind:'image feature'}],annotations:[{...annotation,entities:[{entity_id:'feature'}]}]});
+  scope.expected_revision = result.revision;
+  const read = await call(client,'inspect_report',{report_id:scope.report_id,section:'annotations',entity_ids:['feature']});
+  assert.equal(read.records[0].image_label,'Source image');
+  const overview = await call(client,'inspect_report',{report_id:scope.report_id});
+  assert.equal(overview.records.find(v => v.id === 'image').observation_count,1);
+  const assets = await call(client,'inspect_report',{report_id:scope.report_id,section:'assets'});
+  assert.equal(assets.records[0].width,400);
+  assert.equal(assets.records[0].data,undefined);
+  await fs.rm(file);
+  assert.equal((await call(client,'inspect_report',{report_id:scope.report_id,section:'views'})).records.find(v => v.id === 'image').asset_id,'image');
+  await bad(client,'remove_records',{...scope,remove:{assets:['image']}},/asset_id/);
+});
+
 test(
   "bundled MCP installs without node_modules and supports complete report lifecycle",
   { timeout: 60000 },
