@@ -167,7 +167,7 @@ const annotation = z
     title: z.string().min(1).refine(v => v.trim().length > 0).describe("Chemist-facing headline stating the main finding, including essential uncertainty."),
     text: z.string().min(1).refine(v => v.trim().length > 0).describe("Compact key measurements or evidence, displayed in bold. Plain text; line breaks are preserved."),
     explanation: z.string().min(1).refine(v => v.trim().length > 0).optional().describe("Optional interpretation or essential qualification, displayed below text. Avoid repeating title or text."),
-    details: z.string().min(1).refine(v => v.trim().length > 0).optional().describe("Optional fuller scientific record: reasoning, methods, supporting evidence and limitations. Shown on expansion and returned by inspection. Keep essential uncertainty visible in title, text or explanation."),
+    details: z.string().min(1).refine(v => v.trim().length > 0).optional().describe("Optional fuller scientific record: reasoning, methods, supporting evidence and limitations. Stored and returned by inspection. Keep essential uncertainty visible in title, text or explanation."),
     anchor: z.union([z.object({
       dataset_id: id,
       kind: z.enum(["point", "region"]),
@@ -462,7 +462,7 @@ const server = new McpServer(
   },
   {
     instructions:
-      "SpecDeck2 displays agent-prepared spectra, SMILES molecules and annotations. Use prepare_spectra for supported exact datasets, or external scientific tools for other formats and custom processing. Then open the report in SpecDeck before interpretation unless instructed otherwise. The native viewer supplies selected evidence and temporary spectrum regions as context. Use stable IDs and the inspected revision for updates. No chemistry-checker workflow is required.",
+      "SpecDeck2 displays agent-prepared spectra, SMILES molecules, images and annotations. Use prepare_spectra for supported exact datasets, or external scientific tools for other formats and custom processing. Then open the report in SpecDeck before interpretation unless instructed otherwise. The native viewer supplies selected evidence and temporary regions as context. Use stable IDs and the inspected revision for updates.",
   },
 );
 function tool(
@@ -798,7 +798,7 @@ tool(
 tool(
   "update_views",
   "Add or update viewer tabs",
-  "Upsert full view records by ID, preserving other tabs. Agent chooses labels, group_path navigation and presentation. Schemes use items, groups and connections with flow, cycle or manual layout; native 2D/3D molecules retain atom selection. Optional assets import static SVG/PNG/WebP files into the report in the same transaction. Inline asset file paths must be absolute; data_path file references resolve beside that JSON. Optional view_order reorders all resulting tabs by ID without resending records. Without it, existing positions stay fixed and new views append. Supply views and/or view_order, optionally with assets, OR data_path containing those fields.",
+  "Upsert full view records by ID, preserving other tabs. Agent chooses labels, group_path navigation and presentation. Schemes use items, groups and connections with flow, cycle or manual layout; native 2D/3D molecules retain atom selection. Image views display standalone retained images, including rendered PDF pages, with point or region annotations. Optional assets import static SVG/PNG/WebP files into the report in the same transaction. Inline asset file paths must be absolute; data_path file references resolve beside that JSON. Optional view_order reorders all resulting tabs by ID without resending records. Without it, existing positions stay fixed and new views append. Supply views and/or view_order, optionally with assets, OR data_path containing those fields.",
   { ...mutation, data_path: dataPath, ...viewPayload.shape },
   async (a) => {
     const payload = await readUpdate(a, viewPayload);
@@ -831,7 +831,7 @@ server.registerTool('render_view', {
 tool(
   "write_annotations",
   "Add or update observations",
-  "Upsert full annotation records by ID. Supply data coordinates, title, compact text and optional explanation, details, atom targets or integral metadata. Retain existing metadata and links when replacing a record. The agent chooses scientific methods; this tool checks representation. Supply annotations OR data_path containing an annotations array; prefer the file for large generated batches.",
+  "Upsert full annotation records by ID. Supply a spectral or image anchor, title, compact text and optional explanation, details, atom targets or integral metadata. Retain existing metadata and links when replacing a record. The agent chooses scientific methods; this tool checks representation. Supply annotations OR data_path containing an annotations array; prefer the file for large generated batches.",
   {
     ...mutation,
     data_path: dataPath,

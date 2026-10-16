@@ -2,7 +2,7 @@
 
 Read this for reader coverage and preparation failures. Use prepare_spectra after selecting individual datasets. The agent unpacks archives and discovers files outside MCP. Inputs are explicit; this tool neither searches a sample tree nor selects a processing version.
 
-Prefer processed spectra for immediate display. For raw-only inputs, choose suitable processing and record its parameters and limitations; a labelled FID view is acceptable while processing continues. For image/PDF-only spectra, open the original document: numerical plotting requires arrays or explicitly labelled approximate digitization. Do not invent format semantics or undertake unbounded reverse-engineering.
+Prefer processed spectra for immediate display. For raw-only inputs, choose suitable processing and record its parameters and limitations; a labelled FID view is acceptable while processing continues. For image/PDF-only spectra, use an [image view](contract.md#image-views); numerical plotting requires arrays or explicitly labelled approximate digitization. Do not invent format semantics or undertake unbounded reverse-engineering.
 
 For ZIP files, use host utilities or the supplied Python's standard library: `node <plugin-root>/scripts/science.mjs python -m zipfile -l archive.zip` lists contents; `-e archive.zip destination` extracts to a separate directory.
 

@@ -1,17 +1,19 @@
 ---
 name: view-spectral-data
-description: Open supplied experimental data in SpecDeck2 before interpretation; use for spectrum, molecule, reaction-scheme, annotation and evidence-link updates. Excludes original SpecDeck package/checker workflows.
+description: Open supplied experimental data in SpecDeck2 before interpretation; use for spectrum, molecule, reaction-scheme, image, annotation and evidence-link updates.
 ---
 
 # SpecDeck2
 
-Use the installed SpecDeck2 MCP tools for viewer operations. Explicit user instructions take precedence. The original SpecDeck checker is a separate workflow. For full NMR sample elucidation or assignment, use [comprehensive NMR analysis](../comprehensive-nmr-analysis/SKILL.md); focused questions need only relevant evidence.
+Use the installed SpecDeck2 MCP tools for viewer operations. Explicit user instructions take precedence. For full NMR sample elucidation or assignment, use [comprehensive NMR analysis](../comprehensive-nmr-analysis/SKILL.md); focused questions need only relevant evidence.
 
 ## Display first
 
 When supplied experimental files or a data path, open a faithful interactive view before interpretation, including identification requests. Honour requests to skip viewing or use another viewer. Reuse an already visible unchanged report. Prepare only what display needs before starting peak catalogues or assignments.
 
 Discover files and unpack archives with host tools; preserve originals and prepare output separately. Use `prepare_spectra` for supported datasets. Otherwise, inspect the supplied files and extract their data with external tools into the viewer’s array contract. Attempt this before asking the user for another format. Preserve signs, units, acquisition order and provenance; record transformations and limitations. Prefer processed spectra for immediate display. Never substitute synthetic data for missing measurements.
+
+Use an image view for a spectrum image or PDF only when numerical source data is unavailable—not as a substitute for processing available raw data.
 
 Call `open_report` with the prepared `package_path` or authored report. Choose short experiment-led tab labels; organise large reports with optional view `group_path` labels by sample, condition or another useful category. Add remaining experiments before interpreting the collection; identify anything unavailable. Inspect rendered axes, signed signals and source-to-display coordinates when the host permits it. Successful import is not proof of rendering or scientific correctness. Report unavailable rendering; subagents pass `report_id` to their parent for display.
 
