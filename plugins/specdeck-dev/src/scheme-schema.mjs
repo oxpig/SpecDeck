@@ -10,7 +10,7 @@ const endpoint=z.union([
 export const assetInput=z.object({id,file:z.string().min(1)}).strict();
 export const schemeFields={
   items:z.array(z.discriminatedUnion('kind',[
-    z.object({...common,kind:z.literal('molecule'),molecule_id:id,representation:z.enum(['2d','3d']).optional(),orientation:z.tuple([z.number(),z.number(),z.number().min(0.3).max(4)]).optional().describe('3D initial yaw, pitch in radians and zoom; requires stored geometry.')} ).strict(),
+    z.object({...common,kind:z.literal('molecule'),molecule_id:id,representation:z.enum(['2d','3d']).optional().describe("Defaults to 2D. Set \"3d\" only when the user explicitly requests interactive 3D. Requires stored geometry; supplying geometry alone does not enable 3D display."),orientation:z.tuple([z.number(),z.number(),z.number().min(0.3).max(4)]).optional().describe('3D initial yaw, pitch in radians and zoom; requires stored geometry.')} ).strict(),
     z.object({...common,kind:z.literal('text'),text:z.string().min(1).max(2000),molecule_id:id.optional()}).strict(),
     z.object({...common,kind:z.literal('image'),asset_id:id,alt:z.string().min(1),molecule_id:id.optional()}).strict(),
   ])).min(1).max(200).optional(),

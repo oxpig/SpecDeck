@@ -23,7 +23,8 @@ payload in `data_path`. Full view upserts replace that view, retaining other tab
 ## Items and groups
 
 - `molecule`: `molecule_id`, optional `representation:"2d"|"3d"` (default 2d).
-  3D requires previously supplied geometry. Optional `orientation:[yaw,pitch,zoom]`
+  Use `"3d"` only when the user explicitly requests interactive 3D; it requires stored
+  geometry. Optional `orientation:[yaw,pitch,zoom]`
   sets the initial orientation in radians and zoom (0.3–4). Native drawings retain
   atom selection; 3D drag rotates and wheel zooms within its fixed box.
 - `text`: `text`, optionally `molecule_id`. Use for authored formulae/abbreviations.

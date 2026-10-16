@@ -247,7 +247,7 @@ const view = z.union([
     .object({
       ...viewBase,
       kind: z.literal("molecules"),
-      representation: z.enum(["2d", "3d"]).optional(),
+      representation: z.enum(["2d", "3d"]).optional().describe("Defaults to 2D. Set \"3d\" only when the user explicitly requests interactive 3D. Requires stored geometry; supplying geometry alone does not enable 3D display."),
       molecule_ids: z
         .array(id)
         .min(1)

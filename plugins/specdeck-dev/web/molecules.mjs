@@ -414,7 +414,6 @@ export function createMoleculeViewer({
   onEvidence,
   commentActions,
 }) {
-  const representations = new Map();
   const conformers = new Set();
   const cardDrawings = new WeakMap();
   const compactArtwork = new WeakMap();
@@ -455,11 +454,10 @@ export function createMoleculeViewer({
     const title = element(small && choices.length < 2 ? "span" : "button", "molecule-name", molecule.label);
     if (!small) title.onclick = event => pick(id, undefined, event.shiftKey);
     const representation =
-      representations.get(occurrence?.id ?? id) ?? occurrence?.representation ?? view.representation ?? "2d";
+      occurrence?.representation ?? view.representation ?? "2d";
     const header = small ? element("div", "molecule-header") : box;
     header.append(title);
     if (small) box.append(header);
-    const controls = element("div", "molecule-controls");
     if (small && choices.length > 1) {
       // Overlapping hidden captions reserve the tallest wrapped label at this width.
       // This keeps both previews and committed choices in the same drawing viewport.
@@ -498,25 +496,6 @@ export function createMoleculeViewer({
       }, preview, title);
       header.append(chooser);
     }
-    if (molecule.geometry) {
-      const modes = element("div", "molecule-dimensions");
-      modes.setAttribute("role", "group");
-      modes.setAttribute("aria-label", "Molecule representation");
-      for (const mode of ["2d", "3d"]) {
-        const toggle = element("button", "molecule-dimension", mode.toUpperCase());
-        toggle.setAttribute("aria-label", "Show " + molecule.label + " in " + mode.toUpperCase());
-        toggle.setAttribute("aria-pressed", String(representation === mode));
-        toggle.onclick = () => {
-          if (representation === mode) return;
-          representations.set(occurrence?.id ?? id, mode);
-          rendered = "";
-          render();
-        };
-        modes.append(toggle);
-      }
-      controls.append(modes);
-    }
-    box.append(controls);
     if (representation === "3d" && molecule.geometry) {
       const drawing = createConformerDrawing(molecule, {
         orientation: occurrence?.orientation,

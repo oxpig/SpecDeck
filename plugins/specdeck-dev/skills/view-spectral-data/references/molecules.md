@@ -115,10 +115,8 @@ agent chooses labels and order through `update_views`. A collection reuses recor
  "molecule_ids":["reactant","product"]}
 ```
 
-Set `representation:"3d"` to initially show coordinates; every listed molecule
-must have geometry. Each molecule with geometry also has a 2D/3D switch. Drag 3D
-atoms/background to rotate and use the wheel to zoom. Selection, eye/pencil tools
-and source navigation use the same molecular IDs in both displays.
+Molecules display in 2D by default. Use `representation:"3d"` only when the user
+explicitly requests interactive 3D; all displayed molecules must have geometry.
 
 ```json
 {"id":"reaction","label":"Proposed sequence","kind":"scheme","steps":[
