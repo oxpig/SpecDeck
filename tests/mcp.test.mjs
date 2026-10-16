@@ -95,6 +95,7 @@ test(
       false,
     );
     assert.ok(!tools.some((v) => /python|exec|shell/.test(v.name)));
+    assert.ok(!tools.some(v => ["read_comments", "viewer_comment", "viewer_draft"].includes(v.name)));
     const resources = await c.listResources();
     assert.ok(
       resources.resources.some((r) => r.uri === "specdeck://docs/molecules"),
@@ -182,18 +183,12 @@ test(
       { ...accepted(), molecules: { ethanol: { smiles: "OCC" } } },
       /new molecule ID/,
     );
-    // Human feedback is app-visible MCP, not agent-authored observations.
-    await call(c, 'viewer_comment', {report_id:current.report_id, action:'create',revision:current.revision,text:'Please check this atom',anchor:{kind:'molecule',molecule_id:'ethanol',atom_ids:['a1']}});
-    assert.equal(
-      (await call(c, "read_comments", { report_id: current.report_id }))[0].text,
-      "Please check this atom",
-    );
     await bad(
       c,
       "remove_records",
       {
         ...accepted(),
-        remove: { molecules: ["ethanol"], annotations: ["peak"] },
+        remove: { molecules: ["ethanol"] },
       },
       /unknown molecule|existing molecule/i,
     );
@@ -272,13 +267,9 @@ test(
       (await call(c, "inspect_report", { report_id: current.report_id })).counts.datasets,
       2,
     );
-    assert.equal(
-      (await call(c, "read_comments", { report_id: current.report_id })).length,
-      1,
-    );
     const array = await c.readResource({uri:`specdeck://reports/${current.report_id}/arrays/ir/y/${current.revision}/0/3`});
     assert.equal(Buffer.from(array.contents[0].blob,'base64').readDoubleLE(8),4);
-    // Exported report is replaceable through the protocol without losing comments.
+    // Exported report is replaceable through the protocol without losing accepted data.
     const doc = JSON.parse(
       await fs.readFile(path.join(state, "current.json"), "utf8"),
     );
@@ -882,11 +873,6 @@ test('inspection counts separate observations and integrals across datasets and 
   assert.equal(page.next_offset, 2);
   assert.deepEqual(byId(page), {empty: [0, 0]});
   assert.deepEqual(byId(await inspect({section: 'datasets', ids: ['unshown']})), {unshown: [1, 0]});
-  await call(client, 'viewer_comment', {report_id: current.report_id, revision: current.revision,
-    action: 'create', anchor: anchor('empty'), text: 'Human question'});
-  const commented = await inspect();
-  assert.equal(commented.counts.comments, 1);
-  assert.deepEqual(byId(commented), byId(overview));
   const stale = current.revision;
   current = {...current, ...await call(client, 'write_annotations', {...args(), annotations: [
     {...point, anchor: anchor('empty')}, // Move a record, do not duplicate it.
@@ -1375,7 +1361,6 @@ test('observation presentation preserves rich records and evidence across all au
   const simple={id:'early',title:'Unresolved feature',text:'A weak feature is visible.',anchor:a.anchor};
   current={...current,...await call(client,'write_annotations',{...args(),annotations:[simple]})};
   assert.deepEqual((await read()).records.find(x=>x.id==='early'),simple);
-  await call(client,'viewer_comment',{report_id:current.report_id,action:'create',revision:current.revision,text:'Human comments need no title',anchor:a.anchor});
 });
 
 test('scheme MCP imports assets atomically and previews retained artwork with revision guards', async t => {

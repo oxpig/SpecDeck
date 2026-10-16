@@ -65,14 +65,4 @@ export function registerNativeUI(server) {
     ]),
     _meta:{ui:{visibility:['app']}}, annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:false},
   }, safe(value => library.organize(value)));
-  server.registerTool('viewer_comment', {
-    title: 'Save human comment', description: 'Human interface comment operation; separate from agent observations.',
-    inputSchema: {report_id: reportId, action: z.enum(['create','update','delete']), comment_id: z.string().optional(), revision: z.string(), anchor: z.record(z.string(),z.unknown()).optional(), text: z.string().max(20000).optional()},
-    _meta: {ui: {visibility: ['app']}}, annotations: {readOnlyHint: false, destructiveHint: true, openWorldHint: false},
-  }, safe(({report_id, ...value}) => library.comment(report_id, value)));
-  server.registerTool('viewer_draft', {
-    title: 'Save comment draft', description: 'Persist unsent text privately; never publish it as an observation.',
-    inputSchema: {report_id: reportId, client: z.string().uuid(), recovery:z.object({id:z.string().uuid(),updated_at:z.string()}).optional(), value: z.object({sequence:z.number().int().positive(),draft:z.object({text:z.string().max(20000),view_id:z.string(),anchor:z.record(z.string(),z.unknown()).nullable(),editing:z.string().nullable()}).nullable()}).optional()},
-    _meta: {ui: {visibility: ['app']}}, annotations: {readOnlyHint: false, destructiveHint: true, openWorldHint: false},
-  }, safe(({report_id, client, value, recovery}) => library.draft(report_id, client, value, recovery)));
 }

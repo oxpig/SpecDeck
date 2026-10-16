@@ -283,23 +283,6 @@ export function contourLevels(bounds, supplied, gain = 1) {
   return levels;
 }
 
-// Shared by pencil preview and click selection; do not snap to a hidden peak model.
-export function nearestTracePoint(data, pointer, project, axes = ["x", "y"]) {
-  let best = null, distance = Infinity, verticalDistance = Infinity;
-  for (let i = 0; i < data.x.length; i++) {
-    if (data.y[i] === null) continue;
-    const dx = project(data.x[i], "x") - pointer.x;
-    const dy = project(data.y[i], "y") - pointer.y;
-    const next = dx * dx + (axes.includes("y") ? dy * dy : 0);
-    if (next < distance || (next === distance && dy * dy < verticalDistance)) {
-      distance = next;
-      verticalDistance = dy * dy;
-      best = { x: [data.x[i]], y: [data.y[i]] };
-    }
-  }
-  return best;
-}
-
 function nearestIndex(a, v) {
   let lo = 0,
     hi = a.length - 1,
@@ -359,35 +342,6 @@ export function createPlotProjection(rect, windows, settings) {
     },
   };
 }
-
-// Sort only this search index, never the acquired samples or displayed path.
-export function createTracePointIndex(data, project) {
-  const points = [];
-  for (let i = 0; i < data.x.length; i++) {
-    if (data.y[i] === null) continue;
-    const x = project(data.x[i], "x"), y = project(data.y[i], "y");
-    if (Number.isFinite(x) && Number.isFinite(y)) points.push({ x, y, i });
-  }
-  points.sort((a, b) => a.x - b.x || a.i - b.i);
-  return (pointer, axes = ["x", "y"]) => {
-    let lo = 0, hi = points.length;
-    while (lo < hi) { const mid = (lo + hi) >>> 1; if (points[mid].x < pointer.x) lo = mid + 1; else hi = mid; }
-    let best, distance = Infinity, vertical = Infinity;
-    const xy = axes.includes("y");
-    const visit = p => {
-      const dx = p.x - pointer.x, dy = p.y - pointer.y, next = dx * dx + (xy ? dy * dy : 0);
-      if (next < distance || (next === distance && (dy * dy < vertical ||
-          (dy * dy === vertical && p.i < best.i)))) {
-        best = p; distance = next; vertical = dy * dy;
-      }
-    };
-    // X distance is a lower bound on either metric; retain exact ties.
-    for (let i = lo; i < points.length && (points[i].x - pointer.x) ** 2 <= distance; i++) visit(points[i]);
-    for (let i = lo - 1; i >= 0 && (points[i].x - pointer.x) ** 2 <= distance; i--) visit(points[i]);
-    return best ? { x: [data.x[best.i]], y: [data.y[best.i]] } : null;
-  };
-}
-
 
 // SpecDeck1 palette, CSS-pixel radii and opacity, shared by all spectral markers.
 export function annotationAppearance(classification, selected = false) {

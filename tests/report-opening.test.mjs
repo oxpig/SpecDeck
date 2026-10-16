@@ -144,8 +144,8 @@ test('activation failure never reveals stale report content or starts a reload',
   const h = await harness();
   await h.openFirst();
   await h.back();
-  h.fixture.transport.activate = async () => { throw new Error('Draft save failed'); };
-  await assert.rejects(h.open('next'), /Draft save failed/);
+  h.fixture.transport.activate = async () => { throw new Error('Viewer has closed'); };
+  await assert.rejects(h.open('next'), /Viewer has closed/);
   assertLibraryVisible(h);
   assert.equal(h.fixture.loads, 0);
 });

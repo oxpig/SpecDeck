@@ -79,12 +79,9 @@ function showViewer() {
   $('reportLibraryButton').hidden=false;
   $('nativeHome').hidden=true;
   document.querySelector('.app-shell').hidden=false;
-  if (app.getHostCapabilities()?.updateModelContext) {
-    $('commentModeButton').title = 'Collect diamonds, points or regions for chat; optionally save a comment';
-    $('commentModeButton').setAttribute('aria-label', 'Select data for chat or comment');
-  } else {
-    fail(new Error('This host does not support selection context. Saved comments remain available to the agent.'));
-  }
+  $('regionModeButton').disabled = !app.getHostCapabilities()?.updateModelContext;
+  if ($('regionModeButton').disabled)
+    fail(new Error('This host does not support adding selections to chat.'));
 }
 // Capture each request once; only the latest may focus the viewer or report an error.
 function navigateLink(request) {
@@ -135,22 +132,6 @@ async function openLibrary() {
 }
 $('reportLibraryButton').onclick=openLibrary;
 $('refreshLibrary').onclick=openLibrary;
-transport.chooseDraft = drafts => new Promise(resolve=>{
-  transport.cancelDraftChoice?.();
-  const dialog=$('draftRecovery'), list=$('draftList');list.replaceChildren();
-  const finish = value => {
-    transport.cancelDraftChoice = undefined;
-    dialog.close();
-    resolve(value);
-  };
-  transport.cancelDraftChoice = () => finish(null);
-  for(const draft of drafts) {
-    const b=document.createElement('button');b.className='report-card';b.textContent=draft.text.slice(0,180);
-    b.onclick=()=>finish(draft);list.append(b);
-  }
-  $('skipDraft').onclick=()=>finish(null);
-  dialog.oncancel=()=>finish(null);dialog.showModal();
-});
 try {
   await app.connect();hostContext(app.getHostContext());
   if(!app.getHostCapabilities()?.serverResources || !app.getHostCapabilities()?.serverTools)

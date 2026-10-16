@@ -34,7 +34,7 @@ const libraryHTML = await fs.readFile(path.join(rootPath,product,'web/report-lib
 let html = await fs.readFile(path.join(rootPath, product, 'web/index.html'),'utf8');
 const css = (await Promise.all(['styles.css','viewer.css','molecules.css','native.css'].map(name=>fs.readFile(path.join(rootPath,product,'web',name),'utf8')))).join('\n');
 html=html.replace(/<link rel="stylesheet" href="[^"]+" \/>/g,'').replace('</head>','<style>'+css+'</style></head>')
-.replace('<body class="spectrum-view-active">',`<body class="spectrum-view-active"><div id="nativeError" role="alert" hidden></div>${libraryHTML}<dialog id="draftRecovery"><h2>Recover an unsent comment</h2><div id="draftList"></div><button id="skipDraft" class="small-button">Start a new comment</button></dialog>`)
+.replace('<body class="spectrum-view-active">',`<body class="spectrum-view-active"><div id="nativeError" role="alert" hidden></div>${libraryHTML}`)
 .replace('<div class="app-shell">','<div class="app-shell" hidden>')
 .replace('<script type="module" src="app.mjs"></script>',()=>'<script type="module">'+browser.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')+'</script>');
 const packages = new Set();

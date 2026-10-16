@@ -1,5 +1,4 @@
 import { createViewerLifecycle } from "./viewer-lifecycle.mjs";
-import { createCommentDrafts } from "./comment-drafts.mjs";
 import { errorDetails } from "./errors.mjs";
 import { acquireSessionLock } from "./session-lock.mjs";
 import http from "node:http";
@@ -19,7 +18,7 @@ import { inspectPage } from "./report-operations.mjs";
 
 const web = fileURLToPath(new URL("../web/", import.meta.url));
 export { atomic, readJSON } from './report-state.mjs';
-import { atomic, readJSON, commentIdentity, checkComments, acceptReport } from './report-state.mjs';
+import { atomic, readJSON, acceptReport } from './report-state.mjs';
 export async function startServer({ packagePath, stateDir, port = 0, lifecycleOptions = {} }) {
   // A plugin update may remove the running version's cache directory.
   // Keep the small frontend bundle with this server's code for its lifetime.
@@ -75,7 +74,7 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
   );
   await fs.mkdir(stateDir, { recursive: true, mode: 0o700 });
   const releaseLock = await acquireSessionLock(stateDir);
-  let pkg, comments, draftRecords;
+  let pkg;
   try {
     const saved = await readJSON(path.join(stateDir, "current.json"), null);
     if (saved) {
@@ -88,9 +87,6 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
     pkg = await loadPackage(
       saved ? path.join(stateDir, "current.json") : packagePath,
     );
-    comments = await readJSON(path.join(stateDir, "comments.json"), []);
-    checkComments(comments, pkg);
-    draftRecords = await readJSON(path.join(stateDir, "drafts.json"), {});
   } catch (e) {
     await releaseLock();
     throw e;
@@ -115,13 +111,6 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
     return JSON.parse(Buffer.concat(parts).toString() || "{}");
   }
   const lifecycle = createViewerLifecycle({ ...lifecycleOptions, stop: () => server.close() });
-  const drafts = createCommentDrafts({
-    records: draftRecords,
-    persist: (value) => atomic(path.join(stateDir, "drafts.json"), value),
-    connected: (id) => lifecycle.hasClient(id),
-    identity: (anchor) => commentIdentity(anchor, pkg),
-    validEdit: (id) => comments.some(c => c.id === id),
-  });
   const server = http.createServer(async (req, res) => {
     res.setHeader("Referrer-Policy", "no-referrer");
     res.once("finish", () => {
@@ -155,15 +144,8 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
         lifecycle.attach(client, res);
         return;
       }
-      if (["GET", "POST"].includes(req.method) && route === "/api/draft") {
-        const client = url.searchParams.get("client");
-        requireValue(lifecycle.knowsClient(client), "Draft access requires an attached viewer");
-        if (req.method === "GET") return await serial(() => json(200, drafts.read(client)));
-        const value = await body(req);
-        return await serial(async () => json(200, await drafts.write(client, value)));
-      }
       if (req.method === "GET" && route === "/api/session")
-        return json(200, { ...summary(pkg), comments });
+        return json(200, summary(pkg));
       if (req.method === "GET" && route === "/api/inspect") {
         const query = url.searchParams;
         requireValue([...query.keys()].every((key) =>
@@ -174,7 +156,7 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
           offset: query.has("offset") ? Number(query.get("offset")) : undefined,
           limit: query.has("limit") ? Number(query.get("limit")) : undefined,
           expected_revision: query.get("expected_revision") ?? undefined,
-        }, comments.length));
+        }));
       }
       if (req.method === "GET" && route.startsWith("/api/molecules/")) {
         const molecule = pkg.molecules.get(decodeURIComponent(route.slice(15)));
@@ -182,8 +164,6 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
         const { svg, width, height, ...record } = molecule;
         return json(200, { revision: pkg.revision, molecule: record });
       }
-      if (req.method === "GET" && route === "/api/comments")
-        return json(200, comments);
       if (req.method === "GET" && route.startsWith("/api/arrays/")) {
         const requestedRevision = url.searchParams.get("revision");
         requireValue(
@@ -209,73 +189,13 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
         if (!d) return json(404, { error: "Unknown dataset" });
         return json(200, d);
       }
-      if (req.method === "POST" && route === "/api/comments") {
-        const b = await body(req);
-        return await serial(async () => {
-          requireValue(
-            b.revision === pkg.revision,
-            "Report changed; refresh before saving comment",
-          );
-          const identity = commentIdentity(b.anchor, pkg);
-          requireValue(
-            typeof b.text === "string" &&
-              b.text.trim() &&
-              b.text.length <= 20000,
-            "Comment text must contain 1–20000 characters",
-          );
-          const c = {
-            id: crypto.randomUUID(),
-            source: "human",
-            anchor: b.anchor,
-            text: b.text.trim(),
-            created_at: new Date().toISOString(),
-            ...identity,
-          };
-          await atomic(path.join(stateDir, "comments.json"), [...comments, c]);
-          comments = [...comments, c];
-          json(201, {ok:true, comment:c});
-        });
-      }
-      if (
-        ["PATCH", "DELETE"].includes(req.method) &&
-        route.startsWith("/api/comments/")
-      ) {
-        const b = await body(req);
-        return await serial(async () => {
-          const id = route.slice(14),
-            old = comments.find((c) => c.id === id);
-          requireValue(old, "Unknown comment");
-          if (req.method === "PATCH")
-            requireValue(
-              typeof b.text === "string" &&
-                b.text.trim() &&
-                b.text.length <= 20000,
-              "Comment text must contain 1–20000 characters",
-            );
-          const next =
-            req.method === "DELETE"
-              ? comments.filter((c) => c.id !== id)
-              : comments.map((c) =>
-                  c.id === id
-                    ? {
-                        ...c,
-                        text: b.text.trim(),
-                        updated_at: new Date().toISOString(),
-                      }
-                    : c,
-                );
-          await atomic(path.join(stateDir, "comments.json"), next);
-          comments = next;
-          json(200, { ok: true, comment: next.find(c => c.id === id) ?? null });
-        });
-      }
       if (
         req.method === "POST" &&
         ["/api/publish", "/api/edit"].includes(route)
       ) {
         const b = await body(req);
         return await serial(async () => {
-          const {document, accepted, receipt} = await acceptReport(pkg, comments, b, stateDir, route === '/api/edit');
+          const {document, accepted, receipt} = await acceptReport(pkg, b, stateDir, route === '/api/edit');
           await atomic(path.join(stateDir, 'current.json'), document);
           pkg = accepted;
           json(200, receipt);

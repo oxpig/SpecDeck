@@ -1,14 +1,14 @@
 import { observationText } from './observation-display.mjs';
 import { initialWindow } from './view-ranges.mjs';
 import { validateDestination } from './view-links.mjs';
-import { spectralAnchors, comparisonRegion, visibleRegion, nearestTraceSelection } from './spectral-selection.mjs';
-import { displayValue, sourceValue, hasDisplayTransform, seriesProjection } from './series-display.mjs';
+import { spectralAnchors, selectedRegion, regionModifier, visibleRegion } from './spectral-selection.mjs';
+import { displayValue, hasDisplayTransform, seriesProjection } from './series-display.mjs';
 import { traceStyle, contourStyle, heatmapScale } from "./plot-style.mjs";
 import { createViewGroups } from "./view-groups.mjs";
 import { annotationsForView, evidenceView, viewTitle } from "./view-group-model.mjs";
 import { getTransport } from "./transport.mjs";
 const transport = getTransport();
-import { createChatSelection } from "./chat-selection.mjs";
+import { createChatSelection, selectionKey } from "./chat-selection.mjs";
 const chatSelection = createChatSelection();
 import { createPagedPanel } from "./paged-panel.mjs";
 import {
@@ -25,7 +25,6 @@ import {
 import {
   clamp,
   navigationAxes,
-  createTracePointIndex,
   createPlotProjection,
   contourLevels,
   axisFraction,
@@ -55,10 +54,6 @@ const $ = (id) => document.getElementById(id),
   canvas = $("plotCanvas"),
   ctx = canvas.getContext("2d");
 let viewerSession;
-function draftSnapshot() {
-  if (!state.comment || !$("commentBox").value) return null;
-  return { text: $("commentBox").value, view_id: state.view.id, anchor: state.pending, editing: state.editing };
-}
 const state = {
   session: null,
   view: null,
@@ -66,12 +61,10 @@ const state = {
   loaded: [],
   generation: 0,
   visible: true,
-  comment: false,
-  pending: null,
-  editing: null,
+  regionMode: false,
+  alt: false,
   selected: null,
   drag: null,
-  hover: null,
   thresholds: new Map(),
   contours: new Map(),
   integrals: new Map(),
@@ -85,16 +78,11 @@ const molecules = createMoleculeViewer({
   onSelect: (targets, additive = false) => {
     observationHistory.length = 0;
     state.selected = null;
-    if (state.comment && !state.editing) {
-      state.pending = targets.length === 1 ? { kind: "molecule", ...targets[0] } : null;
-      composer();
-    }
     renderInspector();
     // The molecular selection already contains the complete atom set.
     shareContext({collect: additive, molecularTargets: targets});
     draw();
   },
-  commentActions,
   onEvidence: (annotation) => showEvidence(annotation).catch(fail),
 });
 async function showEvidence(annotation) {
@@ -134,7 +122,7 @@ $("annotationList").addEventListener("click", event => {
 const dataLoader = createDatasetLoader((...args) => transport.fetch(...args));
 const C = {
   agent: "#0f766e",
-  human: "#b45309",
+  selection: "#b45309",
 };
 function fail(e) {
   $("errorBanner").textContent = e.message || String(e);
@@ -143,8 +131,6 @@ function fail(e) {
 }
 $("errorBanner").onclick = () => ($("errorBanner").hidden = true);
 const api = (route, options = {}) => transport.request(route, options);
-const post = (route, b) =>
-  api(route, { method: "POST", body: JSON.stringify(b) });
 const isGrid = () => ["contour", "heatmap"].includes(state.view?.kind);
 const navigatesY = () => navigationAxes(state.view).includes("y");
 const cfg = (a) => state.view?.[a] || {};
@@ -233,10 +219,6 @@ function renderTabs() {
 async function select(id, {preserveInspectorHistory = false} = {}) {
   if (!preserveInspectorHistory) observationHistory.length = 0;
   const generation = ++state.generation;
-  if (draftSnapshot()) await viewerSession?.save();
-  if (generation !== state.generation) return;
-  const collecting = state.comment;
-  setComment(false);
   dataLoader.cancel();
   state.view = state.session.views.find((v) => v.id === id);
   displays = new Map((state.view?.series || []).map(s => [s.dataset_id, s.display]));
@@ -244,11 +226,9 @@ async function select(id, {preserveInspectorHistory = false} = {}) {
   state.loaded = [];
   markerLayout = null;
   spectrumFrameKey = null;
-  tracePointIndexes.clear();
   state.integrals.clear();
   state.integralHits = [];
   $("annotationTooltip").hidden = true;
-  state.pending = null;
   clearSelection({ preserveMolecularSelection: true });
   state.drag = null;
   document.body.classList.toggle(
@@ -260,7 +240,6 @@ async function select(id, {preserveInspectorHistory = false} = {}) {
   controls();
   $("molecularView").hidden = !isMolecularView(state.view);
   renderTabs();
-  setComment(collecting);
   renderInspector();
   draw();
   if (isMolecularView(state.view)) return;
@@ -284,20 +263,13 @@ async function select(id, {preserveInspectorHistory = false} = {}) {
   );
   if (!win()) reset();
   $("plotStatus").textContent = "";
-  composer();
   renderInspector();
   draw();
 }
 function records() {
   if (!state.view?.series) return [];
   const ids = new Set(state.view.series.map((s) => s.dataset_id));
-  return [
-    ...(state.session.annotations || []).map((r) => ({
-      ...r,
-      author: "agent",
-    })),
-    ...state.session.comments.map((r) => ({ ...r, author: "human" })),
-  ].filter((r) => spectralAnchors(r.anchor).some(a => ids.has(a.dataset_id)));
+  return (state.session.annotations || []).filter(r => ids.has(r.anchor.dataset_id));
 }
 function coordinateRows(anchor) {
   if (anchor.kind === 'regions') return anchor.anchors.flatMap(a => coordinateRows(a).map(row => ({
@@ -329,35 +301,8 @@ function anchorText(anchor, {compact = false} = {}) {
     .map((row) => compact && rows.length === 1 ? row.value : row.label + ": " + row.value)
     .join(" · ");
 }
-function commentActions(comment) {
-  const actions = el("div", "human-comment-actions");
-  const edit = el("button", "annotation-edit", "Edit");
-  edit.onclick = () => {
-    state.editing = comment.id;
-    state.pending = comment.anchor;
-    setComment(true);
-    $("commentBox").value = comment.text;
-    composer();
-  };
-  const remove = el("button", "annotation-delete", "Delete");
-  remove.onclick = async () => {
-    try {
-      await api("comments/" + comment.id, { method: "DELETE", body: "{}" });
-      state.session.comments = await api("comments");
-      chatSelection.removeRecord(comment.id);
-      transport.context?.(chatSelection.values());
-      clearSelection();
-      renderInspector();
-      draw();
-    } catch (error) {
-      fail(error);
-    }
-  };
-  actions.append(edit, remove);
-  return actions;
-}
 function syncInteraction() {
-  molecules.setInteraction({ visible: state.visible, comment: state.comment });
+  molecules.setInteraction({ visible: state.visible });
 }
 // Inspector history is local navigation, never part of the report or MCP contract.
 function inspectorSnapshot() {
@@ -369,7 +314,7 @@ function inspectorSnapshot() {
 }
 function selectObservation(annotation, previous = inspectorSnapshot(), {fromEvidence = false} = {}) {
   // Retain one evidence destination, never a chain of previously opened diamonds.
-  if (previous && !previous.selected && !state.comment &&
+  if (previous && !previous.selected &&
       (fromEvidence || (previous.molecular.targets.length && !previous.molecular.linkedSelection))) {
     observationHistory.splice(0, observationHistory.length, previous);
   }
@@ -387,7 +332,6 @@ async function returnFromObservation() {
     observationHistory.length = 0;
     chatSelection.removeRecord(state.selected);
     clearSelection();
-    if (state.comment && !state.editing) {state.pending = null; composer();}
     transport.context?.(chatSelection.values());
     renderInspector(); draw();
     return;
@@ -413,7 +357,6 @@ function clearSelection({ preserveMolecularSelection = false } = {}) {
   state.selected = null;
   if (!preserveMolecularSelection || !molecules.evidenceTargets.length)
     molecules.selectTargets([]);
-  setHover(null);
   $("annotationTooltip").hidden = true;
 }
 function renderInspector() {
@@ -433,25 +376,14 @@ function renderInspector() {
   const rows = records(),
     selected = rows.find((r) => r.id === state.selected);
   if (selected && state.visible) {
-    const human = selected.author === "human";
     const detail = el(
         "section",
-        "spectrum-detail-view spectrum-compact-inspector" + (human ? "" : " observation-card"),
+        "spectrum-detail-view spectrum-compact-inspector observation-card",
       ),
-      header = el("header", "spectrum-compact-header"),
-      actions = el("div", "human-comment-actions");
-    if (!human) detail.style.setProperty("--annotation-color", annotationAppearance(selected.classification).color);
-    header.append(
-      el(
-        "span",
-        "spectrum-compact-heading " +
-          (human ? "human-comment-title" : "agent-observation-title"),
-        human ? "Human comment" : selected.title,
-      ),
-      ...(human ? [el("span", "spectrum-detail-badge human-comment-chip",
-        ["region", "regions"].includes(selected.anchor.kind) ? "Region" : "Point")] : []),
-    );
-    if (!human || canReturnFromObservation()) {
+      header = el("header", "spectrum-compact-header");
+    detail.style.setProperty("--annotation-color", annotationAppearance(selected.classification).color);
+    header.append(el("span", "spectrum-compact-heading agent-observation-title", selected.title));
+    {
       const back = el("button", "observation-back");
       const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       icon.setAttribute("viewBox", "0 0 16 16");
@@ -466,33 +398,12 @@ function renderInspector() {
       back.onclick = () => returnFromObservation().catch(fail);
       header.prepend(back);
     }
-    if (human) {
-      actions.append(...commentActions(selected).children);
-    }
-    header.append(actions);
-    const coordinates = el(
-      "dl",
-      "spectrum-detail-grid spectrum-compact-grid human-comment-coordinate-grid" +
-        (Object.keys(selected.anchor.coordinates || {}).length === 1
-          ? " single"
-          : ""),
-    );
-    for (const row of coordinateRows(selected.anchor)) {
-      const cell = el("div", "");
-      cell.append(el("dt", "", row.label), el("dd", "", row.value));
-      coordinates.append(cell);
-    }
-    detail.append(header);
-    if (human) detail.append(coordinates);
-    detail.append(human ? el("p", "human-comment-body", selected.text) :
-      observationText(document, selected, "observation-body"));
-    if (!human) detail.append(el("p", "observation-coordinates", anchorText(selected.anchor)));
+    detail.append(header, observationText(document, selected, "observation-body"),
+      el("p", "observation-coordinates", anchorText(selected.anchor)));
     target.append(detail);
   } else {
     const empty = el("section", "spectrum-inspector-empty");
-    const agents = rows.filter((r) => r.author === "agent").length;
-    const humans = rows.length - agents;
-    const count = `${agents} observation${agents === 1 ? "" : "s"} · ${humans} comment${humans === 1 ? "" : "s"}`;
+    const count = `${rows.length} observation${rows.length === 1 ? "" : "s"}`;
     empty.append(
       el(
         "div",
@@ -506,7 +417,7 @@ function renderInspector() {
           ? "Annotations are hidden."
           : rows.length
             ? "Select an annotation to inspect its details."
-            : "Select the pencil to comment on a point or region.",
+            : "Option/Alt-drag to select a region for chat.",
       ),
       el("div", "spectrum-inspector-empty-count", count),
     );
@@ -748,6 +659,8 @@ function legend() {
   ctx.restore();
 }
 
+// Region context uses highlights only; retain optional markers for future styling.
+const showRegionMarkers = false;
 let markerLayout;
 function markerFor(anchor, marker) {
   if (anchor.kind === 'regions') {
@@ -853,7 +766,6 @@ function hitRecord(point, after = null) {
 
 let spectrumFrameKey = null, integralLayout = null, sampleFrameKey = null, sampleFor;
 const spectrumFrame = document.createElement("canvas");
-const tracePointIndexes = new Map();
 let drawFrame = null;
 function draw() {
   if (drawFrame !== null) return;
@@ -882,7 +794,7 @@ function drawNow() {
   ctx.fillRect(0, 0, w, h);
   if (!state.loaded.length || !win()) return;
   const r = rect();
-  const key = JSON.stringify([state.session.revision, state.session.comments, state.view, win(),
+  const key = JSON.stringify([state.session.revision, state.view, win(),
     state.thresholds.get(state.view.id), w, h, dpr]);
   if (key !== spectrumFrameKey) {
     projection = createPlotProjection(r, win(), { x: cfg("x"), y: cfg("y") });
@@ -892,7 +804,6 @@ function drawNow() {
       sampleFrameKey = sampleKey;
     }
     markerLayout = createAnnotationMarkerLayout(state.loaded, project, r, sampleFor, projectFor);
-    tracePointIndexes.clear();
     integralLayout = null;
     axes();
     ctx.save();
@@ -923,14 +834,14 @@ function drawNow() {
       const anchor = viewAnchor(row.anchor), dataset = state.loaded.find(d => d.id === anchor.dataset_id);
       drawAnnotationSelection(ctx,
         annotationSelectionShape(anchor, dataset?.kind === "grid", projectFor(anchor.dataset_id), r),
-        row.author === "human" ? C.human : annotationAppearance(row.classification).color);
+        annotationAppearance(row.classification).color);
     }
-    // Integrals are standalone curves; only observations and comments get diamonds.
+    // Integrals are standalone curves; only observations get diamonds.
     drawIntegrals();
     for (const row of annotations.filter(row => !row.integral))
       overlay(
         row.anchor,
-        row.author === "human" ? C.human : undefined,
+        undefined,
         emphasized(row),
         row.marker,
         row.classification,
@@ -939,12 +850,8 @@ function drawNow() {
   for (const item of contextRegions()) {
     const anchor = viewAnchor(item.selected_anchor);
     const dataset = state.loaded.find(d => d.id === anchor.dataset_id);
-    drawAnnotationSelection(ctx, annotationSelectionShape(anchor, dataset?.kind === 'grid', projectFor(anchor.dataset_id), r), C.human);
-    overlay(item.selected_anchor, C.human, true);
-  }
-  if (state.pending && !state.selected && !contextRegions().some(item => JSON.stringify(item.selected_anchor) === JSON.stringify(state.pending))) {
-    if (state.pending.kind === 'regions') drawAnnotationSelection(ctx, annotationSelectionShape(viewAnchor(state.pending), false, project, r), C.human);
-    overlay(state.pending, C.human, true);
+    drawAnnotationSelection(ctx, annotationSelectionShape(anchor, dataset?.kind === 'grid', projectFor(anchor.dataset_id), r), C.selection);
+    if (showRegionMarkers) overlay(item.selected_anchor, C.selection, true);
   }
   if (state.drag && !state.drag.pan) {
     const b = state.drag;
@@ -952,90 +859,28 @@ function drawNow() {
     ctx.setLineDash([4, 3]);
     ctx.strokeRect(
       Math.min(b.start.x, b.end.x),
-      navigatesY() && !(state.comment && multiTrace()) ? Math.min(b.start.y, b.end.y) : r.top,
+      (state.drag.selectRegion ? isGrid() : navigatesY()) ? Math.min(b.start.y, b.end.y) : r.top,
       Math.abs(b.end.x - b.start.x),
-      navigatesY() && !(state.comment && multiTrace()) ? Math.abs(b.end.y - b.start.y) : r.height,
+      (state.drag.selectRegion ? isGrid() : navigatesY()) ? Math.abs(b.end.y - b.start.y) : r.height,
     );
     ctx.setLineDash([]);
   }
   ctx.restore();
-  renderCommentGuide();
 }
-function setComment(on) {
-  if (!on && draftSnapshot()) void viewerSession?.save();
-  state.comment = on;
-  setHover(null);
+function regionGesture(event) {
+  return !$("regionModeButton").disabled && (state.regionMode || regionModifier(event));
+}
+function updateRegionCursor() {
+  canvas.style.cursor = !$("regionModeButton").disabled && (state.regionMode || state.alt || state.drag?.selectRegion) ? "crosshair" : "";
+}
+function setRegionMode(on) {
+  state.regionMode = on;
   $("annotationTooltip").hidden = true;
-  $("commentModeButton").setAttribute("aria-pressed", on);
-  $("commentComposer").hidden = !on;
-  document
-    .querySelector(".annotation-panel")
-    .classList.toggle("comment-mode", on);
-  canvas.style.cursor = on ? "crosshair" : "";
-  syncInteraction();
-  if (!on) {
-    state.pending = null;
-    state.editing = null;
-    $("commentBox").value = "";
-  }
-  composer();
+  $("regionModeButton").setAttribute("aria-pressed", String(on));
+  updateRegionCursor();
   draw();
 }
-function composer() {
-  if (!state.comment) return;
-  document.querySelector('label[for="commentBox"]').textContent = state.editing
-    ? "Edit comment on existing selection"
-    : transport.context ? "Optional saved comment" : "Comment on selected data";
-  if (transport.context) $("commentBox").placeholder = "Optional note to keep with the spectrum. Ask your question in chat.";
-  $("commentTarget").textContent = state.pending
-    ? (transport.context ? "Selected for chat · " : "") + anchorText(state.pending)
-    : isMolecularView(state.view)
-      ? "Select an atom, or select a molecule name to comment on the whole structure."
-      : "Click a signal or diamond; drag a range across the displayed spectra.";
-  if (draftSnapshot()) void viewerSession?.save();
-}
-$("commentBox").oninput = () => { void viewerSession?.save(); };
-$("commentComposer").onsubmit = async (e) => {
-  e.preventDefault();
-  try {
-    if (!state.pending)
-      throw new Error(
-        "Select a spectrum point/region or a molecular target first.",
-      );
-    const anchor = state.pending;
-    const saved = state.editing
-      ? await api("comments/" + state.editing, {method:"PATCH", body:JSON.stringify({text:$("commentBox").value})})
-      : await post("comments", {revision:state.session.revision, anchor, text:$("commentBox").value});
-    state.session.comments = await api("comments");
-    await viewerSession?.clear();
-    $("commentBox").value = "";
-    // Replace the temporary region with the saved comment, not a second attachment.
-    chatSelection.remove({selected_anchor:anchor});
-    state.pending = null;
-    state.editing = null;
-    state.selected = saved.comment.id;
-    shareContext({toggle:false});
-    composer();
-    renderInspector();
-    draw();
-  } catch (err) {
-    fail(err);
-  }
-};
-$("cancelComment").onclick = async () => {
-  try {
-    await viewerSession?.clear();
-    $("commentBox").value = "";
-    setComment(false);
-    renderInspector();
-  } catch (e) { fail(e); }
-};
-$("commentModeButton").onclick = async () => {
-  try {
-    if (state.comment) {setComment(false);renderInspector();}
-    else if (!(await viewerSession?.restore())) setComment(true);
-  } catch (e) { fail(e); }
-};
+$("regionModeButton").onclick = () => setRegionMode(!state.regionMode);
 $("resetViewButton").onclick = reset;
 $("annotationVisibilityButton").onclick = () => {
   state.visible = !state.visible;
@@ -1088,130 +933,32 @@ function controls() {
     $(id).title = label;
   }
   canvas.setAttribute('aria-label',
-    'Spectrum: click a diamond to select, double-click to focus, Shift-click to add or remove; drag to zoom, Shift-drag to pan, Ctrl-wheel to zoom; ' +
+    'Spectrum: click a diamond to select, double-click to focus, Shift-click to add or remove; Option/Alt-drag to add a region to chat; drag to zoom, Shift-drag to pan, Ctrl-wheel to zoom; ' +
     (wheelSignalFactor(state.view, {deltaY:-1,deltaX:0,deltaMode:0}, 1) !== null
       ? 'scroll vertically to scale signal, horizontally to pan' : 'scroll to pan'));
-  $("commentModeButton").title = molecular
-    ? "Collect atoms or molecules for chat; optionally save a comment"
-    : "Collect diamonds, points or regions for chat; optionally save a comment";
+  $("regionModeButton").hidden = molecular;
+  updateRegionCursor();
 }
 controls();
 window.addEventListener("keydown", (e) => {
-  if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName))
+  if (document.activeElement.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName))
     return;
+  if (e.key === "Alt" && regionModifier(e)) {state.alt = true; updateRegionCursor();}
   if (e.key === "Escape") {
     state.drag = null;
-    setComment(false);
+    setRegionMode(false);
   }
   if ((e.metaKey || e.ctrlKey) && ["ArrowUp", "ArrowDown"].includes(e.key)) {
     e.preventDefault();
     signal(e.key === "ArrowUp" ? 1.3 : 1 / 1.3);
   }
 });
-const multiTrace = () => !isGrid() && state.loaded.length > 1;
-function commentPoint(p) {
-  if (multiTrace()) return nearestTraceSelection(p, state.loaded, tracePointIndex, projectFor);
-  const dataset = state.loaded[0];
-  return dataset ? {dataset, coordinates:pointCoordinates(p, dataset)} : null;
-}
-function tracePointIndex(d) {
-  if (!tracePointIndexes.has(d.id)) tracePointIndexes.set(d.id, createTracePointIndex(d.data, projectFor(d.id)));
-  return tracePointIndexes.get(d.id);
-}
-function pointCoordinates(p, d) {
-  return d.kind === "trace"
-    ? tracePointIndex(d)(p, navigationAxes(state.view))
-    : {
-        x: [clamp(unproject(p.x, "x"), ...d.bounds.x)],
-        y: [clamp(unproject(p.y, "y"), ...d.bounds.y)],
-      };
-}
-let hoverFrame = false;
-function setHover(p) {
-  state.hover = p;
-  if (!p) $("commentGuide").hidden = true;
-  if (hoverFrame) return;
-  hoverFrame = true;
-  requestAnimationFrame(() => {
-    hoverFrame = false;
-    renderCommentGuide();
-  });
-}
-function renderCommentGuide() {
-  const guide = $("commentGuide"),
-    p = state.hover,
-    target = p && !state.drag ? commentPoint(p) : null,
-    d = target?.dataset || (state.drag ? state.loaded[0] : null);
-  guide.hidden =
-    !p ||
-    !state.comment ||
-    Boolean(state.editing) ||
-    !d ||
-    Boolean(state.drag?.pan);
-  if (guide.hidden) return;
-  const r = rect(),
-    {project, unproject} = dataProjection(d.id),
-    dragging = Boolean(state.drag);
-  const coordinates = dragging
-    ? {
-        x: [multiTrace() ? unproject(p.x, "x") : clamp(unproject(p.x, "x"), ...d.bounds.x)],
-        y: [clamp(unproject(p.y, "y"), ...d.bounds.y)],
-      }
-    : target?.coordinates;
-  if (!coordinates) {
-    guide.hidden = true;
-    return;
-  }
-  const x = project(coordinates.x[0], "x"),
-    y = project(coordinates.y[0], "y");
-  const crosshair = (navigatesY() && !(multiTrace() && dragging)) || (isGrid() && !dragging);
-  // A snapped sample may be outside a zoomed window; never invent an edge marker.
-  if (
-    x < r.left ||
-    x > r.left + r.width ||
-    (crosshair && (y < r.top || y > r.top + r.height))
-  ) {
-    guide.hidden = true;
-    return;
-  }
-  $("commentGuideLines").setAttribute(
-    "d",
-    `M${x},${r.top}V${r.top + r.height}` +
-      (crosshair ? `M${r.left},${y}H${r.left + r.width}` : ""),
-  );
-  const dot = $("commentGuidePoint");
-  dot.style.display =
-    dragging || y < r.top || y > r.top + r.height ? "none" : "";
-  dot.setAttribute("cx", x);
-  dot.setAttribute("cy", y);
-  const label = $("commentGuideLabel");
-  if (dragging && multiTrace()) {
-    const region = comparisonRegion(state.loaded, [unproject(state.drag.start.x, 'x'), unproject(p.x, 'x')]);
-    label.textContent = region ? anchorText(region) : 'No data in this range';
-  } else {
-    const prefix = multiTrace() ? (state.view.series.find(s => s.dataset_id === d.id)?.label || d.id) + ' · ' : '';
-    label.textContent = prefix + (crosshair ? ['x', 'y'] : ['x']).map(a => {
-      const axis = d.axes[a];
-      const unit = axis.unit === null ? ' (units unspecified)' : axis.unit ? ' ' + axis.unit : '';
-      return axis.label + ': ' + format(coordinates[a][0]) + unit;
-    }).join('\n');
-  }
-  label.style.maxWidth = Math.max(1, r.width - 8) + "px";
-  const w = label.offsetWidth,
-    h = label.offsetHeight;
-  label.style.left =
-    clamp(
-      p.x + 9 + w <= r.left + r.width - 4 ? p.x + 9 : p.x - w - 9,
-      r.left + 4,
-      r.left + r.width - w - 4,
-    ) + "px";
-  label.style.top =
-    clamp(
-      p.y - h - 8 >= r.top + 4 ? p.y - h - 8 : p.y + 14,
-      r.top + 4,
-      r.top + r.height - h - 4,
-    ) + "px";
-}
+window.addEventListener("keyup", (e) => {
+  if (e.key === "Alt") {state.alt = false; updateRegionCursor();}
+});
+window.addEventListener("blur", () => {
+  state.alt = false; state.drag = null; updateRegionCursor(); draw();
+});
 function pointer(e) {
   const b = canvas.getBoundingClientRect(),
     r = rect();
@@ -1221,35 +968,25 @@ function pointer(e) {
   };
 }
 canvas.onpointerdown = (e) => {
-  if (!state.loaded.length || state.editing || e.button !== 0) return;
+  if (!state.loaded.length || e.button !== 0) return;
   canvas.focus();
   canvas.setPointerCapture(e.pointerId);
   const p = pointer(e);
+  const selectRegion = regionGesture(e);
   state.drag = {
     start: p,
     end: p,
-    pan: e.shiftKey,
+    selectRegion,
+    pan: e.shiftKey && !selectRegion,
     moved: false,
     window: structuredClone(win()),
   };
+  $("annotationTooltip").hidden = true;
+  updateRegionCursor();
 };
 canvas.onpointermove = (e) => {
   if (!state.loaded.length) return;
   const p = pointer(e);
-  if (state.comment && !state.editing) {
-    const bounds = canvas.getBoundingClientRect(),
-      r = rect();
-    const x = e.clientX - bounds.left,
-      y = e.clientY - bounds.top;
-    setHover(
-      x >= r.left &&
-        x <= r.left + r.width &&
-        y >= r.top &&
-        y <= r.top + r.height
-        ? p
-        : null,
-    );
-  }
   if (state.drag) {
     state.drag.end = p;
     state.drag.moved ||= Math.hypot(p.x - state.drag.start.x, p.y - state.drag.start.y) > 6;
@@ -1272,7 +1009,7 @@ canvas.onpointermove = (e) => {
     draw();
     return;
   }
-  if (state.comment) {
+  if (regionGesture(e)) {
     $("annotationTooltip").hidden = true;
     return;
   }
@@ -1284,17 +1021,14 @@ canvas.onpointermove = (e) => {
       el(
         "div",
         "tooltip-title",
-        found.author === "human" ? "Human comment" : found.title,
+        found.title,
       ),
-      found.author === "human" ? el("div", "tooltip-note", found.text) :
-        observationText(document, {text: found.text}, "tooltip-note", "div"),
+      observationText(document, {text: found.text}, "tooltip-note", "div"),
       el("div", "tooltip-coordinates", anchorText(found.anchor)),
     );
     tip.style.setProperty("--annotation-color",
-      found.author === "human" ? C.human : annotationAppearance(found.classification).color);
-    tip.className =
-      "annotation-tooltip " +
-      (found.author === "human" ? "source-comment" : "source-observation");
+      annotationAppearance(found.classification).color);
+    tip.className = "annotation-tooltip source-observation";
     const bounds = rect();
     tip.style.maxWidth = Math.max(1, Math.min(270, bounds.width - 12)) + "px";
     tip.style.maxHeight = "none";
@@ -1307,17 +1041,17 @@ canvas.onpointermove = (e) => {
 };
 canvas.onpointerleave = () => {
   $("annotationTooltip").hidden = true;
-  setHover(null);
 };
-canvas.onpointercancel = () => {
+canvas.onpointercancel = canvas.onlostpointercapture = () => {
   state.drag = null;
-  setHover(null);
+  updateRegionCursor();
   draw();
 };
 canvas.onpointerup = (e) => {
   if (!state.drag) return;
   const drag = state.drag;
   state.drag = null;
+  updateRegionCursor();
   const p = pointer(e),
     distance = Math.hypot(p.x - drag.start.x, p.y - drag.start.y);
   if (drag.pan) {
@@ -1327,67 +1061,30 @@ canvas.onpointerup = (e) => {
       const found = state.visible ? hitRecord(p) : null;
       if (found) {
         selectObservation(found);
-        state.pending = state.comment ? found.anchor : null;
         shareContext({collect: true});
-        if (state.comment) composer();
         renderInspector();
       }
     }
     draw();
     return;
   }
-  const region = (state.comment && multiTrace() ? Math.abs(p.x-drag.start.x) : distance) > 6;
-  const coord = {
-    x: region
-      ? [unproject(drag.start.x, "x"), unproject(p.x, "x")].sort(
-          (a, b) => a - b,
-        )
-      : [unproject(p.x, "x")],
-  };
-  if ((navigatesY() && !(state.comment && multiTrace())) || (state.comment && isGrid()))
-    coord.y = region
-      ? navigatesY()
-        ? [unproject(drag.start.y, "y"), unproject(p.y, "y")].sort(
-            (a, b) => a - b,
-          )
-        : win().y.map((v) => inverse(v, cfg("y").scale))
-      : [unproject(p.y, "y")];
-  if (state.comment && !region && state.visible) {
-    const found = hitRecord(p);
-    const temporary = !found && hitAnnotation(contextRegions().map(item => ({
-      id: JSON.stringify(item.selected_anchor), anchor: item.selected_anchor, item,
-    })), p, markerFor, 7);
-    if (found || temporary) {
-      if (found) {
-        selectObservation(found);
-        state.pending = found.anchor;
-        shareContext();
-      } else {
-        clearSelection();
-        chatSelection.remove(temporary.item);
-        state.pending = null;
-        transport.context?.(chatSelection.values());
-      }
-      composer();renderInspector();draw();return;
+  if (drag.selectRegion) {
+    // Latch the gesture at pointer-down; releasing Alt must never turn it into zoom.
+    const wide = Math.abs(p.x - drag.start.x) > 6;
+    const tall = !isGrid() || Math.abs(p.y - drag.start.y) > 6;
+    if (wide && tall) {
+      const coordinates = {x: [unproject(drag.start.x, "x"), unproject(p.x, "x")]};
+      if (isGrid()) coordinates.y = [unproject(drag.start.y, "y"), unproject(p.y, "y")];
+      const anchor = selectedRegion(state.loaded, coordinates);
+      if (anchor) shareContext({anchor, collect: true, toggle: false});
     }
+    draw();
+    return;
   }
-  if (state.comment) {
-    let anchor;
-    if (region && multiTrace()) anchor = comparisonRegion(state.loaded, coord.x);
-    else {
-      const target = region ? {dataset:state.loaded[0]} : commentPoint(p);
-      if (!target?.dataset || (!region && !target.coordinates)) { draw(); return; }
-      const d = target.dataset;
-      for (const a of Object.keys(coord)) coord[a] = coord[a].map(v => clamp(sourceValue(v,a,displays.get(d.id)),...d.bounds[a]));
-      anchor = {dataset_id:d.id,kind:region?'region':'point',coordinates:region?coord:target.coordinates};
-    }
-    if (!anchor) { draw(); return; }
-    clearSelection();
-    state.pending = anchor;
-    composer();
-    shareContext();
-    if (!transport.context) $("commentBox").focus();
-  } else if (region) {
+  const region = distance > 6;
+  const coord = {x: [unproject(drag.start.x, "x"), unproject(p.x, "x")].sort((a,b) => a-b)};
+  if (navigatesY()) coord.y = [unproject(drag.start.y, "y"), unproject(p.y, "y")].sort((a,b) => a-b);
+  if (region) {
     const full = fullWindow();
     for (const a of Object.keys(coord))
       win()[a] = normalize(
@@ -1404,14 +1101,12 @@ canvas.onpointerup = (e) => {
   draw();
 };
 canvas.ondblclick = (e) => {
-  if (!state.loaded.length || state.editing || !state.visible || e.shiftKey || e.button !== 0) return;
+  if (!state.loaded.length || regionGesture(e) || !state.visible || e.shiftKey || e.button !== 0) return;
   const found = hitAnnotation(records(), pointer(e), markerFor, 7);
   if (!found) return;
   // The preceding pointer clicks already recorded the return destination.
   selectObservation(found, null);
-  state.pending = state.comment ? found.anchor : null;
   shareContext({toggle: false});
-  if (state.comment) composer();
   $("annotationTooltip").hidden = true;
   renderInspector();
   focusAnchor(found.anchor);
@@ -1476,36 +1171,16 @@ async function refresh() {
   if (next.revision !== state.session.revision) {
     const id = state.view.id;
     state.session = next;
+    chatSelection.replace([]);
+    transport.context?.(null);
     document.title = next.title + " · SpecDeck";
     state.thresholds.clear();
     state.contours.clear();
     state.windows.clear();
     await select(next.views.some((v) => v.id === id) ? id : next.views[0].id);
-  } else if (
-    JSON.stringify(next.comments) !== JSON.stringify(state.session.comments)
-  ) {
-    state.session.comments = next.comments;
-    renderInspector();
-    draw();
   }
 }
-viewerSession = transport.session({
-  request: api,
-  snapshot: draftSnapshot,
-  status: (message) => { $("draftStatus").textContent = message; },
-  error: fail,
-  restore: async (draft) => {
-    if (!state.session) return;
-    const view = state.session.views.find(v => v.id === draft.view_id);
-    if (view && view.id !== state.view?.id) await select(view.id);
-    state.pending = view ? draft.anchor : null;
-    state.editing = view ? draft.editing : null;
-    setComment(true);
-    $("commentBox").value = draft.text;
-    composer();
-    draw();
-  },
-});
+viewerSession = transport.session({status: message => {$("plotStatus").textContent = message;}});
 // Report opening awaits readiness; a failed load must leave this module usable
 // so the next opening can retry through reloadReport().
 export const initialLoad = refresh();
@@ -1524,15 +1199,13 @@ setInterval(async () => {
   }
 }, 2500);
 
-function shareContext({toggle = true, collect = state.comment, molecularTargets = null} = {}) {
+function shareContext({toggle = true, collect = false, molecularTargets = null, anchor: regionAnchor} = {}) {
   if (!state.session || !state.view) return;
-  const comment = state.session.comments.find(r => r.id === state.selected);
-  // An explicit atom selection is independent of any unsent comment draft.
-  const selected = molecularTargets ? undefined : records().find(r => r.id === state.selected) || (comment && {...comment, author:'human'});
-  const anchor = molecularTargets
+  const selected = molecularTargets || regionAnchor ? undefined : records().find(r => r.id === state.selected);
+  const anchor = regionAnchor ?? (molecularTargets
     ? (molecularTargets.length === 1 ? {kind: 'molecule', ...molecularTargets[0]} : undefined)
-    : state.pending || selected?.anchor;
-  const targets = molecularTargets ?? selected?.targets ?? molecules.targets;
+    : selected?.anchor);
+  const targets = regionAnchor ? [] : molecularTargets ?? selected?.targets ?? molecules.targets;
   if (!anchor && !targets.length && !molecularTargets) {
     if (!collect) {chatSelection.replace([]);transport.context?.(null);}
     return;
@@ -1549,11 +1222,10 @@ function shareContext({toggle = true, collect = state.comment, molecularTargets 
     dataset: dataset ? {id: dataset.id, axes: dataset.axes, source_ids: dataset.source_ids} : undefined,
     datasets,
     selected_annotation_id: selected?.id,
-    selected_annotation_title: selected?.author !== 'human' ? selected?.title : undefined,
-    selected_annotation_classification: selected?.author !== 'human' ? selected?.classification : undefined,
+    selected_annotation_title: selected?.title,
+    selected_annotation_classification: selected?.classification,
     selected_anchor: anchor,
     molecular_targets: targets,
-    selected_comment: selected?.author === 'human' ? {id:selected.id,text:selected.text,anchor:selected.anchor} : undefined,
   };
   if (molecularTargets) {
     // One independently removable context per molecule, retaining exact atom IDs.
@@ -1566,7 +1238,7 @@ function shareContext({toggle = true, collect = state.comment, molecularTargets 
     }))]);
   } else {
     const included = chatSelection.select(value, {collect, toggle});
-    if (!included) {clearSelection();state.pending=null;}
+    if (!included) clearSelection();
   }
   transport.context?.(chatSelection.values());
 }
@@ -1575,14 +1247,20 @@ function contextRegions() {
   return chatSelection.values().filter(item => !item.selected_annotation_id && spectralAnchors(item.selected_anchor).some(a=>ids.has(a.dataset_id)));
 }
 export function setChatSelection(values) {
-  chatSelection.replace(values);
-  clearSelection();
-  const targets = values.filter(value => !value.selected_annotation_id && value.selected_anchor?.kind === 'molecule')
+  const explicitTargets = items => items.filter(value => !value.selected_annotation_id && value.selected_anchor?.kind === 'molecule')
     .flatMap(value => value.molecular_targets || []);
-  if (targets.length) molecules.selectTargets(targets, {linked: false});
-  // Keep any unsent saved-comment draft and its anchor private.
-  if (!draftSnapshot()) state.pending = null;
-  composer();
+  const previous = chatSelection.values();
+  const retained = new Set(values.map(selectionKey));
+  const removed = new Set(previous.map(selectionKey).filter(key => !retained.has(key)));
+  chatSelection.replace(values);
+  // Back navigation must not resurrect a context block dismissed in the composer.
+  for (const snapshot of observationHistory)
+    snapshot.context = snapshot.context.filter(value => !removed.has(selectionKey(value)));
+  const dismissedObservation = state.selected && !chatSelection.hasRecord(state.selected);
+  if (dismissedObservation) clearSelection();
+  const targets = explicitTargets(values);
+  if (!state.selected && (dismissedObservation || JSON.stringify(targets) !== JSON.stringify(explicitTargets(previous))))
+    molecules.selectTargets(targets, {linked: false});
   renderInspector();
   draw();
 }
@@ -1591,10 +1269,9 @@ export async function reloadReport() {
   viewGroups.reset();
   chatSelection.replace([]);
   dataLoader.cancel(); ++state.generation;
-  state.session=null;state.view=null;state.loaded=[];state.pending=null;state.selected=null;
+  state.session=null;state.view=null;state.loaded=[];state.selected=null;
   state.windows.clear();state.thresholds.clear();state.contours.clear();state.integrals.clear();
-  state.comment=false;state.editing=null;
-  $('commentBox').value='';molecules.selectTargets([]);
+  state.alt=false;setRegionMode(false);molecules.selectTargets([]);
   await refresh();
 }
 
@@ -1602,9 +1279,8 @@ export async function reloadReport() {
 export async function focusDestination(destination, current = () => true) {
   if (!current()) return;
   validateDestination(destination, state.session);
-  if (draftSnapshot()) await viewerSession?.save();
   if (!current()) return;
-  setComment(false);
+  setRegionMode(false);
   if (state.view.id !== destination.view_id) await select(destination.view_id);
   if (!current()) return;
   const {annotation} = validateDestination(destination, state.session);

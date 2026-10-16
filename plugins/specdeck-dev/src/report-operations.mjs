@@ -153,9 +153,8 @@ export function inspectReport(pkg) {
   return compactSummary(summary(pkg));
 }
 export function compactSummary(session) {
-  const { comments, ...rest } = session;
   return {
-    ...rest,
+    ...session,
     molecules: Object.fromEntries(
       Object.entries(session.molecules ?? {}).map(([id, m]) => {
         const {
@@ -172,7 +171,6 @@ export function compactSummary(session) {
         return [id, { ...record, atom_count: atoms.length }];
       }),
     ),
-    ...(comments ? { comment_count: comments.length } : {}),
   };
 }
 
@@ -314,7 +312,7 @@ function annotationCountsByDataset(pkg) {
 }
 
 // Filter before returning metadata; browser /session continues to receive its full rendering payload.
-export function inspectPage(pkg, options = {}, commentCount = 0) {
+export function inspectPage(pkg, options = {}) {
   const {
     section = "overview",
     ids,
@@ -448,7 +446,6 @@ export function inspectPage(pkg, options = {}, commentCount = 0) {
     counts: {
       ...countsFor(pkg),
       integrals: pkg.integrals.size,
-      comments: commentCount,
     },
     section,
     records,

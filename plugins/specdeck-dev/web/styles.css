@@ -15,7 +15,7 @@
   --tab-highlight: #e9e8e5;
   --tab-highlight-border: #dad8d3;
   --canonical-observation: #0f766e;
-  --human-comment: #b45309;
+  --region-selection: #b45309;
   --positive-signal: #171717;
   --negative-signal: #be123c;
   --tooltip-border: rgba(15, 118, 110, 0.28);
@@ -217,7 +217,7 @@ button {
   top: 38px;
 }
 
-.plot-comment-button {
+.plot-region-button {
   top: 70px;
   font-size: 1rem;
   font-weight: 800;
@@ -264,7 +264,7 @@ button {
   display: block;
 }
 
-.plot-comment-button.active {
+.plot-region-button.active {
   border-color: #99f6e4;
   background: #f0fdfa;
   color: var(--accent);
@@ -356,82 +356,10 @@ button {
   padding: 10px;
 }
 
-.annotation-panel.comment-mode .annotation-list {
+[hidden] {
   display: none;
 }
 
-.comment-composer {
-  border-top: 1px solid var(--border);
-  background: #fcfcfb;
-  padding: 10px;
-}
-
-.annotation-list,
-.annotation-panel.comment-mode .comment-composer {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-  border-top: 0;
-}
-
-.annotation-panel.comment-mode .comment-box {
-  flex: 1;
-  min-height: 70px;
-}
-
-.annotation-list .annotation-inspector {
-  flex: 1;
-  min-height: 70px;
-}
-
-.comment-composer[hidden] {
-  display: none;
-}
-
-.comment-target-title {
-  display: block;
-  color: var(--muted);
-  font-size: 0.72rem;
-  font-weight: 650;
-  margin-bottom: 6px;
-}
-
-.comment-target-meta {
-  color: var(--muted);
-  font-size: 0.68rem;
-  margin-bottom: 7px;
-  overflow-wrap: anywhere;
-}
-
-.comment-box {
-  display: block;
-  width: 100%;
-  resize: none;
-  min-height: 64px;
-  max-height: 180px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  padding: 8px 9px;
-  color: var(--text);
-  background: #fff;
-  font: inherit;
-  font-size: 0.82rem;
-  line-height: 1.35;
-  outline: none;
-}
-
-.comment-box:focus {
-  border-color: var(--border-strong);
-  box-shadow: 0 0 0 2px rgba(23, 23, 23, 0.04);
-}
-
-.comment-actions {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 7px;
-}
 [hidden] {
   display: none !important;
 }

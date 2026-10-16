@@ -18,8 +18,6 @@ import {
 import {
   atomic,
   readJSON,
-  commentIdentity,
-  checkComments,
   acceptReport,
 } from "./report-state.mjs";
 import { inspectPage } from "./report-operations.mjs";
@@ -299,22 +297,20 @@ export class ReportLibrary {
       while (this.cache.size > 3)
         this.cache.delete(this.cache.keys().next().value);
     }
-    const comments = await readJSON(path.join(dir, "comments.json"), []);
-    checkComments(comments, cached.pkg);
-    return { ...cached, comments };
+    return cached;
   }
   async access(id, action) {
     return this.locked(id, async (dir) => action(await this.load(id), dir));
   }
   async inspect(id, query) {
-    return this.access(id, (s) => inspectPage(s.pkg, query, s.comments.length));
+    return this.access(id, (s) => inspectPage(s.pkg, query));
   }
   async state(id, known) {
     return this.access(id, (s) => {
-      const version = hash(JSON.stringify([s.pkg.revision, s.comments]));
+      const version = s.pkg.revision;
       return version === known
         ? { unchanged: true, version }
-        : { ...summary(s.pkg), comments: s.comments, report_id: id, version };
+        : { ...summary(s.pkg), report_id: id, version };
     });
   }
   async molecule(id, moleculeId, options = {}) {
@@ -354,14 +350,10 @@ export class ReportLibrary {
       return result;
     });
   }
-  async comments(id) {
-    return this.access(id, (s) => s.comments);
-  }
   async mutate(id, body, edit = true) {
     return this.access(id, async (s, dir) => {
       const { document, accepted, receipt } = await acceptReport(
         s.pkg,
-        s.comments,
         body,
         dir,
         edit,
@@ -374,50 +366,6 @@ export class ReportLibrary {
       );
       await this.saveThumbnail(id, accepted);
       return receipt;
-    });
-  }
-  async comment(id, { action, comment_id, revision, anchor, text }) {
-    return this.access(id, async (s, dir) => {
-      requireValue(
-        revision === s.pkg.revision,
-        "Report changed; refresh before saving comment",
-      );
-      const old = s.comments.find((c) => c.id === comment_id);
-      requireValue(action === "create" || old, "Unknown comment");
-      requireValue(
-        ["create", "update", "delete"].includes(action),
-        "Invalid comment action",
-      );
-      if (action !== "delete")
-        requireValue(
-          typeof text === "string" && text.trim() && text.length <= 20000,
-          "Comment text must contain 1–20000 characters",
-        );
-      const value =
-        action === "delete"
-          ? null
-          : action === "create"
-            ? {
-                id: crypto.randomUUID(),
-                source: "human",
-                anchor,
-                text: text.trim(),
-                created_at: new Date().toISOString(),
-                ...commentIdentity(anchor, s.pkg),
-              }
-            : {
-                ...old,
-                text: text.trim(),
-                updated_at: new Date().toISOString(),
-              };
-      const next =
-        action === "create"
-          ? [...s.comments, value]
-          : action === "delete"
-            ? s.comments.filter((c) => c.id !== comment_id)
-            : s.comments.map((c) => (c.id === comment_id ? value : c));
-      await atomic(path.join(dir, "comments.json"), next);
-      return { ok: true, comment: value };
     });
   }
   async array(id, datasetId, axis, revision, offset, count) {
@@ -445,120 +393,6 @@ export class ReportLibrary {
           i * 8,
         );
       return bytes;
-    });
-  }
-  // Drafts belong to one panel and never enter model context. Explicit recovery
-  // lists abandoned drafts rather than silently claiming another open panel's text.
-  async draft(id, client, value, recovery) {
-    requireValue(/^[a-f0-9-]{36}$/.test(client), "Invalid draft ID");
-    return this.access(id, async (s, dir) => {
-      const filename = path.join(dir, "drafts.json"),
-        drafts = await readJSON(filename, {});
-      if (recovery) {
-        const old = drafts[recovery.id];
-        requireValue(
-          old && !old.recovered_to && old.updated_at === recovery.updated_at,
-          "Draft changed or was recovered elsewhere; refresh the draft list",
-        );
-        requireValue(old.id !== client, "Draft already belongs to this panel");
-        let anchor = old.anchor;
-        try {
-          if (
-            anchor &&
-            JSON.stringify(commentIdentity(anchor, s.pkg)) !==
-              JSON.stringify(old.identity)
-          )
-            anchor = null;
-        } catch {
-          anchor = null;
-        }
-        const restored = {
-          text: old.text,
-          view_id: old.view_id,
-          anchor,
-          editing:
-            anchor && s.comments.some((c) => c.id === old.editing)
-              ? old.editing
-              : null,
-        };
-        const next = {
-          ...drafts,
-          [old.id]: { id: old.id, recovered_to: client },
-          [client]: {
-            ...restored,
-            id: client,
-            sequence: 0,
-            identity: anchor ? commentIdentity(anchor, s.pkg) : null,
-            updated_at: new Date().toISOString(),
-          },
-        };
-        await atomic(filename, next);
-        return restored;
-      }
-      if (value === undefined)
-        return Object.values(drafts)
-          .filter((d) => !d.recovered_to)
-          .map((d) => {
-            let anchor = d.anchor;
-            try {
-              if (
-                anchor &&
-                JSON.stringify(commentIdentity(anchor, s.pkg)) !==
-                  JSON.stringify(d.identity)
-              )
-                anchor = null;
-            } catch {
-              anchor = null;
-            }
-            return {
-              id: d.id,
-              text: d.text,
-              view_id: d.view_id,
-              updated_at: d.updated_at,
-              anchor,
-              editing:
-                anchor && s.comments.some((c) => c.id === d.editing)
-                  ? d.editing
-                  : null,
-            };
-          });
-      requireValue(
-        !drafts[client]?.recovered_to,
-        "This draft was recovered in another panel; start a new comment",
-      );
-      requireValue(
-        Number.isSafeInteger(value.sequence) && value.sequence > 0,
-        "Invalid draft sequence",
-      );
-      if ((drafts[client]?.sequence || 0) >= value.sequence)
-        return { ok: true };
-      if (value.draft === null) delete drafts[client];
-      else {
-        const d = value.draft;
-        requireValue(
-          typeof d.text === "string" &&
-            d.text.length <= 20000 &&
-            typeof d.view_id === "string",
-          "Invalid draft",
-        );
-        let anchor = d.anchor,
-          identity = null;
-        try {
-          identity = anchor ? commentIdentity(anchor, s.pkg) : null;
-        } catch {
-          anchor = null;
-        }
-        drafts[client] = {
-          ...d,
-          anchor,
-          id: client,
-          sequence: value.sequence,
-          identity,
-          updated_at: new Date().toISOString(),
-        };
-      }
-      await atomic(filename, drafts);
-      return { ok: true };
     });
   }
 }

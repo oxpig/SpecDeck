@@ -131,8 +131,7 @@ mapping by itself. The spectrum-side panel offers all molecules by default; a
 spectral view's `molecule_ids` restricts them, and `[]` hides the panel. Selected
 linked evidence can bring its target molecule into an enabled selector.
 
-Human molecular comments remain separate from agent observations. The viewer
-stores them through `viewer_comment`; `read_comments` retrieves them. Molecular
+Molecular selections supply chat context without modifying observations. Molecular
 views use the same plot area and toolbar as spectra; long details are paginated.
 When host inspection is available, check rendering and selection, especially
 stereo labels and 3D hydrogen links. The report contract validates representation, not scientific truth.

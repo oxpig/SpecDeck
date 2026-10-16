@@ -17,20 +17,16 @@ test('two MCP owners share persistent state, revisions and exact array resources
  await assert.rejects(b.array(ref.report_id,'nmr','y',ref.revision,0,3),/Report changed/);
  const bytes=await b.array(ref.report_id,'nmr','y',fresh.revision,0,3);assert.equal(bytes.readDoubleLE(8),-2);
  await assert.rejects(b.array(ref.report_id,'nmr','y',fresh.revision,0,65537),/chunk/);
- const anchor={kind:'point',dataset_id:'nmr',coordinates:{x:[2]}};
- await b.comment(ref.report_id,{action:'create',revision:fresh.revision,anchor,text:'Check this signal'});
- assert.equal((await a.comments(ref.report_id))[0].text,'Check this signal');
- assert.notEqual((await a.state(ref.report_id)).version,fresh.version);
- const restarted=new ReportLibrary(dir);assert.equal((await restarted.state(ref.report_id)).comments.length,1);
+ const restarted=new ReportLibrary(dir);assert.equal((await restarted.state(ref.report_id)).revision,fresh.revision);
  await assert.rejects(restarted.inspect('../outside'),/Invalid report_id/);
 });
 test('native transport preserves full precision and shares context without triggering a turn',async()=>{
  const arrays={x:Array.from({length:70000},(_,i)=>i*0.00003),y:Array.from({length:70000},(_,i)=>i===4?null:Math.sin(i))};
- const state={revision:'r',version:'s',datasets:[{id:'a',lengths:{x:70000,y:70000}}],comments:[]};
+ const state={revision:'r',version:'s',datasets:[{id:'a',lengths:{x:70000,y:70000}}]};
  const contexts=[],messages=[],calls=[];
  const app={getHostCapabilities:()=>({serverResources:{},serverTools:{},updateModelContext:{},message:{}}),
   async readServerResource({uri}){if(uri.includes('/state'))return {contents:[{text:JSON.stringify(state)}]};const parts=uri.split('/'),count=Number(parts.pop()),offset=Number(parts.pop());parts.pop();const axis=parts.pop();const b=Buffer.alloc(count*8);for(let i=0;i<count;i++)b.writeDoubleLE(arrays[axis][offset+i]===null?NaN:arrays[axis][offset+i],i*8);return {contents:[{blob:b.toString('base64')}]};},
-  async callServerTool(v){calls.push(v);return {structuredContent:{result:{comment:{id:'comment',text:'Why?',anchor:{kind:'point'}}}}};},
+  async callServerTool(v){calls.push(v);throw Error('Unexpected write');},
   async updateModelContext(v){contexts.push(v);},async sendMessage(v){messages.push(v);return {};}};
  const icon={src:'data:image/png;base64,dGVzdA==',mimeType:'image/png',sizes:['128x128']};
  const bridge=createNativeTransport(app,{icon});await bridge.activate('abc');await bridge.request('session');
@@ -38,31 +34,14 @@ test('native transport preserves full precision and shares context without trigg
  assert.ok(Number.isNaN(new DataView(bytes).getFloat64(32,true)));assert.equal(new DataView(bytes).getFloat64(69999*8,true),Math.sin(69999));
  await bridge.context({view_id:'v',selection_label:'¹H · 1 ppm',selected_anchor:{coordinates:{x:[1]}}});
  const count=contexts.length;
- await bridge.request('comments',{method:'POST',body:JSON.stringify({text:'Why?',anchor:{kind:'point'}})});
+ await assert.rejects(bridge.request('comments'), /Unsupported viewer operation/);
  assert.equal(messages.length,0);assert.equal(contexts.length,count);
  assert.ok(!contexts.at(-1).content[0].text.includes('Why?'));
  assert.equal(contexts.at(-1).content[0]._meta['openai/title'],'¹H · 1 ppm');
  assert.deepEqual(contexts.at(-1).content[0]._meta['openai/thumbnail'],icon);
- assert.equal(calls[0].name,'viewer_comment');
+ assert.equal(calls.length,0);
  await bridge.pause();assert.deepEqual(contexts.at(-1),{content:[]});
 });
-test('saved comment stays successful when host context delivery fails',async()=>{
- const app={getHostCapabilities:()=>({updateModelContext:{}}),readServerResource:async()=>({contents:[{text:JSON.stringify({revision:'r',comments:[]})}]}),callServerTool:async()=>({structuredContent:{result:{ok:true,comment:{id:'c'}}}}),updateModelContext:async()=>{throw new Error('Host unavailable');}};
- const bridge=createNativeTransport(app);await bridge.activate('abc');await bridge.request('session');
- assert.equal((await bridge.request('comments',{method:'POST',body:'{}'})).ok,true);
-});
-test('draft recovery is explicit and prevents another panel overwriting recovered text',async t=>{
- const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-draft-native-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
- const library=new ReportLibrary(dir),ref=await library.open({report}),first=crypto.randomUUID(),second=crypto.randomUUID();
- const draft={text:'Unsent research question',view_id:'v',anchor:{kind:'point',dataset_id:'nmr',coordinates:{x:[2]}},editing:null};
- await library.draft(ref.report_id,first,{sequence:1,draft});
- const list=await library.draft(ref.report_id,second);assert.equal(list.length,1);
- assert.equal((await library.state(ref.report_id)).comments.length,0);
- const recovered=await library.draft(ref.report_id,second,undefined,{id:first,updated_at:list[0].updated_at});assert.equal(recovered.text,draft.text);
- await assert.rejects(library.draft(ref.report_id,first,{sequence:2,draft:{...draft,text:'Late write'}}),/recovered/);
- await library.draft(ref.report_id,second,{sequence:1,draft:null});assert.deepEqual(await library.draft(ref.report_id,second),[]);
-});
-
 test('background selection context failures are reported without an unhandled rejection', async () => {
   const messages=[];
   const app={getHostCapabilities:()=>({updateModelContext:{}}), updateModelContext:async()=>{throw new Error('host unavailable');}};
@@ -133,75 +112,25 @@ test('a stale resource cannot overwrite a reopened report with the same ID', asy
   await assert.rejects(old, /Report selection changed/);
 });
 
-test('teardown stops polling even when both draft persistence and context delivery fail', async () => {
+test('teardown stops polling even when context delivery fails', async () => {
   const bridge = createNativeTransport({getHostCapabilities: () => ({updateModelContext: {}}),
     updateModelContext: async () => {throw new Error('host unavailable');},
-    callServerTool: async () => {throw new Error('save unavailable');}});
+    callServerTool: async () => {throw new Error('Unexpected write');}});
   await bridge.activate('report');
-  const session = bridge.session({snapshot: () => ({text: 'Unsent'}), status() {}, error() {}});
+  const session = bridge.session();
   const closing = bridge.dispose();
   assert.equal(session.closed, true);
   await assert.rejects(closing, /unavailable/);
   assert.equal(bridge.closed, true);
 });
 
-for (const change of ['report', 'typing', 'pause']) {
-  test('late draft recovery cannot replace the current panel after ' + change, async () => {
-    const choice = deferred(), offered = deferred(), calls = [], restored = [];
-    let snapshot = null;
-    const bridge = createNativeTransport({getHostCapabilities: () => ({}),
-      callServerTool: async request => {
-        calls.push(request.arguments);
-        return {structuredContent: {result: request.arguments.value ? {ok: true} : [{id:'old',text:'Old draft',updated_at:'then'}]}};
-      }});
-    await bridge.activate('first');
-    const session = bridge.session({snapshot: () => snapshot, restore: value => restored.push(value), status() {}, error() {}});
-    bridge.chooseDraft = async drafts => {offered.resolve(); return choice.promise;};
-    const recovery = session.restore();
-    await offered.promise;
-    if (change === 'report') await bridge.activate('second');
-    if (change === 'typing') snapshot = {text: 'New typing'};
-    if (change === 'pause') await bridge.pause();
-    choice.resolve({id:'old',updated_at:'then'});
-    assert.equal(await recovery, false);
-    assert.deepEqual(restored, []);
-    assert.ok(calls.every(call => !call.recovery));
-  });
-}
-
-test('draft recovery applies to the original report when the panel is unchanged', async () => {
-  const draft = {text: 'Recovered', view_id:'v', anchor:null, editing:null};
-  let restored;
-  const calls=[];
-  const bridge = createNativeTransport({getHostCapabilities: () => ({}), callServerTool: async request => {
-    calls.push(request.arguments);
-    return {structuredContent:{result:request.arguments.recovery ? draft : [{id:'old',text:draft.text,updated_at:'then'}]}};
-  }});
-  await bridge.activate('first');
-  bridge.chooseDraft = async drafts => drafts[0];
-  const session=bridge.session({snapshot:()=>null,restore:value=>{restored=value;},status(){},error(){}});
-  assert.equal(await session.restore(),true);
-  assert.deepEqual(restored,draft);
-  assert.equal(calls[1].report_id,'first');
-  assert.equal(calls[1].client,calls[0].client);
+test('disposed viewers cannot be activated again', async () => {
+ const bridge = createNativeTransport({getHostCapabilities: () => ({})});
+ await bridge.activate('first');
+ await bridge.dispose();
+ await assert.rejects(bridge.activate('second'), /Viewer has closed/);
+ assert.equal(bridge.reportId, 'first');
 });
-
-test('an activation waiting on a draft save cannot reopen a disposed viewer', async () => {
-  const save = deferred();
-  const bridge = createNativeTransport({getHostCapabilities: () => ({}),
-    callServerTool: () => save.promise});
-  await bridge.activate('first');
-  bridge.session({snapshot: () => null, status() {}, error() {}});
-  const opening = bridge.activate('second');
-  const closing = bridge.dispose();
-  save.resolve({structuredContent:{result:{ok:true}}});
-  await assert.rejects(opening, /Viewer has closed/);
-  await closing;
-  assert.equal(bridge.reportId, 'first');
-  assert.equal(bridge.closed, true);
-  await assert.rejects(bridge.activate('third'), /Viewer has closed/);
-});
-
 
 test('multiple evidence blocks are individually removable, with no report writes', async () => {
   const calls=[], changes=[];
@@ -277,7 +206,6 @@ test('human-friendly selection previews preserve agent data and host removal mat
     [{selected_anchor:{kind:'point'},selection_label:'UV–Vis · 520 nm'},'Selected point'],
     [{selected_anchor:{kind:'regions'},selection_label:'IR · 1500 – 1700 cm⁻¹ · 3 spectra'},'Selected regions'],
     [{selected_anchor:{kind:'molecule'},selection_label:'Product · a1'},'Product · a1'],
-    [{selected_comment:{id:'c',text:'Check this'},selection_label:'¹H · 7 ppm'},'Selected comment'],
   ]) {
     await bridge.context(selection);
     assert.equal(contexts.at(-1).content[0]._meta['openai/title'],title);

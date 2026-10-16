@@ -179,7 +179,7 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, onEr
     }
     const stats=$('#libraryStatistics');
     for(const [key,label] of [['reports','reports'],['datasets','datasets'],['observations','observations'],['molecules','molecules']])stats.querySelector(`[data-stat-count="${key}"]`).textContent=`${number(result.statistics[key])} ${label}`;
-    stats.title='Totals across saved reports, excluding Trash. Datasets include measured and derived data, not independent experiments. Observations exclude integrals and human comments. Molecules are records, not unique structures.';
+    stats.title='Totals across saved reports, excluding Trash. Datasets include measured and derived data, not independent experiments. Observations exclude integrals. Molecules are records, not unique structures.';
     const diamond=$('#libraryDiamond');diamond.dataset.tier=diamondTier(result.statistics.observations);
     diamond.title=`${number(result.statistics.observations)} saved observations`;diamond.setAttribute('aria-label',diamond.title);
     folders=result.folders;

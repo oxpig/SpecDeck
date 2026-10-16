@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
-import {createChatSelection} from '../plugins/specdeck-dev/web/chat-selection.mjs';
+import {createChatSelection, selectionKey} from '../plugins/specdeck-dev/web/chat-selection.mjs';
 import {createNativeTransport} from '../plugins/specdeck-dev/web/native-transport.mjs';
+import {regionModifier, selectedRegion, spectralAnchors} from '../plugins/specdeck-dev/web/spectral-selection.mjs';
 import {normalize, hitAnnotation} from '../plugins/specdeck-dev/web/geometry.mjs';
 
 // Exercise the actual canvas handlers and context publisher with deterministic
@@ -11,7 +12,7 @@ import {normalize, hitAnnotation} from '../plugins/specdeck-dev/web/geometry.mjs
 const source = await fs.readFile(new URL('../plugins/specdeck-dev/web/app.mjs', import.meta.url), 'utf8');
 const handlers = source.slice(source.indexOf('canvas.onpointerdown ='), source.indexOf('canvas.addEventListener(\n  "wheel"'));
 const publisher = source.slice(source.indexOf('function shareContext('), source.indexOf('function contextRegions('));
-async function harness({native = true, comment = false} = {}) {
+async function harness({native = true, regionMode = false} = {}) {
   const contexts = [];
   const transport = native ? createNativeTransport({
     getHostCapabilities: () => ({updateModelContext: {}}),
@@ -19,31 +20,33 @@ async function harness({native = true, comment = false} = {}) {
   }) : {};
   if (native) await transport.activate('report');
   const annotations = ['a','b'].map((id, i) => ({id, targets:[{molecule_id:'m',atom_ids:[id]}], anchor:{kind:'point',dataset_id:'trace',coordinates:{x:[20+i*40]}}}));
-  const state = {windows:new Map(),generation:0,loaded:[{}], editing:null, comment, visible:true, selected:null, pending:null,
-    view:{id:'one',label:'One'},session:{revision:'r',title:'Report',views:[{id:'one'},{id:'two'}],comments:[],datasets:[{id:'trace',axes:{},source_ids:[]}]}};
+  const state = {windows:new Map(),generation:0,loaded:[{id:"trace",kind:"trace",bounds:{x:[0,100],y:[0,100]}}], regionMode, visible:true, selected:null,
+    view:{id:'one',label:'One'},session:{revision:'r',title:'Report',views:[{id:'one'},{id:'two'}],datasets:[{id:'trace',axes:{},source_ids:[]}]}};
   const chatSelection = createChatSelection();
   const window = {x:[20,80],y:[20,80]};
   const nodes = new Map();
   const canvas = {focus(){},setPointerCapture(){},getBoundingClientRect:()=>({left:0,top:0})};
-  const h = {state,chatSelection,transport,canvas,window,contexts,annotations,inspected:null,
+  const h = {state,chatSelection,selectionKey,transport,canvas,window,contexts,annotations,inspected:null,
     pointer:e=>({x:e.clientX,y:e.clientY}),structuredClone,normalize,
     rect:()=>({left:0,top:0,width:100,height:100}),fullWindow:()=>({x:[0,100],y:[0,100]}),win:()=>window,
     navigationAxes:()=>['x','y'],cfg:()=>({direction:'ascending',scale:'linear'}),
     focusAnchor:anchor=>{h.focused=anchor;},markerFor:anchor=>({x:anchor.coordinates.x[0],y:50}),
-    hitAnnotation,observationHistory:[],
+    hitAnnotation,regionModifier,selectedRegion,updateRegionCursor(){},observationHistory:[],
+    contextRegions:()=>chatSelection.values().filter(v=>!v.selected_annotation_id && spectralAnchors(v.selected_anchor).length),
     hitRecord:p=>annotations.find((_,i)=>Math.hypot(p.x-(20+i*40),p.y-50)<=7),
-    clearSelection(){state.selected=null;h.molecules.selectTargets([]);},setHover(){},draw(){},composer(){},
+    clearSelection(){state.selected=null;h.molecules.selectTargets([]);},draw(){},
     renderInspector(){h.inspected=state.selected;},
-    multiTrace:()=>false,navigatesY:()=>true,isGrid:()=>false,
+    navigatesY:()=>true,isGrid:()=>false,
     unproject:(v)=>v,forward:v=>v,records:()=>annotations,
-    molecules:{targets:[],filter:null,get navigationState(){return structuredClone({targets:this.targets,filter:this.filter});},restoreNavigation(value){this.targets=value.targets;this.filter=value.filter;},selectTargets(targets){this.targets=targets;}},anchorText:a=>String(a.coordinates.x[0]),viewTitle:v=>v.label,
+    molecules:{targets:[],filter:null,get navigationState(){return structuredClone({targets:this.targets,filter:this.filter});},restoreNavigation(value){this.targets=value.targets;this.filter=value.filter;},selectTargets(targets){this.targets=targets;}},anchorText:a=>String((a.coordinates || a.anchors[0].coordinates).x[0]),viewTitle:v=>v.label,
     $:id=>{if(!nodes.has(id)){const viewport={scrollTop:0};nodes.set(id,{querySelectorAll:()=>[],querySelector:()=>viewport});}return nodes.get(id);},
   };
   const navigation=source.slice(source.indexOf('function inspectorSnapshot('),source.indexOf('function clearSelection('));
   h.select=async id=>{h.state.generation++;h.state.view=h.state.session.views.find(v=>v.id===id);};
-  runInNewContext(navigation+'\n'+handlers+'\n'+publisher,h);
-  function event(x,y,shiftKey=false){return {clientX:x,clientY:y,button:0,pointerId:1,shiftKey};}
-  h.down=(x,y,shift=false)=>canvas.onpointerdown(event(x,y,shift));
+  const regionGesture = source.slice(source.indexOf('function regionGesture('), source.indexOf('function updateRegionCursor('));
+  runInNewContext(regionGesture+'\n'+navigation+'\n'+handlers+'\n'+publisher,h);
+  function event(x,y,shiftKey=false,altKey=false){return {clientX:x,clientY:y,button:0,pointerId:1,shiftKey,altKey};}
+  h.down=(x,y,shift=false,alt=false)=>canvas.onpointerdown(event(x,y,shift,alt));
   h.move=(x,y)=>canvas.onpointermove(event(x,y));
   h.up=(x,y)=>canvas.onpointerup(event(x,y));
   h.click=(x,y=50,shift=false)=>{h.down(x,y,shift);h.up(x,y);};
@@ -52,6 +55,27 @@ async function harness({native = true, comment = false} = {}) {
   h.flush=()=>new Promise(resolve=>setImmediate(resolve));
   return h;
 }
+
+test('Alt-drag cannot create region context when host selection is unavailable', async () => {
+  const h = await harness();
+  h.$('regionModeButton').disabled = true;
+  h.down(30,30,false,true);h.up(60,70);
+  assert.equal(h.chatSelection.values().length,0);
+});
+
+test('dismissing a region preserves the active observation and prunes its return context', async () => {
+  const h = await harness();
+  const receive = runInNewContext(source.slice(source.indexOf('export function setChatSelection('),
+    source.indexOf('export async function reloadReport(')).replace('export function','function')+';setChatSelection',h);
+  h.click(20);
+  h.down(30,30,false,true);h.up(60,70);
+  const [observation,region] = h.chatSelection.values();
+  h.observationHistory.push({context:[region]});
+  receive([observation]);
+  assert.equal(h.state.selected,'a');assert.equal(h.inspected,'a');
+  assert.equal(h.observationHistory[0].context.length,0);
+  receive([]);assert.equal(h.state.selected,null);
+});
 
 test('Shift-click adds/removes only the clicked observation across views, sharing native context',async()=>{
   const h=await harness();
@@ -102,27 +126,25 @@ test('ordinary drag still zooms without altering context',async()=>{
   assert.deepEqual(h.window,{x:[30,65],y:[35,70]});assert.deepEqual(h.ids(),['a']);
 });
 
-test('browser-only selection works, and pencil collection still toggles existing records',async()=>{
+test('browser-only diamond selection works',async()=>{
   const browser=await harness({native:false});browser.click(20);browser.click(60,50,true);
   assert.deepEqual(browser.ids(),['a','b']);browser.click(20,50,true);assert.deepEqual(browser.ids(),['b']);
-  const pencil=await harness({comment:true});pencil.click(20);pencil.click(60);
-  assert.deepEqual(pencil.ids(),['a','b']);pencil.click(60,50,true);
-  assert.deepEqual(pencil.ids(),['a']);assert.equal(pencil.state.pending,null);
+
 });
 
  test('double-click focuses the exact diamond and leaves it selected and attached',async()=>{
-  for (const comment of [false,true]) {
-   const h=await harness({comment}); h.doubleClick(20);
+  {
+   const h=await harness(); h.doubleClick(20);
    assert.strictEqual(h.focused,h.annotations[0].anchor);
    assert.equal(h.state.selected,'a');assert.equal(h.inspected,'a');assert.deepEqual(h.ids(),['a']);
    await h.flush();assert.equal(h.contexts.at(-1).content.length,1);
   }
  });
  test('double-click blank space, hidden markers, or Shift gestures do not focus',async()=>{
-  for (const mode of ['blank','hidden','shift','editing','integral']) {
+  for (const mode of ['blank','hidden','shift','regionMode','integral']) {
    const h=await harness();
    if(mode==='hidden')h.state.visible=false;
-   if(mode==='editing')h.state.editing='draft';
+   if(mode==='regionMode')h.state.regionMode=true;
    if(mode==='integral')h.annotations[0].integral={};
    h.doubleClick(mode==='blank'?95:20,50,mode==='shift');
    assert.equal(h.focused,undefined,mode);
@@ -226,7 +248,7 @@ test('diamond attachments include the authored finding and classification withou
 });
 
 test('compact context coordinates omit a redundant single axis label but retain both axes for 2D', () => {
-  const code=source.slice(source.indexOf('function anchorText('),source.indexOf('function commentActions('));
+  const code=source.slice(source.indexOf('function anchorText('),source.indexOf('function syncInteraction('));
   const h={state:{loaded:[{}]},coordinateRows:anchor=>anchor.rows};
   runInNewContext(code,h);
   const one={kind:'region',rows:[{label:'1H range',value:'7.05 – 7.75 ppm'}]};
@@ -272,4 +294,56 @@ test('same-spectrum evidence return restores the original atoms, filter, source 
   assert.deepEqual(h.chatSelection.values(),[context]);
   assert.equal(restoredTab,1);assert.equal(viewport.scrollTop,37);
   assert.equal(h.canReturnFromObservation(),false);
+});
+
+test('Alt-drag adds independent region blocks without disturbing the selected evidence or zoom', async()=>{
+ const h=await harness();h.click(20);const window=structuredClone(h.window);
+ h.down(30,20,false,true);h.move(45,70);h.up(45,70); // Alt released before mouse-up.
+ h.down(65,30,false,true);h.move(80,60);h.up(80,60);
+ await h.flush();
+ assert.equal(h.state.selected,'a');assert.deepEqual(h.window,window);
+ const blocks=h.contexts.at(-1).content.map(b=>JSON.parse(b.text.split('\n')[1]));
+ assert.equal(blocks.length,3);assert.equal(blocks[0].selected_annotation_id,'a');
+ assert.deepEqual(blocks.slice(1).map(b=>b.selected_anchor.coordinates),[{x:[30,45]},{x:[65,80]}]);
+ for(const block of blocks.slice(1)) {
+  assert.equal(block.selected_annotation_id,undefined);assert.deepEqual(block.molecular_targets,[]);
+  assert.equal(block.report_id,'report');assert.equal(block.revision,'r');assert.equal(block.view_id,'one');
+  assert.equal(block.dataset.id,'trace');
+ }
+});
+test('region button uses the same gesture; tiny clicks, cancellations and degenerate 2D boxes add nothing',async()=>{
+ const h=await harness({regionMode:true});
+ h.down(30,30);h.up(32,32);assert.equal(h.chatSelection.values().length,0);
+ h.down(30,30);h.move(80,70);h.canvas.onpointercancel();h.up(80,70);assert.equal(h.chatSelection.values().length,0);
+ h.isGrid=()=>true;h.state.loaded[0].kind='grid';
+ h.down(30,30);h.up(80,31);assert.equal(h.chatSelection.values().length,0);
+ h.down(80,70);h.up(30,20);
+ assert.deepEqual(h.chatSelection.values()[0].selected_anchor.coordinates,{x:[30,80],y:[20,70]});
+});
+test('a comparison drag is one block, and hidden region markers have no hit targets',async()=>{
+ const h=await harness({regionMode:true});
+ h.state.loaded.push({...h.state.loaded[0],id:'second'});
+ h.state.session.datasets.push({id:'second',axes:{},source_ids:['source-2']});
+ h.down(30,30);h.up(60,70);await h.flush();
+ const block=JSON.parse(h.contexts.at(-1).content[0].text.split('\n')[1]);
+ assert.equal(h.contexts.at(-1).content.length,1);assert.equal(block.selected_anchor.kind,'regions');
+ assert.equal(block.datasets.length,2);assert.deepEqual(block.datasets[1].source_ids,['source-2']);
+ // Single trace makes the deterministic marker helper directly addressable.
+ h.state.loaded.pop();h.chatSelection.replace([]);
+ h.down(30,30);h.up(60,70);h.down(70,30);h.up(90,70);
+ h.click(30,50);assert.equal(h.chatSelection.values().length,2);
+ assert.deepEqual(h.chatSelection.values()[0].selected_anchor.coordinates.x,[30,60]);
+});
+test('Escape cancels a region gesture and leaves completed selections intact',async()=>{
+ const h=await harness({regionMode:true});h.down(30,30);h.up(60,70);
+ const listeners={};
+ h.window={addEventListener:(name,fn)=>{listeners[name]=fn;}};
+ h.document={activeElement:{tagName:'CANVAS'}};
+ h.setRegionMode=on=>{h.state.regionMode=on;};
+ const start=source.indexOf('window.addEventListener("keydown"');
+ runInNewContext(source.slice(start,source.indexOf('function pointer(e)',start)),h);
+ h.down(70,30);h.move(90,70);listeners.keydown({key:'Escape'});h.up(90,70);
+ assert.equal(h.state.regionMode,false);assert.equal(h.chatSelection.values().length,1);
+ h.down(70,30,false,true);listeners.blur();h.up(90,70);
+ assert.equal(h.chatSelection.values().length,1);assert.equal(h.state.alt,false);
 });

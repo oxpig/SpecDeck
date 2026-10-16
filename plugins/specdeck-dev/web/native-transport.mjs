@@ -2,7 +2,7 @@
 // global OpenAI object or host-name branching is used by the viewer.
 export function createNativeTransport(app, {status, selectionChanged, icon} = {}) {
   let reportId, cached, contextJSON, contextWrite = Promise.resolve(), closed = false;
-  let session, generation = 0, disposed = false;
+  let generation = 0, disposed = false;
   let contextItems = [], writesPending = 0, writeVersion = 0, sendingVersion = 0;
   let deferredHostContext;
   const ownContextUpdates = new Set();
@@ -33,8 +33,7 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
         type: 'text',
         text: (value.selection_label || value.view_label || 'SpecDeck selection') + '\n' + JSON.stringify({report_id: reportId, ...value}),
         _meta: {
-          'openai/title': value.selected_annotation_title || (value.selected_comment ? 'Selected comment' :
-            {point: 'Selected point', region: 'Selected region', regions: 'Selected regions'}[value.selected_anchor?.kind]) ||
+          'openai/title': value.selected_annotation_title || ({point: 'Selected point', region: 'Selected region', regions: 'Selected regions'}[value.selected_anchor?.kind]) ||
             value.selection_label || value.view_label || 'SpecDeck selection',
           ...(icon ? {'openai/thumbnail': icon} : {}),
         },
@@ -76,11 +75,9 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
     get reportId() {return reportId;},
     get closed() {return closed;},
     async pause() {
-      await session?.save();
       const clearing = context(null);
       closed = true;
       generation++;
-      transport.cancelDraftChoice?.();
       await clearing?.catch(() => {});
     },
     hostContext(value) {
@@ -103,27 +100,12 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
     },
     async activate(id) {
       if (disposed) throw new Error('Viewer has closed');
-      await session?.save();
-      if (disposed) throw new Error('Viewer has closed');
       generation++;
-      transport.cancelDraftChoice?.();
       closed=false;reportId = id; cached = undefined; contextJSON = undefined;
-      session?.reset();
       await context(null)?.catch(() => {});
     },
-    async request(route, options = {}) {
-      const method = options.method || 'GET';
+    async request(route) {
       if(route === 'session') return state();
-      if(route === 'comments' && method === 'GET') return (await state()).comments;
-      if(route === 'comments' || route.startsWith('comments/')) {
-        const value = options.body ? JSON.parse(options.body) : {};
-        const result = await tool('viewer_comment', {report_id:reportId,
-          action:method === 'DELETE' ? 'delete' : method === 'PATCH' ? 'update' : 'create',
-          revision:cached.revision, ...value,
-          ...(route.startsWith('comments/') ? {comment_id:route.slice(9)} : {}),
-        });
-        return result;
-      }
       throw new Error('Unsupported viewer operation: '+route);
     },
     async fetch(route, {signal} = {}) {
@@ -149,55 +131,12 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
       return {ok:true, arrayBuffer:async () => bytes.buffer};
     },
     context,
-    session({snapshot,restore,status: draftStatus,error}) {
-      let client = crypto.randomUUID(), sequence = 0, last, pending = Promise.resolve();
-      session = {
-        get closed() {return closed;},
-        reset() {client = crypto.randomUUID(); sequence=0;last=undefined;},
-        async start() {return false;},
-        // Recovery is explicit: do not silently overwrite a new panel's text.
-        async restore() {
-          const selected = {report_id: reportId, client}, selectedGeneration = generation;
-          const initialSequence = sequence, initialSnapshot = JSON.stringify(snapshot());
-          const current = () => !closed && generation === selectedGeneration &&
-            sequence === initialSequence && JSON.stringify(snapshot()) === initialSnapshot;
-          const drafts = await tool('viewer_draft', selected);
-          if (!current()) return false;
-          const recoverable = drafts.filter(d => d.text);
-          if(!recoverable.length) return false;
-          const choice = await transport.chooseDraft?.(recoverable);
-          if(!choice || !current()) return false;
-          const restored=await tool('viewer_draft',{...selected,recovery:{id:choice.id,updated_at:choice.updated_at}});
-          if (!current()) return false;
-          last=JSON.stringify(restored);
-          await restore(restored);
-          return true;
-        },
-        save(value = snapshot()) {
-          const json = JSON.stringify(value);
-          if(json === last) return pending;
-          last=json;
-          const args={report_id:reportId,client,value:{sequence:++sequence,draft:value}};
-          draftStatus('Saving draft…');
-          pending=pending.catch(()=>{}).then(()=>tool('viewer_draft',args)).then(()=>draftStatus(value?'Draft saved':''))
-            .catch(e=>{last=undefined;draftStatus('Draft not saved');error(e);throw e;});
-          void pending.catch(()=>{});return pending;
-        },
-        clear() {return this.save(null);},
-      };
-      return session;
-    },
+    session() { return {get closed() {return closed;}, async start() {}}; },
     async dispose() {
       disposed = true;
-      // Stop polling immediately, even if the host disconnects during a save.
       closed = true;
       generation++;
-      transport.cancelDraftChoice?.();
-      const results = await Promise.allSettled([
-        Promise.resolve().then(() => session?.save()), contextWrite,
-      ]);
-      const failure = results.find(result => result.status === 'rejected');
-      if (failure) throw failure.reason;
+      await contextWrite;
     },
     thumbnail: async id => JSON.parse((await resource(`specdeck://reports/${id}/thumbnail`)).text),
     list: args => tool('list_reports',args || {}),

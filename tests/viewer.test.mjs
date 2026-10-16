@@ -7,7 +7,6 @@ import { loadPackage, hash } from "../plugins/specdeck-dev/src/package.mjs";
 import { startServer } from "../plugins/specdeck-dev/src/server.mjs";
 import {
   contours,
-  nearestTracePoint,
   axisFraction,
   reduceTrace,
   normalize,
@@ -189,108 +188,6 @@ test("zoom uses original local samples and never joins separated curve visits", 
   );
   assert.ok(r[1].includes(null));
 });
-test("comments survive rename, reorder, publish and restart; unsafe publication is atomic", async (t) => {
-  const f = await fixture(t),
-    stateDir = path.join(f.dir, "state");
-  let running = await startServer({ packagePath: f.filename, stateDir });
-  t.after(() => {
-    running.server.closeAllConnections();
-    running.server.close();
-  });
-  async function request(route, method = "GET", body) {
-    const r = await fetch(running.info.url + "api/" + route, {
-      method,
-      ...(body
-        ? {
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body),
-          }
-        : {}),
-    });
-    return { status: r.status, data: await r.json() };
-  }
-  const selectionModule = await fetch(running.info.url + "chat-selection.mjs");
-  assert.equal(selectionModule.status, 200);
-  assert.match(await selectionModule.text(), /export function createChatSelection/);
-  const initial = (await request("session")).data;
-  const binary = await fetch(running.info.url + "api/arrays/trace/y");
-  assert.equal(binary.status, 200);
-  const staleArray = await fetch(
-    running.info.url + "api/arrays/trace/y?revision=stale",
-  );
-  assert.equal(staleArray.status, 400);
-  const buffer = Buffer.from(await binary.arrayBuffer());
-  assert.equal(buffer.readDoubleLE(8), -4);
-  assert.equal(buffer.length, 40);
-  let r = await request("comments", "POST", {
-    revision: initial.revision,
-    text: "Check this negative signal",
-    anchor: {
-      dataset_id: "trace",
-      kind: "point",
-      coordinates: { x: [1], y: [-4] },
-    },
-  });
-  assert.equal(r.status, 201);
-  const comment = r.data.comment;
-  const renamed = template();
-  renamed.views[0].label = "Renamed";
-  renamed.views.unshift({
-    ...renamed.views[0],
-    id: "second",
-    label: "First now",
-  });
-  r = await request("publish", "POST", {
-    base_revision: initial.revision,
-    package: renamed,
-  });
-  assert.equal(r.status, 200);
-  let revision = r.data.revision;
-  assert.equal((await request("comments")).data[0].id, comment.id);
-  const changed = structuredClone(renamed);
-  changed.datasets[0].data.y[1] = -100;
-  r = await request("publish", "POST", {
-    base_revision: revision,
-    package: changed,
-  });
-  assert.equal(r.status, 400);
-  assert.match(r.data.error, /changed beneath comment/);
-  assert.equal((await request("session")).data.revision, revision);
-  r = await request("publish", "POST", {
-    base_revision: initial.revision,
-    package: renamed,
-  });
-  assert.equal(r.status, 400);
-  assert.match(r.data.error, /Revision conflict/);
-  r = await request("comments/" + comment.id, "PATCH", {
-    text: "Edited comment",
-  });
-  assert.equal(r.status, 200);
-  running.server.closeAllConnections();
-  await new Promise((resolve) => running.server.close(resolve));
-  // Wait for lock cleanup, not network/UI timing.
-  for (let i = 0; i < 100; i++) {
-    try {
-      await fs.stat(path.join(stateDir, "server.lock"));
-      await new Promise((r) => setTimeout(r, 5));
-    } catch {
-      break;
-    }
-  }
-  running = await startServer({ packagePath: f.filename, stateDir });
-  assert.equal((await request("session")).data.views[0].label, "First now");
-  assert.equal((await request("comments")).data[0].text, "Edited comment");
-  r = await request("comments/" + comment.id, "DELETE", {});
-  assert.equal(r.status, 200);
-  assert.equal((await request("comments")).data.length, 0);
-  const evil = await fetch(running.info.url + "api/comments", {
-    method: "POST",
-    headers: { Origin: "https://example.com" },
-    body: "{}",
-  });
-  assert.equal(evil.status, 400);
-});
-
 test("annotation selection uses diamonds, never invisible region interiors", async () => {
   const { hitAnnotation } = await import("../plugins/specdeck-dev/web/geometry.mjs");
   const region = { id: "region", anchor: { kind: "region", marker: { x: 50, y: 50 } } };
@@ -340,30 +237,6 @@ test("signal scaling retains the log lower bound and scales signed traces about 
 });
 
 
-test("pencil and click target the same finite sample under reversed, log and returning axes", () => {
-  const data = { x: [1, 10, 100, 10, 1], y: [1, 2, null, 8, 4] };
-  for (const direction of ["ascending", "descending"]) {
-    const project = (value, axis) => 500 * axisFraction(value,
-      axis === "x" ? [0, 2] : [0, 10], axis,
-      { scale: axis === "x" ? "log" : "linear", direction });
-    const p = { x: project(10, "x"), y: project(8, "y") };
-    assert.deepEqual(nearestTracePoint(data, p, project), { x: [10], y: [8] });
-    // A returning sweep has the same x on two branches; y determines the branch.
-    p.y = project(2, "y");
-    assert.deepEqual(nearestTracePoint(data, p, project), { x: [10], y: [2] });
-    assert.equal(nearestTracePoint({ x: [1], y: [null] }, p, project), null);
-  }
-});
-
-
-test("x-only pencil selection follows position rather than jumping to a taller signal", () => {
-  const data = { x: [1, 2, 3], y: [100, 0, 100] };
-  const project = v => v;
-  assert.deepEqual(nearestTracePoint(data, { x: 2, y: 100 }, project, ["x"]), { x: [2], y: [0] });
-  assert.deepEqual(nearestTracePoint(data, { x: 2, y: 100 }, project, ["x", "y"]), { x: [1], y: [100] });
-});
-
-
 test("hidden array filenames remain usable while symlink escapes are rejected", async t => {
   const f = await fixture(t), bytes = Buffer.alloc(40);
   [0, 1, 2, 1, 0].forEach((v, i) => bytes.writeDoubleLE(v, i * 8));
@@ -396,16 +269,16 @@ test("malformed package and view objects produce actionable validation errors", 
   await assert.rejects(loadPackage(f.filename), /series entries must be objects/);
 });
 
-test("repeated clicks reach coincident point, region and comment diamonds", async () => {
+test("repeated clicks reach coincident point, region and overlapping diamonds", async () => {
   const { hitAnnotation } = await import("../plugins/specdeck-dev/web/geometry.mjs");
-  const rows = ["observation", "region", "comment"].map(id => ({
+  const rows = ["observation", "region", "overlap"].map(id => ({
     id, anchor: { kind: id === "region" ? "region" : "point" },
   }));
   const locate = () => ({ x: 50, y: 50 }), pointer = { x: 50, y: 50 };
   assert.equal(hitAnnotation(rows, pointer, locate).id, "observation");
   assert.equal(hitAnnotation(rows, pointer, locate, 7, "observation").id, "region");
-  assert.equal(hitAnnotation(rows, pointer, locate, 7, "region").id, "comment");
-  assert.equal(hitAnnotation(rows, pointer, locate, 7, "comment").id, "observation");
+  assert.equal(hitAnnotation(rows, pointer, locate, 7, "region").id, "overlap");
+  assert.equal(hitAnnotation(rows, pointer, locate, 7, "overlap").id, "observation");
   assert.equal(hitAnnotation(rows, { x: 80, y: 80 }, locate), undefined);
 });
 
@@ -503,40 +376,6 @@ test("hover reuses rendered marker geometry; a new frame refreshes zoom and data
   assert.notDeepEqual(zoomed(anchor), nextFrame(anchor));
 });
 
-
-test("indexed pencil selection preserves exact samples for signed, descending, returning and log traces", async () => {
-  const { createTracePointIndex, createPlotProjection } = await import("../plugins/specdeck-dev/web/geometry.mjs");
-  for (const direction of ["ascending", "descending"]) for (const scale of ["linear", "log"]) {
-    const projection = createPlotProjection({ left: 18, top: 0, width: 800, height: 500 },
-      { x: [0, scale === "log" ? 2 : 100], y: [-100, 100] }, { x: { direction, scale }, y: {} });
-    for (const x of [Array.from({length: 200}, (_,i) => 1 + i/2),
-      Array.from({length: 200}, (_,i) => 100 - i/2),
-      Array.from({length: 200}, (_,i) => 1 + (i*37)%99)]) {
-      const data = { x, y: x.map((_, i) => i % 17 === 0 ? null : Math.sin(i)*90) };
-      const before = structuredClone(data), index = createTracePointIndex(data, projection.project);
-      for (const axes of [["x"], ["x", "y"]]) for (let i=0; i<80; i++) {
-        const pointer = { x: (i*79)%1000-50, y: (i*31)%600-50 };
-        assert.deepEqual(index(pointer, axes), nearestTracePoint(data, pointer, projection.project, axes));
-      }
-      assert.deepEqual(data, before);
-    }
-  }
-  const identity = v => v;
-  const ties = { x: [1,1,3,3], y: [2,-2,2,-2] };
-  const index = createTracePointIndex(ties, identity);
-  assert.deepEqual(index({x:2,y:0}), {x:[1],y:[2]});
-  assert.equal(createTracePointIndex({x:[1],y:[null]},identity)({x:0,y:0}), null);
-});
-
-test("large trace pencil queries do not reproject the source arrays", async () => {
-  const { createTracePointIndex } = await import("../plugins/specdeck-dev/web/geometry.mjs");
-  const data = {x:Array.from({length:131072},(_,i)=>i), y:Array.from({length:131072},(_,i)=>Math.sin(i))};
-  let calls=0;
-  const index=createTracePointIndex(data,v=>{calls++;return v;});
-  const prepared=calls;
-  for(let i=0;i<1000;i++) assert.equal(index({x:i+.1,y:0},["x"]).x[0],i);
-  assert.equal(calls,prepared);
-});
 
 test("plot projection snapshots geometry and roundtrips both directions and log scales", async () => {
   const { createPlotProjection } = await import("../plugins/specdeck-dev/web/geometry.mjs");
@@ -699,7 +538,7 @@ test('vertical wheel scales 1D line and stick views, preserving all other naviga
 });
 
 
-test("unclassified diamonds have a white dot; explicit analytes and human comments do not", async () => {
+test("unclassified diamonds have a white dot; explicit analytes and temporary selections do not", async () => {
   const {drawDiamondMarker, annotationAppearance} = await import("../plugins/specdeck-dev/web/geometry.mjs");
   for (const classification of [undefined, "unclassified", "analyte", "non-analyte"]) for (const selected of [false,true]) {
     const calls=[],ctx={};

@@ -5,12 +5,6 @@
   display: grid;
   grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
 }
-.annotation-panel.has-molecules.comment-mode {
-  display: flex;
-}
-.annotation-panel.comment-mode #moleculePanel {
-  display: none;
-}
 #moleculePanel {
   min-height: 0;
   overflow: hidden;
@@ -216,7 +210,6 @@
   display: block;
 }
 .inspector-page-content .spectrum-compact-header,
-.inspector-page-content .spectrum-detail-grid,
 .inspector-page-content button {
   break-inside: avoid;
 }
@@ -264,21 +257,9 @@
 .inspector-page-content > .spectrum-inspector-empty {
   height: 100%;
 }
-.annotation-panel.comment-mode .annotation-list.paged-panel {
-  display: none;
-}
-
-.atom-target.commented {
-  fill: #b453091a;
-  stroke: #b45309;
-}
 .atom-target.selected {
   fill: #0f766e44;
   stroke: #0f766e;
-}
-.molecule-comment-mode .atom-target,
-.molecule-comment-mode .molecule-name {
-  cursor: crosshair;
 }
 .molecular-view-active #plotStatus {
   pointer-events: none;
@@ -299,11 +280,11 @@
 
 /* Share the same progress as the outer layout, including during reversal. */
 @media screen {
-  .spectrum-view-active .annotation-panel.has-molecules:not(.comment-mode) {
+  .spectrum-view-active .annotation-panel.has-molecules {
     display: block;
   }
   .spectrum-view-active
-    .annotation-panel.has-molecules:not(.comment-mode)
+    .annotation-panel.has-molecules
     #moleculePanel {
     position: absolute;
     inset: 0 auto auto 0;
@@ -311,7 +292,7 @@
     height: calc(100% - 60% * var(--details-progress));
   }
   .spectrum-view-active
-    .annotation-panel.has-molecules:not(.comment-mode)
+    .annotation-panel.has-molecules
     .annotation-list {
     position: absolute;
     left: calc(42.5% * (1 - var(--details-progress)));

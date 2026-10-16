@@ -61,10 +61,10 @@
                 </svg>
               </button>
               <button
-                id="commentModeButton"
-                class="plot-nav-button plot-comment-button"
-                aria-label="Comment mode"
-                title="Comment: select a point or drag a region"
+                id="regionModeButton"
+                class="plot-nav-button plot-region-button"
+                aria-label="Select regions" aria-pressed="false"
+                title="Select regions · Option/Alt-drag"
               >
                 ✎
               </button>
@@ -94,13 +94,6 @@
                 tabindex="0"
                 aria-label="Spectrum: drag to zoom, shift-drag to pan, Ctrl-wheel to zoom"
               ></canvas>
-              <div id="commentGuide" hidden aria-hidden="true">
-                <svg>
-                  <path id="commentGuideLines" />
-                  <circle id="commentGuidePoint" r="2.8" />
-                </svg>
-                <div id="commentGuideLabel"></div>
-              </div>
               <div id="plotStatus" role="status"></div>
               <div
                 id="annotationTooltip"
@@ -109,34 +102,13 @@
               ></div>
             </div>
           </section>
-          <aside class="annotation-panel" aria-label="Evidence and comments">
+          <aside class="annotation-panel" aria-label="Evidence">
             <section
               id="moleculePanel"
               aria-label="Molecular structure"
               hidden
             ></section>
             <div id="annotationList" class="annotation-list"></div>
-            <form id="commentComposer" class="comment-composer" hidden>
-              <label class="comment-target-title" for="commentBox"
-                >Comment on selected data</label
-              >
-              <div id="commentTarget" class="comment-target-meta"></div>
-              <textarea
-                id="commentBox"
-                class="comment-box"
-                maxlength="20000"
-                placeholder="What would you like the agent to investigate?"
-                required
-              ></textarea>
-              <div id="draftStatus" class="comment-target-meta" role="status" aria-live="polite"></div>
-              <div class="comment-actions">
-                <button id="cancelComment" class="comment-action" type="button">
-                  Cancel</button
-                ><button class="comment-action primary" type="submit">
-                  Save comment
-                </button>
-              </div>
-            </form>
           </aside>
         </div>
       </main>

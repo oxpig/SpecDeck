@@ -146,7 +146,7 @@ test("J-resolved mixed dimensions and heatmap share defaults; explicit overrides
   assert.equal(summary(override).views[0].x.direction, "ascending");
 });
 
-test("coordinate round trips preserve comment positions under reversed, zoomed and logarithmic axes", () => {
+test("coordinate round trips preserve selections under reversed, zoomed and logarithmic axes", () => {
   for (const direction of ["ascending", "descending"])
     for (const a of ["x", "y"]) {
       for (const [scale, bounds, values] of [

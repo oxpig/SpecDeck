@@ -197,7 +197,7 @@ async function loadDataset(record, sources, doc, base) {
     );
   }
   const bounds = Object.fromEntries(keys.map((k) => [k, extent(arrays[k])]));
-  // Coordinates and provenance are immutable under a dataset ID while comments exist.
+  // Fingerprints identify the exact dataset content and provenance.
   const fingerprint = hash(
     JSON.stringify({
       kind: record.kind,

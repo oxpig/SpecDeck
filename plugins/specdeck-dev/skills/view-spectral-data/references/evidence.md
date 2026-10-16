@@ -83,6 +83,6 @@ its alternative set before writing the now-resolved assignments. `remove_records
 rejects dangling references; it never removes linked evidence silently.
 
 Geometry and molecule updates do not rewrite these records. Source-anchored
-observations, proposed assignments and human comments remain separate. Viewer
+observations and proposed assignments remain separate from temporary viewer selections. Viewer
 projection resolves links for highlighting; it never persists those derived
 highlights as independent scientific claims.

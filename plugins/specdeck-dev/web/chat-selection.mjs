@@ -14,14 +14,13 @@ export function createChatSelection() {
   return {
     values: () => [...items.values()],
     hasRecord: id => items.has('record:' + id),
-    replace(values) { items.clear(); for (const value of values) items.set(selectionKey(value), value); },
+    replace(values) { items.clear(); for (const value of values) items.set(selectionKey(value), structuredClone(value)); },
     select(value, {collect = false, toggle = true} = {}) {
       const key = selectionKey(value);
       if (!collect) items.clear();
       if (collect && toggle && items.has(key)) { items.delete(key); return false; }
       items.set(key, structuredClone(value)); return true;
     },
-    remove(value) { items.delete(selectionKey(value)); },
     removeRecord(id) { items.delete('record:' + id); },
   };
 }

@@ -43,7 +43,7 @@ test("selective inspection pages tab catalogues and filters integral metadata by
   const overview = inspectPage(report, {}, 2);
   assert.equal(overview.records.length, 20);
   assert.equal(overview.total, 25);
-  assert.equal(overview.counts.comments, 2);
+  assert.equal(overview.counts.comments, undefined);
   assert.equal(overview.counts.integrals, 1);
   const rest = inspectPage(report, { offset: overview.next_offset, expected_revision: overview.revision });
   assert.equal(rest.records.length, 5);

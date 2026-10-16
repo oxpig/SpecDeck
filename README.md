@@ -18,15 +18,14 @@ For Claude Code and the Desktop MCPB bundle, see [Claude integration](docs/claud
 Use `prepare_spectra` for exact supported datasets, or prepare a report externally, then call `open_report` with its absolute `package_path`. A compatible host renders the embedded viewer. Inline molecular-only reports
 are also supported. `inspect_report` returns a revision for subsequent updates.
 Use `add_datasets`, `update_molecules`, `update_views` and `write_annotations` for
-small changes, `publish_report` for complete replacement, `read_comments` for
-feedback. Use the returned persistent `report_id` for all report operations. See the
+small changes and `publish_report` for complete replacement. Use the returned persistent `report_id` for all report operations. See the
 [MCP workflow](plugins/specdeck-dev/skills/view-spectral-data/references/mcp.md).
 
 The skill displays supplied experimental data before interpretation unless the
 user asks otherwise. Skill selection is model-driven, not an upload interceptor.
 The agent discovers files and chooses readers and scientific methods; native and external readers both supply the same arrays and provenance. See [native preparation](plugins/specdeck-dev/skills/view-spectral-data/references/preparation.md). Original experimental files are not modified.
 
-Saved reports live in the user's SpecDeck2 application-data library, outside the plugin cache. Use `list_reports` to find them and `open_report({report_id})` to reopen accepted data. Panel closure does not remove reports or comments. The native path has no detached localhost viewer process. MCP startup retains a content-addressed runtime snapshot so installed-cache updates do not break an active connection.
+Saved reports live in the user's SpecDeck2 application-data library, outside the plugin cache. Use `list_reports` to find them and `open_report({report_id})` to reopen accepted data. Panel closure does not remove reports. The native path has no detached localhost viewer process. MCP startup retains a content-addressed runtime snapshot so installed-cache updates do not break an active connection.
 
 ## Viewer
 
@@ -34,8 +33,7 @@ The same surface supports lines, mass-spectrum sticks, signed 2D contours,
 heatmaps, reversed/logarithmic axes, overlays and integrals. Agent-authored labels
 and order define tabs. SMILES records are reused across collections, reactions,
 multistep schemes, tautomerism and equilibrium diagrams. Optional links connect
-spectral annotations to atoms or molecules. The shared eye and pencil work across
-all tabs; human comments remain separate from agent observations.
+spectral annotations to atoms or molecules. The eye controls authored annotations. Option/Alt-drag or the Select regions button adds temporary spectrum regions to chat context, one block per drag; questions are written in chat.
 
 See the [array contract](plugins/specdeck-dev/skills/view-spectral-data/references/contract.md),
 [molecular API](plugins/specdeck-dev/skills/view-spectral-data/references/molecules.md)
@@ -77,8 +75,8 @@ and bundles without rewriting files.
 The build bundles the official MCP and MCP Apps SDKs, emits a self-contained UI resource and records third-party notices. Commit the
 bundle with its source so installed copies need no dependency setup. Tests cover
 numerical integrity, rendering geometry, lifecycle, real stdio MCP transport,
-installation without node_modules, conflicting edits, binary imports, human
-comments and restart recovery. Browser-check affected interactions on real data.
+installation without node_modules, conflicting edits, binary imports, temporary
+region context and restart recovery. Browser-check affected interactions on real data.
 See the [code map](docs/code-map.md).
 
 The optional gallery builder runs through the science launcher:
@@ -92,7 +90,7 @@ generated arrays, browser captures or session directories.
 
 ## Current boundaries
 
-- Native MCP Apps resources and OpenAI sidebar/conversation entrypoints are implemented. Claude Desktop inline/fullscreen rendering and saved comments have been tested with synthetic data; direct selection-to-chat delivery remains unresolved (see the Claude integration notes). Hosted uploads and accounts are not implemented.
+- Native MCP Apps resources and OpenAI sidebar/conversation entrypoints are implemented. Claude Desktop inline/fullscreen rendering has been tested with synthetic data; direct selection-to-chat delivery remains unresolved (see the Claude integration notes). Hosted uploads and accounts are not implemented.
 - MolJSON, richer resonance/environment relationships, 3D and the iPhone client
   remain future work. SMILES atom links do not establish chemical correctness.
 - Browser Print/PDF exports the current view. Automated multi-page reports are

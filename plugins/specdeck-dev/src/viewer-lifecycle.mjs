@@ -9,7 +9,6 @@ export function createViewerLifecycle({
   resumeMs = 90_000,
 } = {}) {
   const clients = new Map();
-  const known = new Set();
   let active = 0, connected = false, emptySince = now(), lastTick = now();
   let resumeUntil = 0, timer, stopping = false, stopped = false;
   function finishStop() {
@@ -47,8 +46,6 @@ export function createViewerLifecycle({
   }
   return {
     get stopping() { return stopping; },
-    hasClient(id) { return clients.has(id); },
-    knowsClient(id) { return known.has(id); },
     begin() {
       active++;
       let ended = false;
@@ -61,7 +58,6 @@ export function createViewerLifecycle({
       };
     },
     attach(id, res) {
-      known.add(id);
       const previous = clients.get(id);
       clients.set(id, res);
       connected = true;

@@ -412,7 +412,6 @@ export function createMoleculeViewer({
   onSelect,
   contextTargets,
   onEvidence,
-  commentActions,
 }) {
   const conformers = new Set();
   const cardDrawings = new WeakMap();
@@ -445,7 +444,6 @@ export function createMoleculeViewer({
     rendered = "",
     stage,
     visible = true,
-    commenting = false,
     linkedSelection = false;
   function card(id, small = false, occurrence = null, choices = []) {
     const molecule = session.molecules[id];
@@ -574,7 +572,7 @@ export function createMoleculeViewer({
     for (const root of [compact, overview]) {
       for (const atom of root.querySelectorAll(".atom-target")) {
         const selected =
-          (visible || commenting) &&
+          visible &&
           selectedTargets().some(
             (t) =>
               t.molecule_id === atom.dataset.moleculeId &&
@@ -586,20 +584,6 @@ export function createMoleculeViewer({
                   ).includes(id),
                 )),
           );
-        const atomTarget = [
-          {
-            molecule_id: atom.dataset.moleculeId,
-            atom_ids: [atom.dataset.atomId],
-          },
-        ];
-        const commented =
-          visible &&
-          (session.comments || []).some(
-            (c) =>
-              c.anchor.kind === "molecule" &&
-              matchesTargets({ targets: [c.anchor] }, atomTarget),
-          );
-        atom.classList.toggle("commented", commented);
         atom.classList.toggle("selected", selected);
         atom.setAttribute("aria-pressed", selected);
       }
@@ -655,20 +639,6 @@ export function createMoleculeViewer({
       },
     }, spectrumView);
     renderMolecularEvidenceIndex(details, {...session, annotations}, evidenceTargets(), view.id, onEvidence, spectrumView);
-    for (const comment of session.comments || []) {
-      if (
-        comment.anchor.kind !== "molecule" ||
-        !matchesTargets({ targets: [comment.anchor] }, selectedTargets())
-      )
-        continue;
-      const entry = element("section", "molecule-evidence-entry");
-      entry.append(
-        element("div", "human-comment-title", "Human comment"),
-        element("p", "human-comment-body", comment.text),
-        commentActions(comment),
-      );
-      details.append(entry);
-    }
   }
 
   function render() {
@@ -791,9 +761,6 @@ export function createMoleculeViewer({
     },
     setInteraction(options) {
       visible = options.visible;
-      commenting = options.comment;
-      for (const root of [compact, overview])
-        root.classList.toggle("molecule-comment-mode", commenting);
       if (session) highlight();
     },
     fit: () => {

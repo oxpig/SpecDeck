@@ -59,7 +59,7 @@ Optional `x.range` / `y.range`: finite increasing `[low, high]` pairs in display
 
 Optional `x`/`y` settings: `direction: "ascending" | "descending"`, `scale: "linear" | "log"`. Ascending x runs left to right; ascending y runs bottom to top. Descending x has high values at the left; descending y has high values at the bottom. Log axes require positive data; linear is the default. Optional `y.show_ticks` controls numerical y labels; by default these appear for grids and traces with known y units. Optional `include_zero: true | false` on either axis controls whether its full window includes zero. The default is true only for a linear trace y axis; log axes cannot include zero. Negative signals are preserved. +/- adjusts signal display without modifying numbers.
 
-Optional `navigation: "x" | "xy"` chooses axes for zoom, pan, focus and region selection. Traces default to x, grids to xy. Use xy for parametric traces such as cyclic voltammetry or Nyquist plots; acquisition order remains unchanged. Human point comments on traces snap to the nearest sample along the navigation axes (x only for ordinary traces, both axes for xy plots). On an x-only grid, region comments cover the visible y extent.
+Optional `navigation: "x" | "xy"` chooses axes for zoom, pan and focus. Traces default to x, grids to xy. Use xy for parametric traces such as cyclic voltammetry or Nyquist plots; acquisition order remains unchanged. Temporary chat regions use x ranges on traces and xy rectangles on grids.
 
 Contour views optionally accept `contour_levels: [values...]` in the dataset's z units. Supply any finite levels, including negative or zero levels; they are drawn as supplied without normalization or a required threshold estimator. The default uses geometric levels beginning at 12% of the largest absolute signal. The +/- control scales these display levels. Heatmaps currently use a signed square-root colour scale and the strongest absolute sample per screen pixel; these are display approximations, not transformed measurements.
 
@@ -105,11 +105,11 @@ The runtime resolves defaults once for MCP inspection and browser rendering (inc
 
 Before choosing display direction, verify coordinate-to-sample correspondence: grid `z[j * nx + i]` belongs to `(x[i], y[j])`. Array order is independent of display order. If import requires a transpose or reversal, transform the matrix and coordinate vectors together. Check axis assignment, FFT sign/centering, quadrature decoding and frequency referencing against source metadata or an independently known feature. Record processing uncertainty. Never shift, mirror or re-reference raw-derived data merely to force a diagonal or agree with an expected structure.
 
-When host inspection is available, inspect labelled endpoints and a known feature in both contour and heatmap modes when used, and verify clicked/commented coordinates at that feature. A visually plausible diagonal does not establish phase-sensitive processing or absolute referencing.
+When host inspection is available, inspect labelled endpoints and a known feature in both contour and heatmap modes when used, and verify selected coordinates at that feature. A visually plausible diagonal does not establish phase-sensitive processing or absolute referencing.
 
 Conventions: [nmrglue's 2D plotting example](https://nmrglue.readthedocs.io/en/latest/examples/plot_2d_spectrum.html) uses descending x and y limits; [Oxford NMR processing guidance](https://nmr.chem.ox.ac.uk/files/2dacquisitionandprocessingpdf) describes F2/F1 layout and phase-sensitive processing.
 
-## Evidence and human comments
+## Evidence and selection context
 
 Annotations require unique IDs, nonblank `title` and `text`, and an `anchor`. Optional `explanation` and `details` must be nonblank when supplied. All four fields are plain text; line breaks are preserved, not parsed as formatting.
 
@@ -135,7 +135,7 @@ A point uses `coordinates: {x: [value]}`; a region uses `{x: [low, high]}`. Add 
 
 Region annotations on continuous traces can optionally define an `integral`; see [integral overlays](integrals.md) for baseline, normalization, computed measurements and display behavior.
 
-Human comments are created/edited in the viewer and remain separate from agent observations. Molecular comments use `anchor: {kind: "molecule", molecule_id, atom_ids?}`; see [molecules](molecules.md). Retrieve saved comments with `read_comments`. Reports and comments persist in the application-data library, outside the plugin cache; reopening uses `report_id`. See [MCP operations](mcp.md) for updates and native selection context.
+Reports persist in the application-data library, outside the plugin cache; reopen with `report_id`. Viewer selections are temporary context and do not modify observations. See [MCP operations](mcp.md).
 
 The browser Print/PDF action prints the active view; automatic multi-page report export is not an MCP tool.
 

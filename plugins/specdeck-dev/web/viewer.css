@@ -33,64 +33,7 @@
 .small-button:hover {
   background: #f4f3f0;
 }
-.small-button.primary {
-  background: var(--accent);
-  color: white;
-  border-color: var(--accent);
-}
 /* Inspector typography and controls retained from the original SpecDeck. */
-.comment-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 7px;
-}
-
-.comment-actions-left,
-.comment-actions-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.comment-action-error {
-  color: #b91c1c;
-  font-size: 0.72rem;
-}
-
-.comment-action {
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: #fff;
-  color: var(--muted);
-  cursor: pointer;
-  font-size: 0.76rem;
-  padding: 5px 9px;
-}
-
-.comment-action.primary {
-  border-color: #99f6e4;
-  background: #f0fdfa;
-  color: var(--accent);
-  font-weight: 700;
-}
-
-.comment-action[disabled] {
-  cursor: default;
-  opacity: 0.55;
-}
-
-.comment-action:hover {
-  border-color: var(--border-strong);
-  color: var(--text);
-}
-
-.comment-action[disabled]:hover {
-  border-color: var(--border);
-  color: var(--muted);
-}
-
 .spectrum-inspector-empty {
   display: flex;
   align-items: center;
@@ -140,27 +83,6 @@
   min-height: 34px;
 }
 
-.spectrum-compact-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-bottom: 0;
-}
-
-.spectrum-detail-grid.spectrum-compact-grid > div {
-  padding: 6px 8px 6px 0;
-}
-
-.spectrum-detail-grid.spectrum-compact-grid dt {
-  font-size: 0.61rem;
-  font-weight: 650;
-  letter-spacing: 0.035em;
-}
-
-.spectrum-detail-grid.spectrum-compact-grid dd {
-  font-size: var(--detail-text-size);
-  font-weight: 600;
-  line-height: 1.25;
-}
-
 .spectrum-compact-heading {
   display: inline-flex;
   align-items: baseline;
@@ -171,186 +93,12 @@
   line-height: 1.15;
 }
 
-.spectrum-detail-badge {
-  flex: none;
-  border-radius: 999px;
-  background: #f5f5f4;
-  color: #57534e;
-  font-size: 0.65rem;
-  font-weight: 720;
-  line-height: 1;
-  padding: 4px 7px;
-}
-
-.human-comment-header {
-  flex-wrap: wrap;
-}
-
-.human-comment-title {
-  color: var(--human-comment);
-}
-
-.human-comment-chip {
-  background: #fff7ed;
-  color: var(--human-comment);
-}
-
-.human-comment-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-}
-
-.human-comment-actions .annotation-edit,
-.human-comment-actions .annotation-delete,
-.human-comment-actions .annotation-edit-save,
-.human-comment-actions .annotation-edit-cancel {
-  font-size: 0.68rem;
-  padding: 3px 8px;
-}
-
-.spectrum-detail-grid.human-comment-coordinate-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.spectrum-detail-grid.human-comment-coordinate-grid.single {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.human-comment-body,
-.human-comment-editor {
-  margin: 0;
-  border-top: 1px solid var(--border);
-  padding-top: 8px;
-}
-
-.human-comment-body {
-  color: #404040;
-  font-family: var(--ui-font-family);
-  font-size: var(--detail-text-size);
-  font-weight: 600;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.human-comment-editor .annotation-edit-box {
-  min-height: 72px;
-  font-family: var(--ui-font-family);
-  font-size: var(--detail-text-size);
-  font-weight: 600;
-  line-height: 1.25;
-}
-
-.spectrum-detail-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  flex: none;
-  margin: 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-}
-
-.spectrum-detail-grid > div {
-  min-width: 0;
-  padding: 6px 8px 6px 0;
-}
-
-.spectrum-detail-grid dt {
-  color: var(--muted);
-  font-size: 0.61rem;
-  font-weight: 650;
-  text-transform: uppercase;
-  letter-spacing: 0.035em;
-}
-
-.spectrum-detail-grid dd {
-  margin: 2px 0 0;
-  color: #404040;
-  font-size: var(--detail-text-size);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-}
-
-.annotation-delete,
-.annotation-edit {
-  flex: 0 0 auto;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: #fff;
-  color: var(--muted);
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.76rem;
-  padding: 5px 9px;
-}
-
-.annotation-delete:hover {
-  color: #991b1b;
-  border-color: #fecaca;
-}
-
-.annotation-edit:hover {
-  color: var(--text);
-  border-color: var(--border-strong);
-}
-
-.annotation-edit-box {
-  width: 100%;
-  resize: none;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: #ffffff;
-  color: var(--text);
-  padding: 7px 8px;
-  font: inherit;
-  font-size: 0.76rem;
-  line-height: 1.35;
-  outline: none;
-}
-
-.annotation-edit-box:focus {
-  border-color: var(--border-strong);
-  box-shadow: 0 0 0 2px rgba(23, 23, 23, 0.04);
-}
-
-.annotation-edit-save,
-.annotation-edit-cancel {
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: #ffffff;
-  color: var(--muted);
-  cursor: pointer;
-  font-size: 0.72rem;
-  padding: 3px 8px;
-}
-
-.annotation-edit-save {
-  border-color: #99f6e4;
-  background: #f0fdfa;
-  color: var(--accent);
-  font-weight: 700;
-}
-
-.annotation-edit-save[disabled] {
-  cursor: default;
-  opacity: 0.55;
-}
-
-
 .agent-observation-title {
   color: var(--annotation-color, var(--canonical-observation));
 }
 button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-@media (max-width: 600px) {
-  .human-comment-actions {
-    margin-left: 0;
-  }
 }
 #errorBanner {
   position: fixed;
@@ -366,20 +114,14 @@ button:focus-visible {
   white-space: pre-wrap;
   cursor: pointer;
 }
-#commentModeButton[aria-pressed="true"] {
-  color: var(--human-comment);
-  border-color: var(--human-comment);
+#regionModeButton[aria-pressed="true"] {
+  color: var(--region-selection);
+  border-color: var(--region-selection);
   background: #fff7ed;
 }
 .plot-visibility-button svg {
   width: 16px;
   height: 16px;
-}
-.comment-composer {
-  gap: 2px;
-}
-.comment-box {
-  font-family: var(--ui-font-family);
 }
 #annotationTooltip {
   max-width: min(270px, calc(100% - 16px));
@@ -403,9 +145,7 @@ button:focus-visible {
     height: 95vh;
   }
   .plot-nav-button,
-  .plot-reset-button,
-  .comment-composer,
-  .human-comment-actions {
+  .plot-reset-button {
     display: none !important;
   }
   .spectrum-item:not(.active) {
@@ -423,18 +163,6 @@ button:focus-visible {
   }
 }
 
-/* Pencil preview stays separate from the spectral canvas: moving the pointer
-   must not recompute a heatmap or redraw a large grid. */
-#commentGuide { position: absolute; inset: 0; pointer-events: none; z-index: 2; color: var(--human-comment); }
-#commentGuide svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; }
-#commentGuideLines { fill: none; stroke: currentColor; stroke-width: 1.2; stroke-dasharray: 5 4; }
-#commentGuidePoint { fill: currentColor; }
-#commentGuideLabel {
-  position: absolute; font: 11px var(--ui-font-family); line-height: 1.35;
-  white-space: pre-line; overflow-wrap: anywhere; text-shadow: 0 0 3px white, 0 0 3px white;
-}
-@media print { #commentGuide { display: none !important; } }
-
 .view-group-menu { max-width: calc(100% - 48px); max-height: calc(100% - 46px); overflow-y: auto; }
 
 /* One type scale for authored findings; weight and colour establish hierarchy. */
@@ -444,8 +172,7 @@ button:focus-visible {
 }
 .observation-card .observation-body,
 .observation-card .observation-coordinates,
-.observation-card .spectrum-compact-heading,
-.observation-card .human-comment-actions .annotation-edit {
+.observation-card .spectrum-compact-heading {
   font-size: inherit;
   line-height: inherit;
 }
@@ -487,7 +214,6 @@ button:focus-visible {
   min-height: 0; padding: 0; margin: 0 0 6px; border: 0;
 }
 .observation-card .spectrum-compact-heading { display: block; flex: 1; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
-.observation-card .human-comment-actions:empty { display: none; }
 .observation-back {
   flex: none; border: 0; border-radius: 4px; background: transparent;
   display: inline-flex; align-items: center; justify-content: center;

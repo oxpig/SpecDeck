@@ -43,7 +43,6 @@ test('refresh/reconnection cancels cleanup and replacement connections keep owne
   c.advance(100);
   const third = c.page('same');
   second.end(); c.advance(100);
-  assert.equal(c.life.hasClient('same'), true);
   assert.equal(c.stopped(), 0);
   third.end(); c.advance(50);
   assert.equal(c.stopped(), 1);
@@ -122,31 +121,20 @@ async function closed(s) {
   try { await Promise.race([s.closed, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Viewer failed to stop')), 3000); })]); }
   finally { clearTimeout(timer); }
 }
-test('HTTP streams keep multiple tabs alive; close last, release lock, recover saved report and draft', async t => {
+test('HTTP streams keep multiple tabs alive; close last, release lock, recover saved report', async t => {
   const f = await fixture(t), s = await f.start(), a = await attach(s), b = await attach(s);
-  const draft = { text: 'Unfinished interpretation', view_id: 'v', anchor: { dataset_id: 'trace', kind: 'point', coordinates: { x: [2] } }, editing: null };
-  await json(s, 'draft?client=' + a.client);
-  await json(s, 'draft?client=' + a.client, { sequence: 1, draft });
-  // An active page's draft must not be handed to another page.
-  assert.equal(await json(s, 'draft?client=' + b.client), null);
   a.close(); await delay(250);
   assert.equal(s.server.listening, true);
   b.close(); await closed(s);
   await assert.rejects(fs.access(path.join(f.stateDir, 'server.lock')), { code: 'ENOENT' });
   assert.equal(JSON.parse(await fs.readFile(path.join(f.stateDir, 'current.json'))).id, 'presence');
   const reopened = await f.start(), c = await attach(reopened);
-  assert.deepEqual(await json(reopened, 'draft?client=' + c.client), draft);
-  await json(reopened, 'draft?client=' + c.client, { sequence: 3, draft: null });
-  // A delayed pagehide beacon or request cannot resurrect a discarded draft.
-  await json(reopened, 'draft?client=' + c.client, { sequence: 2, draft });
-  assert.equal(await json(reopened, 'draft?client=' + c.client), null);
   c.close(); await closed(reopened);
 });
 test('authenticated operations drain before shutdown even with no viewer', async t => {
   const f = await fixture(t), s = await f.start({ unopenedMs: 100 });
-  const payload = JSON.stringify({ revision: s.info.revision, text: 'Accepted during shutdown',
-    anchor: { dataset_id: 'trace', kind: 'point', coordinates: { x: [2] } } });
-  const req = http.request(s.info.url + 'api/comments', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+  const payload = JSON.stringify({ base_revision: s.info.revision, edit: {title: 'Accepted during shutdown'} });
+  const req = http.request(s.info.url + 'api/edit', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
   const result = new Promise((resolve, reject) => {
     req.on('response', res => { let body = ''; res.on('data', b => { body += b; }); res.on('end', () => resolve({ code: res.statusCode, body: JSON.parse(body) })); });
     req.on('error', reject);
@@ -156,10 +144,10 @@ test('authenticated operations drain before shutdown even with no viewer', async
   assert.equal(s.server.listening, true);
   s.shutdown();
   req.end(payload.slice(10));
-  assert.equal((await result).code, 201);
+  assert.equal((await result).code, 200);
   await closed(s);
-  const comments = JSON.parse(await fs.readFile(path.join(f.stateDir, 'comments.json')));
-  assert.equal(comments[0].text, 'Accepted during shutdown');
+  const report = JSON.parse(await fs.readFile(path.join(f.stateDir, 'current.json')));
+  assert.equal(report.title, 'Accepted during shutdown');
 });
 test('unopened server closes automatically and an explicit stop also ends attached streams', async t => {
   const f = await fixture(t), s = await f.start({ unopenedMs: 100 });
@@ -168,10 +156,10 @@ test('unopened server closes automatically and an explicit stop also ends attach
   assert.deepEqual(await json(next, 'stop', {}), { ok: true });
   await closed(next); client.close();
 });
-test('presence and draft endpoints retain host/token/origin boundaries', async t => {
+test('presence endpoints retain host/token/origin boundaries', async t => {
   const f = await fixture(t), s = await f.start();
   const response = await fetch(s.info.url + 'api/presence?client=' + randomUUID(), { headers: { Origin: 'https://example.org' } });
   assert.equal(response.status, 400);
-  assert.equal((await fetch(s.info.url + 'api/draft?client=' + randomUUID())).status, 400);
+  assert.equal((await fetch(s.info.url + 'api/draft?client=' + randomUUID())).status, 404);
   assert.equal((await fetch(new URL('/wrong/api/presence', s.info.url))).status, 404);
 });

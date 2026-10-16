@@ -11,7 +11,7 @@ const point = {id:'peak',title:"Test observation",text:'Visible signal',anchor:{
 const integral = {id:'area',title:"Test observation",text:'Area',anchor:{dataset_id:'a',kind:'region',coordinates:{x:[1,3]}},integral:{mode:'computed',baseline:{kind:'none'}}};
 const doc = {format:'specdeck-viewer-v1',id:'first',title:'First sample',datasets:[dataset],views:[{id:'a',kind:'line',label:'¹H NMR',series:[{dataset_id:'a'}]}],annotations:[point,integral]};
 
-test('library totals count saved records, not views, integrals, edits or comments', async t => {
+test('library totals count saved records, not views, integrals or edits', async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(),'sd-catalogue-'));
   t.after(() => fs.rm(root,{recursive:true,force:true}));
   const lib = new ReportLibrary(root), other = new ReportLibrary(root);
@@ -23,7 +23,6 @@ test('library totals count saved records, not views, integrals, edits or comment
   const time = listing.reports[0].updated_at;
   await lib.open({report:doc});
   assert.equal((await lib.list()).reports[0].updated_at,time);
-  await lib.comment(ref.report_id,{action:'create',revision:ref.revision,anchor:point.anchor,text:'Human question'});
   assert.deepEqual((await lib.list()).statistics,listing.statistics);
   const receipt = await other.mutate(ref.report_id,{base_revision:ref.revision,edit:{annotations:[{...point,text:'Updated',classification:'non-analyte'},{...point,id:'new'}]}});
   assert.equal((await lib.list()).statistics.observations,2); // Refresh a cached row after another process edits it.
