@@ -452,12 +452,19 @@ function renderInspector() {
         ["region", "regions"].includes(selected.anchor.kind) ? "Region" : "Point")] : []),
     );
     if (!human || canReturnFromObservation()) {
-      const back = el("button", "observation-back", "‹");
+      const back = el("button", "observation-back");
+      const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      icon.setAttribute("viewBox", "0 0 16 16");
+      icon.setAttribute("aria-hidden", "true");
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", "M10 3.5 5.5 8 10 12.5");
+      icon.append(path);
+      back.append(icon);
       back.type = "button";
       back.title = canReturnFromObservation() ? "Return to evidence" : "Clear selection";
       back.setAttribute("aria-label", back.title);
       back.onclick = () => returnFromObservation().catch(fail);
-      actions.append(back);
+      header.prepend(back);
     }
     if (human) {
       actions.append(...commentActions(selected).children);
