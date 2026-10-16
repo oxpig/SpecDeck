@@ -301,7 +301,7 @@ export function molecularSiteChoices(session, target) {
 }
 
 // Collapse identical navigation results, not chemical identities or assignments.
-export function spectrumSiteChoices(session, target, annotations) {
+export function evidenceSiteChoices(session, target, annotations) {
   const groups = new Map();
   for (const choice of molecularSiteChoices(session, target)) {
     const ids = annotations.filter(annotation => matchesTargets(annotation,
@@ -325,13 +325,9 @@ export function renderMoleculeInformation(parent, session, targets, selection = 
     const header = element("div", "molecule-information-header");
     const site = selection && target.atom_ids?.length && !target.group_id
       ? molecularEvidenceTargets(session, [target])[0].atom_ids : null;
-    const siteChoices = site ? spectrumView && selection.annotations
-      ? spectrumSiteChoices(session, target, selection.annotations)
-      : molecularSiteChoices(session, target).filter(choice =>
-      !selection.annotations || selection.annotations.some(annotation =>
-        matchesTargets(annotation, [{molecule_id: target.molecule_id, atom_ids: choice.atomIds}]))
-    ) : [];
-    const showChoices = site && (spectrumView ? siteChoices.length > 1 : !selection.annotations || siteChoices.length > 1);
+    const siteChoices = site
+      ? evidenceSiteChoices(session, target, selection.annotations ?? session.annotations ?? []) : [];
+    const showChoices = siteChoices.length > 1;
     const name = molecule.label + (site ? (showChoices || !siteChoices.length ? "" : " · " + siteChoices[0].label) : target.atom_ids ? " · " + target.atom_ids.map(id => atomDisplayLabel(molecule.atoms.find(atom => atom.id === id))).join(", ") : target.group_id ? " · " + (molecule.groups?.[target.group_id]?.label || target.group_id) : "");
     const heading = element("h3", "spectrum-compact-heading", name);
     if (site) heading.title = name;
@@ -666,7 +662,7 @@ export function createMoleculeViewer({
     const spectrumView = !isMolecularView(view);
     const annotations = annotationsForView(session, view);
     renderMoleculeInformation(details, session, targets, linkedSelection ? null : {
-      annotations: spectrumView ? annotations : null,
+      annotations,
       atomIds: evidenceAtoms,
       moleculeId: evidenceMoleculeId,
       onSelect(ids, key, moleculeId) {

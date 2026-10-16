@@ -445,13 +445,11 @@ button.scheme-item-content { cursor:pointer; }
 
 .molecule-information { color: #44403c; font-size: 12px; line-height: 1.4; margin: 0 0 4px; }
 .molecule-information > p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 0; }
-.molecule-information-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
-.molecule-information-header h3 { margin: 0; }
+.molecule-information-header { display: block; }
+.molecule-information-header h3 { display: inline; margin: 0 6px 0 0; overflow-wrap: anywhere; }
 
-.molecule-information-header:has(.molecule-site-chips) { flex-wrap: nowrap; }
-.molecule-information-header:has(.molecule-site-chips) h3 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.molecule-site-chips { display: inline-flex; flex: none; gap: 3px; }
-.molecule-site-chip { border: 1px solid var(--border); border-radius: 5px; background: white; color: #44403c; font: inherit; font-weight: 600; line-height: 1.2; padding: 2px 5px; cursor: pointer; }
+.molecule-site-chips { display: inline; }
+.molecule-site-chip { margin-right: 3px; border: 1px solid var(--border); border-radius: 5px; background: white; color: #44403c; font: inherit; font-weight: 600; line-height: 1.2; padding: 2px 5px; cursor: pointer; }
 .molecule-site-chip:hover, .molecule-site-chip[aria-pressed="true"] { background: #eae9e6; }
 .molecule-site-chip:focus-visible { outline: 2px solid #0f766e; outline-offset: -2px; }
 
