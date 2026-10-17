@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises';
 
-// Full-colour branding for server activity and chat-context thumbnails.
+// Tightly framed activity icon; the plugin listing retains its padded logo.
 export const specdeckIcon = {
-  src: 'data:image/png;base64,' + (await fs.readFile(new URL('../assets/specdeck-icon.png', import.meta.url))).toString('base64'),
+  src: 'data:image/png;base64,' + (await fs.readFile(new URL('../assets/specdeck-activity-icon.png', import.meta.url))).toString('base64'),
   mimeType: 'image/png',
   sizes: ['128x128'],
 };

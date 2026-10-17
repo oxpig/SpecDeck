@@ -111,7 +111,7 @@ test(
     assert.match(icon.src, /^data:image\/png;base64,/);
     assert.deepEqual(
       Buffer.from(icon.src.split(",")[1], "base64"),
-      await fs.readFile(path.join(copy, "assets/specdeck-icon.png")),
+      await fs.readFile(path.join(copy, "assets/specdeck-activity-icon.png")),
     );
     const tools = (await c.listTools()).tools;
     assert.ok(tools.some((v) => v.name === "add_datasets"));
