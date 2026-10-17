@@ -37,7 +37,7 @@ test('one translucent fill covers the union; its opaque outline masks internal e
  } finally {globalThis.document=oldDocument;}
 });
 
-test('continuous highlight requires whole selection and yields to atom evidence previews', async () => {
+test('continuous highlight follows target scope for direct selection, evidence and hover', async () => {
  const source=await fs.readFile(new URL('../plugins/specdeck-dev/web/molecules.mjs',import.meta.url),'utf8');
  const card=id=>{const classes=new Set();return {dataset:{moleculeId:id},classes,classList:{toggle(name,on){on?classes.add(name):classes.delete(name);}}};};
  const m=card('m'),n=card('n');
@@ -50,7 +50,14 @@ test('continuous highlight requires whole selection and yields to atom evidence 
  selection=[{molecule_id:'m',atom_ids:['a','b']}];update();assert.equal(selected(m),false);
  selection=[{molecule_id:'m'}];h.evidencePreview.targets=[{molecule_id:'m',atom_ids:['a']}];update();assert.equal(selected(m),false);
  h.evidencePreview.targets=null;update();assert.equal(selected(m),true);
- h.linkedSelection=true;update();assert.equal(selected(m),false);
+ h.linkedSelection=true;update();assert.equal(selected(m),true);
+ selection=[{molecule_id:'m',atom_ids:['a','b']}];update();assert.equal(selected(m),false);
+ selection=[{molecule_id:'m',group_id:'fragment',atom_ids:['a','b']}];update();assert.equal(selected(m),false);
+ h.evidencePreview.targets=[{molecule_id:'m'}];update();assert.equal(selected(m),true);
+ h.evidencePreview.targets=[{molecule_id:'n',mode:'exact',entity_id:'ion'}];update();
+ assert.equal(selected(m),false);assert.equal(selected(n),true);
+ h.evidencePreview.targets=[];update();assert.equal(selected(m),false);assert.equal(selected(n),false);
+ h.evidencePreview.targets=null;selection=[{molecule_id:'m'}];update();assert.equal(selected(m),true);
  h.linkedSelection=false;h.visible=false;update();assert.equal(selected(m),false);
  h.visible=true;selection=[{molecule_id:'n'}];update();assert.equal(selected(m),false);assert.equal(selected(n),true);
  selection=[];update();assert.equal(selected(n),false);

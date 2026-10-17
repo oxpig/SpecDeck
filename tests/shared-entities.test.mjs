@@ -33,6 +33,26 @@ test('whole molecule links coexist with NMR atom assignments, direct targets and
  d.entities[0].assignment.mode='collective'; await assert.rejects(loadDocument(d),/Whole-molecule/);
  d.entities[0].assignment.mode='exact'; d.annotations[0].entities[0].axis='nope'; await assert.rejects(loadDocument(d),/axis/);
 });
+test('visibility warnings find linked molecules across views and respect disabled selectors',async()=>{
+ const d=doc();
+ d.molecules={base:{smiles:'O'}};
+ d.views=d.views.map(v=>({...v,molecule_ids:['base']}));
+ d.views.push({id:'structures',kind:'molecules',label:'Structures',molecule_ids:['base']});
+ const before=await loadDocument(d);
+ d.molecules.linked={smiles:'CO'};
+ d.molecules.hidden={smiles:'C'};
+ d.entities[0].assignment={mode:'exact',targets:[{molecule_id:'linked'}]};
+ // The link is only displayed in the second spectrum.
+ d.annotations=[d.annotations[1]];
+ let after=await loadDocument(d);
+ let receipt=mutationReceipt(before,after,{molecules:d.molecules});
+ assert.equal(receipt.warnings.length,1);
+ assert.match(receipt.warnings[0],/display: hidden\./);
+ d.views[1].molecule_ids=[];
+ after=await loadDocument(d);
+ receipt=mutationReceipt(before,after,{molecules:d.molecules});
+ assert.match(receipt.warnings[0],/display: linked, hidden\./);
+});
 test('explicit conversion preserves data, assignments, axis links and alternatives without mixed contracts',async()=>{
  const old=doc(); delete old.entities;
  old.resonances=[{id:'r',nucleus:'19F',label:'F',assignment:{mode:'exact',targets:[{molecule_id:'m',atom_ids:['a1']}]}}];

@@ -255,6 +255,7 @@ export function mutationReceipt(before, after, edit) {
   // Warn only about newly added records with no route to a molecular display.
   // Explicit schemes/collections retain their authored membership.
   const displayed = new Set();
+  let annotations;
   for (const view of after.views) {
     if (view.kind === "scheme") {
       for (const id of schemeMoleculeIDs(view)) displayed.add(id);
@@ -265,7 +266,9 @@ export function mutationReceipt(before, after, edit) {
       for (const id of configured) displayed.add(id);
       // Selecting linked evidence can bring its targets into an enabled selector.
       if (configured.length) {
-        for (const annotation of projectedAnnotations(after)) {
+        // Resolve shared assignments once per receipt, not once per view.
+        annotations ??= projectedAnnotations(after);
+        for (const annotation of annotations) {
           if (viewDisplaysAnchor(view, annotation.anchor))
             for (const target of annotation.targets ?? [])
               displayed.add(target.molecule_id);

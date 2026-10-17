@@ -784,9 +784,10 @@ export function createMoleculeViewer({
   }
   function highlight() {
     const selection = selectedTargets(), previewTargets = evidencePreview.targets;
+    const displayedTargets = previewTargets ?? selection;
     for (const root of [compact, overview]) {
       for (const card of root.querySelectorAll(".molecule-card")) {
-        card.classList.toggle("whole-molecule-selected", visible && !linkedSelection && !previewTargets && selection.some(
+        card.classList.toggle("whole-molecule-selected", visible && displayedTargets.some(
           target => target.molecule_id === card.dataset.moleculeId && !target.atom_ids && !target.group_id,
         ));
       }
@@ -802,7 +803,7 @@ export function createMoleculeViewer({
                   ).includes(id),
                 )),
           );
-        atom.classList.toggle("selected", matches(previewTargets ?? selection));
+        atom.classList.toggle("selected", matches(displayedTargets));
         atom.setAttribute("aria-pressed", matches(selection));
       }
     }
