@@ -12,7 +12,7 @@ const source=await fs.readFile(new URL('../plugins/specdeck-dev/web/molecules.mj
 const app=await fs.readFile(new URL('../plugins/specdeck-dev/web/app.mjs',import.meta.url),'utf8');
 const pick=source.slice(source.indexOf('  function showMoleculeEvidence()'),source.indexOf('  return {\n    update(next'));
 const selectionFunctions=source.slice(source.indexOf('  function evidenceTargets()'),source.indexOf('  function renderEvidence(details)'));
-const navigation=source.slice(source.indexOf('    get navigationState()'),source.indexOf('    setInteraction(options)'));
+const navigation=source.slice(source.indexOf('    get navigationState()'),source.indexOf('    resetEvidencePreview()'));
 const handlers=source.slice(source.indexOf('      hit.onclick ='),source.indexOf('      layer.append(hit)'));
 const publisher=app.slice(app.indexOf('function shareContext('),app.indexOf('function contextRegions('));
 const callback=app.slice(app.indexOf('  onSelect: (targets, additive = false) => {')+12,app.indexOf('  onEvidence:')).trim().replace(/,$/,'');

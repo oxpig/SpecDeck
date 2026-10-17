@@ -277,7 +277,7 @@ test('diamond attachments include the authored finding and classification withou
 });
 
 test('compact context coordinates omit a redundant single axis label but retain both axes for 2D', () => {
-  const code=source.slice(source.indexOf('function anchorText('),source.indexOf('function syncInteraction('));
+  const code=source.slice(source.indexOf('function anchorText('),source.indexOf('function inspectorSnapshot('));
   const h={state:{loaded:[{}]},coordinateRows:anchor=>anchor.rows};
   runInNewContext(code,h);
   const one={kind:'region',rows:[{label:'1H range',value:'7.05 – 7.75 ppm'}]};
@@ -379,9 +379,10 @@ test('Escape cancels a region gesture and leaves completed selections intact',as
  assert.equal(h.chatSelection.values().length,1);assert.equal(h.state.alt,false);
 });
 
-for (const kind of ['line','contour','image']) {
- test(`opening ${kind} evidence shows the full view and preserves the return destination`, async()=>{
+for (const kind of ['line','contour','image']) for (const visible of [true,false]) {
+ test(`opening ${kind} evidence (overlays ${visible}) shows the full view and preserves the return destination`, async()=>{
   const h=await harness();
+  h.state.visible=visible;
   const origin={id:'components',kind:'molecules',label:'Components'};
   const destination={id:'evidence',kind,label:'Evidence',...(kind==='image'?{asset_id:'photo'}:{series:[{dataset_id:'trace'}]})};
   h.state.session.views=[origin,destination];h.state.view=origin;
@@ -391,6 +392,7 @@ for (const kind of ['line','contour','image']) {
   h.molecules.filter={scope:'molecule'};
   h.state.windows.set('evidence',{x:[39,41],y:[49,51]});
   await h.showEvidence(h.annotations[0]);
+  assert.equal(h.state.visible,visible);
   assert.equal(h.state.view,destination);assert.equal(h.state.selected,'a');
   assert.deepEqual(h.state.windows.get('evidence'),full);
   assert.equal(h.focused,undefined);assert.equal(h.canReturnFromObservation(),true);
@@ -400,15 +402,17 @@ for (const kind of ['line','contour','image']) {
   assert.deepEqual(h.molecules.filter,{scope:'molecule'});
  });
 }
-for (const kind of ['line','contour','image']) {
- test(`same-view ${kind} evidence preserves zoom and Return restores the atom selection`,async()=>{
+for (const kind of ['line','contour','image']) for (const visible of [true,false]) {
+ test(`same-view ${kind} evidence (overlays ${visible}) preserves zoom and Return restores the atom selection`,async()=>{
   const h=await harness();h.state.view=h.state.session.views[0];
+  h.state.visible=visible;
   Object.assign(h.state.view,{kind,...(kind==='image'?{asset_id:'photo'}:{series:[{dataset_id:'trace'}]})});
   if(kind==='image') {h.state.image={};h.state.session.assets=[{id:'photo',width:800,height:400}];h.annotations[0].anchor={asset_id:'photo',kind:'point',coordinates:{x:[0.4],y:[0.5]}};}
   const previous=kind==='image'?{x:[0.2,0.6],y:[0.3,0.7]}:{x:[10,30],y:[5,50]};
   h.state.windows.set('one',previous);
   h.molecules.targets=[{molecule_id:'m',atom_ids:['a']}];
   await h.showEvidence(h.annotations[0]);
+  assert.equal(h.state.visible,visible);
   assert.equal(h.state.windows.get('one'),previous);
   assert.equal(h.state.selected,'a');assert.equal(h.focused,undefined);
   await h.returnFromObservation();
@@ -418,7 +422,7 @@ for (const kind of ['line','contour','image']) {
  });
 }
 
-for (const kind of ['line','contour','image']) {
+for (const kind of ['line','contour','image']) for (const visible of [true,false]) {
  test(`off-screen ${kind} evidence stays revealed when returning to the evidence list`,async()=>{
   const h=await harness();h.state.view=h.state.session.views[0];
   Object.assign(h.state.view,{kind,...(kind==='image'?{asset_id:'photo'}:{series:[{dataset_id:'trace'}]})});
@@ -560,3 +564,21 @@ for (const supersede of [false, true]) {
   }
  });
 }
+
+// Exercise the inspector routing independently of canvas visibility.
+test('hidden plot overlays do not suppress selected details or molecular evidence',()=>{
+ const node=()=>({children:[],style:{setProperty(){}},append(...children){this.children.push(...children);},replaceChildren(){this.children=[];}});
+ const content=node(),selected={id:'a',title:'Peak',text:'Measurement',targets:[{molecule_id:'m'}],anchor:{dataset_id:'trace'}};
+ let evidence=0,summary=0;
+ const h={document:{},state:{visible:false,selected:null,session:{},view:{kind:'line',label:'Spectrum'}},
+ molecules:{targets:[{molecule_id:'m'}],resetEvidencePreview(){},update(){},selectTargets(){},renderEvidence(){evidence++;}},
+ inspector:{content,setScrollable(){}},records:()=>[selected],isMolecularView:v=>['molecules','scheme'].includes(v.kind),ready:()=>true,
+ el:node,annotationAppearance:()=>({color:'teal'}),bindObservationReturn(){},canReturnFromObservation:()=>false,
+ observationText:node,anchorText:()=>'',showAnnotations(){},evidenceSummary:()=>{summary++;return node();}};
+ const render=runInNewContext(source.slice(source.indexOf('function renderInspector()'),source.indexOf('function viewAnchor('))+';renderInspector',h);
+ render();assert.equal(evidence,1);assert.equal(summary,0);
+ h.state.selected='a';render();assert.equal(content.children.length,1);assert.equal(summary,0);
+ h.state.selected=null;h.molecules.targets=[];render();assert.equal(summary,1);
+ for (const kind of ['molecules','scheme']) {h.state.view.kind=kind;render();}
+ assert.equal(evidence,3);assert.equal(summary,1);
+});

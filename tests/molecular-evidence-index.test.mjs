@@ -480,14 +480,14 @@ test('empty molecular summary lists unique linked sources without observation co
   ]) {
    const parent=document.createElement('div');renderMolecularEvidenceSummary(parent,session,view);
    const children=parent.children[0].children;
-   assert.equal(children[2].textContent,'1H · 13C · IR image');
+   assert.equal(children[2].children[0].textContent,'1H · 13C · IR image');
    assert.equal(children.length,3);
    assert.deepEqual(session,before);
   }
  } finally {delete globalThis.document;}
 });
 
-test('molecular summary truncates source lists and handles absent evidence and hidden annotations',()=>{
+test('molecular summary truncates source lists and handles absent evidence',()=>{
  globalThis.document=document;
  try {
   const session=fixture();
@@ -496,14 +496,13 @@ test('molecular summary truncates source lists and handles absent evidence and h
    session.annotations.push(observation('extra'+i,'extra'+i,[target('H1')]));
   }
   const view={id:'molecules',kind:'molecules',molecule_ids:['m']};
-  const parent=document.createElement('div');renderMolecularEvidenceSummary(parent,session,view,false);
+  const parent=document.createElement('div');renderMolecularEvidenceSummary(parent,session,view);
   const children=parent.children[0].children;
-  assert.equal(children[1].textContent,'Annotations are hidden.');
-  assert.equal(children[2].textContent,'1H · 13C · Source 0 · Source 1 · +3');
+  assert.equal(children[2].children[0].textContent,'1H · 13C · Source 0 · Source 1 · +3');
   assert.equal(children.length,3);
   const empty=document.createElement('div');renderMolecularEvidenceSummary(empty,session,{...view,molecule_ids:['absent']});
-  assert.equal(empty.children[0].children[1].textContent,'No linked observations yet.');
-  assert.equal(empty.children[0].children.length,2);
+  assert.equal(empty.children[0].children[1].children[0].textContent,'No linked observations yet.');
+  assert.equal(empty.children[0].children[2].children.length,0);
  } finally {delete globalThis.document;}
 });
 

@@ -1,3 +1,4 @@
+import { evidenceSummary } from './observation-display.mjs';
 import {createMoleculeHighlight} from "./molecule-highlight.mjs";
 import {createSchemeScene} from './scheme-view.mjs';
 import {schemeMoleculeIDs} from './scheme-model.mjs';
@@ -151,7 +152,7 @@ export function molecularEvidenceGroups(session, targets, currentViewId, wholeOn
 }
 
 // Summarise linked source identities, not duplicate tabs or molecule occurrences.
-export function renderMolecularEvidenceSummary(parent, session, view, visible = true) {
+export function renderMolecularEvidenceSummary(parent, session, view) {
   const ids = view.kind === "scheme" ? schemeMoleculeIDs(view) : view.molecule_ids || [];
   const groups = molecularEvidenceGroups(
     {...session, annotations: (session.annotations || []).filter(a => !a.integral)},
@@ -165,18 +166,13 @@ export function renderMolecularEvidenceSummary(parent, session, view, visible = 
     shown.push(short);
   }
   if (shown.length < labels.length) shown.push("+" + (labels.length - shown.length));
-  const empty = element("section", "spectrum-inspector-empty");
-  empty.append(
-    element("div", "spectrum-inspector-empty-title", "Molecular evidence"),
-    element("div", "spectrum-inspector-empty-note", !visible ? "Annotations are hidden."
-      : groups.length ? "Select an atom or molecule to explore its evidence." : "No linked observations yet."),
-  );
-  if (labels.length) {
-    const sources = element("div", "spectrum-inspector-empty-count", shown.join(" · "));
-    sources.title = labels.join(" · ");
-    empty.append(sources);
-  }
-  parent.append(empty);
+  parent.append(evidenceSummary(document, {
+    title: "Molecular evidence",
+    prompt: groups.length ? "Select an atom or molecule to explore its evidence." : "No linked observations yet.",
+    summary: shown.join(" · "),
+    summaryTitle: labels.join(" · "),
+    visible: true,
+  }));
 }
 
 // Scope is a presentation filter: preserve original observations and selection targets.
@@ -648,7 +644,6 @@ export function createMoleculeViewer({
     allEvidenceMolecule = null,
     rendered = "",
     stage,
-    visible = true,
     linkedSelection = false;
   const evidencePreview = createEvidencePreview(() => highlight());
   // Boundary events precede pointermove, so a real entry still has the prior
@@ -787,12 +782,12 @@ export function createMoleculeViewer({
     const displayedTargets = previewTargets ?? selection;
     for (const root of [compact, overview]) {
       for (const card of root.querySelectorAll(".molecule-card")) {
-        card.classList.toggle("whole-molecule-selected", visible && displayedTargets.some(
+        card.classList.toggle("whole-molecule-selected", displayedTargets.some(
           target => target.molecule_id === card.dataset.moleculeId && !target.atom_ids && !target.group_id,
         ));
       }
       for (const atom of root.querySelectorAll(".atom-target")) {
-        const matches = candidates => visible && candidates.some(
+        const matches = candidates => candidates.some(
             (t) =>
               t.molecule_id === atom.dataset.moleculeId &&
               (!t.atom_ids ||
@@ -819,8 +814,8 @@ export function createMoleculeViewer({
   }
   function renderEvidence(details) {
     evidencePreview.reset();
-    if (!visible || !targets.length) {
-      renderMolecularEvidenceSummary(details, session, view, visible);
+    if (!targets.length) {
+      renderMolecularEvidenceSummary(details, session, view);
       return;
     }
     const spectrumView = !isMolecularView(view);
@@ -1002,9 +997,8 @@ export function createMoleculeViewer({
       ({targets, current, evidenceAtoms, evidenceMoleculeId, linkedSelection, wholeEvidence, allEvidenceMolecule} = structuredClone(snapshot));
       if (session && view) render();
     },
-    setInteraction(options) {
+    resetEvidencePreview() {
       evidencePreview.reset();
-      visible = options.visible;
       if (session) highlight();
     },
     fit: () => {

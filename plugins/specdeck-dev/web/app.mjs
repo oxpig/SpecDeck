@@ -1,4 +1,4 @@
-import { observationText, bindObservationReturn } from './observation-display.mjs';
+import { observationText, bindObservationReturn, evidenceSummary } from './observation-display.mjs';
 import { fitImageWindow, drawImageView, imageRegion, imageContext } from './image-view.mjs';
 import { initialWindow, revealWindow } from './view-ranges.mjs';
 import { validateDestination } from './view-links.mjs';
@@ -62,7 +62,7 @@ const state = {
   loaded: [],
   image: null,
   generation: 0,
-  visible: true,
+  visible: true, // Plot overlays only; molecular selection and evidence remain available.
   regionMode: false,
   alt: false,
   selected: null,
@@ -106,12 +106,6 @@ async function showEvidence(annotation) {
   }
   // Selection or publication can supersede an evidence click while data loads.
   if (state.view !== view || !records().some(a => a.id === annotation.id) || !ready()) return;
-  state.visible = true;
-  $("annotationVisibilityButton").setAttribute(
-    "aria-label",
-    "Hide annotations",
-  );
-  $("annotationVisibilityButton").setAttribute("aria-pressed", "true");
   renderInspector();
   // Open a new view in context; preserve the current view when inspecting its evidence.
   if (changingView) state.windows.set(state.view.id, fullWindow());
@@ -343,9 +337,6 @@ function anchorText(anchor, {compact = false} = {}) {
     .map((row) => compact && rows.length === 1 ? row.value : row.label + ": " + row.value)
     .join(" · ");
 }
-function syncInteraction() {
-  molecules.setInteraction({ visible: state.visible });
-}
 // Inspector history is local navigation, never part of the report or MCP contract.
 function inspectorSnapshot() {
   return {session: state.session, viewId: state.view.id, selected: state.selected,
@@ -402,7 +393,7 @@ function clearSelection({ preserveMolecularSelection = false } = {}) {
   $("annotationTooltip").hidden = true;
 }
 function renderInspector() {
-  syncInteraction();
+  molecules.resetEvidencePreview();
   molecules.update(state.session, state.view);
   const rows = records(), selected = rows.find((r) => r.id === state.selected);
   if (selected) molecules.selectTargets(selected.targets || []);
@@ -414,7 +405,7 @@ function renderInspector() {
     return;
   }
   if (!ready()) return;
-  if (selected && state.visible) {
+  if (selected) {
     const detail = el(
         "section",
         "spectrum-detail-view spectrum-compact-inspector observation-card",
@@ -428,36 +419,16 @@ function renderInspector() {
     if (!selected.anchor.asset_id)
       detail.append(el("p", "observation-coordinates", anchorText(selected.anchor)));
     target.append(detail);
-  } else if (molecules.targets.length && state.visible) {
+  } else if (molecules.targets.length) {
     molecules.renderEvidence(target);
   } else {
-    const empty = el("section", "spectrum-inspector-empty");
-    const count = `${rows.length} observation${rows.length === 1 ? "" : "s"}`;
-    const note = el("div", "spectrum-inspector-empty-note spectrum-inspector-empty-status");
-    const prompt = el("span", "", rows.length
-      ? "Select an annotation to inspect its details."
-      : "Option/Alt-drag to select a region for chat.");
-    note.append(prompt);
-    if (!state.visible) {
-      // Preserve the prompt's wrapped height when replacing it with the status.
-      prompt.style.visibility = "hidden";
-      prompt.setAttribute("aria-hidden", "true");
-      note.append(el("span", "", "Annotations are currently hidden from view."));
-    }
-    const footer = el("div", "spectrum-inspector-empty-footer");
-    empty.append(el("div", "spectrum-inspector-empty-title", state.view.label + " annotations"), note, footer);
-    if (state.visible) {
-      footer.append(el("div", "spectrum-inspector-empty-count", count));
-    } else {
-      const show = el("button", "evidence-action", "Show annotations");
-      show.type = "button";
-      show.onclick = () => {
-        setAnnotationVisibility(true);
-        $("annotationVisibilityButton").focus({preventScroll: true});
-      };
-      footer.append(show);
-    }
-    target.append(empty);
+    target.append(evidenceSummary(document, {
+      title: state.view.label + " annotations",
+      prompt: rows.length ? "Select an annotation to inspect its details." : "Option/Alt-drag to select a region for chat.",
+      summary: `${rows.length} observation${rows.length === 1 ? "" : "s"}`,
+      visible: state.visible,
+      onShow: showAnnotations,
+    }));
   }
 }
 function viewAnchor(anchor) {
@@ -912,6 +883,10 @@ function setRegionMode(on) {
 }
 $("regionModeButton").onclick = () => setRegionMode(!state.regionMode);
 $("resetViewButton").onclick = reset;
+function showAnnotations() {
+  setAnnotationVisibility(true);
+  $("annotationVisibilityButton").focus({preventScroll: true});
+}
 function setAnnotationVisibility(visible) {
   state.visible = visible;
   $("annotationVisibilityButton").setAttribute("aria-pressed", state.visible);

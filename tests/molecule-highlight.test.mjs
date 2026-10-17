@@ -43,7 +43,7 @@ test('continuous highlight follows target scope for direct selection, evidence a
  const m=card('m'),n=card('n');
  const root={querySelectorAll:s=>s==='.molecule-card'?[m,n]:[]};
  let selection=[{molecule_id:'m'}];
- const h={compact:root,overview:{querySelectorAll:()=>[]},visible:true,linkedSelection:false,evidencePreview:{targets:null},selectedTargets:()=>selection};
+ const h={compact:root,overview:{querySelectorAll:()=>[]},linkedSelection:false,evidencePreview:{targets:null},selectedTargets:()=>selection};
  const update=runInNewContext(source.slice(source.indexOf('  function highlight()'),source.indexOf('  // Evidence filtering'))+';highlight',h);
  const selected=c=>c.classes.has('whole-molecule-selected');
  update();assert.equal(selected(m),true);assert.equal(selected(n),false);
@@ -58,7 +58,6 @@ test('continuous highlight follows target scope for direct selection, evidence a
  assert.equal(selected(m),false);assert.equal(selected(n),true);
  h.evidencePreview.targets=[];update();assert.equal(selected(m),false);assert.equal(selected(n),false);
  h.evidencePreview.targets=null;selection=[{molecule_id:'m'}];update();assert.equal(selected(m),true);
- h.linkedSelection=false;h.visible=false;update();assert.equal(selected(m),false);
- h.visible=true;selection=[{molecule_id:'n'}];update();assert.equal(selected(m),false);assert.equal(selected(n),true);
+ selection=[{molecule_id:'n'}];update();assert.equal(selected(m),false);assert.equal(selected(n),true);
  selection=[];update();assert.equal(selected(n),false);
 });
