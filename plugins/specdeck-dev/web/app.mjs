@@ -1,4 +1,4 @@
-import { observationText } from './observation-display.mjs';
+import { observationText, bindObservationReturn } from './observation-display.mjs';
 import { fitImageWindow, drawImageView, imageRegion, imageContext } from './image-view.mjs';
 import { initialWindow } from './view-ranges.mjs';
 import { validateDestination } from './view-links.mjs';
@@ -410,21 +410,8 @@ function renderInspector() {
       header = el("header", "spectrum-compact-header");
     detail.style.setProperty("--annotation-color", annotationAppearance(selected.classification).color);
     header.append(el("span", "spectrum-compact-heading agent-observation-title", selected.title));
-    {
-      const back = el("button", "observation-back");
-      const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      icon.setAttribute("viewBox", "0 0 16 16");
-      icon.setAttribute("aria-hidden", "true");
-      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      path.setAttribute("d", "M10 3.5 5.5 8 10 12.5");
-      icon.append(path);
-      back.append(icon);
-      back.type = "button";
-      back.title = canReturnFromObservation() ? "Return to evidence" : "Clear selection";
-      back.setAttribute("aria-label", back.title);
-      back.onclick = () => returnFromObservation().catch(fail);
-      header.prepend(back);
-    }
+    bindObservationReturn(detail, canReturnFromObservation() ? "Return to evidence" : "Clear selection",
+      () => returnFromObservation().catch(fail));
     detail.append(header, observationText(document, selected, "observation-body"));
     if (!selected.anchor.asset_id)
       detail.append(el("p", "observation-coordinates", anchorText(selected.anchor)));

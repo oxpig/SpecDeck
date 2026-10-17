@@ -36,30 +36,28 @@
 /* Inspector typography and controls retained from the original SpecDeck. */
 .spectrum-inspector-empty {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 1;
+  align-items: flex-start;
+  justify-content: flex-start;
+  box-sizing: border-box;
   flex-direction: column;
   min-height: 0;
-  text-align: center;
+  text-align: left;
 }
 
 .spectrum-inspector-empty-title {
   color: #404040;
-  font-size: 0.8rem;
-  font-weight: 700;
+  font-weight: 600;
+  line-height: 1.3;
 }
 
 .spectrum-inspector-empty-note {
-  margin-top: 4px;
+  margin-top: 6px;
   color: var(--muted);
-  font-size: 0.72rem;
 }
 
 .spectrum-inspector-empty-count {
   color: #a3a3a3;
-  font-size: 0.65rem;
-  margin-top: 7px;
+  margin-top: 6px;
 }
 
 .spectrum-detail-view {
@@ -165,8 +163,9 @@ button:focus-visible {
 
 .view-group-menu { max-width: calc(100% - 48px); max-height: calc(100% - 46px); overflow-y: auto; }
 
-/* One type scale for authored findings; weight and colour establish hierarchy. */
-.observation-card {
+/* One type scale for evidence cards; weight and colour establish hierarchy. */
+.observation-card,
+.spectrum-inspector-empty {
   font-size: var(--evidence-text-size);
   line-height: 1.4;
 }
@@ -202,36 +201,24 @@ button:focus-visible {
 .observation-explanation { display: block; margin-top: 4px; font-weight: 400; }
 
 /* A finding stays on one continuous page; controls do not compete with its title. */
-/* Use the evidence-card surface for a selected finding, without button behavior. */
+/* The selected finding is also the return target; its text remains selectable. */
+.spectrum-inspector-empty,
 .spectrum-compact-inspector.observation-card {
   padding: 7px 8px;
   border: 1px solid var(--border);
   border-radius: 7px;
   background: white;
 }
+.spectrum-compact-inspector.observation-card {
+  cursor: pointer; user-select: text;
+}
 .observation-card .spectrum-compact-header {
   display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 0;
   min-height: 0; padding: 0; margin: 0 0 6px; border: 0;
 }
 .observation-card .spectrum-compact-heading { display: block; flex: 1; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
-.observation-back {
-  flex: none; border: 0; border-radius: 4px; background: transparent;
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 28px; height: 28px; padding: 0; cursor: pointer;
-  color: #57534e;
-}
-.observation-card .observation-back {
-  /* Inset the compact target and centre it on the title's first line. */
-  width: 22px; height: 22px;
-  margin-block: calc((var(--evidence-text-size) * 1.3 - 22px) / 2);
-  margin-left: -5px;
-}
-.observation-back svg {
-  width: 12px; height: 12px; fill: none; stroke: currentColor;
-  stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
-  pointer-events: none;
-}
-.observation-back:hover { background: #eae9e6; }
+.spectrum-compact-inspector.observation-card:hover { background: #f5f5f4; }
+.observation-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .observation-card .observation-body > strong { font-weight: 600; }
 .observation-card .observation-explanation { margin-top: 6px; }
 .observation-card .observation-coordinates { margin-top: 6px; }

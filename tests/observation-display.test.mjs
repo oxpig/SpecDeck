@@ -26,3 +26,19 @@ test('full details remain on the observation without being rendered',()=>{
  assert.deepEqual(observation,before);
  assert.ok(!JSON.stringify(body.children).includes('Full agent record'));
 });
+
+test('the annotation card returns on click or keyboard, while text selection and drags do not navigate', async()=>{
+ const {bindObservationReturn}=await import('../plugins/specdeck-dev/web/observation-display.mjs');
+ let returns=0,selection=null;
+ const text={},card={attributes:{},setAttribute(k,v){this.attributes[k]=v;},ownerDocument:{getSelection:()=>selection},contains:node=>node===text};
+ bindObservationReturn(card,'Return to evidence',()=>returns++);
+ assert.equal(card.attributes.role,'button');assert.equal(card.tabIndex,0);assert.equal(card.title,'Return to evidence');
+ card.onpointerdown({clientX:0,clientY:0});card.onclick();assert.equal(returns,1);
+ card.onpointerdown({clientX:0,clientY:0});card.onpointermove({clientX:8,clientY:0,buttons:1});card.onclick();assert.equal(returns,1);
+ selection={isCollapsed:false,anchorNode:text,focusNode:text};
+ card.onpointerdown({clientX:0,clientY:0});card.onclick();assert.equal(returns,1);
+ for(const key of ['Enter',' ']) card.onkeydown({target:card,key,preventDefault(){}});
+ assert.equal(returns,3);
+ card.onkeydown({target:card,key:'c',ctrlKey:true});assert.equal(returns,3);
+ card.onkeydown({target:card,key:'Enter',repeat:true,preventDefault(){}});assert.equal(returns,3);
+});
