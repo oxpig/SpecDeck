@@ -33,9 +33,9 @@
         ],
         "websiteURL": "https://github.com/oxpig/SpecDeck2",
         "defaultPrompt": [
-          "Elucidate my structure and assign my NMR spectra.",
-          "Interpret my HRMS spectrum and identify the ions.",
-          "Assess redox reversibility from my cyclic voltammograms."
+          "Show me an NMR assignment demo with ethanol.",
+          "Show me a mass spectrometry fragmentation demo with aspirin.",
+          "Explain bromothymol blue’s colour change using UV–Vis spectra."
         ],
         "brandColor": "#0F766E",
         "composerIcon": "./assets/specdeck-icon.png",
