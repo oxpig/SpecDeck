@@ -346,8 +346,15 @@ button.scheme-item-content { cursor:pointer; }
 .evidence-index-panel .inspector-page-content:has(> .spectrum-inspector-empty) {
   height: 100%; display: flex;
 }
-.molecular-evidence-tabs { display: flex; flex-wrap: wrap; gap: 2px 4px; padding: 2px 0 6px; }
-.molecule-evidence-source { flex: none; border: 1px solid var(--border); border-radius: 5px; background: white; color: #525252; font: inherit; font-size: 10.5px; font-weight: 600; line-height: 1.3; padding: 2px 6px; cursor: pointer; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.molecular-evidence-navigation, .molecular-evidence-tabs, .spectrum-view-active:not(.molecular-view-active) .molecule-site-chips { padding: 2px 0 6px; }
+.molecular-evidence-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
+.molecular-evidence-navigation:empty { display: none; }
+.molecular-evidence-navigation .molecule-site-chips { display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.molecular-evidence-navigation .molecule-site-chip { margin: 0; }
+.molecular-evidence-navigation .molecular-evidence-tabs { display: contents; }
+.molecular-evidence-tabs { display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.molecule-evidence-source, .molecule-site-chip, .molecular-scope-menu .group-menu-choice { font: inherit; font-size: 10.5px; font-weight: 600; line-height: 1.3; }
+.molecule-evidence-source { flex: none; border: 1px solid var(--border); border-radius: 5px; background: white; color: #525252; padding: 2px 6px; cursor: pointer; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .molecule-evidence-source:hover, .molecule-evidence-source[aria-selected="true"] { background: #eae9e6; }
 .molecule-evidence-source:focus-visible { outline: 2px solid #0f766e; outline-offset: -2px; }
 .molecular-evidence-source-group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 0; align-items: stretch; }
@@ -369,17 +376,24 @@ button.scheme-item-content { cursor:pointer; }
 
 .evidence-index-panel .molecule-selection { margin: 6px 0 8px; }
 
-.molecule-information { color: #44403c; font-size: 12px; line-height: 1.4; margin: 0 0 4px; }
+.molecule-information { color: #44403c; font-size: 12px; line-height: 1.4; margin: 0 0 2px; }
 .molecule-information > p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 0; }
 .molecule-information-header { display: block; }
 .molecule-information-header h3 { display: inline; margin: 0 6px 0 0; overflow-wrap: anywhere; }
 
 .molecule-site-chips { display: inline; }
-.molecule-site-chip { margin-right: 3px; border: 1px solid var(--border); border-radius: 5px; background: white; color: #44403c; font: inherit; font-weight: 600; line-height: 1.2; padding: 2px 5px; cursor: pointer; }
+.molecule-site-chip { margin-right: 3px; border: 1px solid var(--border); border-radius: 5px; background: white; color: #44403c; padding: 2px 6px; cursor: pointer; }
 .molecule-site-chip:hover, .molecule-site-chip[aria-pressed="true"] { background: #eae9e6; }
 .molecule-site-chip:focus-visible { outline: 2px solid #0f766e; outline-offset: -2px; }
 
 /* Spectrum site filters align with the cards and use the same vertical gap. */
-.spectrum-view-active .molecule-information { margin-bottom: 6px; }
+.spectrum-view-active:not(.molecular-view-active) .molecule-information { margin-bottom: 0; }
 .spectrum-view-active .molecule-information-header { align-items: flex-start; }
-.spectrum-view-active .molecule-site-chips { display: flex; flex-wrap: wrap; }
+.spectrum-view-active:not(.molecular-view-active) .molecule-site-chips { display: flex; flex-wrap: wrap; }
+
+.molecular-scope-trigger { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; gap: 5px; }
+/* Preserve the glyph's footprint while drawing an outlined chevron. */
+.molecular-scope-trigger .group-menu-chevron { font-size: inherit; position: relative; color: transparent; }
+.molecular-scope-trigger .group-menu-chevron::after { content: ""; position: absolute; left: 50%; top: 40%; width: 0.45em; height: 0.45em; border-right: 1.3px solid var(--muted); border-bottom: 1.3px solid var(--muted); transform: translate(-50%, -50%) rotate(45deg); }
+.molecular-scope-menu { width: max-content; min-width: 0; max-width: min(220px, calc(100vw - 14px)); }
+.molecular-scope-menu .group-menu-choice { min-height: 24px; padding: 4px 10px; color: #44403c; }

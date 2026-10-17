@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {renderMolecularEvidenceSummary,molecularEvidenceGroups,renderMolecularEvidenceIndex,renderMoleculeInformation,molecularEvidenceTargets,molecularSiteChoices,evidenceSiteChoices} from '../plugins/specdeck-dev/web/molecules.mjs';
+import {molecularEvidenceScopes,renderMolecularEvidenceSummary,molecularEvidenceGroups,renderMolecularEvidenceIndex,renderMoleculeInformation,molecularEvidenceTargets,molecularSiteChoices,evidenceSiteChoices} from '../plugins/specdeck-dev/web/molecules.mjs';
 const target=(atom,entity_id)=>({molecule_id:'m',atom_ids:[atom],...(entity_id?{entity_id}:{})});
 const observation=(id,dataset_id,targets,evidence=[])=>({id,title:'Finding '+id,text:'Full evidence',details:'Detailed methods',anchor:{dataset_id,kind:'point',coordinates:{x:[2]}},targets,evidence});
 function fixture(){return {
@@ -13,7 +13,7 @@ function fixture(){return {
  observation('other','h',[target('H9')]),
  ],
 };}
-const document={createElement(tag){return {tag,children:[],style:{},attributes:{},append(...children){this.children.push(...children);},setAttribute(k,v){this.attributes[k]=v;},focus(){this.focused=true;}};}};
+const document={createElement(tag){return {tag,children:[],style:{},attributes:{},append(...children){this.children.push(...children);},setAttribute(k,v){this.attributes[k]=v;},getAttribute(k){return this.attributes[k];},replaceChildren(...children){this.children=children;},addEventListener(){},focus(){this.focused=true;}};}};
 
 test('image evidence shares molecule cards and navigation without borrowing spectral axes', () => {
  globalThis.document=document;
@@ -194,7 +194,7 @@ test('hydrogens group only with identical observation and entity paths, without 
  assert.deepEqual(molecularSiteChoices(session,target('a2')),[{atomIds:['a2'],label:'H1a'}]);
 });
 
-test('grouped chips have no All button and active chips toggle back to combined evidence',()=>{
+test('grouped chips select explicit sites and clicking an active chip preserves the selection',()=>{
  globalThis.document=document;
  const session=chipFixture(),clicked=[],site=[target('a1')];
  session.annotations.push(observation('carbon','c',[target('a1')]));
@@ -206,16 +206,17 @@ test('grouped chips have no All button and active chips toggle back to combined 
   return header.children[1].children;
  };
  let chips=render(null);
- assert.deepEqual(chips.map(c=>c.textContent),['C1','H1']);
- assert.deepEqual(chips.map(c=>c.attributes['aria-pressed']),['false','false']);
- chips[1].onclick();
+ assert.deepEqual(chips.map(c=>c.textContent),['Selection','C1','H1']);
+ assert.deepEqual(chips.map(c=>c.attributes['aria-pressed']),['true','false','false']);
+ chips[2].onclick();
  assert.deepEqual(clicked.pop(),[['a2','a3','a4'],'a2,a3,a4']);
  chips=render(['a2','a3','a4']);
- assert.deepEqual(chips.map(c=>c.attributes['aria-pressed']),['false','true']);
- assert.match(chips[1].title,/Atom IDs: a2, a3, a4 · shared evidence/);
- chips[1].onclick();assert.deepEqual(clicked.pop(),[null,'a2,a3,a4']);
- chips[0].onclick();assert.deepEqual(clicked.pop(),[['a1'],'a1']);
- chips=render(['a1']);chips[0].onclick();assert.deepEqual(clicked.pop(),[null,'a1']);
+ assert.deepEqual(chips.map(c=>c.attributes['aria-pressed']),['false','false','true']);
+ assert.match(chips[2].title,/Atom IDs: a2, a3, a4 · shared evidence/);
+ chips[2].onclick();assert.equal(clicked.length,0);
+ chips[1].onclick();assert.deepEqual(clicked.pop(),[['a1'],'a1']);
+ chips=render(['a1']);chips[1].onclick();assert.equal(clicked.length,0);
+ chips[0].onclick();assert.deepEqual(clicked.pop(),[null,null]);
  assert.deepEqual(molecularEvidenceTargets(session,site,null)[0].atom_ids,['a1','a2','a3','a4']);
  delete globalThis.document;
 });
@@ -270,12 +271,13 @@ test('multi-atom selections retain clickable site tabs and restore combined evid
    return header.children[1].children;
   };
   let chips=render(null);
-  assert.deepEqual(chips.map(c=>c.textContent),['C1','H1','C10','H10']);
+  assert.deepEqual(chips.map(c=>c.textContent),['Selection','C1','H1','C10','H10']);
   assert.ok(chips.every(c=>c.tag==='button' && c.className==='molecule-site-chip'));
-  chips[3].onclick();assert.deepEqual(clicked.pop(),[['a11'],'a11','m']);
+  chips[4].onclick();assert.deepEqual(clicked.pop(),[['a11'],'a11','m']);
   assert.deepEqual(molecularEvidenceTargets(session,sites,['a11'],'m'),[{molecule_id:'m',atom_ids:['a11']}]);
-  chips=render(['a11']);assert.equal(chips[3].attributes['aria-pressed'],'true');
-  chips[3].onclick();assert.deepEqual(clicked.pop(),[null,'a11','m']);
+  chips=render(['a11']);assert.equal(chips[4].attributes['aria-pressed'],'true');
+  chips[4].onclick();assert.equal(clicked.length,0);
+  chips[0].onclick();assert.deepEqual(clicked.pop(),[null,null,null]);
   assert.deepEqual(molecularEvidenceTargets(session,sites,null,'m')[0].atom_ids,['a1','a10','a2','a3','a4','a11']);
  } finally { delete globalThis.document; }
 });
@@ -288,7 +290,7 @@ test('site tabs scope filtering and active state to the molecule when atom IDs r
   session.annotations.push(...session.annotations.map(a=>({...a,id:a.id+'-n',targets:a.targets.map(t=>({...t,molecule_id:'n'}))})));
   const sites=[target('a1'),{molecule_id:'n',atom_ids:['a1']}],parent=document.createElement('div'),clicked=[];
   renderMoleculeInformation(parent,session,sites,{atomIds:['a1'],moleculeId:'n',onSelect:(...args)=>clicked.push(args)});
-  const chips=parent.children.map(s=>s.children[0].children[1].children[0]);
+  const chips=parent.children.map(s=>s.children[0].children[1].children[1]);
   assert.deepEqual(chips.map(c=>c.attributes['aria-pressed']),['false','true']);
   chips[0].onclick();assert.deepEqual(clicked.pop(),[['a1'],'a1','m']);
   assert.deepEqual(molecularEvidenceTargets(session,sites,['a1'],'n'),[{molecule_id:'n',atom_ids:['a1']}]);
@@ -345,13 +347,13 @@ test('spectrum atom choices omit unrelated sites and redundant selectors without
   assert.equal(header.children.length,1);assert.equal(header.children[0].textContent,'M · H1');
   assert.equal(render([]).children.length,1);
   // The Components view still offers both the carbon and its grouped hydrogens.
-  assert.deepEqual(render(null).children[1].children.map(c=>c.textContent),['C1','H1']);
+  assert.deepEqual(render(null).children[1].children.map(c=>c.textContent),['Selection','C1','H1']);
   // Explicit carbon evidence in this dataset must be retained.
-  assert.deepEqual(render([...local,session.annotations[1]]).children[1].children.map(c=>c.textContent),['C1','H1']);
+  assert.deepEqual(render([...local,session.annotations[1]]).children[1].children.map(c=>c.textContent),['Selection','C1','H1']);
   // Different hydrogen evidence remains separately selectable with stable labels.
   session.annotations.push(observation('separate','h',[target('a2')]));
   header=render(session.annotations.filter(a=>a.anchor.dataset_id==='h'));
-  assert.deepEqual(header.children[1].children.map(c=>c.textContent),['H1a','H1b/H1c']);
+  assert.deepEqual(header.children[1].children.map(c=>c.textContent),['Selection','H1a','H1b/H1c']);
  } finally {delete globalThis.document;}
 });
 
@@ -379,7 +381,9 @@ test('split spectrum omits molecule headings and empty headers while retaining s
   const sites=[{molecule_id:'m',atom_ids:['a1']}];
   const options={onSelect:(...args)=>clicked.push(args)};
   const split=document.createElement('div'),components=document.createElement('div');
-  renderMoleculeInformation(split,session,sites,options,true);
+  const navigation=document.createElement('div');
+  renderMoleculeInformation(split,session,sites,{...options,showScope:true,onAll(){},onScope(){}},true,navigation);
+  assert.equal(navigation.children.length,0);
   renderMoleculeInformation(components,session,sites,options);
   const header=split.children[0].children[0],fullHeader=components.children[0].children[0];
   assert.equal(header.children.length,1);
@@ -419,7 +423,7 @@ test('spectrum filters compare observation identities, preserve separate proton 
   assert.deepEqual(clicked,[[null,'a2','m']]);
   const components=document.createElement('div');
   renderMoleculeInformation(components,session,[site],{onSelect(){}});
-  assert.deepEqual(components.children[0].children[0].children[1].children.map(c=>c.textContent),['C1','H1a','H1b']);
+  assert.deepEqual(components.children[0].children[0].children[1].children.map(c=>c.textContent),['Selection','C1','H1a','H1b']);
   assert.deepEqual(session,before);
  } finally {delete globalThis.document;}
 });
@@ -453,7 +457,7 @@ test('Components and schemes suppress empty and identical filters but retain dis
    assert.equal(render().children.length,1);
    session.annotations.push(observation('carbon','c',[target('a1')]));
    header=render();
-   assert.deepEqual(header.children[1].children.map(c=>c.textContent),['C1','H1']);
+   assert.deepEqual(header.children[1].children.map(c=>c.textContent),['Selection','C1','H1']);
    session.annotations=[observation('carbon','c',[target('a1')])];
    assert.equal(render().children.length,1);
   }
@@ -500,5 +504,150 @@ test('molecular summary truncates source lists and handles absent evidence and h
   const empty=document.createElement('div');renderMolecularEvidenceSummary(empty,session,{...view,molecule_ids:['absent']});
   assert.equal(empty.children[0].children[1].textContent,'No linked observations yet.');
   assert.equal(empty.children[0].children[2].textContent,'0 linked observations');
+ } finally {delete globalThis.document;}
+});
+
+
+test('whole-molecule scope excludes atom and group assignments while preserving original records and paths',()=>{
+ const session=fixture();
+ const whole=observation('whole','h',[{molecule_id:'m',entity_id:'molecular'},target('C1','atomic')],
+  [{entity_id:'molecular',mode:'exact'},{entity_id:'atomic',mode:'exact'}]);
+ session.annotations.push(whole,observation('group','h',[{molecule_id:'m',group_id:'g',atom_ids:['C1']}]),
+  observation('unrelated','h',[{molecule_id:'n'}]));
+ const before=structuredClone(session);
+ const groups=molecularEvidenceGroups(session,[{molecule_id:'m'}],'h-wide',true);
+ assert.equal(groups.length,1);assert.equal(groups[0].rows.length,1);
+ assert.strictEqual(groups[0].rows[0].annotation,whole);
+ assert.deepEqual(groups[0].rows[0].evidence.map(e=>e.entity_id),['molecular']);
+ assert.deepEqual(session,before);
+});
+
+test('empty atom selections fall back to whole-molecule evidence without overriding nonempty atom evidence',()=>{
+ const session=fixture(),atom=[target('Cl')],molecule=[{molecule_id:'m'}];
+ assert.equal(molecularEvidenceScopes(session,atom).show,false);
+ assert.equal(molecularEvidenceScopes(session,atom).fallback,false);
+ session.annotations.push(observation('whole','h',molecule));
+ const empty=molecularEvidenceScopes(session,atom);
+ assert.equal(empty.show,false);assert.equal(empty.selectedCount,0);assert.equal(empty.wholeCount,1);
+ assert.equal(empty.atomSelection,true);assert.equal(empty.fallback,true);
+ assert.equal(molecularEvidenceScopes(session,[target('H1')]).fallback,false);
+ assert.equal(molecularEvidenceScopes(session,[target('H1')]).show,true);
+ const all=molecularEvidenceScopes(session,molecule);
+ assert.equal(all.show,true);assert.equal(all.atomSelection,false);assert.equal(all.fallback,false);
+ session.annotations=session.annotations.filter(a=>a.id==='whole');
+ assert.equal(molecularEvidenceScopes(session,molecule).show,false);
+ session.annotations[0].targets.push(target('Cl'));
+ assert.equal(molecularEvidenceScopes(session,atom).show,false);
+ // A joint observation is counted once even when more than one molecule matches.
+ session.annotations[0].targets.push({molecule_id:'n'});
+ assert.equal(molecularEvidenceScopes(session,[...molecule,{molecule_id:'n'}]).wholeCount,1);
+});
+
+test('Whole-molecule evidence is one count-free control beside atom filters and remains available when active',()=>{
+ globalThis.document=document;
+ try {
+  const session=fixture();session.molecules={m:{label:'M',atoms:[{id:'C1',element:'C'},{id:'H1',element:'H',bonded_to:['C1']}]}};
+  const clicks=[];
+  for(const wholeEvidence of [false,true]) {
+   const parent=document.createElement('div');
+   renderMoleculeInformation(parent,session,[target('C1')],{showScope:true,wholeEvidence,
+    annotations:session.annotations,atomIds:['C1'],onSelect:ids=>clicks.push(ids),onScope:()=>clicks.push('molecule')});
+   const header=parent.children[0].children[0],row=header.children[1];
+   assert.equal(header.children.length,2);
+   assert.equal(row.className,'molecule-site-chips');
+   const button=row.children.at(-1);
+   assert.equal(button.textContent,'Molecule');assert.equal(button.attributes['aria-pressed'],String(wholeEvidence));
+   assert.equal(row.children.length,4);
+   assert.equal(row.children[1].attributes['aria-pressed'],String(!wholeEvidence));
+   button.onclick();row.children[1].onclick();
+  }
+  assert.deepEqual(clicks,['molecule','molecule',['C1']]);
+  const empty=document.createElement('div');
+  session.molecules.m.atoms.push({id:'Cl',element:'Cl'});
+  renderMoleculeInformation(empty,session,[target('Cl')],{showScope:false,wholeEvidence:true,annotations:[],onScope(){}});
+  assert.equal(empty.children[0].children[0].children.length,1);
+  const whole=document.createElement('div');
+  renderMoleculeInformation(whole,session,[{molecule_id:'m'}],{showScope:false,annotations:session.annotations});
+  assert.equal(whole.children[0].children[0].children.length,1);
+ }finally{delete globalThis.document;}
+});
+
+
+test('Selection combines selected atoms and attached hydrogens, deduplicating shared observations and excluding whole-only evidence',()=>{
+ const session=chipFixture();
+ session.datasets=[{id:'h'},{id:'c'}];session.views=[];
+ session.annotations.push(observation('carbon','c',[target('a1')]),observation('joint','h',[target('a1'),target('a2')]),observation('whole','h',[{molecule_id:'m'}]));
+ const selected=molecularEvidenceTargets(session,[target('a1')]);
+ const groups=molecularEvidenceGroups(session,selected);
+ const ids=groups.flatMap(g=>g.rows.map(r=>r.annotation.id));
+ assert.ok(ids.includes('carbon'));assert.ok(ids.includes('joint'));
+ assert.equal(ids.filter(id=>id==='joint').length,1);assert.ok(!ids.includes('whole'));
+ assert.deepEqual(selected[0].atom_ids,['a1','a2','a3','a4']);
+});
+
+test('atom and experiment controls share navigation while retaining separate accessible groups and cards',()=>{
+ globalThis.document=document;
+ try {
+  const session=chipFixture();
+  session.datasets=[{id:'h',axes:{x:{label:'1H',unit:'ppm'}}},{id:'c',axes:{x:{label:'13C',unit:'ppm'}}}];
+  session.views=[{id:'components',kind:'molecules'},{id:'h',kind:'spectrum',series:[{dataset_id:'h'}]},{id:'c',kind:'spectrum',series:[{dataset_id:'c'}]}];
+  session.annotations.push(observation('carbon','c',[target('a1')]));
+  const details=document.createElement('div'),navigation=document.createElement('div');
+  renderMoleculeInformation(details,session,[target('a1')],{atomIds:['a1'],showScope:true,wholeEvidence:false,onSelect(){},onScope(){}},false,navigation);
+  details.append(navigation);
+  renderMolecularEvidenceIndex(details,session,[target('a1')],'components',()=>{},false,false,navigation);
+  assert.equal(details.children[0].children[0].children.length,1); // Heading only.
+  assert.deepEqual(navigation.children.map(n=>n.attributes.role),['group','tablist']);
+  assert.equal(navigation.children[0].children[0].attributes['aria-label'],'Evidence scope: C1');
+  assert.equal(navigation.children[0].children[1].children.at(-1).textContent,'Molecule');
+  assert.equal(navigation.children[1].children[0].attributes['aria-selected'],'true');
+  assert.equal(details.children.at(-1).attributes.role,'tabpanel');
+ } finally {delete globalThis.document;}
+});
+
+
+test('named groups retain their identity through projection and exclude overlapping atom or other-group evidence',async()=>{
+ const {projectedAnnotations}=await import('../plugins/specdeck-dev/src/evidence.mjs');
+ const molecule={label:'M',atoms:[{id:'a1',element:'C'},{id:'a2',element:'O'},{id:'a3',element:'H',bonded_to:['a1']}],groups:{
+  carbonyl:{label:'Carbonyl',atom_ids:['a1','a2']},overlap:{label:'Other group',atom_ids:['a1','a2']},unused:{label:'Unused',atom_ids:['a3']}
+ }};
+ const group={molecule_id:'m',group_id:'carbonyl'};
+ const direct=observation('band','ir',[group]);
+ const entity=observation('linked-band','ir',[]);entity.entities=[{entity_id:'vibration'}];
+ const doc={annotations:[direct,entity,observation('atom','h',[target('a1')]),observation('other','ir',[{molecule_id:'m',group_id:'overlap'}]),observation('whole','ir',[{molecule_id:'m'}])],entities:[{id:'vibration',assignment:{mode:'collective',targets:[group]}}]};
+ const session={molecules:{m:molecule},datasets:[{id:'ir'},{id:'h'}],views:[],annotations:projectedAnnotations({doc,molecules:new Map([['m',molecule]])})};
+ const targets=[{...group,atom_ids:['a1','a2']}];
+ assert.deepEqual(targets,[{...group,atom_ids:['a1','a2']}]);
+ assert.deepEqual(molecularEvidenceTargets(session,targets),targets); // Do not expand named groups to attached H.
+ const rows=molecularEvidenceGroups(session,targets).flatMap(g=>g.rows);
+ assert.deepEqual(rows.map(r=>r.annotation.id),['band','linked-band']);
+ assert.equal(rows[1].evidence[0].entity_id,'vibration');
+ assert.ok(molecularEvidenceGroups(session,[target('a1')]).flatMap(g=>g.rows).some(r=>r.annotation.id==='band'));
+});
+
+
+
+
+test('atom and molecule menus omit group entries while retaining all evidence and molecule filters',()=>{
+ globalThis.document=document;
+ try {
+  const session={molecules:{m:{label:'M',atoms:[{id:'a1',element:'C'},{id:'a2',element:'C'},{id:'a3',element:'O'}],groups:{ring:{label:'Ring',atom_ids:['a1','a2']},ether:{label:'Ether',atom_ids:['a2','a3']}}}},annotations:[
+   observation('ring','ir',[{molecule_id:'m',group_id:'ring',atom_ids:['a1','a2']}]),
+   observation('ether','ir',[{molecule_id:'m',group_id:'ether',atom_ids:['a2','a3']}]),
+   observation('whole','ir',[{molecule_id:'m'}])
+  ]};
+  const clicked=[];
+  const menu=(targets,extra={})=>{
+   const parent=document.createElement('div');
+   renderMoleculeInformation(parent,session,targets,{showScope:true,onAll:id=>clicked.push(id),onScope(){},onSelect(){},...extra});
+   return parent.children[0].children[0].children[1].children;
+  };
+  let rows=menu([target('a1')]);
+  assert.deepEqual(rows.map(r=>r.textContent),['Selection','Molecule','All evidence']);
+  rows.find(r=>r.textContent==='All evidence').onclick();assert.deepEqual(clicked,['m']);
+  rows=menu([{molecule_id:'m'}]);
+  assert.deepEqual(rows.map(r=>r.textContent),['Molecule','All evidence']);
+  rows=menu([{molecule_id:'m',atom_ids:['a1','a2']}]);
+  assert.ok(!rows.some(r=>r.textContent==='Ring'||r.textContent==='Ether'));
  } finally {delete globalThis.document;}
 });

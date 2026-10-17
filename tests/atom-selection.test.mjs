@@ -3,13 +3,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
 import {selectMolecularAtom, molecularEvidenceTargets} from '../plugins/specdeck-dev/web/molecules.mjs';
+import {annotationsForView} from '../plugins/specdeck-dev/web/view-group-model.mjs';
 import {createChatSelection, selectionKey} from '../plugins/specdeck-dev/web/chat-selection.mjs';
 import {createNativeTransport} from '../plugins/specdeck-dev/web/native-transport.mjs';
 import {createMoleculeStage} from '../plugins/specdeck-dev/web/molecule-stage.mjs';
 import {createConformerDrawing} from '../plugins/specdeck-dev/web/conformer.mjs';
 const source=await fs.readFile(new URL('../plugins/specdeck-dev/web/molecules.mjs',import.meta.url),'utf8');
 const app=await fs.readFile(new URL('../plugins/specdeck-dev/web/app.mjs',import.meta.url),'utf8');
-const pick=source.slice(source.indexOf('  function clear()'),source.indexOf('  return {\n    update(next'));
+const pick=source.slice(source.indexOf('  function showMoleculeEvidence()'),source.indexOf('  return {\n    update(next'));
+const selectionFunctions=source.slice(source.indexOf('  function evidenceTargets()'),source.indexOf('  function renderEvidence(details)'));
 const navigation=source.slice(source.indexOf('    get navigationState()'),source.indexOf('    setInteraction(options)'));
 const handlers=source.slice(source.indexOf('      hit.onclick ='),source.indexOf('      layer.append(hit)'));
 const publisher=app.slice(app.indexOf('function shareContext('),app.indexOf('function contextRegions('));
@@ -20,19 +22,19 @@ async function harness() {
  for(const root of roots) root.addEventListener=(type,fn)=>{root[type]=fn;};
  const transport=createNativeTransport({getHostCapabilities:()=>({updateModelContext:{}}),updateModelContext:async value=>contexts.push(value)},{selectionChanged:values=>h.setChatSelection(values)});
  await transport.activate('report');
- const h={observationHistory:[],compact:roots[0],overview:roots[1],roots,selectMolecularAtom,molecularEvidenceTargets,chatSelection,selectionKey,transport,contexts,structuredClone,
+ const h={observationHistory:[],compact:roots[0],overview:roots[1],roots,annotationsForView,selectMolecularAtom,molecularEvidenceTargets,chatSelection,selectionKey,transport,contexts,structuredClone,
  state:{selected:null,view:{id:'v',label:'View'},session:{revision:'r',title:'Report',datasets:[],molecules:{m:{label:'M',atoms:[{id:'a1',element:'C'},{id:'a2',element:'C'},{id:'a3',element:'H',bonded_to:['a1']}]},n:{label:'N',atoms:[]}}}},
  highlight(){},renderInspector(){},draw(){},records:()=>[],viewTitle:v=>v.label,anchorText:()=>'',clearSelection(){h.selectTargets([]);},
  };
  h.molecules={get targets(){return h.getTargets();},selectTargets:(...args)=>h.selectTargets(...args)};
- const api=runInNewContext(`let targets=[],evidenceAtoms=null,evidenceMoleculeId=null,linkedSelection=false,current;
+ const api=runInNewContext(`let targets=[],evidenceAtoms=null,evidenceMoleculeId=null,linkedSelection=false,wholeEvidence=false,allEvidenceMolecule=null,current;
  const view=state.view; function render(){};
  const session=state.session;
- function selectedTargets(){return evidenceAtoms ? molecularEvidenceTargets(session,targets,evidenceAtoms) : targets;}
+ ${selectionFunctions}
  const onSelect=${callback};
  function contextTargets(){return chatSelection.values().filter(v=>!v.selected_annotation_id && v.selected_anchor?.kind==='molecule').flatMap(v=>v.molecular_targets || []); }
  ${publisher}\n${pick}
- ({${navigation}selectTargets(next,{linked=true}={}){targets=next;linkedSelection=linked;},getTargets:()=>selectedTargets(),pick,clearEvidenceFilter,filter:ids=>{evidenceAtoms=ids;onSelect(selectedTargets());},hit:(id,atom)=>{const hit={};${handlers};return hit;}})`,h);
+ ({${navigation}selectTargets(next,{linked=true}={}){targets=next;linkedSelection=linked;},getTargets:()=>selectedTargets(),showMoleculeEvidence,showAllEvidence,pick,clearEvidenceFilter,filter:ids=>{evidenceAtoms=ids;evidenceMoleculeId="m";onSelect(selectedTargets());},hit:(id,atom)=>{const hit={};${handlers};return hit;}})`,h);
  Object.defineProperties(h,Object.getOwnPropertyDescriptors(api));
  h.click=(m,a,shift=false)=>h.hit(m,{id:a}).onclick({shiftKey:shift});
  h.doubleClick=(m,a,shift=false)=>{h.click(m,a,shift);h.click(m,a,shift);h.hit(m,{id:a}).ondblclick({shiftKey:shift,preventDefault(){}});};
@@ -221,7 +223,7 @@ test('double-click selects the whole molecule and publishes whole-molecule conte
  const h=await harness();
  h.click('m','a1');h.filter(['a3']);
  h.doubleClick('m','a2');await h.flush();
- assert.deepEqual(h.getTargets(),[{molecule_id:'m'}]);
+ assert.deepEqual(structuredClone(h.getTargets()),[{molecule_id:'m'}]);
  const value=JSON.parse(h.contexts.at(-1).content[0].text.split('\n')[1]);
  assert.deepEqual(value.selected_anchor,{kind:'molecule',molecule_id:'m'});
  assert.deepEqual(value.molecular_targets,[{molecule_id:'m'}]);
@@ -230,4 +232,56 @@ test('double-click selects the whole molecule and publishes whole-molecule conte
  assert.deepEqual(h.getTargets(),[{molecule_id:'m',atom_ids:['a1']},{molecule_id:'n'}]);
  assert.equal(h.contexts.at(-1).content.length,2);
  h.blank();assert.equal(h.getTargets().length,0);
+});
+
+
+test('molecule-only evidence scope returns with navigation and resets on a new selection',async()=>{
+ const h=await harness();h.click('m','a1');
+ h.showMoleculeEvidence();await h.flush();
+ const saved=h.navigationState;
+ assert.equal(saved.wholeEvidence,true);
+ assert.deepEqual(structuredClone(h.getTargets()),[{molecule_id:'m'}]);
+ assert.deepEqual(saved.targets,[{molecule_id:'m',atom_ids:['a1']}]);
+ const context=JSON.parse(h.contexts.at(-1).content[0].text.split('\n')[1]);
+ assert.deepEqual(context.molecular_targets,[{molecule_id:'m'}]);
+ h.click('m','a2');assert.equal(h.navigationState.wholeEvidence,false);
+ h.restoreNavigation(saved);h.clearEvidenceFilter();assert.equal(h.navigationState.wholeEvidence,false);
+ assert.deepEqual(h.getTargets(),[{molecule_id:'m',atom_ids:['a1']}]);
+ h.restoreNavigation(saved);h.blank();assert.equal(h.navigationState.wholeEvidence,false);
+});
+
+
+test('atom picks keep combined evidence without replacing the selected site with a hydrogen',async()=>{
+ const h=await harness();
+ h.state.session.annotations=[
+  {id:'carbon',targets:[{molecule_id:'m',atom_ids:['a1']}]},
+  {id:'proton',targets:[{molecule_id:'m',atom_ids:['a3']}]},
+ ];
+ h.click('m','a1');assert.equal(h.navigationState.evidenceAtoms,null);
+ h.state.session.annotations=h.state.session.annotations.filter(a=>a.id==='proton');
+ h.click('m','a1');assert.equal(h.navigationState.evidenceAtoms,null);
+ await h.flush();
+ const value=JSON.parse(h.contexts.at(-1).content[0].text.split('\n')[1]);
+ assert.deepEqual(value.molecular_targets,[{molecule_id:'m',atom_ids:['a1']}]);
+ h.pick('m');assert.equal(h.navigationState.evidenceAtoms,null);
+ assert.deepEqual(structuredClone(h.getTargets()),[{molecule_id:'m'}]);
+});
+
+
+test('All evidence preserves single and multiple atom selections for return and navigation history',async()=>{
+ const h=await harness();
+ h.click('m','a1');h.click('m','a2',true);
+ const original=structuredClone(h.getTargets());
+ h.showAllEvidence('m');await h.flush();
+ assert.deepEqual(structuredClone(h.getTargets()),[{molecule_id:'m'}]);
+ assert.deepEqual(h.navigationState.targets,original);
+ const saved=h.navigationState;
+ const context=JSON.parse(h.contexts.at(-1).content[0].text.split('\n')[1]);
+ assert.deepEqual(context.molecular_targets,[{molecule_id:'m'}]);
+ h.clearEvidenceFilter();assert.deepEqual(h.getTargets(),original);
+ h.restoreNavigation(saved);assert.deepEqual(structuredClone(h.getTargets()),[{molecule_id:'m'}]);
+ h.clearEvidenceFilter();assert.deepEqual(h.getTargets(),original);
+ h.showAllEvidence('m');h.click('m','a2');
+ assert.equal(h.navigationState.allEvidenceMolecule,null);
+ assert.deepEqual(h.getTargets(),[{molecule_id:'m',atom_ids:['a2']}]);
 });
