@@ -5,6 +5,7 @@ import {runInNewContext} from 'node:vm';
 import {createChatSelection, selectionKey} from '../plugins/specdeck-dev/web/chat-selection.mjs';
 import {createNativeTransport} from '../plugins/specdeck-dev/web/native-transport.mjs';
 import {regionModifier, selectedRegion, spectralAnchors} from '../plugins/specdeck-dev/web/spectral-selection.mjs';
+import {evidenceView} from '../plugins/specdeck-dev/web/view-group-model.mjs';
 import {normalize, hitAnnotation} from '../plugins/specdeck-dev/web/geometry.mjs';
 import {imageRegion, imageContext} from '../plugins/specdeck-dev/web/image-view.mjs';
 
@@ -27,7 +28,7 @@ async function harness({native = true, regionMode = false} = {}) {
   const window = {x:[20,80],y:[20,80]};
   const nodes = new Map();
   const canvas = {focus(){},setPointerCapture(){},getBoundingClientRect:()=>({left:0,top:0})};
-  const h = {state,chatSelection,selectionKey,transport,canvas,window,contexts,annotations,inspected:null,
+  const h = {evidenceView,fail:error=>{throw error;},state,chatSelection,selectionKey,transport,canvas,window,contexts,annotations,inspected:null,
     pointer:e=>({x:e.clientX,y:e.clientY}),structuredClone,normalize,
     rect:()=>({left:0,top:0,width:100,height:100}),fullWindow:()=>({x:[0,100],y:[0,100]}),win:()=>window,
     navigationAxes:()=>['x','y'],cfg:()=>({direction:'ascending',scale:'linear'}),
@@ -43,12 +44,13 @@ async function harness({native = true, regionMode = false} = {}) {
     imageRegion,imageContext,
     unproject:(v)=>v,forward:v=>v,records:()=>annotations,
     molecules:{targets:[],filter:null,get navigationState(){return structuredClone({targets:this.targets,filter:this.filter});},restoreNavigation(value){this.targets=value.targets;this.filter=value.filter;},selectTargets(targets){this.targets=targets;}},anchorText:a=>String((a.coordinates || a.anchors[0].coordinates).x[0]),viewTitle:v=>v.label,
-    $:id=>{if(!nodes.has(id)){const viewport={scrollTop:0};nodes.set(id,{querySelectorAll:()=>[],querySelector:()=>viewport});}return nodes.get(id);},
+    $:id=>{if(!nodes.has(id)){const viewport={scrollTop:0};nodes.set(id,{setAttribute(){},querySelectorAll:()=>[],querySelector:()=>viewport});}return nodes.get(id);},
   };
   const navigation=source.slice(source.indexOf('function inspectorSnapshot('),source.indexOf('function clearSelection('));
   h.select=async id=>{h.state.generation++;h.state.view=h.state.session.views.find(v=>v.id===id);};
   const regionGesture = source.slice(source.indexOf('function regionGesture('), source.indexOf('function updateRegionCursor('));
-  runInNewContext(regionGesture+'\n'+navigation+'\n'+handlers+'\n'+publisher,h);
+  const evidenceHandler=source.slice(source.indexOf('async function showEvidence('),source.indexOf('const inspector ='));
+  runInNewContext(regionGesture+'\n'+navigation+'\n'+handlers+'\n'+publisher+'\n'+evidenceHandler,h);
   function event(x,y,shiftKey=false,altKey=false){return {clientX:x,clientY:y,button:0,pointerId:1,shiftKey,altKey};}
   h.down=(x,y,shift=false,alt=false)=>canvas.onpointerdown(event(x,y,shift,alt));
   h.move=(x,y)=>canvas.onpointermove(event(x,y));
@@ -373,4 +375,34 @@ test('Escape cancels a region gesture and leaves completed selections intact',as
  assert.equal(h.state.regionMode,false);assert.equal(h.chatSelection.values().length,1);
  h.down(70,30,false,true);listeners.blur();h.up(90,70);
  assert.equal(h.chatSelection.values().length,1);assert.equal(h.state.alt,false);
+});
+
+for (const kind of ['line','contour','image']) {
+ test(`opening ${kind} evidence shows the full view and preserves the return destination`, async()=>{
+  const h=await harness();
+  const origin={id:'components',kind:'molecules',label:'Components'};
+  const destination={id:'evidence',kind,label:'Evidence',...(kind==='image'?{asset_id:'photo'}:{series:[{dataset_id:'trace'}]})};
+  h.state.session.views=[origin,destination];h.state.view=origin;
+  if(kind==='image') {h.state.image={};h.state.session.assets=[{id:'photo',width:800,height:400}];h.annotations[0].anchor={asset_id:'photo',kind:'point',coordinates:{x:[0.4],y:[0.5]}};}
+  const full=kind==='image'?{x:[0,1],y:[0,1]}:{x:[0,100],y:[0,100]};h.fullWindow=()=>structuredClone(full);
+  h.molecules.targets=[{molecule_id:'m',atom_ids:['a']}];
+  h.molecules.filter={scope:'molecule'};
+  h.state.windows.set('evidence',{x:[39,41],y:[49,51]});
+  await h.showEvidence(h.annotations[0]);
+  assert.equal(h.state.view,destination);assert.equal(h.state.selected,'a');
+  assert.deepEqual(h.state.windows.get('evidence'),full);
+  assert.equal(h.focused,undefined);assert.equal(h.canReturnFromObservation(),true);
+  await h.returnFromObservation();
+  assert.equal(h.state.view,origin);assert.equal(h.state.selected,null);
+  assert.deepEqual(h.molecules.targets,[{molecule_id:'m',atom_ids:['a']}]);
+  assert.deepEqual(h.molecules.filter,{scope:'molecule'});
+ });
+}
+test('same-view evidence opens fully and Return restores its earlier zoom',async()=>{
+ const h=await harness();h.state.view=h.state.session.views[0];h.state.view.series=[{dataset_id:'trace'}];
+ const previous={x:[10,30],y:[5,50]};h.state.windows.set('one',previous);
+ await h.showEvidence(h.annotations[0]);
+ assert.deepEqual(h.state.windows.get('one'),h.fullWindow());
+ assert.equal(h.state.selected,'a');assert.equal(h.focused,undefined);
+ await h.returnFromObservation();assert.deepEqual(h.state.windows.get('one'),previous);
 });

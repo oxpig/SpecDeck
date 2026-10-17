@@ -110,7 +110,8 @@ async function showEvidence(annotation) {
   $("annotationVisibilityButton").setAttribute("aria-pressed", "true");
   selectObservation(annotation, previous, {fromEvidence: true});
   renderInspector();
-  focusAnchor(annotation.anchor);
+  // Evidence navigation provides context; double-clicking a diamond focuses it.
+  state.windows.set(state.view.id, fullWindow());
   shareContext();
   draw();
 }
