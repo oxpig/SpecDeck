@@ -27,6 +27,7 @@ test("all platform defaults and science storage share the application-data conve
 test("self-contained MCP build works from a checkout with spaces and percent characters", async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "specdeck build % "));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  await fs.copyFile(path.join(repo, "LICENSE"), path.join(dir, "LICENSE"));
   await fs.cp(path.join(repo, "scripts"), path.join(dir, "scripts"), { recursive: true });
   await fs.cp(path.join(repo, "plugins"), path.join(dir, "plugins"), { recursive: true });
   await fs.symlink(path.join(repo, "node_modules"), path.join(dir, "node_modules"), process.platform === "win32" ? "junction" : "dir");
@@ -34,6 +35,11 @@ test("self-contained MCP build works from a checkout with spaces and percent cha
   assert.match(result.stdout, /Built self-contained MCP server/);
   await exec(process.execPath, [path.join(dir, "scripts/build-mcp.mjs"), "--check"]);
   const output = path.join(dir, "plugins/specdeck-dev");
+  const licensePath = path.join(output, 'LICENSE');
+  assert.equal(await fs.readFile(licensePath, 'utf8'), await fs.readFile(path.join(repo, 'LICENSE'), 'utf8'));
+  await fs.appendFile(licensePath, '\nStale license fixture\n');
+  await assert.rejects(exec(process.execPath, [path.join(dir, 'scripts/build-mcp.mjs'), '--check']), /LICENSE is stale/);
+  await exec(process.execPath, [path.join(dir, 'scripts/build-mcp.mjs')]);
   const manifestPath = path.join(output, 'plugin.json');
   const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
   manifest.version = '0.2.0';

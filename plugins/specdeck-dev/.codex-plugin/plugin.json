@@ -8,6 +8,7 @@
   },
   "homepage": "https://github.com/oxpig/SpecDeck2",
   "repository": "https://github.com/oxpig/SpecDeck2",
+  "license": "BSD-3-Clause",
   "keywords": [
     "spectroscopy",
     "nmr",
@@ -21,7 +22,7 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "SpecDeck",
-    "shortDescription": "Explore spectra. Connect evidence. Understand molecules.",
+    "shortDescription": "Analytical chemistry workspace",
     "longDescription": "Bring your spectra and molecular structures together in an interactive workspace built for chemists. Explore signals, follow assignments between experiments, and see the evidence behind a proposed structure. Work with your AI assistant to uncover patterns and derive chemical insights grounded in your experimental measurements.",
     "developerName": "Nicholas Runcie",
     "category": "Productivity",

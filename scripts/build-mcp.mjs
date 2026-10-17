@@ -89,6 +89,7 @@ const marketplace = {name:'specdeck',owner:identity.author,plugins:[{
   name:identity.name,source:'./plugins/specdeck-dev',description:identity.description,
 }]};
 const outputs = [
+  [path.join(rootPath,product,'LICENSE'), await fs.readFile(path.join(rootPath,'LICENSE'))],
   [path.join(rootPath,'.claude-plugin/marketplace.json'), Buffer.from(JSON.stringify(marketplace,null,2)+'\n')],
   [path.join(rootPath,product,'.claude-plugin/plugin.json'), Buffer.from(JSON.stringify(claudeManifest,null,2)+'\n')],
   [path.join(rootPath,product,'manifest.json'), Buffer.from(JSON.stringify(desktopManifest,null,2)+'\n')],

@@ -8,6 +8,7 @@
   },
   "homepage": "https://github.com/oxpig/SpecDeck2",
   "repository": "https://github.com/oxpig/SpecDeck2",
+  "license": "BSD-3-Clause",
   "keywords": [
     "spectroscopy",
     "nmr",
