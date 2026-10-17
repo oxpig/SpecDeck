@@ -221,9 +221,10 @@ button:focus-visible {
   color: #57534e;
 }
 .observation-card .observation-back {
-  /* Expand into the card padding while centring the icon on the first text line. */
-  margin-block: calc((var(--detail-text-size) * 1.3 - 28px) / 2);
-  margin-left: -4px;
+  /* Inset the compact target and centre it on the title's first line. */
+  width: 22px; height: 22px;
+  margin-block: calc((var(--evidence-text-size) * 1.3 - 22px) / 2);
+  margin-left: -5px;
 }
 .observation-back svg {
   width: 12px; height: 12px; fill: none; stroke: currentColor;

@@ -67,23 +67,23 @@ test('authored descriptions and molecular qualifications stay outside figure geo
  const text=svg.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ');
  assert.ok(!text.includes(molecule.stereo_notes[0]));
  assert.deepEqual(layoutScheme(view,{m:molecule}).noteLines,[]);
- const described={...view,note_title:'How to read this comparison',note:'Authored description\n\n'+ 'A longer paragraph. '.repeat(50)};
+ const described={...view,explanation:'Authored description\n\n'+ 'A longer paragraph. '.repeat(50)};
  const authored=renderSchemeSVG(described,{m:molecule});
  assert.equal(authored.svg,svg);
- assert.equal(layoutScheme(described,{m:molecule}).view.note,described.note);
+ assert.equal(layoutScheme(described,{m:molecule}).view.explanation,described.explanation);
  assert.deepEqual(molecule.stereo_notes,['Relative configuration; absolute configuration unassigned']);
 });
 
 test('legacy long step conditions retain numbered explanations in the figure and export',()=>{
  const molecule={label:'Example',atoms:[{x:100,y:100}],svg:'<svg/>'};
  const label='A deliberately long reaction condition with solvent, temperature and work-up details that must remain intact.';
- const view={id:'legacy',kind:'scheme',note_title:'Reaction overview',note:'Authored prose belongs in the panel.',steps:[
+ const view={id:'legacy',kind:'scheme',explanation:'Authored prose is stored for agent inspection.',steps:[
   {from:['m'],to:['m'],label:'Short condition'},
   {from:['m'],to:['m'],label},
  ]};
  const original=JSON.stringify(view);
  const normalized=validateScheme(view,new Map([['m',molecule]]));
- assert.equal(normalized.note,view.note,'conditions must not be mixed into authored prose');
+ assert.equal(normalized.explanation,view.explanation,'conditions must not be mixed into authored prose');
  assert.equal(normalized.connections[1].above,label);
  const layout=layoutScheme(view,{m:molecule});
  assert.deepEqual(layout.connections[1].above,['[1]'],'number only actual footnotes');
@@ -91,7 +91,7 @@ test('legacy long step conditions retain numbered explanations in the figure and
  const svg=renderSchemeSVG(view,{m:molecule}).svg;
  const text=svg.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ');
  assert.ok(text.includes('1. '+label));
- assert.ok(!text.includes(view.note));
+ assert.ok(!text.includes(view.explanation));
  assert.equal(JSON.stringify(view),original);
 });
 

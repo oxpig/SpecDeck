@@ -255,12 +255,6 @@ export function validateScheme(view, molecules, assets = []) {
       ),
       "Manual layout requires every top-level position",
     );
-  text(v.note, "Scheme note");
-  check(
-    v.note_title === undefined ||
-      (typeof v.note_title === "string" &&
-        /\S/.test(v.note_title) && v.note_title.length <= 160),
-    "Scheme note_title must be nonblank text (at most 160 characters)",
-  );
+  text(v.explanation, "Scheme explanation");
   return v;
 }

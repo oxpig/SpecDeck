@@ -60,7 +60,7 @@ const molecule = z
         "SMILES/CXSMILES required for new molecules. Omit for metadata, group or geometry updates.",
       ),
     label: z.string().optional().describe("Short molecule name or identifier for display."),
-    explanation: z.string().optional().describe("Optional concise molecule-level interpretation or essential qualification."),
+    explanation: z.string().optional().describe("Optional concise molecule-level interpretation or qualification. Stored and queryable; not displayed in the viewer."),
     details: z.string().optional().describe("Optional fuller reasoning, provenance or limitations. Avoid repeating the explanation; retain observation-specific evidence on linked observations."),
     groups: z
       .record(

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {molecularEvidenceGroups,renderMolecularEvidenceIndex,renderMoleculeInformation,molecularEvidenceTargets,molecularSiteChoices,evidenceSiteChoices} from '../plugins/specdeck-dev/web/molecules.mjs';
+import {renderMolecularEvidenceSummary,molecularEvidenceGroups,renderMolecularEvidenceIndex,renderMoleculeInformation,molecularEvidenceTargets,molecularSiteChoices,evidenceSiteChoices} from '../plugins/specdeck-dev/web/molecules.mjs';
 const target=(atom,entity_id)=>({molecule_id:'m',atom_ids:[atom],...(entity_id?{entity_id}:{})});
 const observation=(id,dataset_id,targets,evidence=[])=>({id,title:'Finding '+id,text:'Full evidence',details:'Detailed methods',anchor:{dataset_id,kind:'point',coordinates:{x:[2]}},targets,evidence});
 function fixture(){return {
@@ -133,7 +133,7 @@ test('source tabs switch one panel at a time, retain exact observations, and sup
   delete globalThis.document;
  });
 
-test('molecule details and structure notes remain intact without appearing in the human panel',()=>{
+test('molecule explanations, details and structure notes remain intact without appearing in the human panel',()=>{
  globalThis.document=document;
  try {
   const session={molecules:{m:{label:'M',atoms:[{id:'a1',element:'C'}],explanation:'Proposed structure',details:'Full reasoning',stereo_notes:['Unspecified stereocentres: a1']}}};
@@ -145,7 +145,10 @@ test('molecule details and structure notes remain intact without appearing in th
    assert.equal(header.children[0].textContent,target.atom_ids ? 'M · C1' : 'M');
    assert.ok(!JSON.stringify(info).includes('Full reasoning'));
    assert.ok(!JSON.stringify(info).includes('Unspecified stereocentres'));
-   if (!target.atom_ids) assert.equal(info.children[1].textContent,'Proposed structure');
+   assert.ok(!JSON.stringify(info).includes('Proposed structure'));
+   const spectrumPanel=document.createElement('div');
+   renderMoleculeInformation(spectrumPanel,session,[target],null,true);
+   assert.equal(spectrumPanel.children.length,0);
    assert.deepEqual(session,before);
   }
  } finally {delete globalThis.document;}
@@ -454,5 +457,48 @@ test('Components and schemes suppress empty and identical filters but retain dis
    session.annotations=[observation('carbon','c',[target('a1')])];
    assert.equal(render().children.length,1);
   }
+ } finally {delete globalThis.document;}
+});
+
+
+test('empty molecular summary counts unique linked observations and sources across repeated scheme occurrences',()=>{
+ globalThis.document=document;
+ try {
+  const session=fixture();
+  session.annotations.push(observation('elsewhere','h',[{molecule_id:'other'}]));
+  session.annotations.push({...observation('area','h',[{molecule_id:'m'}]),integral:{}});
+  session.views.push({id:'ir',kind:'image',asset_id:'ir-image',label:'IR image'});
+  session.annotations.push({id:'band',anchor:{asset_id:'ir-image'},targets:[{molecule_id:'m'},{molecule_id:'other'}]});
+  const before=structuredClone(session);
+  for (const view of [
+   {id:'components',kind:'molecules',molecule_ids:['m']},
+   {id:'scheme',kind:'scheme',items:[{id:'a',kind:'molecule',molecule_id:'m'},{id:'b',kind:'molecule',molecule_id:'m'}]},
+  ]) {
+   const parent=document.createElement('div');renderMolecularEvidenceSummary(parent,session,view);
+   const children=parent.children[0].children;
+   assert.equal(children[2].textContent,'1H · 13C · IR image');
+   assert.equal(children[3].textContent,'5 linked observations');
+   assert.deepEqual(session,before);
+  }
+ } finally {delete globalThis.document;}
+});
+
+test('molecular summary truncates source lists and handles absent evidence and hidden annotations',()=>{
+ globalThis.document=document;
+ try {
+  const session=fixture();
+  for(let i=0;i<5;i++) {
+   session.datasets.push({id:'extra'+i});session.views.push({id:'extra'+i,label:'Source '+i,series:[{dataset_id:'extra'+i}]});
+   session.annotations.push(observation('extra'+i,'extra'+i,[target('H1')]));
+  }
+  const view={id:'molecules',kind:'molecules',molecule_ids:['m']};
+  const parent=document.createElement('div');renderMolecularEvidenceSummary(parent,session,view,false);
+  const children=parent.children[0].children;
+  assert.equal(children[1].textContent,'Annotations are hidden.');
+  assert.equal(children[2].textContent,'1H · 13C · Source 0 · Source 1 · +3');
+  assert.equal(children[3].textContent,'9 linked observations');
+  const empty=document.createElement('div');renderMolecularEvidenceSummary(empty,session,{...view,molecule_ids:['absent']});
+  assert.equal(empty.children[0].children[1].textContent,'No linked observations yet.');
+  assert.equal(empty.children[0].children[2].textContent,'0 linked observations');
  } finally {delete globalThis.document;}
 });

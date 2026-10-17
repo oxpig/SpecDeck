@@ -148,6 +148,38 @@ export function molecularEvidenceGroups(session, targets, currentViewId) {
   return [...groups.values()];
 }
 
+// Summarise linked source identities, not duplicate tabs or molecule occurrences.
+export function renderMolecularEvidenceSummary(parent, session, view, visible = true) {
+  const ids = view.kind === "scheme" ? schemeMoleculeIDs(view) : view.molecule_ids || [];
+  const groups = molecularEvidenceGroups(
+    {...session, annotations: (session.annotations || []).filter(a => !a.integral)},
+    [...new Set(ids)].map(molecule_id => ({molecule_id})), view.id,
+  );
+  const count = new Set(groups.flatMap(group => group.rows.map(row => row.annotation.id))).size;
+  const labels = groups.map(group => group.view?.label || group.dataset?.label || "Evidence");
+  const shown = [];
+  for (const label of labels) {
+    const short = label.length > 36 ? label.slice(0, 35) + "…" : label;
+    if (shown.length === 4 || (shown.length && [...shown, short].join(" · ").length > 60)) break;
+    shown.push(short);
+  }
+  if (shown.length < labels.length) shown.push("+" + (labels.length - shown.length));
+  const empty = element("section", "spectrum-inspector-empty");
+  empty.append(
+    element("div", "spectrum-inspector-empty-title", "Molecular evidence"),
+    element("div", "spectrum-inspector-empty-note", !visible ? "Annotations are hidden."
+      : count ? "Select an atom or molecule to explore its evidence." : "No linked observations yet."),
+  );
+  if (labels.length) {
+    const sources = element("div", "spectrum-inspector-empty-count", shown.join(" · "));
+    sources.title = labels.join(" · ");
+    empty.append(sources);
+  }
+  empty.append(element("div", "spectrum-inspector-empty-count",
+    count + " linked observation" + (count === 1 ? "" : "s")));
+  parent.append(empty);
+}
+
 let evidenceIndexSequence = 0;
 export function renderMolecularEvidenceIndex(parent, session, targets, currentViewId, onEvidence, spectrumView = false) {
   const groups = molecularEvidenceGroups(session, targets, currentViewId);
@@ -323,7 +355,6 @@ export function evidenceSiteChoices(session, target, annotations) {
 export function renderMoleculeInformation(parent, session, targets, selection = null, spectrumView = false) {
   for (const target of targets) {
     const molecule = session.molecules[target.molecule_id];
-    const whole = !target.atom_ids && !target.group_id;
     const section = element("section", "molecule-information");
     const header = element("div", "molecule-information-header");
     const site = selection && target.atom_ids?.length && !target.group_id
@@ -358,7 +389,6 @@ export function renderMoleculeInformation(parent, session, targets, selection = 
       header.append(choices);
     }
     if (header.children.length) section.append(header);
-    if (whole && molecule.explanation?.trim()) section.append(element("p", "", molecule.explanation));
     if (section.children.length) parent.append(section);
   }
 }
@@ -600,29 +630,8 @@ export function createMoleculeViewer({
     return evidenceAtoms ? evidenceTargets() : targets;
   }
   function renderEvidence(details) {
-    if (visible && view?.kind === "scheme" && view.note?.trim()) {
-      const description = element("section", "scheme-description observation-card");
-      description.append(
-        element("h3", "spectrum-compact-heading", view.note_title ?? "Scheme description"),
-        element("p", "observation-body", view.note),
-      );
-      details.append(description);
-    }
-    if (!visible || !targets.length) details.append(element("div", "spectrum-compact-heading", "Molecular evidence"));
-    if (!visible) {
-      details.append(
-        element("p", "molecule-selection", "Annotations are hidden."),
-      );
-      return;
-    }
-    if (!targets.length) {
-      details.append(
-        element(
-          "p",
-          "molecule-selection",
-          "Select an atom to inspect its linked annotations.",
-        ),
-      );
+    if (!visible || !targets.length) {
+      renderMolecularEvidenceSummary(details, session, view, visible);
       return;
     }
     const spectrumView = !isMolecularView(view);

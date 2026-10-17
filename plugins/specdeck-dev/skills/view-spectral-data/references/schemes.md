@@ -14,7 +14,7 @@ atom IDs, never occurrence IDs. Mechanistic electron-flow overlays are unsupport
   {"id":"b","kind":"molecule","molecule_id":"aldehyde","caption":"Aldehyde"}],
  "connections":[{"id":"ab","from":{"item":"a"},"to":{"item":"b"},
    "arrow":"forward","above":"Oxidation"}],
- "note":"Illustrative transformation; conditions not specified."}]}
+ "explanation":"Illustrative transformation; conditions not specified."}]}
 ```
 
 Supply `report_id` and `expected_revision` separately. For file input put the same
@@ -52,11 +52,9 @@ separately authored return reaction. Route shape is independent of arrow meaning
 `via:[[x,y]]` gives a quadratic control point; multiple points give a polyline.
 Omitted or empty `via` uses automatic routing.
 Keep conditions short. Labels over 85 characters move intact to numbered notes
-in the figure, including legacy step labels. Use the scheme `note` for plain-text
-explanations in the annotation panel, outside the figure and SVG export.
-Optional `note_title` sets that panel heading (nonblank, at most 160 characters;
-default "Scheme description"). It is independent of the tab `label` and hidden
-when `note` is absent or blank. Paragraph breaks in `note` are preserved.
+in the figure, including legacy step labels. Optional `explanation` retains scheme-level interpretation for agent inspection;
+it is not displayed in the viewer or SVG export. Text items, captions and arrow
+labels remain visible in the diagram.
 
 `layout` defaults to `{kind:"flow",direction:"right"}`; direction may be `down`.
 Flow keeps branch ranks together, routes return edges around occupied boxes, and
