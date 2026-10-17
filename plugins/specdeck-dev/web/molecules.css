@@ -306,6 +306,7 @@ button.scheme-item-content { cursor:pointer; }
 .evidence-index-panel .inspector-page-viewport { overflow-y: auto; }
 .evidence-index-panel .inspector-page-content { height: auto; columns: auto; transform: none !important; }
 .evidence-index-panel .inspector-pagination { display: none; }
+.evidence-index-panel .inspector-page-content:has(> .spectrum-inspector-empty) { height: 100%; }
 .molecular-evidence-navigation, .molecular-evidence-tabs, .spectrum-view-active:not(.molecular-view-active) .molecule-site-chips { padding: 2px 0 6px; }
 .molecular-evidence-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
 .molecular-evidence-navigation:empty { display: none; }

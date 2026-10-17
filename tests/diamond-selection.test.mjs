@@ -212,7 +212,7 @@ test('browser-only diamond selection works',async()=>{
   await pending;assert.equal(h.state.selected,'newer');
  });
 
-test('hover previews only the finding and measurements; selecting retains the full observation',async()=>{
+test('hover shows finding and measurements without coordinates; selecting retains the full observation',async()=>{
   const h=await harness({native:false});
   const {observationText}=await import('../plugins/specdeck-dev/web/observation-display.mjs');
   const document={createElement:tag=>({tag,children:[],append(...children){this.children.push(...children);}})};
@@ -223,9 +223,8 @@ test('hover previews only the finding and measurements; selecting retains the fu
     annotationAppearance:()=>({color:'#0f766e'}),tooltipLayout:()=>({left:0,top:0,maxHeight:100})});
   Object.assign(h.annotations[0],{title:'Finding',text:'Measured feature',explanation:'Essential caveat',details:'Complete provenance',integral:{}});
   h.move(20,50);
-  assert.equal(tip.hidden,false);assert.equal(tip.children.length,3);
+  assert.equal(tip.hidden,false);assert.equal(tip.children.length,2);
   assert.equal(tip.children[0].textContent,'Finding');
-  assert.equal(tip.children[2].textContent,'20');
   assert.equal(tip.children[1].children.length,1);
   assert.equal(tip.children[1].children[0].textContent,'Measured feature');
   h.click(20);assert.equal(h.state.selected,'a');

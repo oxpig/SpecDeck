@@ -465,7 +465,7 @@ test('Components and schemes suppress empty and identical filters but retain dis
 });
 
 
-test('empty molecular summary counts unique linked observations and sources across repeated scheme occurrences',()=>{
+test('empty molecular summary lists unique linked sources without observation counts across repeated scheme occurrences',()=>{
  globalThis.document=document;
  try {
   const session=fixture();
@@ -481,7 +481,7 @@ test('empty molecular summary counts unique linked observations and sources acro
    const parent=document.createElement('div');renderMolecularEvidenceSummary(parent,session,view);
    const children=parent.children[0].children;
    assert.equal(children[2].textContent,'1H · 13C · IR image');
-   assert.equal(children[3].textContent,'5 linked observations');
+   assert.equal(children.length,3);
    assert.deepEqual(session,before);
   }
  } finally {delete globalThis.document;}
@@ -500,10 +500,10 @@ test('molecular summary truncates source lists and handles absent evidence and h
   const children=parent.children[0].children;
   assert.equal(children[1].textContent,'Annotations are hidden.');
   assert.equal(children[2].textContent,'1H · 13C · Source 0 · Source 1 · +3');
-  assert.equal(children[3].textContent,'9 linked observations');
+  assert.equal(children.length,3);
   const empty=document.createElement('div');renderMolecularEvidenceSummary(empty,session,{...view,molecule_ids:['absent']});
   assert.equal(empty.children[0].children[1].textContent,'No linked observations yet.');
-  assert.equal(empty.children[0].children[2].textContent,'0 linked observations');
+  assert.equal(empty.children[0].children.length,2);
  } finally {delete globalThis.document;}
 });
 

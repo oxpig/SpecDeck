@@ -156,7 +156,6 @@ export function renderMolecularEvidenceSummary(parent, session, view, visible = 
     {...session, annotations: (session.annotations || []).filter(a => !a.integral)},
     [...new Set(ids)].map(molecule_id => ({molecule_id})), view.id,
   );
-  const count = new Set(groups.flatMap(group => group.rows.map(row => row.annotation.id))).size;
   const labels = groups.map(group => group.view?.label || group.dataset?.label || "Evidence");
   const shown = [];
   for (const label of labels) {
@@ -169,15 +168,13 @@ export function renderMolecularEvidenceSummary(parent, session, view, visible = 
   empty.append(
     element("div", "spectrum-inspector-empty-title", "Molecular evidence"),
     element("div", "spectrum-inspector-empty-note", !visible ? "Annotations are hidden."
-      : count ? "Select an atom or molecule to explore its evidence." : "No linked observations yet."),
+      : groups.length ? "Select an atom or molecule to explore its evidence." : "No linked observations yet."),
   );
   if (labels.length) {
     const sources = element("div", "spectrum-inspector-empty-count", shown.join(" · "));
     sources.title = labels.join(" · ");
     empty.append(sources);
   }
-  empty.append(element("div", "spectrum-inspector-empty-count",
-    count + " linked observation" + (count === 1 ? "" : "s")));
   parent.append(empty);
 }
 
