@@ -523,3 +523,40 @@ test('opening evidence from Components retains the original atoms on the next sp
  assert.deepEqual(h.molecules.targets,targets);
  assert.equal(h.state.selected,null);assert.equal(h.observationHistory.length,0);
 });
+
+for (const supersede of [false, true]) {
+ test(`cross-view evidence highlights its atoms while loading${supersede ? ' and preserves selection when superseded' : ' and on completion'}`, async()=>{
+  const h=await harness();installViewSwitching(h);
+  h.state.session.views=[{id:'components',kind:'molecules'},{id:'one',kind:'contour',series:[{dataset_id:'trace'}]},{id:'two',kind:'line',series:[{dataset_id:'trace'}]}];
+  h.state.view=h.state.session.views[0];
+  const original=[{molecule_id:'m'}];
+  h.molecules.selectTargets(original,{linked:false});
+  let resolveLoad;
+  h.dataLoader.load=()=>new Promise(resolve=>{resolveLoad=resolve;});
+  const pending=h.showEvidence(h.annotations[0]);
+  const finishFirst=resolveLoad;
+  assert.equal(h.state.view.id,'one');
+  assert.equal(h.state.selected,'a');
+  assert.deepEqual(h.molecules.targets,h.annotations[0].targets);
+  assert.equal(h.molecules.linkedSelection,true);
+  assert.equal(h.canReturnFromObservation(),true);
+  assert.deepEqual(h.observationHistory[0].molecular.targets,original);
+  if(supersede) {
+   h.dataLoader.load=async()=>[{id:'trace'}];
+   await h.select('two');
+   assert.deepEqual(h.molecules.targets,original);
+  }
+  finishFirst([{id:'trace'}]);
+  await pending;
+  if(supersede) {
+   assert.equal(h.state.view.id,'two');assert.equal(h.state.selected,null);
+   assert.deepEqual(h.molecules.targets,original);
+  } else {
+   assert.equal(h.state.selected,'a');
+   assert.deepEqual(h.molecules.targets,h.annotations[0].targets);
+   await h.returnFromObservation();
+   assert.equal(h.state.view.id,'components');
+   assert.deepEqual(h.molecules.targets,original);
+  }
+ });
+}

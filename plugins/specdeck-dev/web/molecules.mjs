@@ -194,21 +194,41 @@ export function molecularEvidenceScopes(session, targets, currentViewId) {
 
 // Transient drawing targets never become selection or evidence-filter state.
 export function createEvidencePreview(onChange) {
-  let timer, targets = null;
+  let timer, frame, targets = null, pointer = null;
   const cancel = () => { clearTimeout(timer); timer = undefined; };
-  const apply = next => { targets = next; onChange(); };
+  const apply = next => { if (targets !== next) { targets = next; onChange(); } };
   return {
     get targets() { return targets; },
-    enter(annotation) {
+    trackPointer(event) {
+      pointer = event && event.pointerType !== "touch" ? {x: event.clientX, y: event.clientY} : null;
+    },
+    refresh(annotationAtPoint) {
+      cancelAnimationFrame(frame);
+      if (!pointer) return;
+      // Resolve after the caller restores its source tab and scroll position,
+      // but before paint. Hit testing also excludes hidden or covered cards.
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+        cancel();
+        apply(pointer ? annotationAtPoint(pointer)?.targets || null : null);
+      });
+    },
+    enter(annotation, event) {
       cancel();
-      timer = setTimeout(() => apply(annotation.targets || []), 60);
+      // Layout-driven entry must agree with the card already under the mouse;
+      // deliberate movement between cards retains the usual intent delay.
+      if (pointer && pointer.x === event.clientX && pointer.y === event.clientY)
+        apply(annotation.targets || []);
+      else timer = setTimeout(() => apply(annotation.targets || []), 30);
     },
     leave() {
       cancel();
-      timer = setTimeout(() => apply(null), 160);
+      timer = setTimeout(() => apply(null), 80);
     },
     reset() {
       cancel();
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      frame = undefined;
       if (targets !== null) apply(null);
     },
   };
@@ -236,7 +256,7 @@ export function renderMolecularEvidenceIndex(parent, session, targets, currentVi
   tabs.setAttribute("role", "tablist");
   tabs.setAttribute("aria-label", "Evidence sources");
   if (showTabs) navigation.append(tabs);
-  const controls = [];
+  const controls = [], previewCards = new WeakMap();
   function select(index) {
     preview?.reset();
     controls.forEach(({heading, section}, i) => {
@@ -244,6 +264,7 @@ export function renderMolecularEvidenceIndex(parent, session, targets, currentVi
       heading.tabIndex = i === index ? 0 : -1;
       section.hidden = i !== index;
     });
+    preview?.refresh(point => previewCards.get(document.elementFromPoint(point.x, point.y)?.closest(".molecular-evidence-row")));
   }
   for (const [index, group] of groups.entries()) {
     const section = element("section", "molecular-evidence-source-group");
@@ -298,7 +319,8 @@ export function renderMolecularEvidenceIndex(parent, session, targets, currentVi
       arrow.setAttribute("aria-hidden", "true");
       button.append(arrow);
       if (preview) {
-        button.onpointerenter = event => { if (event.pointerType !== "touch") preview.enter(annotation); };
+        previewCards.set(button, annotation);
+        button.onpointerenter = event => { if (event.pointerType !== "touch") preview.enter(annotation, event); };
         button.onpointerleave = () => preview.leave();
         button.onpointercancel = () => preview.reset();
       }
@@ -629,6 +651,13 @@ export function createMoleculeViewer({
     visible = true,
     linkedSelection = false;
   const evidencePreview = createEvidencePreview(() => highlight());
+  // Boundary events precede pointermove, so a real entry still has the prior
+  // position here. Keep this position through inspector rebuilds and resets.
+  document.addEventListener("pointermove", evidencePreview.trackPointer, {passive: true});
+  document.addEventListener("pointerdown", evidencePreview.trackPointer, {passive: true});
+  document.addEventListener("pointerout", event => {
+    if (!event.relatedTarget) evidencePreview.trackPointer(null);
+  });
   function card(id, small = false, occurrence = null, choices = []) {
     const molecule = session.molecules[id];
     const box = element("section", "molecule-card" + (small ? " compact" : ""));

@@ -95,8 +95,11 @@ async function showEvidence(annotation) {
   }
   const previous = inspectorSnapshot();
   const changingView = view.id !== state.view.id;
+  // Commit the destination highlight and retain the return selection before
+  // loading; neither the loading frame nor a superseding tab should lose it.
+  selectObservation(annotation, previous, {fromEvidence: true});
   if (changingView) {
-    const pending = select(view.id, {preserveInspectorHistory: true});
+    const pending = select(view.id, {preserveInspectorHistory: true, selectedAnnotationId: annotation.id});
     const generation = state.generation;
     await pending;
     if (generation !== state.generation) return;
@@ -109,7 +112,6 @@ async function showEvidence(annotation) {
     "Hide annotations",
   );
   $("annotationVisibilityButton").setAttribute("aria-pressed", "true");
-  selectObservation(annotation, previous, {fromEvidence: true});
   renderInspector();
   // Open a new view in context; preserve the current view when inspecting its evidence.
   if (changingView) state.windows.set(state.view.id, fullWindow());
@@ -226,7 +228,7 @@ function renderTabs() {
     appendTab(strip, view.label, view.id === state.view?.id,
       () => select(view.id).catch(fail));
 }
-async function select(id, {preserveInspectorHistory = false} = {}) {
+async function select(id, {preserveInspectorHistory = false, selectedAnnotationId = null} = {}) {
   if (!preserveInspectorHistory) {
     // A tab switch ends evidence inspection but retains the user's molecular
     // selection, rather than the annotation's temporary linked highlights.
@@ -251,6 +253,7 @@ async function select(id, {preserveInspectorHistory = false} = {}) {
   state.integralHits = [];
   $("annotationTooltip").hidden = true;
   clearSelection({ preserveMolecularSelection: true });
+  state.selected = selectedAnnotationId;
   state.drag = null;
   document.body.classList.toggle(
     "molecular-view-active",
