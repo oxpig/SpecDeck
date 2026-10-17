@@ -871,22 +871,23 @@ export function createMoleculeViewer({
     highlight();
     onSelect(selectedTargets());
   }
-  function clear() {
-    targets = [];
+  // Reset presentation filters together; the user's base selection is independent.
+  function resetEvidenceScope() {
     wholeEvidence = false;
     allEvidenceMolecule = null;
     evidenceAtoms = null;
     evidenceMoleculeId = null;
+  }
+  function clear() {
+    targets = [];
+    resetEvidenceScope();
     linkedSelection = false;
     highlight();
     onSelect(targets);
   }
   function clearEvidenceFilter() {
     if (!evidenceAtoms && !wholeEvidence && !allEvidenceMolecule) return;
-    wholeEvidence = false;
-    allEvidenceMolecule = null;
-    evidenceAtoms = null;
-    evidenceMoleculeId = null;
+    resetEvidenceScope();
     highlight();
     onSelect(selectedTargets());
   }
@@ -898,10 +899,7 @@ export function createMoleculeViewer({
     current = id;
     targets = selectMolecularAtom(additive ? (contextTargets?.() ?? (linkedSelection ? [] : selectedTargets())) : [], id, atom, additive);
     linkedSelection = false;
-    wholeEvidence = false;
-    allEvidenceMolecule = null;
-    evidenceAtoms = null;
-    evidenceMoleculeId = null;
+    resetEvidenceScope();
     // Updating highlights in place preserves keyboard focus on the selected atom.
     highlight();
     onSelect(selectedTargets(), additive);
@@ -909,10 +907,7 @@ export function createMoleculeViewer({
   return {
     update(next, nextView) {
       if (view?.id !== nextView.id) {
-        wholeEvidence = false;
-        allEvidenceMolecule = null;
-        evidenceAtoms = null;
-        evidenceMoleculeId = null;
+        resetEvidenceScope();
       }
       session = next;
       view = nextView;
@@ -931,10 +926,7 @@ export function createMoleculeViewer({
     },
     selectTargets(next, {linked = true} = {}) {
       linkedSelection = linked;
-      wholeEvidence = false;
-      allEvidenceMolecule = null;
-      evidenceAtoms = null;
-      evidenceMoleculeId = null;
+      resetEvidenceScope();
       targets = next || [];
       if (targets.length) current = targets[0].molecule_id;
       if (session && view) render();

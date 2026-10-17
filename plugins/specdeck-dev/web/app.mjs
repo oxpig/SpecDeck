@@ -389,10 +389,9 @@ function clearSelection({ preserveMolecularSelection = false } = {}) {
 function renderInspector() {
   syncInteraction();
   molecules.update(state.session, state.view);
-  const selectedAnnotation = records().find((r) => r.id === state.selected);
-  if (selectedAnnotation)
-    molecules.selectTargets(selectedAnnotation.targets || []);
-  inspector.setScrollable(isMolecularView(state.view) || !!selectedAnnotation || molecules.targets.length > 0);
+  const rows = records(), selected = rows.find((r) => r.id === state.selected);
+  if (selected) molecules.selectTargets(selected.targets || []);
+  inspector.setScrollable(isMolecularView(state.view) || !!selected || molecules.targets.length > 0);
   const target = inspector.content;
   target.replaceChildren();
   if (isMolecularView(state.view)) {
@@ -400,8 +399,6 @@ function renderInspector() {
     return;
   }
   if (!ready()) return;
-  const rows = records(),
-    selected = rows.find((r) => r.id === state.selected);
   if (selected && state.visible) {
     const detail = el(
         "section",
@@ -416,6 +413,8 @@ function renderInspector() {
     if (!selected.anchor.asset_id)
       detail.append(el("p", "observation-coordinates", anchorText(selected.anchor)));
     target.append(detail);
+  } else if (molecules.targets.length) {
+    molecules.renderEvidence(target);
   } else {
     const empty = el("section", "spectrum-inspector-empty");
     const count = `${rows.length} observation${rows.length === 1 ? "" : "s"}`;
@@ -437,10 +436,6 @@ function renderInspector() {
       el("div", "spectrum-inspector-empty-count", count),
     );
     target.append(empty);
-    if (molecules.targets.length) {
-      target.replaceChildren();
-      molecules.renderEvidence(target);
-    }
   }
 }
 function viewAnchor(anchor) {
