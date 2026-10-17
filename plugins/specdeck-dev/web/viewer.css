@@ -56,6 +56,11 @@
   text-align: center;
 }
 
+/* Keep wide-sidebar guidance near the position where selected evidence opens. */
+@media screen and (min-width: 1000px) and (min-height: 500px) {
+  .spectrum-inspector-empty { min-height: min(100%, 160px); }
+}
+
 .spectrum-inspector-empty-title {
   color: #404040;
   font-weight: 600;
