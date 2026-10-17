@@ -768,8 +768,10 @@ export function createMoleculeViewer({
     if (spectrumView || !scopes.show) wholeEvidence = false;
     if (!spectrumView && scopes.fallback && !allEvidenceMolecule) wholeEvidence = true;
     if (wholeEvidence !== previousWholeEvidence) highlight();
+    const header = spectrumView ? details : element("div", "molecular-evidence-header-card");
+    if (!spectrumView) details.append(header);
     const navigation = element("div", "molecular-evidence-navigation");
-    renderMoleculeInformation(details, session, targets, linkedSelection ? null : {
+    renderMoleculeInformation(header, session, targets, linkedSelection ? null : {
       annotations: spectrumView ? annotations : session.annotations,
       onAll: showAllEvidence,
       allEvidence: allEvidenceMolecule,
@@ -795,7 +797,7 @@ export function createMoleculeViewer({
         } else details.querySelector('.molecular-scope-trigger')?.focus();
       },
     }, spectrumView, navigation);
-    details.append(navigation);
+    header.append(navigation);
     renderMolecularEvidenceIndex(details, scopedSession, wholeEvidence ? scopes.wholeTargets : evidenceTargets(),
       view.id, onEvidence, spectrumView, wholeEvidence, navigation);
   }

@@ -203,6 +203,7 @@ button:focus-visible {
 /* A finding stays on one continuous page; controls do not compete with its title. */
 /* The selected finding is also the return target; its text remains selectable. */
 .spectrum-inspector-empty,
+.molecular-evidence-header-card,
 .spectrum-compact-inspector.observation-card {
   padding: 7px 8px;
   border: 1px solid var(--border);
