@@ -397,11 +397,20 @@ for (const kind of ['line','contour','image']) {
   assert.deepEqual(h.molecules.filter,{scope:'molecule'});
  });
 }
-test('same-view evidence opens fully and Return restores its earlier zoom',async()=>{
- const h=await harness();h.state.view=h.state.session.views[0];h.state.view.series=[{dataset_id:'trace'}];
- const previous={x:[10,30],y:[5,50]};h.state.windows.set('one',previous);
- await h.showEvidence(h.annotations[0]);
- assert.deepEqual(h.state.windows.get('one'),h.fullWindow());
- assert.equal(h.state.selected,'a');assert.equal(h.focused,undefined);
- await h.returnFromObservation();assert.deepEqual(h.state.windows.get('one'),previous);
-});
+for (const kind of ['line','contour','image']) {
+ test(`same-view ${kind} evidence preserves zoom and Return restores the atom selection`,async()=>{
+  const h=await harness();h.state.view=h.state.session.views[0];
+  Object.assign(h.state.view,{kind,...(kind==='image'?{asset_id:'photo'}:{series:[{dataset_id:'trace'}]})});
+  if(kind==='image') {h.state.image={};h.state.session.assets=[{id:'photo',width:800,height:400}];h.annotations[0].anchor={asset_id:'photo',kind:'point',coordinates:{x:[0.4],y:[0.5]}};}
+  const previous=kind==='image'?{x:[0.2,0.6],y:[0.3,0.7]}:{x:[10,30],y:[5,50]};
+  h.state.windows.set('one',previous);
+  h.molecules.targets=[{molecule_id:'m',atom_ids:['a']}];
+  await h.showEvidence(h.annotations[0]);
+  assert.equal(h.state.windows.get('one'),previous);
+  assert.equal(h.state.selected,'a');assert.equal(h.focused,undefined);
+  await h.returnFromObservation();
+  assert.deepEqual(h.state.windows.get('one'),previous);
+  assert.equal(h.state.selected,null);
+  assert.deepEqual(h.molecules.targets,[{molecule_id:'m',atom_ids:['a']}]);
+ });
+}

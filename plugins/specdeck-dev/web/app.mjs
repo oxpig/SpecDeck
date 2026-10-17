@@ -94,7 +94,8 @@ async function showEvidence(annotation) {
     return;
   }
   const previous = inspectorSnapshot();
-  if (view.id !== state.view.id) {
+  const changingView = view.id !== state.view.id;
+  if (changingView) {
     const pending = select(view.id, {preserveInspectorHistory: true});
     const generation = state.generation;
     await pending;
@@ -110,8 +111,8 @@ async function showEvidence(annotation) {
   $("annotationVisibilityButton").setAttribute("aria-pressed", "true");
   selectObservation(annotation, previous, {fromEvidence: true});
   renderInspector();
-  // Evidence navigation provides context; double-clicking a diamond focuses it.
-  state.windows.set(state.view.id, fullWindow());
+  // Open a new view in context; preserve the current view when inspecting its evidence.
+  if (changingView) state.windows.set(state.view.id, fullWindow());
   shareContext();
   draw();
 }

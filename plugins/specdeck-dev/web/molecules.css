@@ -49,6 +49,7 @@
 }
 .molecule-choice[aria-current="true"] { background: var(--tab-highlight); }
 .molecule-card {
+  user-select: none;
   display: flex;
   flex-direction: column;
   align-items: center;
