@@ -98,12 +98,12 @@
   fill: transparent;
   stroke: transparent;
   cursor: pointer;
+  outline: none;
 }
 .atom-target:hover,
 .atom-target:focus-visible {
   fill: #0f766e22;
   stroke: #0f766e;
-  outline: none;
 }
 .atom-target.selected {
   fill: #0f766e44;

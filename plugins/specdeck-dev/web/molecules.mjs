@@ -191,8 +191,30 @@ export function molecularEvidenceScopes(session, targets, currentViewId) {
     fallback: atomSelection && selected.size === 0 && whole.size > 0};
 }
 
+// Transient drawing targets never become selection or evidence-filter state.
+export function createEvidencePreview(onChange) {
+  let timer, targets = null;
+  const cancel = () => { clearTimeout(timer); timer = undefined; };
+  const apply = next => { targets = next; onChange(); };
+  return {
+    get targets() { return targets; },
+    enter(annotation) {
+      cancel();
+      timer = setTimeout(() => apply(annotation.targets || []), 60);
+    },
+    leave() {
+      cancel();
+      timer = setTimeout(() => apply(null), 160);
+    },
+    reset() {
+      cancel();
+      if (targets !== null) apply(null);
+    },
+  };
+}
+
 let evidenceIndexSequence = 0;
-export function renderMolecularEvidenceIndex(parent, session, targets, currentViewId, onEvidence, spectrumView = false, wholeOnly = false, navigation = parent) {
+export function renderMolecularEvidenceIndex(parent, session, targets, currentViewId, onEvidence, spectrumView = false, wholeOnly = false, navigation = parent, preview = null) {
   const groups = molecularEvidenceGroups(session, targets, currentViewId, wholeOnly);
   const currentView = session.views.find(view => view.id === currentViewId);
   const showTabs = !spectrumView || currentView.series?.length > 1;
@@ -215,6 +237,7 @@ export function renderMolecularEvidenceIndex(parent, session, targets, currentVi
   if (showTabs) navigation.append(tabs);
   const controls = [];
   function select(index) {
+    preview?.reset();
     controls.forEach(({heading, section}, i) => {
       heading.setAttribute("aria-selected", String(i === index));
       heading.tabIndex = i === index ? 0 : -1;
@@ -273,7 +296,12 @@ export function renderMolecularEvidenceIndex(parent, session, targets, currentVi
       const arrow = element("span", "evidence-row-arrow", "↗");
       arrow.setAttribute("aria-hidden", "true");
       button.append(arrow);
-      button.onclick = () => onEvidence(annotation);
+      if (preview) {
+        button.onpointerenter = event => { if (event.pointerType !== "touch") preview.enter(annotation); };
+        button.onpointerleave = () => preview.leave();
+        button.onpointercancel = () => preview.reset();
+      }
+      button.onclick = () => { preview?.reset(); onEvidence(annotation); };
       section.append(button);
     }
     parent.append(section);
@@ -599,6 +627,7 @@ export function createMoleculeViewer({
     stage,
     visible = true,
     linkedSelection = false;
+  const evidencePreview = createEvidencePreview(() => highlight());
   function card(id, small = false, occurrence = null, choices = []) {
     const molecule = session.molecules[id];
     const box = element("section", "molecule-card" + (small ? " compact" : ""));
@@ -725,9 +754,7 @@ export function createMoleculeViewer({
   function highlight() {
     for (const root of [compact, overview]) {
       for (const atom of root.querySelectorAll(".atom-target")) {
-        const selected =
-          visible &&
-          selectedTargets().some(
+        const matches = candidates => visible && candidates.some(
             (t) =>
               t.molecule_id === atom.dataset.moleculeId &&
               (!t.atom_ids ||
@@ -738,8 +765,9 @@ export function createMoleculeViewer({
                   ).includes(id),
                 )),
           );
-        atom.classList.toggle("selected", selected);
-        atom.setAttribute("aria-pressed", selected);
+        const previewTargets = evidencePreview.targets;
+        atom.classList.toggle("selected", matches(previewTargets ?? selectedTargets()));
+        atom.setAttribute("aria-pressed", matches(selectedTargets()));
       }
     }
   }
@@ -753,6 +781,7 @@ export function createMoleculeViewer({
     return allEvidenceMolecule || evidenceAtoms ? evidenceTargets() : targets;
   }
   function renderEvidence(details) {
+    evidencePreview.reset();
     if (!visible || !targets.length) {
       renderMolecularEvidenceSummary(details, session, view, visible);
       return;
@@ -796,10 +825,11 @@ export function createMoleculeViewer({
     }, spectrumView, navigation);
     header.append(navigation);
     renderMolecularEvidenceIndex(details, scopedSession, wholeEvidence ? scopes.wholeTargets : evidenceTargets(),
-      view.id, onEvidence, spectrumView, wholeEvidence, navigation);
+      view.id, onEvidence, spectrumView, wholeEvidence, navigation, evidencePreview);
   }
 
   function render() {
+    evidencePreview.reset();
     const configured =
       view.molecule_ids ?? Object.keys(session.molecules || {});
     const ids = configured.length
@@ -936,6 +966,7 @@ export function createMoleculeViewer({
       if (session && view) render();
     },
     setInteraction(options) {
+      evidencePreview.reset();
       visible = options.visible;
       if (session) highlight();
     },
