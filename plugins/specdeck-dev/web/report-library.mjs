@@ -1,7 +1,7 @@
 const number = value => value.toLocaleString();
 export function diamondTier(count) { return count >= 1000000 ? 4 : count >= 100000 ? 3 : count >= 100 ? 2 : 1; }
 
-export function createReportLibrary(root, {list, open, organize, thumbnail, onError}) {
+export function createReportLibrary(root, {list, open, organize, thumbnail, addToChat, canAddToChat = () => Boolean(addToChat), onError}) {
   const $ = selector => root.querySelector(selector);
   const el = (tag, className, text) => {
     const node=root.ownerDocument.createElement(tag);node.className=className;
@@ -40,10 +40,23 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, onEr
     const details=el('details','library-menu'), summary=el('summary','','···'), menu=el('div','');
     summary.setAttribute('aria-label',`Options for ${report.title}`);details.append(summary,menu);
     details.ontoggle=()=>{if(details.open)for(const other of root.querySelectorAll('details[open]'))if(other!==details)other.open=false;};
-    const action=(label,handler,danger=false)=>{const b=el('button','',label);b.type='button';if(danger)b.dataset.danger='';b.onclick=handler;menu.append(b);};
+    const action=(label,handler,danger=false)=>{const b=el('button','group-menu-choice',label);b.type='button';if(danger)b.dataset.danger='';b.onclick=handler;menu.append(b);return b;};
     if(report.deleted_at) {
       action('Restore report',()=>edit({title:'Restore report?',message:report.title,confirm:'Restore',submit:()=>organize({action:'restore_report',report_id:report.report_id})}));
     } else {
+      if (addToChat) {
+        const add = action('Add to chat', async () => {
+          if (add.disabled) return;
+          add.disabled = true;
+          try {
+            await addToChat(report);
+            details.open = false;summary.focus();
+          } catch (error) {onError(error);}
+          finally {add.disabled = !canAddToChat();}
+        });
+        add.disabled = !canAddToChat();
+        if (add.disabled) add.title = 'This host does not support adding reports to a chat draft.';
+      }
       action('Rename',()=>edit({title:'Rename report',name:report.title,submit:()=>organize({action:'rename_report',report_id:report.report_id,expected_revision:report.revision,name:$('#libraryName').value.trim()})}));
       action('Move to folder',()=>edit({title:'Move report',message:report.title,move:report.folder_id??'',confirm:'Move',submit:()=>organize({action:'move_report',report_id:report.report_id,folder_id:$('#libraryMove').value||null})}));
       action('Move to Trash',()=>edit({title:'Move to Trash?',message:`“${report.title}” will leave your library. You can restore it from Trash; the report and original data are kept.`,confirm:'Move to Trash',submit:()=>organize({action:'trash_report',report_id:report.report_id})}),true);
@@ -214,6 +227,12 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, onEr
   $('#newFolder').onclick=()=>edit({title:'New folder',name:'',confirm:'Create',submit:async()=>{const result=await organize({action:'create_folder',name:$('#libraryName').value.trim()});options(folder,[[result.folder_id,$('#libraryName').value]],result.folder_id);}});
   $('#renameFolder').onclick=()=>edit({title:'Rename folder',name:folders.find(f=>f.id===folder.value)?.name??'',submit:()=>organize({action:'rename_folder',folder_id:folder.value,name:$('#libraryName').value.trim()})});
   $('#deleteFolder').onclick=()=>edit({title:'Remove folder?',message:'The reports will be kept in Unfiled.',confirm:'Remove folder',submit:async()=>{await organize({action:'delete_folder',folder_id:folder.value});folder.value='unfiled';}});
+  root.addEventListener('keydown',event=>{
+    if (event.key !== 'Escape') return;
+    for (const menu of root.querySelectorAll('details[open]')) {
+      menu.open=false;menu.querySelector('summary').focus();event.preventDefault();
+    }
+  });
   root.addEventListener('click',event=>{for(const menu of root.querySelectorAll('details[open]'))if(!menu.contains(event.target))menu.open=false;});
   return {show};
 }

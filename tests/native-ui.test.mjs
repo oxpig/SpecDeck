@@ -211,3 +211,48 @@ test('human-friendly selection previews preserve agent data and host removal mat
     assert.equal(contexts.at(-1).content[0]._meta['openai/title'],title);
   }
 });
+
+test('report references append to the active draft without sending or replacing selection context', async () => {
+  const messages=[], contexts=[];
+  const bridge=createNativeTransport({
+    getHostCapabilities:()=>({message:{text:{}},experimental:{'openai/message':{}},updateModelContext:{}}),
+    sendMessage:async value=>{messages.push(value);return {};},
+    updateModelContext:async value=>{contexts.push(value);},
+    callServerTool:async()=>{throw Error('Attaching a reference must not read or write report data');},
+    readServerResource:async()=>{throw Error('Attaching a reference must not load report data');},
+  });
+  await bridge.activate('viewed');
+  await bridge.context({selection_label:'Selected peak'});
+  const priorContexts=contexts.length;
+  const report={report_id:'0123456789abcdef01234567',title:'Ethanol',revision:'r1',datasets:[{data:[1,2,3]}]};
+  await bridge.addReportToChat(report);
+  assert.equal(contexts.length,priorContexts);
+  assert.equal(bridge.reportId,'viewed');
+  assert.deepEqual(messages[0]._meta,{'openai/message':{target:'active',send:false}});
+  assert.equal(messages[0].role,'user');
+  assert.equal(messages[0].content.length,1);
+  assert.equal(messages[0].content[0]._meta['openai/title'],'Ethanol');
+  assert.deepEqual(JSON.parse(messages[0].content[0].text.split('\n')[1]),{report_id:report.report_id,title:'Ethanol'});
+  await bridge.pause();
+  await bridge.addReportToChat(report); // Library mode does not require an active report.
+  await bridge.activate('another');
+  assert.equal(messages.length,2); // Viewer navigation does not resend or remove draft items.
+  await bridge.dispose();
+  await assert.rejects(bridge.addReportToChat(report),/closed/);
+});
+
+test('report attachment requires draft support and surfaces host rejection without fallback', async () => {
+  for (const capabilities of [{}, {message:{text:{}}}, {experimental:{'openai/message':{}}}]) {
+    const bridge=createNativeTransport({getHostCapabilities:()=>capabilities,
+      sendMessage:async()=>{throw Error('Must not send without draft capability');}});
+    assert.equal(bridge.canAddReportToChat(),false);
+    await assert.rejects(bridge.addReportToChat({report_id:'r',title:'Report'}),/does not support/);
+  }
+  let sends=0;
+  const bridge=createNativeTransport({
+    getHostCapabilities:()=>({message:{text:{}},experimental:{'openai/message':{}}}),
+    sendMessage:async()=>{sends++;return {isError:true};},
+  });
+  await assert.rejects(bridge.addReportToChat({report_id:'r',title:'Report'}),/could not be added/);
+  assert.equal(sends,1);
+});

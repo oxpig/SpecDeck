@@ -130,6 +130,25 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
       await Promise.all(Array.from({length:Math.min(4,Math.ceil(length/65536))}, worker));
       return {ok:true, arrayBuffer:async () => bytes.buffer};
     },
+    canAddReportToChat() {
+      const capabilities = app.getHostCapabilities();
+      return Boolean(capabilities?.message?.text && capabilities?.experimental?.['openai/message']);
+    },
+    async addReportToChat(report) {
+      if (disposed) throw new Error('Viewer has closed');
+      if (!transport.canAddReportToChat()) throw new Error('This host does not support adding reports to a chat draft.');
+      // A draft item persists independently of temporary viewer selections.
+      // Never fall back to sending a message if draft insertion is unavailable.
+      const result = await app.sendMessage({
+        role: 'user',
+        content: [{type: 'text',
+          text: 'Saved SpecDeck report\n' + JSON.stringify({report_id: report.report_id, title: report.title}),
+          _meta: {'openai/title': report.title},
+        }],
+        _meta: {'openai/message': {target: 'active', send: false}},
+      });
+      if (result?.isError) throw new Error('The report could not be added to the chat draft.');
+    },
     context,
     session() { return {get closed() {return closed;}, async start() {}}; },
     async dispose() {
