@@ -149,7 +149,7 @@ function rect() {
   return {
     left: 18,
     top: 0,
-    width: Math.max(1, canvas.clientWidth - (state.view?.kind === "heatmap" ? 100 : 36)),
+    width: Math.max(1, canvas.clientWidth - 36),
     height: Math.max(1, canvas.clientHeight - 44),
   };
 }
@@ -646,30 +646,6 @@ function heatmap(d) {
   oc.putImageData(im, 0, 0);
   ctx.drawImage(off, r.left, r.top);
 }
-function colorbar() {
-  const d = state.loaded[0], r = rect(), x = r.left + r.width + 12;
-  const top = 30, height = Math.max(1, r.height - 60);
-  const gain = 0.12 / (state.thresholds.get(state.view.id) || 0.12);
-  const scale = heatmapScale(state.view, d.bounds.z, gain);
-  const [low, high] = scale.domain;
-  ctx.save();
-  for (let i = 0; i < height; i++) {
-    const rgb = scale.color(high - (high - low) * i / Math.max(1, height - 1));
-    ctx.fillStyle = 'rgb(' + rgb.join(',') + ')';
-    ctx.fillRect(x, top + i, 9, 1);
-  }
-  ctx.font = '10px ui-sans-serif, sans-serif';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#6b6b6b';
-  ctx.fillText(d.axes.z?.unit || 'z', x, top - 14, 55);
-  const values = high === low ? [0] : low < 0 ? [high, 0, low] : [high, low];
-  for (const value of values) {
-    const y = high === low ? top : top + (high - value) / (high - low) * height;
-    ctx.fillText(format(value), x + 13, y, 42);
-  }
-  ctx.restore();
-}
 function legend() {
   if (state.view.series.length < 2 && !state.view.series.some(s => hasDisplayTransform(s.display))) return;
   const r = rect();
@@ -863,7 +839,7 @@ function drawNow() {
         state.loaded.forEach(line);
       }
       ctx.restore();
-      if (state.view.kind === "heatmap") { axes(); colorbar(); }
+      if (state.view.kind === "heatmap") axes();
       legend();
     }
     spectrumFrame.width = canvas.width; spectrumFrame.height = canvas.height;

@@ -68,7 +68,7 @@ function interpolate(stops, fraction) {
   const p=clamp(fraction)*(stops.length-1), i=Math.min(stops.length-2,Math.floor(p)), t=p-i;
   return stops[i].map((v,c) => v+(stops[i+1][c]-v)*t);
 }
-// The same mapping drives image pixels and the colourbar, including gain/clipping.
+// Display-only square-root mapping, including gain and clipping.
 export function heatmapScale(view, bounds, gain = 1) {
   const signed = bounds[0] < 0;
   const name = view.color_scale ?? (signed ? 'rose-teal' : 'teal');
