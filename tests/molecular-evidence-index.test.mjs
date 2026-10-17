@@ -651,3 +651,23 @@ test('atom and molecule menus omit group entries while retaining all evidence an
   assert.ok(!rows.some(r=>r.textContent==='Ring'||r.textContent==='Ether'));
  } finally {delete globalThis.document;}
 });
+
+test('a molecule without evidence has no dropdown, while evidence on another atom remains reachable',()=>{
+ globalThis.document=document;
+ try {
+  const session={molecules:{m:{label:'No evidence yet',atoms:[{id:'a1',element:'C'},{id:'a2',element:'C'}]}},
+   annotations:[observation('unrelated','h',[{molecule_id:'other',atom_ids:['a1']}])]};
+  const render=()=>{
+   const parent=document.createElement('div'),navigation=document.createElement('div');
+   renderMoleculeInformation(parent,session,[target('a1')],{onAll(){},onSelect(){}},false,navigation);
+   return {parent,navigation};
+  };
+  let result=render();
+  assert.equal(result.navigation.children.length,0);
+  assert.equal(result.parent.children[0].children[0].children[0].textContent,'No evidence yet');
+  session.annotations.push(observation('other-atom','h',[target('a2')]));
+  result=render();
+  assert.equal(result.navigation.children.length,1);
+  assert.ok(result.navigation.children[0].children[1].children.some(row=>row.textContent==='All evidence'));
+ } finally {delete globalThis.document;}
+});

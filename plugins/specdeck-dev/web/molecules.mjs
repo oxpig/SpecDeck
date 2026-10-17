@@ -453,7 +453,9 @@ export function renderMoleculeInformation(parent, session, targets, selection = 
     const siteChoices = site
       ? evidenceSiteChoices(session, target, selection.annotations ?? session.annotations ?? []) : [];
     const showScope = !spectrumView && selection?.showScope && target === targets.at(-1);
-    const showAll = !spectrumView && site && selection.onAll;
+    const showAll = !spectrumView && site && selection.onAll
+      && (session.annotations || []).some(annotation =>
+        annotation.targets?.some(link => link.molecule_id === target.molecule_id));
     const showChoices = siteChoices.length > 1 || (showScope && siteChoices.length > 0);
     const name = molecule.label + (site ? (showChoices || !siteChoices.length ? "" : " · " + siteChoices[0].label) : target.atom_ids ? " · " + target.atom_ids.map(id => atomDisplayLabel(molecule.atoms.find(atom => atom.id === id))).join(", ") : target.group_id ? " · " + (molecule.groups?.[target.group_id]?.label || target.group_id) : "");
     const heading = element("h3", "spectrum-compact-heading", name);

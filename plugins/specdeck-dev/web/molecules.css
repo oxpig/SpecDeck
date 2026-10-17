@@ -375,11 +375,12 @@ button.scheme-item-content { cursor:pointer; }
 .evidence-row-arrow { grid-column: 2; grid-row: 1; color: #78716c; }
 
 .evidence-index-panel .molecule-selection { margin: 6px 0 8px; }
+.molecular-view-active .molecule-selection { padding-inline-start: 2px; }
 
-.molecule-information { color: #44403c; font-size: 12px; line-height: 1.4; margin: 0 0 2px; }
+.molecule-information { color: #44403c; font-size: 12px; line-height: 1.4; margin: 0 0 3px; }
 .molecule-information > p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 0; }
 .molecule-information-header { display: block; }
-.molecule-information-header h3 { display: inline; margin: 0 6px 0 0; overflow-wrap: anywhere; }
+.molecule-information-header h3 { display: block; margin: 0; padding: 0; padding-inline-start: 2px; overflow-wrap: anywhere; }
 
 .molecule-site-chips { display: inline; }
 .molecule-site-chip { margin-right: 3px; border: 1px solid var(--border); border-radius: 5px; background: white; color: #44403c; padding: 2px 6px; cursor: pointer; }
