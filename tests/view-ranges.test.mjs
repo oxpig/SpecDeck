@@ -52,13 +52,13 @@ test('stacked display coordinates and 2D axes validate independently',async()=>{
  d.views[0].y.range=[30,40];await assert.rejects(loadDocument(d),/intersect/);
 });
 
-test('evidence in the central 60 percent leaves the exact window unchanged',()=>{
+test('visible evidence, including at the edges, leaves the exact window unchanged',()=>{
  const current={x:[10,30],y:[-2,5]};
- for(const x of [[20],[14],[26],[10,30]])assert.equal(revealWindow(current,{x},['x']),current);
+ for(const x of [[20],[10],[13],[27],[30],[10,30]])assert.equal(revealWindow(current,{x},['x']),current);
 });
-test('near-edge and off-screen points are centred without changing zoom or signal scaling',()=>{
+test('off-screen points are centred without changing zoom or signal scaling',()=>{
  const current={x:[10,30],y:[-2,5]};
- for(const x of [5,10,13,27,30,40]) {
+ for(const x of [5,40]) {
   const next=revealWindow(current,{x:[x],y:[100]},['x']);
   assert.equal(next.x[1]-next.x[0],20);
   assert.equal((next.x[0]+next.x[1])/2,x);
@@ -67,18 +67,18 @@ test('near-edge and off-screen points are centred without changing zoom or signa
  }
  assert.deepEqual(current,{x:[10,30],y:[-2,5]});
 });
-test('large and partially clipped regions reveal their complete extent without zooming in',()=>{
+test('region navigation uses its centre and never changes zoom to fit its extent',()=>{
  const current={x:[10,30],y:[0,10]};
- const partial=revealWindow(current,{x:[25,32]},['x']);
- assert.equal(partial.x[1]-partial.x[0],20);assert.ok(partial.x[0]<25 && partial.x[1]>32);
- const broad=revealWindow(current,{x:[5,40]},['x']);
- assert.ok(broad.x[0]<5 && broad.x[1]>40);assert.ok(broad.x[1]-broad.x[0]>35);
- assert.equal(revealWindow(broad,{x:[5,40]},['x']),broad);
+ for(const x of [[25,32],[5,40]])assert.equal(revealWindow(current,{x},['x']),current);
+ const next=revealWindow(current,{x:[25,65]},['x']);
+ assert.deepEqual(next,{x:[35,55],y:[0,10]});
+ assert.equal(revealWindow(next,{x:[25,65]},['x']),next);
 });
 
-test('2D evidence is centred on both axes when one axis is near an edge',()=>{
+test('2D evidence is centred on both axes only when its position is outside the view',()=>{
  const current={x:[0,10],y:[0,20]};
- const next=revealWindow(current,{x:[9],y:[8]},['x','y']);
- assert.deepEqual(next,{x:[4,14],y:[-2,18]});
- assert.equal(revealWindow(next,{x:[9],y:[8]},['x','y']),next);
+ assert.equal(revealWindow(current,{x:[9],y:[8]},['x','y']),current);
+ const next=revealWindow(current,{x:[11],y:[8]},['x','y']);
+ assert.deepEqual(next,{x:[6,16],y:[-2,18]});
+ assert.equal(revealWindow(next,{x:[11],y:[8]},['x','y']),next);
 });

@@ -26,22 +26,17 @@ export function initialWindow(view, full) {
 }
 
 // Coordinates and window bounds are in the same transformed display space.
-// Keep comfortably placed evidence still; centre it when it reaches an outer fifth.
+// Reveal an off-screen annotation by panning only; visible evidence stays still.
 export function revealWindow(current, coordinates, axes) {
-  const bounds = axes.filter(axis => coordinates[axis]?.length).map(axis => {
-    const lo = Math.min(...coordinates[axis]), hi = Math.max(...coordinates[axis]);
-    return {axis, lo, hi, center: (lo + hi) / 2};
-  });
-  const needsMove = bounds.some(({axis, lo, hi, center}) => {
-    const [start, end] = current[axis], margin = (end - start) * 0.2;
-    return lo < start || hi > end || center < start + margin || center > end - margin;
-  });
-  if (!needsMove) return current;
+  const positions = axes.filter(axis => coordinates[axis]?.length).map(axis => ({
+    axis, center: (Math.min(...coordinates[axis]) + Math.max(...coordinates[axis])) / 2,
+  }));
+  if (positions.every(({axis, center}) => center >= current[axis][0] && center <= current[axis][1]))
+    return current;
   const next = {...current};
-  for (const {axis, lo, hi, center} of bounds) {
-    const width = current[axis][1] - current[axis][0];
-    const span = Math.max(width, hi - lo + width * 0.16);
-    next[axis] = [center - span / 2, center + span / 2];
+  for (const {axis, center} of positions) {
+    const halfWidth = (current[axis][1] - current[axis][0]) / 2;
+    next[axis] = [center - halfWidth, center + halfWidth];
   }
   return next;
 }
