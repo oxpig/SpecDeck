@@ -377,7 +377,7 @@ button {
 @media screen and (min-width: 1000px) and (min-height: 500px) {
   .spectrum-view-active .annotation-panel {
     min-width: 0;
-    border-top: 0;
+    border-top: 1px solid var(--border);
     border-left: 1px solid var(--border);
   }
 }
