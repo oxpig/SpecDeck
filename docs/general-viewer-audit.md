@@ -1,6 +1,6 @@
 # General viewer audit — 25 September 2026
 
-SpecDeck2 projects agent-prepared numerical data and coordinate-anchored explanations. Scientific methods belong to the agent; the runtime checks whether the projection can be represented faithfully. The original SpecDeck supplies visual identity, not a required NMR analysis model.
+SpecDeck projects agent-prepared numerical data and coordinate-anchored explanations. Scientific methods belong to the agent; the runtime checks whether the projection can be represented faithfully. The original SpecDeck supplies visual identity, not a required NMR analysis model.
 
 ## Review and changes
 

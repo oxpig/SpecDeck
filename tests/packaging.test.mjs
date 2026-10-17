@@ -60,9 +60,9 @@ test("portable plugin and Codex presentation metadata stay consistent", async ()
   assert.equal(portable.name,overlay.name);
   assert.deepEqual(portable.extensions["com.openai"].interface,overlay.interface);
   const config=JSON.parse(await fs.readFile(path.join(base,"mcp.json"),"utf8"));
-  assert.equal(config.mcpServers.specdeck2.type,"stdio");
-  assert.equal(config.mcpServers.specdeck2.command,"node");
-  const entry=config.mcpServers.specdeck2.args[0].replace("${PLUGIN_ROOT}",base);
+  assert.equal(config.mcpServers.specdeck.type,"stdio");
+  assert.equal(config.mcpServers.specdeck.command,"node");
+  const entry=config.mcpServers.specdeck.args[0].replace("${PLUGIN_ROOT}",base);
   await fs.access(entry);
   for(const key of ["composerIcon","logo"]) await fs.access(path.resolve(base,overlay.interface[key]));
 });
@@ -76,10 +76,10 @@ test('Claude installers resolve the same shipped entrypoint and keep portable me
   const marketplace=JSON.parse(await fs.readFile(path.join(repo,'.claude-plugin/marketplace.json'),'utf8'));
   assert.equal(plugin.version,identity.version);assert.equal(desktop.version,identity.version);
   assert.equal(path.resolve(repo,marketplace.plugins[0].source),base);
-  const codeEntry=plugin.mcpServers.specdeck2.args[0].replace('${CLAUDE_PLUGIN_ROOT}',base);
+  const codeEntry=plugin.mcpServers.specdeck.args[0].replace('${CLAUDE_PLUGIN_ROOT}',base);
   const desktopEntry=desktop.server.mcp_config.args[0].replace('${__dirname}',base);
   assert.equal(codeEntry,desktopEntry);await fs.access(codeEntry);
-  assert.equal(plugin.mcpServers.specdeck2.command,'node');
+  assert.equal(plugin.mcpServers.specdeck.command,'node');
   assert.equal(desktop.server.type,'node');
   assert.equal('extensions' in plugin,false);
 });

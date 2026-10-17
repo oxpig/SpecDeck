@@ -456,13 +456,14 @@ async function readUpdate(args, schema) {
 }
 const server = new McpServer(
   {
-    name: "specdeck2",
+    name: "specdeck",
+    title: "SpecDeck",
     version: "0.1.0",
     icons: [specdeckIcon],
   },
   {
     instructions:
-      "SpecDeck2 displays agent-prepared spectra, SMILES molecules, images and annotations. Use prepare_spectra for supported exact datasets, or external scientific tools for other formats and custom processing. Then open the report in SpecDeck before interpretation unless instructed otherwise. The native viewer supplies selected evidence and temporary regions as context. Use stable IDs and the inspected revision for updates.",
+      "SpecDeck displays agent-prepared spectra, SMILES molecules, images and annotations. Use prepare_spectra for supported exact datasets, or external scientific tools for other formats and custom processing. Then open the report in SpecDeck before interpretation unless instructed otherwise. The native viewer supplies selected evidence and temporary regions as context. Use stable IDs and the inspected revision for updates.",
   },
 );
 function tool(
@@ -548,7 +549,7 @@ tool(
       .string()
       .optional()
       .describe(
-        "Absolute parent for a new prepared-document directory; defaults to SpecDeck2 application data. Existing files are never overwritten.",
+        "Absolute parent for a new prepared-document directory; defaults to SpecDeck application data. Existing files are never overwritten.",
       ),
   },
   prepareSpectra,

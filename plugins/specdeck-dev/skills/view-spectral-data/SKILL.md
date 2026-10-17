@@ -1,11 +1,11 @@
 ---
 name: view-spectral-data
-description: Open supplied experimental data in SpecDeck2 before interpretation; use for spectrum, molecule, reaction-scheme, image, annotation and evidence-link updates.
+description: Open supplied experimental data in SpecDeck before interpretation; use for spectrum, molecule, reaction-scheme, image, annotation and evidence-link updates.
 ---
 
-# SpecDeck2
+# SpecDeck
 
-Use the installed SpecDeck2 MCP tools for viewer operations. Explicit user instructions take precedence. For full NMR sample elucidation or assignment, use [comprehensive NMR analysis](../comprehensive-nmr-analysis/SKILL.md); focused questions need only relevant evidence.
+Use the installed SpecDeck MCP tools for viewer operations. Explicit user instructions take precedence. For full NMR sample elucidation or assignment, use [comprehensive NMR analysis](../comprehensive-nmr-analysis/SKILL.md); focused questions need only relevant evidence.
 
 ## Display first
 

@@ -1,7 +1,6 @@
 # SpecDeck
 
-SpecDeck2 is the development repository for the next SpecDeck: a local,
-vendor-independent experimental-data viewer. The release name remains SpecDeck.
+SpecDeck is a local, vendor-independent experimental-data viewer.
 
 The plugin in `plugins/specdeck-dev` bundles a local MCP server, embedded MCP Apps viewer
 and `view-spectral-data` skill. All agent-facing viewer operations use MCP.
@@ -9,7 +8,7 @@ Native preparation decodes explicitly selected processed Bruker datasets and the
 
 ## Use the plugin
 
-Install from the configured marketplace and enable its `specdeck2` MCP server.
+Install from the configured marketplace and enable its `specdeck` MCP server.
 Node 20+ is required. The official MCP SDK is bundled: installed users do not
 run npm. The portable entry points are `plugin.json` and `mcp.json`; Codex
 presentation metadata is also retained in `.codex-plugin/plugin.json`.
@@ -25,7 +24,7 @@ The skill displays supplied experimental data before interpretation unless the
 user asks otherwise. Skill selection is model-driven, not an upload interceptor.
 The agent discovers files and chooses readers and scientific methods; native and external readers both supply the same arrays and provenance. See [native preparation](plugins/specdeck-dev/skills/view-spectral-data/references/preparation.md). Original experimental files are not modified.
 
-Saved reports live in the user's SpecDeck2 application-data library, outside the plugin cache. Use `list_reports` to find them and `open_report({report_id})` to reopen accepted data. Panel closure does not remove reports. The native path has no detached localhost viewer process. MCP startup retains a content-addressed runtime snapshot so installed-cache updates do not break an active connection.
+Saved reports live in the user's application-data library (stored under `SpecDeck2`), outside the plugin cache. Use `list_reports` to find them and `open_report({report_id})` to reopen accepted data. Panel closure does not remove reports. The native path has no detached localhost viewer process. MCP startup retains a content-addressed runtime snapshot so installed-cache updates do not break an active connection.
 
 ## Viewer
 
@@ -82,7 +81,7 @@ See the [code map](docs/code-map.md).
 The optional gallery builder runs through the science launcher:
 
 ```sh
-node plugins/specdeck-dev/scripts/science.mjs python scripts/build-development-gallery.py --out /tmp/specdeck2-gallery
+node plugins/specdeck-dev/scripts/science.mjs python scripts/build-development-gallery.py --out /tmp/specdeck-gallery
 ```
 
 Development inputs are non-blind and may be private. Do not commit those inputs,

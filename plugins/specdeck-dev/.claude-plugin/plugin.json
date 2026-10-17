@@ -19,7 +19,7 @@
     "codex"
   ],
   "mcpServers": {
-    "specdeck2": {
+    "specdeck": {
       "command": "node",
       "args": [
         "${CLAUDE_PLUGIN_ROOT}/src/mcp-launch.mjs"

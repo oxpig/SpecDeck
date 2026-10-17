@@ -1,4 +1,4 @@
-# SpecDeck2 development
+# SpecDeck development
 
 Build a small vendor-independent viewer and reporting runtime, distributed as a plugin. The original SpecDeck repository is a visual/interaction reference, not this project's data contract or analysis policy.
 

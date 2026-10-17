@@ -6,7 +6,7 @@ Prefer processed spectra for immediate display. For raw-only inputs, choose suit
 
 For ZIP files, use host utilities or the supplied Python's standard library: `node <plugin-root>/scripts/science.mjs python -m zipfile -l archive.zip` lists contents; `-e archive.zip destination` extracts to a separate directory.
 
-The optional output_dir is an absolute parent for a new unique directory. Otherwise output is retained in SpecDeck2 application data. The result contains package_path and one indexed result per input. Status ready means all selected inputs loaded; partial means only some loaded; failed has package_path null. Report omissions; never describe partial as complete. Per-source failures include a code and actionable message. Unsupported formats should normally go straight to external preparation, without probing this tool.
+The optional output_dir is an absolute parent for a new unique directory. Otherwise output is retained in SpecDeck application data. The result contains package_path and one indexed result per input. Status ready means all selected inputs loaded; partial means only some loaded; failed has package_path null. Report omissions; never describe partial as complete. Per-source failures include a code and actionable message. Unsupported formats should normally go straight to external preparation, without probing this tool.
 
 Runtime setup and repair are described in [scientific runtime](science-runtime.md).
 

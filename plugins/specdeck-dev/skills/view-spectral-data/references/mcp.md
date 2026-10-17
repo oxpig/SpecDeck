@@ -1,6 +1,6 @@
 # MCP operations and examples
 
-Use this reference for report identity, update semantics and recovery. The installed MCP server is named `specdeck2`; hosts may namespace its tools. Tool descriptions provide routine input guidance.
+Use this reference for report identity, update semantics and recovery. The installed MCP server is named `specdeck`; hosts may namespace its tools. Tool descriptions provide routine input guidance.
 
 ## Open and inspect
 
@@ -18,7 +18,7 @@ For an inline report with binary file descriptors, give an absolute `base_dir`. 
 
 Results normally appear in `structuredContent.result`. `render_view` returns its metadata directly in `structuredContent`. Opening returns `report_id`, `id` (document ID), `title`, `revision` and `reused`. The host renders the associated MCP App resource. No separate browser launch is required. Verify actual rendering when host inspection is available.
 
-Saved reports live under the user's SpecDeck2 application-data library, outside the plugin cache. They survive MCP exit and panel closure. Reopen with `open_report({report_id})`; `list_reports` finds saved work. Importing the same path or inline document ID reopens accepted work rather than replacing it. Use explicit update tools to change it.
+Saved reports live under the user's application-data library (stored under `SpecDeck2`), outside the plugin cache. They survive MCP exit and panel closure. Reopen with `open_report({report_id})`; `list_reports` finds saved work. Importing the same path or inline document ID reopens accepted work rather than replacing it. Use explicit update tools to change it.
 
 `inspect_report` with `report_id` returns the current `revision`, report identity/title, collection `counts`, and a short tab catalogue in `records`. For details choose `section`: `sources`, `datasets`, `views`, `molecules`, `annotations`, `integrals`, `entities` or `assignment_alternatives`. The default section is `overview`. For `annotations`, optional `entity_ids` selects observations linked to any listed entity, with the same pagination; entities can remain unassigned. Spectral overview and dataset records include `observation_count` (annotations without an integral) and `integral_count`. Counts cover whole datasets regardless of zoom or visibility; overlays count each distinct dataset once, and separate tabs may repeat the same dataset’s counts. Molecule/scheme tabs omit these fields. These are record counts, not peak counts or completeness scores.
 

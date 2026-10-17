@@ -19,7 +19,7 @@ After these changes are pushed, users with repository access can instead add
 `skills/` directory. The existing scientific launcher and host permissions apply;
 no shell-execution MCP tool has been added. A terminal does not render the viewer.
 Start a fresh Claude Code session after installation. If the original SpecDeck
-plugin is enabled, disable it for SpecDeck2 testing to avoid competing scientific
+plugin is enabled, disable it when testing this plugin to avoid competing scientific
 instructions. For local development updates, use `claude plugin update
 specdeck-dev@specdeck`; then start a new session.
 
@@ -53,8 +53,8 @@ scientific workflow instructions or a general execution tool to conceal that gap
 MCP tools use an already prepared scientific runtime. On a fresh machine, prepare
 it with the existing installed `scripts/science.mjs runtime setup` command before
 imports or molecule generation. Desktop extension installation alone does not
-provision Python. Reports remain in the existing SpecDeck2 application-data
-library, outside either host's plugin cache.
+provision Python. Reports remain in the existing application-data
+library (stored under `SpecDeck2`), outside either host's plugin cache.
 
 ## Shared viewer behaviour
 

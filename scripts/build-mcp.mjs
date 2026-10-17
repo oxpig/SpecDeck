@@ -73,7 +73,7 @@ const { $schema, extensions, ...identity } = JSON.parse(
   await fs.readFile(path.join(rootPath, product, 'plugin.json'), 'utf8'),
 );
 const codexManifest = {...identity, skills: './skills/', ...extensions['com.openai']};
-const claudeManifest = {...identity, mcpServers: {specdeck2: {
+const claudeManifest = {...identity, mcpServers: {specdeck: {
   command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/src/mcp-launch.mjs'],
 }}};
 const desktopManifest = {

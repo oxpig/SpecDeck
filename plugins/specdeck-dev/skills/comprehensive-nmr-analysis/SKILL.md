@@ -1,6 +1,6 @@
 ---
 name: comprehensive-nmr-analysis
-description: Comprehensively elucidate and assign an NMR sample in SpecDeck2, covering all resonances and components, including analytes, solvents and impurities. Use for full sample analysis, complete structure elucidation or full assignment; not for preliminary identification, focused checks or display-only requests.
+description: Comprehensively elucidate and assign an NMR sample in SpecDeck, covering all resonances and components, including analytes, solvents and impurities. Use for full sample analysis, complete structure elucidation or full assignment; not for preliminary identification, focused checks or display-only requests.
 ---
 
 # Comprehensive NMR analysis

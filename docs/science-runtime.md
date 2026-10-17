@@ -50,7 +50,7 @@ The launcher downloads uv 0.11.19 directly from its
 [official release](https://github.com/astral-sh/uv/releases/tag/0.11.19), verifies
 its checksum before extracting or executing it, and uses managed Python with
 `uv sync --locked --no-build --no-install-project`. Wheels and Python are installed
-under SpecDeck2's durable user-owned science directory. No shell installer, shell
+under SpecDeck's durable user-owned science directory. No shell installer, shell
 profile edit or system Python installation is involved. uv verifies locked wheel
 hashes, and its pinned release supplies managed-Python download metadata.
 See uv's [locking/sync guidance](https://docs.astral.sh/uv/concepts/projects/sync/).
