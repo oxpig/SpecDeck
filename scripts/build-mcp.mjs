@@ -77,7 +77,7 @@ const claudeManifest = {...identity, mcpServers: {specdeck2: {
   command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/src/mcp-launch.mjs'],
 }}};
 const desktopManifest = {
-  manifest_version: '0.3', name: identity.name, display_name: 'SpecDeck2',
+  manifest_version: '0.3', name: identity.name, display_name: extensions['com.openai'].interface.displayName,
   version: identity.version, description: identity.description, author: identity.author,
   homepage: identity.homepage, icon: 'assets/specdeck-icon.png',
   server: {type: 'node', entry_point: 'src/mcp-launch.mjs', mcp_config: {

@@ -1,9 +1,9 @@
 {
   "manifest_version": "0.3",
   "name": "specdeck-dev",
-  "display_name": "SpecDeck2",
+  "display_name": "SpecDeck",
   "version": "0.1.0+codex.20261013232603",
-  "description": "Display prepared spectra, SMILES molecules and annotations through a local MCP server, with source provenance and human comments.",
+  "description": "Explore analytical chemistry data with your AI assistant. Connect spectra, molecular structures and experimental evidence in one interactive workspace.",
   "author": {
     "name": "Nicholas Runcie",
     "url": "https://github.com/nichrun"
