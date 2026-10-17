@@ -62,11 +62,11 @@
 
 .spectrum-inspector-empty-note {
   margin-top: 6px;
-  color: var(--muted);
+  color: #404040;
 }
 
 .spectrum-inspector-empty-count {
-  color: #a3a3a3;
+  color: var(--muted);
   margin-top: 6px;
 }
 
