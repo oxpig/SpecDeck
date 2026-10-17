@@ -254,12 +254,12 @@ button {
   display: none;
 }
 
-.plot-visibility-button[data-annotations-visible="false"]
+.plot-visibility-button[aria-pressed="false"]
   .annotation-visible-icon {
   display: none;
 }
 
-.plot-visibility-button[data-annotations-visible="false"]
+.plot-visibility-button[aria-pressed="false"]
   .annotation-hidden-icon {
   display: block;
 }

@@ -428,28 +428,35 @@ function renderInspector() {
     if (!selected.anchor.asset_id)
       detail.append(el("p", "observation-coordinates", anchorText(selected.anchor)));
     target.append(detail);
-  } else if (molecules.targets.length) {
+  } else if (molecules.targets.length && state.visible) {
     molecules.renderEvidence(target);
   } else {
     const empty = el("section", "spectrum-inspector-empty");
     const count = `${rows.length} observation${rows.length === 1 ? "" : "s"}`;
-    empty.append(
-      el(
-        "div",
-        "spectrum-inspector-empty-title",
-        state.view.label + " annotations",
-      ),
-      el(
-        "div",
-        "spectrum-inspector-empty-note",
-        !state.visible
-          ? "Annotations are hidden."
-          : rows.length
-            ? "Select an annotation to inspect its details."
-            : "Option/Alt-drag to select a region for chat.",
-      ),
-      el("div", "spectrum-inspector-empty-count", count),
-    );
+    const note = el("div", "spectrum-inspector-empty-note spectrum-inspector-empty-status");
+    const prompt = el("span", "", rows.length
+      ? "Select an annotation to inspect its details."
+      : "Option/Alt-drag to select a region for chat.");
+    note.append(prompt);
+    if (!state.visible) {
+      // Preserve the prompt's wrapped height when replacing it with the status.
+      prompt.style.visibility = "hidden";
+      prompt.setAttribute("aria-hidden", "true");
+      note.append(el("span", "", "Annotations are currently hidden from view."));
+    }
+    const footer = el("div", "spectrum-inspector-empty-footer");
+    empty.append(el("div", "spectrum-inspector-empty-title", state.view.label + " annotations"), note, footer);
+    if (state.visible) {
+      footer.append(el("div", "spectrum-inspector-empty-count", count));
+    } else {
+      const show = el("button", "evidence-action", "Show annotations");
+      show.type = "button";
+      show.onclick = () => {
+        setAnnotationVisibility(true);
+        $("annotationVisibilityButton").focus({preventScroll: true});
+      };
+      footer.append(show);
+    }
     target.append(empty);
   }
 }
@@ -905,8 +912,8 @@ function setRegionMode(on) {
 }
 $("regionModeButton").onclick = () => setRegionMode(!state.regionMode);
 $("resetViewButton").onclick = reset;
-$("annotationVisibilityButton").onclick = () => {
-  state.visible = !state.visible;
+function setAnnotationVisibility(visible) {
+  state.visible = visible;
   $("annotationVisibilityButton").setAttribute("aria-pressed", state.visible);
   $("annotationTooltip").hidden = true;
   $("annotationVisibilityButton").setAttribute(
@@ -915,7 +922,8 @@ $("annotationVisibilityButton").onclick = () => {
   );
   renderInspector();
   draw();
-};
+}
+$("annotationVisibilityButton").onclick = () => setAnnotationVisibility(!state.visible);
 function signal(factor) {
   if (isMolecularView(state.view)) {
     molecules.zoom(factor);
@@ -1302,6 +1310,9 @@ export function setChatSelection(values) {
   draw();
 }
 export async function reloadReport() {
+  state.visible = true;
+  $('annotationVisibilityButton').setAttribute('aria-label', 'Hide annotations');
+  $('annotationVisibilityButton').setAttribute('aria-pressed', 'true');
   observationHistory.length = 0;
   viewGroups.reset();
   chatSelection.replace([]);

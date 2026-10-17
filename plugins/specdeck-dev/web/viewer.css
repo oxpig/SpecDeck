@@ -76,6 +76,31 @@
   font-weight: 400;
 }
 
+.spectrum-inspector-empty-status {
+  display: grid;
+  place-items: center;
+}
+.spectrum-inspector-empty-status > span { grid-area: 1 / 1; }
+.spectrum-inspector-empty-footer {
+  display: grid;
+  place-items: center;
+  min-height: 22px;
+  margin-top: 6px;
+}
+.spectrum-inspector-empty-footer .spectrum-inspector-empty-count { margin-top: 0; }
+.spectrum-inspector-empty .evidence-action {
+  box-sizing: border-box;
+  min-height: 22px;
+  padding: 2px 8px;
+}
+@media screen and (min-width: 1000px) and (min-height: 500px) {
+  .spectrum-inspector-empty-footer { min-height: 28px; }
+  .spectrum-inspector-empty .evidence-action {
+    min-height: 28px;
+    padding: 5px 10px;
+  }
+}
+
 .spectrum-inspector-empty-count {
   color: var(--muted);
   margin-top: 6px;
