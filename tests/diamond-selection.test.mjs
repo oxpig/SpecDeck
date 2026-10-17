@@ -6,7 +6,9 @@ import {createChatSelection, selectionKey} from '../plugins/specdeck-dev/web/cha
 import {createNativeTransport} from '../plugins/specdeck-dev/web/native-transport.mjs';
 import {regionModifier, selectedRegion, spectralAnchors} from '../plugins/specdeck-dev/web/spectral-selection.mjs';
 import {evidenceView} from '../plugins/specdeck-dev/web/view-group-model.mjs';
-import {normalize, hitAnnotation} from '../plugins/specdeck-dev/web/geometry.mjs';
+import {normalize, hitAnnotation, forward as transformValue} from '../plugins/specdeck-dev/web/geometry.mjs';
+import {revealWindow} from '../plugins/specdeck-dev/web/view-ranges.mjs';
+import {displayValue} from '../plugins/specdeck-dev/web/series-display.mjs';
 import {imageRegion, imageContext} from '../plugins/specdeck-dev/web/image-view.mjs';
 
 // Exercise the actual canvas handlers and context publisher with deterministic
@@ -28,9 +30,9 @@ async function harness({native = true, regionMode = false} = {}) {
   const window = {x:[20,80],y:[20,80]};
   const nodes = new Map();
   const canvas = {focus(){},setPointerCapture(){},getBoundingClientRect:()=>({left:0,top:0})};
-  const h = {evidenceView,fail:error=>{throw error;},state,chatSelection,selectionKey,transport,canvas,window,contexts,annotations,inspected:null,
+  const h = {revealWindow,displayValue,displays:new Map(),visibleRegion:anchor=>anchor,fitImageWindow:(_asset,w)=>w,imageAsset:()=>({}),evidenceView,fail:error=>{throw error;},state,chatSelection,selectionKey,transport,canvas,window,contexts,annotations,inspected:null,
     pointer:e=>({x:e.clientX,y:e.clientY}),structuredClone,normalize,
-    rect:()=>({left:0,top:0,width:100,height:100}),fullWindow:()=>({x:[0,100],y:[0,100]}),win:()=>window,
+    rect:()=>({left:0,top:0,width:100,height:100}),fullWindow:()=>({x:[0,100],y:[0,100]}),win:()=>state.windows.get(state.view.id) ?? window,
     navigationAxes:()=>['x','y'],cfg:()=>({direction:'ascending',scale:'linear'}),
     focusAnchor:anchor=>{h.focused=anchor;},markerFor:anchor=>({x:anchor.coordinates.x[0],y:50}),
     hitAnnotation,regionModifier,selectedRegion,updateRegionCursor(){},observationHistory:[],
@@ -50,7 +52,8 @@ async function harness({native = true, regionMode = false} = {}) {
   h.select=async id=>{h.state.generation++;h.state.view=h.state.session.views.find(v=>v.id===id);};
   const regionGesture = source.slice(source.indexOf('function regionGesture('), source.indexOf('function updateRegionCursor('));
   const evidenceHandler=source.slice(source.indexOf('async function showEvidence('),source.indexOf('const inspector ='));
-  runInNewContext(regionGesture+'\n'+navigation+'\n'+handlers+'\n'+publisher+'\n'+evidenceHandler,h);
+  const revealHandler=source.slice(source.indexOf('function viewAnchor('),source.indexOf('function focusAnchor('));
+  runInNewContext(revealHandler+'\n'+regionGesture+'\n'+navigation+'\n'+handlers+'\n'+publisher+'\n'+evidenceHandler,h);
   function event(x,y,shiftKey=false,altKey=false){return {clientX:x,clientY:y,button:0,pointerId:1,shiftKey,altKey};}
   h.down=(x,y,shift=false,alt=false)=>canvas.onpointerdown(event(x,y,shift,alt));
   h.move=(x,y)=>canvas.onpointermove(event(x,y));
@@ -298,7 +301,7 @@ test('Shift-clicking a diamond retains independently selected whole molecules',a
 });
 
 
-test('same-spectrum evidence return restores the original atoms, filter, source tab, scroll, zoom and context', async () => {
+test('same-spectrum evidence return preserves current framing and restores atoms, filter, source tab, scroll and context', async () => {
   const h=await harness();
   h.molecules.targets=[{molecule_id:'m',atom_ids:['a','b']}];
   h.molecules.filter={moleculeId:'m',atomIds:['b']};
@@ -318,7 +321,7 @@ test('same-spectrum evidence return restores the original atoms, filter, source 
   assert.equal(h.state.selected,null);assert.equal(h.state.view.id,'one');
   assert.deepEqual(h.molecules.targets,[{molecule_id:'m',atom_ids:['a','b']}]);
   assert.deepEqual(h.molecules.filter,{moleculeId:'m',atomIds:['b']});
-  assert.deepEqual(h.state.windows.get('one'),{x:[10,90]});
+  assert.deepEqual(h.state.windows.get('one'),{x:[19,21]});
   assert.deepEqual(h.chatSelection.values(),[context]);
   assert.equal(restoredTab,1);assert.equal(viewport.scrollTop,37);
   assert.equal(h.canReturnFromObservation(),false);
@@ -414,3 +417,34 @@ for (const kind of ['line','contour','image']) {
   assert.deepEqual(h.molecules.targets,[{molecule_id:'m',atom_ids:['a']}]);
  });
 }
+
+for (const kind of ['line','contour','image']) {
+ test(`off-screen ${kind} evidence stays revealed when returning to the evidence list`,async()=>{
+  const h=await harness();h.state.view=h.state.session.views[0];
+  Object.assign(h.state.view,{kind,...(kind==='image'?{asset_id:'photo'}:{series:[{dataset_id:'trace'}]})});
+  h.navigationAxes=()=>kind==='line'?['x']:['x','y'];
+  const previous={x:[10,30],y:[5,50]};h.state.windows.set('one',previous);
+  h.annotations[0].anchor={kind:'point',coordinates:{x:[60],y:[80]},...(kind==='image'?{asset_id:'photo'}:{dataset_id:'trace'})};
+  if(kind==='image'){h.state.image={};h.state.session.assets=[{id:'photo',width:800,height:400}];}
+  await h.showEvidence(h.annotations[0]);
+  const next=h.state.windows.get('one');
+  assert.equal(next.x[1]-next.x[0],20);assert.ok(next.x[0]<60 && next.x[1]>60);
+  if(kind==='line')assert.deepEqual(next.y,previous.y);
+  else {assert.equal(next.y[1]-next.y[0],45);assert.ok(next.y[0]<80 && next.y[1]>80);}
+  assert.equal(h.state.selected,'a');assert.equal(h.focused,undefined);
+  await h.returnFromObservation();assert.equal(h.state.windows.get('one'),next);
+ });
+}
+
+test('evidence reveal uses logarithmic and stacked display coordinates',async()=>{
+ const h=await harness();h.state.view=h.state.session.views[0];
+ Object.assign(h.state.view,{kind:'line',navigation:'xy',series:[{dataset_id:'trace'}]});
+ h.cfg=axis=>({scale:axis==='x'?'log':'linear'});h.forward=transformValue;
+ h.displays.set('trace',{y_scale:2,y_offset:10});
+ const previous={x:[0,1],y:[0,10]};h.state.windows.set('one',previous);
+ h.annotations[0].anchor={dataset_id:'trace',kind:'point',coordinates:{x:[100],y:[20]}};
+ await h.showEvidence(h.annotations[0]);
+ const next=h.state.windows.get('one');
+ assert.ok(next.x[0]<2 && next.x[1]>2);assert.equal(next.x[1]-next.x[0],1);
+ assert.ok(next.y[0]<50 && next.y[1]>50);assert.equal(next.y[1]-next.y[0],10);
+});

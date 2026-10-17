@@ -1,6 +1,6 @@
 import { observationText, bindObservationReturn } from './observation-display.mjs';
 import { fitImageWindow, drawImageView, imageRegion, imageContext } from './image-view.mjs';
-import { initialWindow } from './view-ranges.mjs';
+import { initialWindow, revealWindow } from './view-ranges.mjs';
 import { validateDestination } from './view-links.mjs';
 import { spectralAnchors, selectedRegion, regionModifier, visibleRegion } from './spectral-selection.mjs';
 import { displayValue, hasDisplayTransform, seriesProjection } from './series-display.mjs';
@@ -113,6 +113,7 @@ async function showEvidence(annotation) {
   renderInspector();
   // Open a new view in context; preserve the current view when inspecting its evidence.
   if (changingView) state.windows.set(state.view.id, fullWindow());
+  else revealAnchor(annotation.anchor);
   shareContext();
   draw();
 }
@@ -369,9 +370,9 @@ async function returnFromObservation() {
     const generation = state.generation;
     await pending;
     if (generation !== state.generation || previous.session !== state.session) return;
+    if (previous.window) state.windows.set(previous.viewId, previous.window);
+    else state.windows.delete(previous.viewId);
   }
-  if (previous.window) state.windows.set(previous.viewId, previous.window);
-  else state.windows.delete(previous.viewId);
   state.selected = previous.selected;
   molecules.restoreNavigation(previous.molecular);
   chatSelection.replace(previous.context);
@@ -442,6 +443,15 @@ function renderInspector() {
 function viewAnchor(anchor) {
   if (isImage()) return anchor?.asset_id === state.view.asset_id ? anchor : null;
   return visibleRegion(anchor, new Set(state.loaded.map(d=>d.id)));
+}
+function revealAnchor(anchor) {
+  anchor = viewAnchor(anchor);
+  if (!anchor) return;
+  const coordinates = Object.fromEntries(Object.entries(anchor.coordinates).map(([axis, values]) =>
+    [axis, values.map(value => forward(displayValue(value, axis, displays.get(anchor.dataset_id)), cfg(axis).scale))]));
+  const current = win(), next = revealWindow(current, coordinates, navigationAxes(state.view));
+  if (next !== current)
+    state.windows.set(state.view.id, isImage() ? fitImageWindow(imageAsset(), next, rect()) : next);
 }
 function focusAnchor(anchor) {
   anchor = viewAnchor(anchor);
