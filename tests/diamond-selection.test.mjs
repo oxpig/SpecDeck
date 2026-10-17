@@ -448,3 +448,78 @@ test('evidence reveal uses logarithmic and stacked display coordinates',async()=
  assert.ok(next.x[0]<2 && next.x[1]>2);assert.equal(next.x[1]-next.x[0],1);
  assert.ok(next.y[0]<50 && next.y[1]>50);assert.equal(next.y[1]-next.y[0],10);
 });
+
+// Run real view switching and clearing as well as evidence selection. The
+// renderer only projects annotation targets here; it must not become the source
+// of the persistent molecular selection.
+function installViewSwitching(h) {
+ Object.assign(h,{dataLoader:{cancel(){},async load(){return [{id:'trace'}];}},seriesProjections:new Map(),
+  document:{body:{classList:{toggle(){}}}},isMolecularView:v=>v.kind==='molecules'||v.kind==='scheme',
+  controls(){},renderTabs(){},measureIntegrals:()=>new Map(),reset(){},
+  renderInspector(){
+   if(h.state.selected) h.molecules.selectTargets(h.annotations.find(a=>a.id===h.state.selected)?.targets || []);
+   h.inspected=h.state.selected;
+  }});
+ h.state.integrals=new Map();
+ h.molecules.linkedSelection=false;
+ Object.defineProperties(h.molecules,{
+  navigationState:{get(){return structuredClone({targets:this.targets,filter:this.filter,linkedSelection:this.linkedSelection});}},
+  evidenceTargets:{get(){return this.linkedSelection?[]:this.targets;}}
+ });
+ h.molecules.selectTargets=function(targets,{linked=true}={}){this.targets=targets;this.linkedSelection=linked;};
+ h.molecules.restoreNavigation=function(value){this.targets=value.targets;this.filter=value.filter;this.linkedSelection=value.linkedSelection;};
+ const select=source.slice(source.indexOf('async function select('),source.indexOf('function records('));
+ const clear=source.slice(source.indexOf('function clearSelection('),source.indexOf('function renderInspector('));
+ runInNewContext(select+'\n'+clear,h);
+}
+
+for (const target of [{molecule_id:'m',atom_ids:['original']},{molecule_id:'m',atom_ids:['first','second']},{molecule_id:'m'}]) {
+ test(`evidence inspection retains ${target.atom_ids?.length || 'whole-molecule'} selection across spectrum switches`,async()=>{
+  const h=await harness();installViewSwitching(h);
+  h.state.session.views=[{id:'one',kind:'line',series:[{dataset_id:'trace'}]},{id:'two',kind:'line',series:[{dataset_id:'trace'}]},{id:'three',kind:'contour',series:[{dataset_id:'trace'}]}];
+  h.state.view=h.state.session.views[0];
+  h.molecules.selectTargets([target],{linked:false});
+  const context={view_id:'one',selected_anchor:{kind:'molecule',...target},molecular_targets:[target]};
+  h.chatSelection.replace([context]);
+  h.state.windows.set('two',{x:[30,40],y:[0,100]});
+  await h.showEvidence(h.annotations[0]);
+  assert.equal(h.state.selected,'a');
+  assert.deepEqual(h.molecules.targets,h.annotations[0].targets);
+  await h.select('two');
+  assert.equal(h.state.view.id,'two');assert.equal(h.state.selected,null);
+  assert.deepEqual(h.molecules.targets,[target]);assert.equal(h.molecules.linkedSelection,false);
+  assert.deepEqual(h.chatSelection.values(),[context]);
+  assert.deepEqual(h.state.windows.get('two'),{x:[30,40],y:[0,100]});
+  assert.equal(h.observationHistory.length,0);
+  await h.select('three');assert.deepEqual(h.molecules.targets,[target]);
+ });
+}
+
+test('direct annotation inspection without a prior atom selection does not persist linked atoms',async()=>{
+ const h=await harness();installViewSwitching(h);
+ h.state.session.views=[{id:'one',kind:'line',series:[{dataset_id:'trace'}]},{id:'two',kind:'line',series:[{dataset_id:'trace'}]}];
+ h.state.view=h.state.session.views[0];
+ h.selectObservation(h.annotations[0]);h.renderInspector();
+ await h.select('two');assert.equal(h.molecules.targets.length,0);
+});
+
+test('view switches ignore molecular history from a replaced report',async()=>{
+ const h=await harness();installViewSwitching(h);
+ h.molecules.selectTargets([{molecule_id:'m',atom_ids:['original']}],{linked:false});
+ h.selectObservation(h.annotations[0]);h.renderInspector();
+ h.state.session={...h.state.session};
+ await h.select('two');assert.equal(h.molecules.targets.length,0);
+});
+
+test('opening evidence from Components retains the original atoms on the next spectrum tab',async()=>{
+ const h=await harness();installViewSwitching(h);
+ h.state.session.views=[{id:'components',kind:'molecules'},{id:'one',kind:'line',series:[{dataset_id:'trace'}]},{id:'two',kind:'contour',series:[{dataset_id:'trace'}]}];
+ h.state.view=h.state.session.views[0];
+ const targets=[{molecule_id:'m',atom_ids:['original']}];
+ h.molecules.selectTargets(targets,{linked:false});
+ await h.showEvidence(h.annotations[0]);
+ assert.equal(h.state.view.id,'one');assert.equal(h.state.selected,'a');
+ await h.select('two');
+ assert.deepEqual(h.molecules.targets,targets);
+ assert.equal(h.state.selected,null);assert.equal(h.observationHistory.length,0);
+});

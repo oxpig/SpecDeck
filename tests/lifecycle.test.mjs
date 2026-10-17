@@ -90,6 +90,7 @@ test("running viewer retains its frontend after plugin cache replacement", async
     "scheme-svg.mjs",
     "scheme-view.mjs",
     "conformer.mjs",
+    "molecule-highlight.mjs",
     "molecule-stage.mjs",
     "paged-panel.mjs",
     "styles.css",

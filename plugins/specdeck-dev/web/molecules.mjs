@@ -1,3 +1,4 @@
+import {createMoleculeHighlight} from "./molecule-highlight.mjs";
 import {createSchemeScene} from './scheme-view.mjs';
 import {schemeMoleculeIDs} from './scheme-model.mjs';
 import { format, annotationAppearance } from './geometry.mjs';
@@ -740,6 +741,7 @@ export function createMoleculeViewer({
       };
       layer.append(hit);
     }
+    svg.prepend(createMoleculeHighlight(molecule.atoms.filter(atom => atom.visible !== false), molecule.bonds));
     svg.append(layer);
     if (small) {
       const group = svgElement("g", {class: "compact-molecule-artwork"});
@@ -752,7 +754,13 @@ export function createMoleculeViewer({
     return box;
   }
   function highlight() {
+    const selection = selectedTargets(), previewTargets = evidencePreview.targets;
     for (const root of [compact, overview]) {
+      for (const card of root.querySelectorAll(".molecule-card")) {
+        card.classList.toggle("whole-molecule-selected", visible && !linkedSelection && !previewTargets && selection.some(
+          target => target.molecule_id === card.dataset.moleculeId && !target.atom_ids && !target.group_id,
+        ));
+      }
       for (const atom of root.querySelectorAll(".atom-target")) {
         const matches = candidates => visible && candidates.some(
             (t) =>
@@ -765,9 +773,8 @@ export function createMoleculeViewer({
                   ).includes(id),
                 )),
           );
-        const previewTargets = evidencePreview.targets;
-        atom.classList.toggle("selected", matches(previewTargets ?? selectedTargets()));
-        atom.setAttribute("aria-pressed", matches(selectedTargets()));
+        atom.classList.toggle("selected", matches(previewTargets ?? selection));
+        atom.setAttribute("aria-pressed", matches(selection));
       }
     }
   }

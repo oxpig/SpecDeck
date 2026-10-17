@@ -55,6 +55,7 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
         "/scheme-svg.mjs": "scheme-svg.mjs",
         "/scheme-view.mjs": "scheme-view.mjs",
         "/conformer.mjs": "conformer.mjs",
+        "/molecule-highlight.mjs": "molecule-highlight.mjs",
         "/molecule-stage.mjs": "molecule-stage.mjs",
         "/paged-panel.mjs": "paged-panel.mjs",
         "/molecules.css": "molecules.css",

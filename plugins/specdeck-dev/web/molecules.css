@@ -111,6 +111,9 @@
   stroke: #0f766e;
   stroke-width: 1.2;
 }
+.whole-molecule-highlight { visibility: hidden; }
+.whole-molecule-selected .whole-molecule-highlight { visibility: visible; }
+.whole-molecule-selected .atom-target.selected { fill: transparent; stroke: transparent; }
 #molecularView {
   position: absolute;
   inset: 0;
@@ -377,10 +380,10 @@ button.scheme-item-content { cursor:pointer; }
   padding: var(--evidence-control-padding-block) var(--evidence-control-padding-inline);
 }
 
-/* Menu rows need a little more vertical room than compact tabs. */
+/* Dropdown choices have roomier hit targets than the horizontal tabs. */
 .molecular-view-active .molecular-scope-menu .group-menu-choice {
-  min-height: max(24px, var(--evidence-control-height));
-  padding-block: max(3px, var(--evidence-control-padding-block));
+  min-height: 26px;
+  padding-block: 5px;
 }
 
 /* Give the molecular heading more space in the wide sidebar. */

@@ -1,3 +1,4 @@
+import {createMoleculeHighlight} from "./molecule-highlight.mjs";
 // Small orthographic ball-and-stick view. Geometry is never inferred in the browser.
 const NS = "http://www.w3.org/2000/svg";
 const node = (tag, attrs = {}) => {
@@ -142,6 +143,7 @@ export function createConformerDrawing(molecule, { onPick, onSelectMolecule, onR
       items.push({ z: p.z, element: g });
     }
     svg.replaceChildren(
+      createMoleculeHighlight(molecule.atoms.map(atom => ({id: atom.id, ...projected[atom.id]})), molecule.bonds),
       ...items.sort((a, b) => a.z - b.z).map((x) => x.element),
     );
     onRender?.();

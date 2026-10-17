@@ -227,7 +227,17 @@ function renderTabs() {
       () => select(view.id).catch(fail));
 }
 async function select(id, {preserveInspectorHistory = false} = {}) {
-  if (!preserveInspectorHistory) observationHistory.length = 0;
+  if (!preserveInspectorHistory) {
+    // A tab switch ends evidence inspection but retains the user's molecular
+    // selection, rather than the annotation's temporary linked highlights.
+    const previous = state.selected && canReturnFromObservation() ? observationHistory.at(-1) : null;
+    if (previous?.molecular.targets.length && !previous.molecular.linkedSelection) {
+      molecules.restoreNavigation(previous.molecular);
+      chatSelection.replace(previous.context);
+      transport.context?.(chatSelection.values());
+    }
+    observationHistory.length = 0;
+  }
   const generation = ++state.generation;
   dataLoader.cancel();
   state.view = state.session.views.find((v) => v.id === id);
