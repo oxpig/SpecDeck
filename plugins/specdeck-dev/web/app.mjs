@@ -1059,7 +1059,6 @@ canvas.onpointermove = (e) => {
         found.title,
       ),
       observationText(document, {text: found.text}, "tooltip-note", "div"),
-      ...(!found.anchor.asset_id ? [el("div", "tooltip-coordinates", anchorText(found.anchor))] : []),
     );
     tip.style.setProperty("--annotation-color",
       annotationAppearance(found.classification).color);
