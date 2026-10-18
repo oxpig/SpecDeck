@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { errorDetails } from "../plugins/specdeck-dev/src/errors.mjs";
+import { errorDetails, withCompactValidation } from "../plugins/specdeck-dev/src/errors.mjs";
 import { loadDocument } from "../plugins/specdeck-dev/src/package.mjs";
 import { inspectReport } from "../plugins/specdeck-dev/src/report-operations.mjs";
 
@@ -132,4 +132,99 @@ test('union variants and unknown nested issues retain diagnostics without false 
   assert.match(text,/Original union message\n  Alternative 1:/);
   assert.match(text,/future constraint/);assert.match(text,/retain/);
   assert.match(text,/\ntitle: Expected a string$/);
+});
+
+
+test('compact validation adapter preserves schema, acceptance, transformations and async refinements', async () => {
+  const {z}=await import('zod');
+  const schema=z.strictObject({
+    label:z.string().trim().min(1),
+    records:z.array(z.strictObject({value:z.union([z.number(),z.literal(null)])})),
+    metadata:z.object({}).passthrough().optional(),
+  });
+  const adapted=withCompactValidation(schema);
+  assert.notEqual(adapted['~standard'],schema['~standard']);
+  for(const io of ['input','output']) assert.deepEqual(
+    adapted['~standard'].jsonSchema[io]({target:'draft-2020-12'}),
+    schema['~standard'].jsonSchema[io]({target:'draft-2020-12'}));
+  for(const input of [
+    {label:' ok ',records:[{value:1},{value:null}],metadata:{note:'Keep me'}},
+    {label:' ',records:[]},
+    {label:'ok',records:[{value:'invalid'}]},
+    {label:'ok',records:[],extra:true},
+    {},null,
+  ]) {
+    const before=structuredClone(input);
+    const original=await schema['~standard'].validate(input);
+    const actual=await adapted['~standard'].validate(input);
+    if(original.issues) assert.deepEqual(actual,{issues:[{message:errorDetails(new z.ZodError(original.issues)).error}]});
+    else assert.deepEqual(actual,original);
+    assert.deepEqual(input,before);
+  }
+  const asyncSchema=z.string().refine(async v=>v==='ok','Use ok');
+  for(const value of ['ok','bad']) {
+    const original=await asyncSchema['~standard'].validate(value);
+    const result=await withCompactValidation(asyncSchema)['~standard'].validate(value);
+    assert.equal(Boolean(result.issues),Boolean(original.issues));
+    if(!original.issues) assert.deepEqual(result,original);
+  }
+});
+
+test('unknown-field diagnostics group equivalent failures and preserve different keys and unfamiliar context', async () => {
+  const {z}=await import('zod');
+  const schema=z.array(z.strictObject({id:z.string()}));
+  const result=schema.safeParse([{id:'a',note:'one'},{id:'b',note:'two'},{id:'c',typo:true}]);
+  assert.equal(errorDetails(result.error).error,'[0], [1]: Unrecognized key: "note"\n[2]: Unrecognized key: "typo"');
+  const future=new z.ZodError([{code:'unrecognized_keys',keys:['note'],path:['x'],message:'Unknown key',extra:'Preserve new constraint'}]);
+  assert.equal(errorDetails(future).error,future.message);
+});
+
+test('identical union failures share alternatives without interrupting ordinary error grouping', async () => {
+  const {z}=await import('zod');
+  const schema=z.object({records:z.array(z.object({
+    title:z.string(),
+    anchor:z.union([
+      z.strictObject({x:z.array(z.number())}),
+      z.strictObject({asset_id:z.string(),y:z.number()}),
+    ]),
+  }))});
+  const parsed=schema.safeParse({records:Array.from({length:3},()=>({title:42,anchor:{x:['bad']}}))});
+  const before=structuredClone(parsed.error.issues);
+  const text=errorDetails(parsed.error).error;
+  assert.match(text,/records\[0\]\.title, records\[1\]\.title, records\[2\]\.title: Invalid input/);
+  assert.match(text,/records\[0\]\.anchor, records\[1\]\.anchor, records\[2\]\.anchor: Invalid input/);
+  assert.equal((text.match(/Alternative \d:/g)||[]).length,2);
+  assert.match(text,/Paths below are relative to each listed location/);
+  assert.match(text,/Alternative 1:\n    x\[0\]: Invalid input: expected number, received string/);
+  assert.match(text,/Alternative 2:[\s\S]*asset_id: Invalid input:[\s\S]*y: Invalid input:[\s\S]*Unrecognized key: "x"/);
+  assert.deepEqual(parsed.error.issues,before);
+});
+
+test('union grouping preserves different constraints, relative paths, branch order and non-JSON context', async () => {
+  const {z}=await import('zod');
+  const base={code:'invalid_union',message:'Invalid input',errors:[
+    [{code:'too_small',origin:'number',minimum:1,inclusive:true,path:['value'],message:'Too small'}],
+    [{code:'invalid_type',expected:'string',path:['label'],message:'Expected string'}],
+  ]};
+  const variants=Array.from({length:6},()=>structuredClone(base));
+  variants[1].errors[0][0].minimum=2; // Same message, different constraint.
+  variants[2].errors[0][0].path=['other'];
+  variants[3].errors.reverse();
+  variants[4].errors[0][0].extra=undefined; // JSON signatures match; complete structures do not.
+  variants[5].errors[0][0].minimum=2n; // Non-JSON values must not break formatting.
+  const issues=[{...base,path:['r',0]},{...structuredClone(base),path:['r',1]},
+    ...variants.slice(1).map((v,i)=>({...v,path:['r',i+2]}))];
+  const text=errorDetails(new z.ZodError(issues)).error;
+  assert.match(text,/r\[0\], r\[1\]: Invalid input/);
+  assert.equal((text.match(/Paths below are relative/g)||[]).length,1);
+  for(let i=2;i<7;i++) assert.ok(text.includes(`r[${i}]: Invalid input\n  Alternative 1:`));
+  assert.equal((text.match(/Alternative 1:/g)||[]).length,6);
+  assert.match(text,/r\[3\]\.other: Too small/);
+  assert.match(text,/r\[4\]: Invalid input\n  Alternative 1:\n    r\[4\]\.label: Expected string/);
+  // Unknown failures keep their full diagnostics, even across compact groups.
+  const unknown={code:'future_check',path:['x'],message:'Keep me',extra:{constraint:'unknown'}};
+  const mixed=new z.ZodError([unknown,...issues,{...unknown,path:['y']}]);
+  const formatted=errorDetails(mixed).error;
+  assert.ok(formatted.startsWith(new z.ZodError([unknown]).message));
+  assert.ok(formatted.endsWith(new z.ZodError([{...unknown,path:['y']}]).message));
 });

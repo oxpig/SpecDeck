@@ -153,6 +153,10 @@ async function loadDataset(record, sources, doc, base) {
       record.source_ids.every((id) => sources.has(id)),
     `${record.id}: source_ids must reference sources (empty is allowed for synthetic data)`,
   );
+  requireValue(
+    record.kind !== "trace" || !Object.hasOwn(record.data ?? {}, "z"),
+    `${record.id}: trace data.z is not supported; traces use only data.x and data.y`,
+  );
   const keys = record.kind === "grid" ? ["x", "y", "z"] : ["x", "y"];
   const arrays = {};
   for (const key of keys) {

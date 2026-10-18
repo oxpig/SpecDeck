@@ -674,7 +674,7 @@ test('molecule contracts expose view variants, preserve atomicity and report und
   const {client} = await clientAt();
   t.after(() => client.close());
   const tools = (await client.listTools()).tools;
-  const variants = tools.find(t => t.name === 'update_views').inputSchema.properties.views.items.anyOf;
+  const variants = tools.find(t => t.name === 'update_views').inputSchema.properties.views.items.oneOf;
   assert.ok(variants.find(v => v.properties.kind.const === 'molecules').required.includes('molecule_ids'));
   assert.ok(variants.find(v => v.properties.kind.const === 'scheme').properties.items);
   assert.ok(variants.find(v => v.properties.kind.const === 'scheme').properties.steps);
@@ -1000,8 +1000,9 @@ test('invalid evidence in a complete report file leaves the saved revision uncha
   }});
   assert.equal(response.isError, true);
   const error = JSON.parse(response.content[0].text);
-  assert.equal(error.code, 'invalid_evidence');
-  assert.match(error.error, /assignment must be an object/);
+  // Malformed fields are now rejected by the shared schema before integrity checks.
+  assert.equal(error.code, 'operation_failed');
+  assert.match(error.error, /entities\[0\]\.assignment: Invalid input: expected object/);
   assert.equal((await call(client, 'inspect_report', {report_id:current.report_id})).revision, current.revision);
 });
 
@@ -1516,7 +1517,7 @@ test('authored scheme layouts validate consistently across MCP and package input
   assert.equal((await call(client, 'inspect_report', {report_id:opened.report_id})).revision, opened.revision);
 });
 
-test('validation batches stay atomic with compact file errors and SDK inline errors', async t => {
+test('validation batches stay atomic with matching compact inline and file diagnostics', async t => {
   const {client} = await clientAt();
   const dir = await fs.mkdtemp(path.join(os.tmpdir(),'sd-error-batch-'));
   t.after(async () => {await client.close();await fs.rm(dir,{recursive:true,force:true});});
@@ -1547,12 +1548,22 @@ test('validation batches stay atomic with compact file errors and SDK inline err
   assert.ok(JSON.stringify(fileError).length < 1200);
   const inlineError = await reject({annotations},false);
   assert.match(inlineError,/Input validation error/);
-  assert.ok(inlineError.length > JSON.stringify(fileError).length);
+  const prefix = 'Input validation error: Invalid arguments for tool write_entities: ';
+  assert.equal(inlineError, prefix + fileError.error);
+  assert.ok(inlineError.length < 1200);
   const mixed = structuredClone(annotations);mixed[0].text=42;
   const mixedError = JSON.parse(await reject({annotations:mixed},true)).error;
   assert.match(mixedError,/annotations\[0\]\.text: Invalid input: expected string, received number/);
   for(const i of indices) assert.ok(mixedError.includes(`annotations[${i}].details`));
-  await reject({annotations:mixed},false);
+  assert.equal(await reject({annotations:mixed},false),prefix + mixedError);
+  const large=Array.from({length:250},(_,i)=>({...annotations[1],id:'large-'+i}));
+  const largeFile=JSON.parse(await reject({annotations:large},true)).error;
+  const largeInline=await reject({annotations:large},false);
+  assert.equal(largeInline,prefix + largeFile);
+  for(let i=0;i<large.length;i++) assert.ok(largeFile.includes(`annotations[${i}].details`));
+  assert.equal(largeFile.match(/Too small/g).length,1);
+  assert.equal(largeFile.match(/Invalid input/g).length,1);
+  assert.ok(largeInline.length < 7500);
   for(const annotation of annotations) delete annotation.details;
   await fs.writeFile(data_path,JSON.stringify({annotations}));
   const accepted = await call(client,'write_entities',{...args,data_path});
@@ -1590,7 +1601,7 @@ test('nested validation diagnostics preserve alternatives and rejected batches s
   assert.equal(await state(),before);
   const inline = await client.callTool({name:'write_annotations',arguments:{...args,...payload}});
   assert.equal(inline.isError,true);
-  assert.match(inline.content[0].text,/Input validation error.*annotations\.0\.integral: Invalid input/);
+  assert.equal(inline.content[0].text,'Input validation error: Invalid arguments for tool write_annotations: ' + message);
   assert.equal(await state(),before);
   const invalidMode = structuredClone(payload);invalidMode.annotations[0].integral.mode='unknown';
   await fs.writeFile(data_path,JSON.stringify(invalidMode));
@@ -1760,4 +1771,257 @@ test('view dataset lookup returns actual view IDs through MCP and preserves erro
     await bad(client,'inspect_report',{...scope,...args},/dataset_id|query/);
   }
   assert.equal((await call(client,'inspect_report',scope)).revision,opened.revision);
+});
+
+test('report validation rejects the same structural errors through inline and file inputs without mutation', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sd-contract-parity-'));
+  const {client} = await clientAt();
+  t.after(async () => {await client.close(); await fs.rm(dir, {recursive:true,force:true});});
+  const opened = await call(client, 'open_report', {report:fixture});
+  const filename = path.join(dir, 'report.json');
+  const cases = [
+    [doc => {doc.views[0].series[0].label = 42;}, /label/],
+    [doc => {doc.views[0].series[0].note = 'undeclared';}, /note/],
+    [doc => {doc.views[0].series[0].lable = 'misspelled';}, /lable/],
+    [doc => {doc.datasets[0].axes.extra = {label:'extra',unit:null};}, /extra/],
+    [doc => {doc.datasets[0].data.z = [1,2,3];}, /proton: trace data\.z is not supported; traces use only data\.x and data\.y/],
+    [doc => {doc.views = [{id:'image',kind:'image',label:'Image',alt:'Image',asset_id:'image',details:'undeclared'}];}, /details/],
+    [doc => {doc.views[0].series[0].dataset_id = 'missing';}, /dataset/],
+  ];
+  for (const [change, pattern] of cases) {
+    const doc = structuredClone(fixture); change(doc);
+    await fs.writeFile(filename, JSON.stringify(doc));
+    for (const input of [{report:doc}, {package_path:filename}]) {
+      await bad(client, 'validate_report', input, pattern);
+      await bad(client, 'open_report', input, pattern);
+      await bad(client, 'publish_report', {...input,report_id:opened.report_id,expected_revision:opened.revision}, pattern);
+      const current = await call(client, 'inspect_report', {report_id:opened.report_id});
+      assert.equal(current.revision, opened.revision);
+    }
+  }
+});
+
+test('whole-report input preserves supported metadata and resolves inline/file array paths identically', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sd-contract-arrays-'));
+  const {client} = await clientAt();
+  t.after(async () => {await client.close(); await fs.rm(dir,{recursive:true,force:true});});
+  const bytes=Buffer.alloc(24); [0,-2,3].forEach((v,i)=>bytes.writeDoubleLE(v,i*8));
+  await fs.writeFile(path.join(dir,'y.bin'),bytes);
+  const doc=structuredClone(fixture);
+  doc.details='Report metadata stays intact';
+  doc.datasets[0].processing={method:'External processing',uncertainty:'Recorded'};
+  doc.datasets[0].axes.x.description='Axis metadata';
+  doc.datasets[0].data.y={file:'y.bin',dtype:'float64-le',length:3};
+  doc.views[0].details='Existing open view metadata';
+  doc.annotations=[{id:'peak',title:'Peak',text:'Maximum',details:'Observation methods',measurements:{fit:'retained'},anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1]}}}];
+  const filename=path.join(dir,'report.json');await fs.writeFile(filename,JSON.stringify(doc));
+  const results=[];
+  for(const input of [{report:doc,base_dir:dir},{package_path:filename}]) {
+    const valid=await call(client,'validate_report',input);
+    const ref=await call(client,'open_report',input);
+    assert.equal(valid.valid,true);
+    const sections={};
+    for(const section of ['datasets','views','annotations']) sections[section]=(await call(client,'inspect_report',{report_id:ref.report_id,section})).records;
+    assert.equal(sections.datasets[0].processing.method,'External processing');
+    assert.equal(sections.views[0].details,doc.views[0].details);
+    assert.equal(sections.annotations[0].details,'Observation methods');
+    assert.deepEqual(sections.annotations[0].measurements,{fit:'retained'});
+    results.push(sections);
+  }
+  assert.deepEqual(results[0],results[1]);
+});
+
+test('add_datasets validates fragments and prepared packages consistently and preserves atomicity', async t => {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-contract-datasets-'));
+  const {client}=await clientAt();
+  t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
+  let ref=await call(client,'open_report',{report:fixture});
+  const filename=path.join(dir,'data.json');
+  for(const change of [v=>{v.series[0].label=42;},v=>{v.series[0].note='undeclared';}]) {
+    const v=structuredClone(view);change(v);
+    const payload={datasets:[trace],views:[v]};
+    await fs.writeFile(filename,JSON.stringify(payload));
+    for(const input of [payload,{data_path:filename}]) {
+      await bad(client,'add_datasets',{report_id:ref.report_id,expected_revision:ref.revision,...input},/label|note/);
+      assert.equal((await call(client,'inspect_report',{report_id:ref.report_id})).revision,ref.revision);
+    }
+  }
+  for(const payload of [{datasets:[]},{datasets:[trace],typo:'not a fragment field'}]) {
+    await fs.writeFile(filename,JSON.stringify(payload));
+    for (const input of [payload,{data_path:filename}])
+      await bad(client,'add_datasets',{report_id:ref.report_id,expected_revision:ref.revision,...input},/datasets|typo/);
+  }
+  // prepare_spectra returns a complete report, which is a supported data_path input.
+  for(const payload of [{datasets:[{...trace,processing:{method:'Recorded'}}],views:[view]},
+    {...fixture,datasets:[{...trace,processing:{method:'Recorded'}}]}]) {
+    await fs.writeFile(filename,JSON.stringify(payload));
+    ref={...ref,...await call(client,'add_datasets',{report_id:ref.report_id,expected_revision:ref.revision,data_path:filename})};
+    const records=(await call(client,'inspect_report',{report_id:ref.report_id,section:'datasets'})).records;
+    assert.equal(records[0].processing.method,'Recorded');
+  }
+});
+
+test('saved reports reopen and reimport retained images, molecular graphs and evidence without source files', async t => {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-contract-reopen-'));
+  const home=path.join(dir,'library');
+  let {client}=await clientAt(plugin,{SPECDECK_LIBRARY_HOME:home});
+  t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
+  const imageFile=path.join(dir,'image.svg');
+  const arrayFile=path.join(dir,'y.bin');
+  const bytes=Buffer.alloc(24);[0,-2,3].forEach((v,i)=>bytes.writeDoubleLE(v,i*8));
+  await fs.writeFile(arrayFile,bytes);
+  await fs.writeFile(imageFile,'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60"><rect width="40" height="60" fill="white"/></svg>');
+  const doc={...structuredClone(fixture),details:'Keep root metadata',molecules:{ethanol:{smiles:'CCO',label:'Ethanol',details:'Molecule reasoning'}},
+    assets:[{id:'image',file:imageFile,provenance:{path:'/original.pdf',page:1,note:'Crop'}}],
+    views:[view,{id:'image',kind:'image',label:'Image',alt:'Evidence image',asset_id:'image'}],
+    entities:[{id:'identity',assignment:{mode:'exact',targets:[{molecule_id:'ethanol'}]}}],
+    annotations:[{id:'peak',title:'Peak',text:'Measurement',details:'Evidence reasoning',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1]}},entities:[{entity_id:'identity'}]}]};
+  doc.datasets[0].data.y={file:'y.bin',dtype:'float64-le',length:3};
+  const opened=await call(client,'open_report',{report:doc,base_dir:dir});
+  const before=await call(client,'inspect_molecule',{report_id:opened.report_id,molecule_id:'ethanol'});
+  const filename=path.join(home,opened.report_id,'current.json');
+  const saved=JSON.parse(await fs.readFile(filename,'utf8'));
+  assert.equal(saved.details,doc.details);
+  assert.ok(saved.assets[0].data);
+  assert.ok(saved.molecules.ethanol.graph);
+  await fs.rm(imageFile);
+  await fs.rm(arrayFile);
+  await client.close();
+  ({client}=await clientAt(plugin,{SPECDECK_LIBRARY_HOME:home}));
+  const reopened=await call(client,'open_report',{report_id:opened.report_id});
+  assert.equal(reopened.revision,opened.revision);
+  assert.deepEqual(await call(client,'inspect_molecule',{report_id:opened.report_id,molecule_id:'ethanol'}),before);
+  assert.equal((await call(client,'inspect_report',{report_id:opened.report_id,section:'annotations'})).records[0].details,'Evidence reasoning');
+  // Stored form is also a supported complete-report import through either route.
+  for(const input of [{report:saved},{package_path:filename}]) {
+    await call(client,'validate_report',input);
+    const receipt=await call(client,'publish_report',{report_id:opened.report_id,expected_revision:opened.revision,...input});
+    assert.equal(receipt.revision,opened.revision);
+  }
+  assert.deepEqual(JSON.parse(await fs.readFile(filename,'utf8')),saved);
+});
+
+
+test('trace z is rejected atomically while inline and file-backed grids retain z', async t => {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-trace-z-'));
+  const home=path.join(dir,'library');
+  const {client}=await clientAt(plugin,{SPECDECK_LIBRARY_HOME:home});
+  t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
+  let ref=await call(client,'open_report',{report:fixture});
+  const grid={id:'grid',kind:'grid',source_ids:[],
+    axes:{x:{label:'X',unit:null},y:{label:'Y',unit:null},z:{label:'Intensity',unit:null}},
+    data:{x:[2,1],y:[0,1],z:[1,-2,3,4]}};
+  const gridView={id:'grid',kind:'heatmap',label:'Grid',series:[{dataset_id:'grid'}]};
+  const zFile=path.join(dir,'z.bin');
+  const bytes=Buffer.alloc(32);grid.data.z.forEach((v,i)=>bytes.writeDoubleLE(v,i*8));
+  await fs.writeFile(zFile,bytes);
+  const descriptor={file:'z.bin',dtype:'float64-le',length:4};
+  const filename=path.join(dir,'datasets.json');
+  for(const z of [[1,2,3],[],descriptor]) {
+    const payload={datasets:[grid,{...trace,data:{...trace.data,z}}],views:[gridView]};
+    await fs.writeFile(filename,JSON.stringify(payload));
+    for(const input of [{...payload,base_dir:dir},{data_path:filename}]) {
+      await bad(client,'add_datasets',{report_id:ref.report_id,expected_revision:ref.revision,...input},
+        /proton: trace data\.z is not supported; traces use only data\.x and data\.y/);
+      assert.equal((await call(client,'inspect_report',{report_id:ref.report_id})).revision,ref.revision);
+      const saved=JSON.parse(await fs.readFile(path.join(home,ref.report_id,'current.json'),'utf8'));
+      assert.equal(saved.datasets.length,1);
+      assert.equal(saved.views.length,1);
+    }
+  }
+  let fingerprint;
+  for(const data of [grid.data,{...grid.data,z:descriptor}]) {
+    const doc={...fixture,datasets:[trace,{...grid,data}],views:[view,gridView]};
+    const reportFile=path.join(dir,'grid.json');await fs.writeFile(reportFile,JSON.stringify(doc));
+    for(const input of [{report:doc,base_dir:dir},{package_path:reportFile}]) {
+      assert.equal((await call(client,'validate_report',input)).valid,true);
+    }
+    await fs.writeFile(filename,JSON.stringify({datasets:[{...grid,data}],views:[gridView]}));
+    ref={...ref,...await call(client,'add_datasets',{report_id:ref.report_id,expected_revision:ref.revision,data_path:filename})};
+    const saved=JSON.parse(await fs.readFile(path.join(home,ref.report_id,'current.json'),'utf8'));
+    assert.deepEqual(saved.datasets.find(d=>d.id==='grid').data,grid.data);
+    const records=(await call(client,'inspect_report',{report_id:ref.report_id,section:'datasets'})).records;
+    const current=records.find(d=>d.id==='grid').fingerprint;
+    if(fingerprint) assert.equal(current,fingerprint);
+    fingerprint=current;
+  }
+  await bad(client,'validate_report',{report:{...fixture,datasets:[{...grid,data:{...grid.data,z:[1,2,3]}}],views:[gridView]}},/z must be row-major/);
+});
+
+
+test('unknown structural keys and array union errors give matching useful inline/file diagnostics', async t => {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-diagnostic-parity-'));
+  const {client}=await clientAt();
+  t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
+  const filename=path.join(dir,'report.json');
+  for(const mutate of [
+    doc=>{doc.views[0].series[0].note='not a structural field';},
+    doc=>{doc.datasets[0].data.y=['bad',1,2];},
+  ]) {
+    const doc=structuredClone(fixture);mutate(doc);
+    await fs.writeFile(filename,JSON.stringify(doc));
+    const inline=await client.callTool({name:'validate_report',arguments:{report:doc}});
+    const file=await client.callTool({name:'validate_report',arguments:{package_path:filename}});
+    assert.equal(inline.isError,true);assert.equal(file.isError,true);
+    const message=JSON.parse(file.content[0].text).error;
+    const inlineMessage=inline.content[0].text.replace('Input validation error: Invalid arguments for tool validate_report: ','').replaceAll('report.','');
+    assert.equal(inlineMessage,message);
+    if(doc.views[0].series[0].note) {
+      assert.equal(message,'views[0].series[0]: Unrecognized key: "note"');
+      assert.ok(file.content[0].text.length<150);
+    } else {
+      assert.match(message,/datasets\[0\]\.data\.y\[0\]: Invalid input: expected number, received string/);
+      assert.match(message,/Alternative 1:/);assert.match(message,/Alternative 2:/);
+      assert.ok(inline.content[0].text.length<500);
+    }
+  }
+});
+
+test('mixed 250-record failures group complete alternatives across inline and file inputs without losing locations', async t => {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-mixed-compact-'));
+  const {client}=await clientAt();
+  t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
+  const opened=await call(client,'open_report',{report:fixture});
+  const args={report_id:opened.report_id,expected_revision:opened.revision};
+  // Reproduce the Sol stress-test pattern: ordinary errors interrupted by an
+  // identical anchor union failure in every fifth record.
+  const annotations=Array.from({length:250},(_,i)=>{
+    const record={id:'a'+i,title:'Fixture',text:'Synthetic validation',details:'',explanation:17,
+      anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}}};
+    switch(i%5) {
+      case 0:record.title=42;break;
+      case 1:record.text=[];break;
+      case 2:record.classification='bad';break;
+      case 3:record.marker={placement:'wrong'};break;
+      case 4:record.anchor.coordinates.x=['bad'];break;
+    }
+    return record;
+  });
+  const data_path=path.join(dir,'batch.json');
+  await fs.writeFile(data_path,JSON.stringify({annotations}));
+  const before=(await client.readResource({uri:`specdeck://reports/${opened.report_id}/state`})).contents[0].text;
+  const inline=await client.callTool({name:'write_annotations',arguments:{...args,annotations}});
+  const file=await client.callTool({name:'write_annotations',arguments:{...args,data_path}});
+  assert.equal(inline.isError,true);assert.equal(file.isError,true);
+  const message=JSON.parse(file.content[0].text).error;
+  assert.equal(inline.content[0].text,'Input validation error: Invalid arguments for tool write_annotations: '+message);
+  assert.ok(message.length<23000); // Original mixed diagnostic was 61,259 characters.
+  assert.equal((message.match(/Too small: expected string to have >=1 characters/g)||[]).length,1);
+  assert.equal((message.match(/Alternative \d:/g)||[]).length,2);
+  const locations=[];
+  for(let i=0;i<250;i++) {
+    for(const field of ['details','explanation',['title','text','classification','marker.placement','anchor'][i%5]])
+      assert.ok(message.includes(`annotations[${i}].${field}`),`${i}.${field}`);
+    if(i%5===4) locations.push(`annotations[${i}].anchor`);
+  }
+  assert.ok(message.includes(locations.join(', ')+': Invalid input\n  Paths below are relative to each listed location.'));
+  assert.match(message,/Alternative 1:\n    coordinates\.x\[0\]: Invalid input: expected number, received string/);
+  for(const field of ['asset_id','coordinates.x[0]','coordinates.y','(root): Unrecognized key: "dataset_id"'])
+    assert.ok(message.slice(message.indexOf('Alternative 2:')).includes(field));
+  assert.equal((await client.readResource({uri:`specdeck://reports/${opened.report_id}/state`})).contents[0].text,before);
+  const repaired=annotations.map(record=>({id:record.id,title:'Fixture',text:'Synthetic validation',
+    anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}}}));
+  await fs.writeFile(data_path,JSON.stringify({annotations:repaired}));
+  const accepted=await call(client,'write_annotations',{...args,data_path});
+  assert.equal(accepted.counts.annotations,250);
 });

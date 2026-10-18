@@ -1,10 +1,10 @@
+import {report as reportSchema} from './report-schema-bundle.mjs';
 import fs from "node:fs/promises";
 import { applicationDataRoot } from "./paths.mjs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
-  loadPackage,
   loadDocument,
   materializedDocument,
   hash,
@@ -56,14 +56,16 @@ export async function readReportInput({ package_path, report, base_dir }) {
       path.isAbsolute(package_path),
       "package_path must be absolute",
     );
-    return loadPackage(package_path);
+    const filename = await fs.realpath(package_path);
+    const doc = reportSchema.parse(JSON.parse(await fs.readFile(filename, 'utf8')));
+    return loadDocument(doc, {base: path.dirname(filename), filename});
   }
   requireValue(
     !base_dir || path.isAbsolute(base_dir),
     "base_dir must be absolute",
   );
   const base = base_dir ? await fs.realpath(base_dir) : process.cwd();
-  return loadDocument(report, { base });
+  return loadDocument(reportSchema.parse(report), { base });
 }
 function defaultState(key) {
   const home = process.env.SPECDECK_STATE_HOME || path.join(applicationDataRoot(), "reports");

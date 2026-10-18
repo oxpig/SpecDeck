@@ -10,3 +10,15 @@ export const assetInput = z.object({
     note:z.string().min(1).optional(),
   }).strict().optional().describe('Optional original source path, 1-based PDF page and crop/conversion note. Reference only; the original file is not copied.'),
 }).strict();
+
+// Complete reports can carry already retained images. Decoding still verifies
+// the bytes and derives dimensions/hash; these fields never replace that check.
+export const reportAsset = z.union([assetInput, z.object({
+  id: assetInput.shape.id,
+  data: z.string().min(1),
+  mime_type: z.enum(['image/png', 'image/webp', 'image/svg+xml']).optional(),
+  width: z.number().int().positive().optional(),
+  height: z.number().int().positive().optional(),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  provenance: assetInput.shape.provenance,
+}).strict()]);

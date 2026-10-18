@@ -1,0 +1,280 @@
+import {z, ZodError} from 'zod';
+import {schemeFields} from './scheme-schema.mjs';
+import {assetInput, reportAsset} from './asset-schema.mjs';
+import {LINE_PATTERNS, TRACE_PALETTES, COLOR_SCALES, HEX_COLOR} from '../web/plot-style.mjs';
+import {MAX_GROUP_DEPTH, MAX_GROUP_LABEL} from '../web/view-group-model.mjs';
+
+// Shared input contract: structural objects reject unknown keys; explicitly
+// open metadata objects use passthrough. Validation never infers chemistry.
+const id = z.string().regex(/^(?!\.{1,2}$)[\w.-]+$/);
+const record = z.strictObject({ id }).passthrough();
+const axis = z
+  .strictObject({
+    label: z.string(),
+    unit: z.string().nullable(),
+    quantity: z.string().optional(),
+  })
+  .passthrough();
+const array = z.union([
+  z.array(z.number().nullable()),
+  z.strictObject({
+    file: z.string(),
+    dtype: z.enum(["float64-le", "float32-le"]),
+    length: z.number().int().positive(),
+    sha256: z.string().optional(),
+  }),
+]);
+const dataset = z
+  .strictObject({
+    id,
+    kind: z.enum(["trace", "grid"]),
+    source_ids: z.array(id),
+    axes: z.strictObject({ x: axis, y: axis, z: axis.optional() }),
+    data: z.strictObject({ x: array, y: array, z: array.optional() }),
+  })
+  .passthrough();
+const molecule = z
+  .strictObject({
+    smiles: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "SMILES/CXSMILES required for new molecules. Omit for metadata, group or geometry updates.",
+      ),
+    label: z.string().optional().describe("Short molecule name or identifier for display."),
+    explanation: z.string().optional().describe("Optional concise molecule-level interpretation or qualification. Stored and queryable; not displayed in the viewer."),
+    details: z.string().optional().describe("Optional fuller reasoning, provenance or limitations. Avoid repeating the explanation; retain observation-specific evidence on linked observations."),
+    groups: z
+      .record(
+        id,
+        z.strictObject({
+          label: z.string().optional(),
+          atom_ids: z.array(id).min(1),
+        }),
+      )
+      .optional(),
+    geometry: z
+      .strictObject({
+        unit: z.literal("angstrom"),
+        method: z.string().min(1),
+        coordinates: z.record(id, z.array(z.number()).length(3)),
+      })
+      .nullable()
+      .optional(),
+  })
+  .passthrough();
+const moleculeUpdate = molecule.refine(
+  (m) =>
+    !["graph", "atoms", "bonds", "hydrogen_reference"].some((k) =>
+      Object.hasOwn(m, k),
+    ),
+  "Structural input is SMILES/CXSMILES; use inspected IDs only for groups and geometry",
+);
+const target = z.strictObject({
+  molecule_id: id,
+  atom_ids: z.array(id).min(1).optional(),
+  group_id: id
+    .optional()
+    .describe("Named atom group; use instead of atom_ids."),
+});
+const entityLink = z.strictObject({
+  entity_id: id,
+  axis: z.enum(["x", "y", "z"]).optional(),
+});
+const entity = z
+  .strictObject({
+    id,
+    label: z.string().optional(),
+    kind: z.string().min(1).optional().describe("Open descriptive kind; no registration or kind-specific behaviour."),
+    properties: z.record(z.string(), z.unknown()).optional().describe("Descriptive JSON metadata, such as nucleus; does not select processing rules."),
+    assignment: z
+      .strictObject({
+        mode: z.enum(["exact", "collective", "ambiguous"]),
+        targets: z.array(target).min(1),
+      })
+      .optional(),
+  })
+  .passthrough();
+const assignmentAlternative = z
+  .strictObject({
+    id,
+    label: z.string().optional(),
+    alternatives: z
+      .array(z.array(z.strictObject({ entity_id: id, target: target.describe("One candidate atom or atom set (atom_ids or group_id). All atoms in this target are assigned together within this possibility.") })).min(1))
+      .min(2),
+  })
+  .passthrough();
+const integralNormalization = z.union([
+  z.strictObject({
+    mode: z.literal("reference").optional(),
+    reference_id: id,
+    value: z.number().positive(),
+    unit: z.string().min(1),
+    description: z.string().min(1),
+  }).passthrough(),
+  z.strictObject({
+    mode: z.literal("provided"),
+    value: z.number(),
+    unit: z.string().min(1),
+    description: z.string().min(1),
+  }).passthrough(),
+]);
+const integral = z.union([
+  z.strictObject({
+    mode: z.literal("computed").nullable().optional(),
+    baseline: z.union([
+      z.strictObject({kind: z.literal("none")}).passthrough(),
+      z.strictObject({kind: z.literal("constant"), value: z.number()}).passthrough(),
+      z.strictObject({kind: z.literal("linear"), y: z.array(z.number()).length(2)
+        .describe("Baseline values at low x and high x, regardless of display direction.")}).passthrough(),
+    ]),
+    method: z.literal("trapezoid").optional(),
+    normalization: integralNormalization.optional(),
+  }).passthrough(),
+  z.strictObject({
+    mode: z.literal("provided"),
+    area: z.number(),
+    area_unit: z.string().nullable(),
+    method: z.string().min(1),
+    curve: z.strictObject({
+      x: z.array(z.number()).min(2),
+      cumulative: z.array(z.number()).min(2),
+    }).passthrough().optional().describe("Optional matching arrays in source x and area units; endpoint change must equal area. Omit for scalar-only results."),
+    normalization: integralNormalization.optional(),
+  }).passthrough(),
+]).describe("Integral on an x-only trace region; renders a curve or range line instead of a diamond. Default computed mode uses signed trapezoids with an explicit baseline. Provided mode accepts external methods. Extra provenance metadata is retained.");
+const annotation = z
+  .strictObject({
+    id,
+    title: z.string().min(1).refine(v => v.trim().length > 0).describe("Chemist-facing headline stating the main finding, including essential uncertainty."),
+    text: z.string().min(1).refine(v => v.trim().length > 0).describe("Compact key measurements or evidence, displayed in bold. Plain text; line breaks are preserved."),
+    explanation: z.string().min(1).refine(v => v.trim().length > 0).optional().describe("Optional interpretation or essential qualification, displayed below text. Avoid repeating title or text."),
+    details: z.string().min(1).refine(v => v.trim().length > 0).optional().describe("Optional fuller scientific record: reasoning, methods, supporting evidence and limitations. Stored and returned by inspection. Keep essential uncertainty visible in title, text or explanation."),
+    anchor: z.union([z.strictObject({
+      dataset_id: id,
+      kind: z.enum(["point", "region"]),
+      coordinates: z.strictObject({
+        x: z.array(z.number()).min(1).max(2),
+        y: z.array(z.number()).min(1).max(2).optional(),
+      }),
+    }).strict(), z.strictObject({
+      asset_id: id,
+      kind: z.enum(['point', 'region']),
+      coordinates: z.strictObject({x:z.array(z.number().min(0).max(1)).min(1).max(2),y:z.array(z.number().min(0).max(1)).min(1).max(2)}).strict(),
+    }).strict()]).describe('Spectral anchor: dataset coordinates. Image anchor: asset_id and normalized x/y in [0,1], origin top-left, y downward. Point uses one value per axis; region uses two bounds.'),
+    classification: z.enum(["unclassified", "analyte", "non-analyte"]).optional().describe(
+      "Classify recognised solvents, impurities and artifacts as non-analyte (red slash), even if their exact identity is unknown. Analyte is solid teal; omitted/unclassified is grey with a dot only while the signal role is unresolved. Apply consistently across spectra and integrals; revise earlier records as evidence changes. Independent of atom-assignment certainty.",
+    ),
+    marker: z
+      .strictObject({
+        placement: z.enum(["auto", "above", "below", "at"]).optional().describe(
+          "For 1D signals choose above for upward peaks or below for downward troughs, even when intensities remain positive (e.g. IR transmittance). Regions use the displayed upper/lower extremum; points use the nearest sample. Auto follows sign relative to zero; at removes the offset. No visual tuning is needed.",
+        ),
+      })
+      .strict()
+      .optional()
+      .describe(
+        "Optional diamond placement relative to the trace or explicit anchor coordinates; changes presentation only.",
+      ),
+    integral: integral.optional(),
+    targets: z.array(target).min(1).optional(),
+    entities: z.array(entityLink).optional(),
+  })
+  .passthrough();
+const plotStyle = z.strictObject({
+  color: z.string().regex(HEX_COLOR).optional(),
+  line_style: z.enum(Object.keys(LINE_PATTERNS)).optional(),
+  line_width: z.number().positive().max(10).optional().describe("CSS pixels. Prefer the default; override only for a specific readability need or user request."),
+}).strict();
+const displayAxis = z
+  .strictObject({
+    direction: z.enum(["ascending", "descending"]).optional(),
+    scale: z.enum(["linear", "log"]).optional(),
+    range: z.array(z.number()).length(2).optional().describe("Initial and reset display range [low, high], in displayed axis units before logarithms. Reuse existing datasets for focused views; data and annotations are unchanged."),
+    show_ticks: z.boolean().optional(),
+    include_zero: z.boolean().optional(),
+  })
+  .passthrough();
+const viewBase = {
+  group_path: z.array(z.string().min(1).max(MAX_GROUP_LABEL).refine(s => s.trim() === s && s.trim().length > 0, "Use nonblank labels without surrounding whitespace")).max(MAX_GROUP_DEPTH).optional().describe("Optional navigation path, outermost first; free labels such as sample, condition or technique. Omit or use [] for report-level tabs available in every group. Visible tabs follow the report's views order. Does not change evidence links."),
+  id,
+  label: z
+    .string()
+    .min(1)
+    .describe(
+      "Short human-readable tab name. Lead spectral labels with the experiment, e.g. ¹H NMR or NOESY; add known sample/condition details only to distinguish views. Keep source filenames in provenance; do not invent identities.",
+    ),
+};
+const view = z.discriminatedUnion("kind", [
+  z.strictObject({...viewBase, kind:z.literal('image'), asset_id:id,
+    alt:z.string().min(1).describe('Description of the displayed image.'),
+    molecule_ids:z.array(id).optional().describe('Optional molecules beside the image; omitted means all, [] hides the panel.'),
+  }).strict(),
+  z
+    .strictObject({
+      ...viewBase,
+      kind: z.enum(["line", "sticks", "contour", "heatmap"]),
+      series: z
+        .array(z.strictObject({ dataset_id: id, label: z.string().optional(),
+          display: z.strictObject({ y_scale: z.number().positive().optional(), y_offset: z.number().optional() }).strict().optional().describe("Display y = source y × y_scale + y_offset (defaults 1, 0). Line/stick views with linear y only; each dataset once. Data, annotations and integrals retain source coordinates."),
+          style: plotStyle.optional().describe("Optional line/stick colour, pattern and width overrides. Defaults use the view palette and solid lines; monochrome varies patterns.") }))
+        .min(1),
+      molecule_ids: z
+        .array(id)
+        .optional()
+        .describe(
+          "Molecules offered beside this spectrum; omitted means all, [] hides the panel.",
+        ),
+      x: displayAxis.optional(),
+      y: displayAxis.optional(),
+      navigation: z.enum(["x", "xy"]).optional(),
+      contour_levels: z.array(z.number()).optional(),
+      palette: z.enum(Object.keys(TRACE_PALETTES)).optional().describe("Line/stick palette; default specdeck."),
+      color_scale: z.union([z.enum(Object.keys(COLOR_SCALES)), z.array(z.string().regex(HEX_COLOR)).min(2).max(32)]).optional().describe("Heatmap scale or equally spaced #RRGGBB stops. Default teal for nonnegative data, rose-teal for signed data. Signed range is centred at zero."),
+      contour_style: z.strictObject({positive: plotStyle.optional(), negative: plotStyle.optional()}).strict().optional().describe("Contour sign overrides; defaults remain solid black positive and red negative."),
+    })
+    .passthrough(),
+  z
+    .strictObject({
+      ...viewBase,
+      kind: z.literal("molecules"),
+      representation: z.enum(["2d", "3d"]).optional().describe("Defaults to 2D. Set \"3d\" only when the user explicitly requests interactive 3D. Requires stored geometry; supplying geometry alone does not enable 3D display."),
+      molecule_ids: z
+        .array(id)
+        .min(1)
+        .describe("Existing molecule IDs to display, in order."),
+    })
+    .passthrough(),
+  z
+    .strictObject({
+      ...viewBase,
+      kind: z.literal("scheme"),
+      ...schemeFields,
+    })
+    .passthrough(),
+]);
+const report = z
+  .strictObject({
+    format: z.literal("specdeck-viewer-v1"),
+  assets: z.array(reportAsset).max(100).optional(),
+    id,
+    title: z.string().min(1),
+    sources: z.array(record).optional(),
+    datasets: z.array(dataset).optional(),
+    molecules: z.record(z.string(), molecule).optional(),
+    views: z.array(view).optional(),
+    annotations: z.array(annotation).optional(),
+    entities: z.array(entity).optional(),
+    assignment_alternatives: z.array(assignmentAlternative).optional(),
+  })
+  .passthrough();
+
+// Dataset fragments and complete prepared packages share these record schemas.
+const datasetPayload = z.strictObject({
+  datasets: z.array(dataset).min(1),
+  sources: z.array(record).optional(),
+  views: z.array(view).optional(),
+});
+
+export {datasetPayload, z, ZodError, id, record, dataset, molecule, moleculeUpdate, entity, assignmentAlternative, annotation, view, report, assetInput};

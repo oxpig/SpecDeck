@@ -1,4 +1,5 @@
-import { ZodError } from "zod";
+import { isDeepStrictEqual } from "node:util";
+import { ZodError } from "./report-schema-bundle.mjs";
 
 function compactLeaves(issues) {
   const fields = new Map();
@@ -30,35 +31,63 @@ function validationPath(path) {
 }
 
 function formatIssues(issues, prefix = []) {
-  const parts = [], leaves = [];
-  const flush = () => {
-    if (leaves.length) parts.push(compactLeaves(leaves) ?? new ZodError(leaves).message);
-    leaves.length = 0;
-  };
+  const parts = [], leaves = [], unions = new Map();
   for (const issue of issues) {
     const path = [...prefix, ...issue.path];
     const simplePath = path.every(part => typeof part === "string" || typeof part === "number");
-    if (simplePath && ["too_small", "too_big", "invalid_type", "invalid_value", "custom"].includes(issue.code) && !issue.params) {
+    const unknownKeys = issue.code === "unrecognized_keys" &&
+      Array.isArray(issue.keys) && issue.keys.every(key => typeof key === "string") &&
+      Object.keys(issue).every(key => ["code", "path", "message", "keys"].includes(key));
+    if (simplePath && ((["too_small", "too_big", "invalid_type", "invalid_value", "custom"].includes(issue.code) && !issue.params) || unknownKeys)) {
+      if (!leaves.length) parts.push({type: "leaves", issues: leaves});
       leaves.push({...issue, path});
       continue;
     }
-    flush();
-    // Expand ordinary union failures only. Preserve discriminator, XOR and
-    // unfamiliar diagnostics rather than inventing or dropping their meaning.
+    // Preserve alternative boundaries and unfamiliar diagnostics. Only the
+    // outer location may differ when grouping complete union failures.
     const union = issue.code === "invalid_union" && simplePath &&
       issue.inclusive !== false && Array.isArray(issue.errors) && issue.errors.length > 0 &&
       issue.errors.every(branch => Array.isArray(branch) && branch.length > 0) &&
       Object.keys(issue).every(key => ["code", "path", "message", "errors", "inclusive"].includes(key));
     if (union) {
-      const branches = issue.errors.map((branch, index) =>
-        "  Alternative " + (index + 1) + ":\n" +
-        formatIssues(branch, path).split("\n").map(line => "    " + line).join("\n")
-      );
-      parts.push(validationPath(path) + ": " + issue.message + "\n" + branches.join("\n"));
-    } else parts.push(new ZodError([{...issue, path}]).message);
+      const {path: location, ...constraints} = issue;
+      let key;
+      try { key = JSON.stringify(constraints); } catch { /* Keep non-JSON diagnostics separate. */ }
+      const group = key === undefined ? undefined : unions.get(key);
+      if (group && isDeepStrictEqual(group.constraints, constraints)) group.paths.push(path);
+      else {
+        const part = {type: "union", constraints, paths: [path]};
+        parts.push(part);
+        if (key !== undefined) unions.set(key, part);
+      }
+    } else parts.push({type: "raw", text: new ZodError([{...issue, path}]).message});
   }
-  flush();
-  return parts.join("\n");
+  return parts.map(part => {
+    if (part.type === "leaves") return compactLeaves(part.issues) ?? new ZodError(part.issues).message;
+    if (part.type === "raw") return part.text;
+    const grouped = part.paths.length > 1;
+    const branches = part.constraints.errors.map((branch, index) =>
+      "  Alternative " + (index + 1) + ":\n" +
+      formatIssues(branch, grouped ? [] : part.paths[0]).split("\n").map(line => "    " + line).join("\n")
+    );
+    return part.paths.map(validationPath).join(", ") + ": " + part.constraints.message + "\n" +
+      (grouped ? "  Paths below are relative to each listed location.\n" : "") + branches.join("\n");
+  }).join("\n");
+}
+
+// Keep the original validator and JSON Schema; only format its failing issues.
+// Standard Schema is the SDK's supported validation interface.
+export function withCompactValidation(schema) {
+  const standard = schema["~standard"];
+  return {"~standard": {
+    ...standard,
+    async validate(value) {
+      const result = await standard.validate(value);
+      return result.issues?.length
+        ? {issues: [{message: formatIssues(result.issues)}]}
+        : result;
+    },
+  }};
 }
 
 function validationMessage(error) {

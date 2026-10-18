@@ -13,6 +13,7 @@ The product is in plugins/specdeck-dev. The official MCP SDK is bundled for agen
 | src/mcp-launch.mjs | Snapshot the running implementation before loading the MCP server; survive cache removal |
 | src/preparation.mjs, readers/ | Explicit dataset decoding, per-source outcomes, common document assembly |
 | src/mcp.mjs, mcp-server.mjs | Focused MCP tools/resources and generated SDK bundle |
+| src/report-schema.mjs, report-schema-bundle.mjs | Shared report/input schemas and self-contained validation bundle |
 | src/viewer-client.mjs, viewer-process.mjs | Local transport client and detached viewer lifecycle |
 | src/report-operations.mjs | Targeted edits and model-facing metadata |
 | scripts/science.mjs | External scientific Python and runtime management |
@@ -91,3 +92,21 @@ Spectrum and molecule tabs use the same tab-label renderer and cancellable trans
 ## Native MCP App
 
 See [native architecture](native-mcp-app.md) for the active host integration. MCP tools use report_id, not viewer_url. The native panel never starts the standalone server. Browser-reference modules remain for standalone regression tests and visual comparison; they are not an agent-facing fallback or a second CLI.
+
+## Input validation boundary
+
+The MCP schemas and report-file imports share definitions in `src/report-schema.mjs`.
+The generated `report-schema-bundle.mjs` includes Zod for external runtime modules;
+`npm run build:mcp` and `check:package` build/check both bundles.
+Inline and file inputs are schema-validated before file resolution and the existing
+numerical/reference integrity checks. Closed structural objects reject unknown
+fields; explicitly open scientific metadata remains passthrough. View variants
+are selected by `kind` so field errors identify the relevant representation.
+
+Whole-report imports accept file-backed or retained image assets. Saved library
+state still loads through `loadPackage`/`loadDocument`, retaining graphs, image bytes,
+arrays and the accepted revision without reinterpreting it as an update payload.
+Targeted edits keep their existing replacement/patch semantics. `add_datasets`
+accepts either a datasets/sources/views fragment or a complete prepared report
+file, from which only those three collections are consumed. Schema failures may
+now occur before integrity errors that older file imports reached.
