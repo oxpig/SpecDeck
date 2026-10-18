@@ -1,6 +1,6 @@
 ---
 name: create-scientific-report
-description: Create or revise a scientific PDF report from SpecDeck results or supplied scientific evidence, using the SpecDeck single- or double-column style.
+description: Create or revise scientific PDF reports from SpecDeck results or supplied evidence. Use for explicit requests to generate, edit or export a PDF; interactive SpecDeck reports use the specdeck skill.
 ---
 
 # Scientific reports

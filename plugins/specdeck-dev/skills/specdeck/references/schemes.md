@@ -36,7 +36,7 @@ payload in `data_path`. Full view upserts replace that view, retaining other tab
   items have no caption unless supplied. Units are logical diagram units.
 - `groups:[{id,item_ids,separator:"plus"|"none",position?}]` arranges items in order.
   Each item belongs to at most one group. Nested groups are unsupported. Position
-  the group rather than its children. Groups and items share one ID namespace.
+  the group rather than its children. Items, groups and connections share one ID namespace.
 
 ## Connections and layout
 

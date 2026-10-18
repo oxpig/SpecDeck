@@ -148,6 +148,5 @@ Image views use `kind: "image"`, `asset_id` and `alt`. Import PNG, WebP or stati
 ## Molecular views
 
 Optional `molecules` records and `kind: "molecules"` or `kind: "scheme"` views use
-the [SMILES molecule contract](molecules.md). Molecular-only reports may omit
-`datasets`, `sources` and `views`; a molecular overview is generated when needed.
+the [SMILES molecule contract](molecules.md). Molecular-only reports may omit `datasets` and `sources`; supply at least one explicit `molecules` or `scheme` view.
 Spectral annotations may have optional explicit molecular `targets`.

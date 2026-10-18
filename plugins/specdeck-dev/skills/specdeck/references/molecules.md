@@ -47,9 +47,7 @@ files are not overwritten. Use the supplied Python helper below to read the file
 ## Updating a molecule
 
 A new molecule requires `smiles`. For an existing molecule, omit `smiles` to patch
-only the supplied fields, preserving the graph and other metadata. Each supplied
-`details`, `groups` or `geometry` field replaces that field in full; `geometry:null` hides
-3D while retaining the established hydrogen correspondence. If `smiles` is supplied,
+only the supplied fields, preserving the graph and other metadata. Each supplied `details`, `groups` or `geometry` field replaces that field in full; `geometry:null` removes the conformer while retaining the established hydrogen correspondence. Switch any affected 3D views or scheme occurrences to 2D, or remove them, in the same update. If `smiles` is supplied,
 the authored record is replaced: include metadata you want to retain. Its structure
 must remain unchanged under that ID. Use a new ID for a different hypothesis.
 
