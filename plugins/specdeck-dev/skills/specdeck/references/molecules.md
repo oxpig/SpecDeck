@@ -19,10 +19,9 @@ stereo are not supported in this first version; submit ordinary molecular topolo
 supported stereo and separately labelled coordinates. Trailing molecule names are
 not accepted. Reaction SMILES must be split into molecule records and scheme steps.
 
-Molecules use a short visible `label`. Optional `explanation` and `details` retain
+Molecules use a short visible `label`. Optional text `explanation` and freeform JSON `details` retain
 interpretation and fuller reasoning for agent inspection; neither is displayed in
-the viewer. Molecule and atom selections show linked evidence. Empty strings clear
-explanation/details in a metadata update.
+the viewer. Molecule and atom selections show linked evidence. An empty string clears `explanation`. Clear `details` with `update_details`, targeting the molecule and supplying `details: null`.
 
 ## Stable atom identities
 
@@ -48,7 +47,7 @@ files are not overwritten. Use the supplied Python helper below to read the file
 
 A new molecule requires `smiles`. For an existing molecule, omit `smiles` to patch
 only the supplied fields, preserving the graph and other metadata. Each supplied
-`groups` or `geometry` field replaces that field in full; `geometry:null` hides
+`details`, `groups` or `geometry` field replaces that field in full; `geometry:null` hides
 3D while retaining the established hydrogen correspondence. If `smiles` is supplied,
 the authored record is replaced: include metadata you want to retain. Its structure
 must remain unchanged under that ID. Use a new ID for a different hypothesis.

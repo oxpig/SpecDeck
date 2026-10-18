@@ -1,3 +1,4 @@
+import {assertRecordDetails} from './details-value.mjs';
 import {validateScheme} from '../web/scheme-contract.mjs';
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -75,7 +76,8 @@ export async function loadMolecules(records = {}) {
       r.label === undefined || (typeof r.label === "string" && r.label.trim()),
       `${id}: label must be nonempty text`,
     );
-    for (const field of ["explanation", "details"])
+    assertRecordDetails(r, "molecules." + id);
+    for (const field of ["explanation"])
       check(r[field] === undefined || typeof r[field] === "string", id + ": " + field + " must be text");
   }
   const keys = entries.map(([, r]) =>

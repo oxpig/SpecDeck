@@ -1,9 +1,11 @@
 import {z} from 'zod';
+import {details} from './details-schema.mjs';
 
 // One retained-asset input contract for image views and reaction schemes.
 export const assetInput = z.object({
   id:z.string().regex(/^(?!\.{1,2}$)[\w.-]+$/),
   file:z.string().min(1),
+  details:details.optional(),
   provenance:z.object({
     path:z.string().min(1),
     page:z.number().int().positive().optional(),
@@ -15,6 +17,7 @@ export const assetInput = z.object({
 // the bytes and derives dimensions/hash; these fields never replace that check.
 export const reportAsset = z.union([assetInput, z.object({
   id: assetInput.shape.id,
+  details:details.optional(),
   data: z.string().min(1),
   mime_type: z.enum(['image/png', 'image/webp', 'image/svg+xml']).optional(),
   width: z.number().int().positive().optional(),

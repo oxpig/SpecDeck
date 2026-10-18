@@ -727,8 +727,10 @@ test('molecule contracts expose view variants, preserve atomicity and report und
   assert.equal(inspected.records[0].details,afterText.molecule.details);
   const invalid=await client.callTool({name:'update_molecules',arguments:{...args(),molecules:{ethanol:{explanation:{bad:true}}}}});
   assert.ok(invalid.isError);
-  await update({molecules:{ethanol:{details:''}}});
-  assert.equal((await call(client,'inspect_molecule',{report_id:initial.report_id,molecule_id:'ethanol'})).molecule.details,'');
+  await bad(client,'update_molecules',{...args(),molecules:{ethanol:{details:null}}},/details/);
+  const cleared = await call(client,'update_details',{...args(),target:{section:'molecules',id:'ethanol'},details:null});
+  revision = cleared.revision;
+  assert.equal((await call(client,'inspect_molecule',{report_id:initial.report_id,molecule_id:'ethanol'})).molecule.details,undefined);
   // Complete replacement removes omitted metadata, without changing atom IDs.
   await update({molecules:{ethanol:{smiles:'CCO',label:'Renamed'}}});
   const molecule = await call(client,'inspect_molecule',{report_id:initial.report_id,molecule_id:'ethanol'});
@@ -1380,7 +1382,7 @@ test('observation presentation preserves rich records and evidence across all au
     assert.deepEqual((await read()).records,[a]);
   }
   const before=current.revision;
-  for(const field of ['title','text','explanation','details'])for(const value of [null,42,'','  ']) {
+  for(const field of ['title','text','explanation'])for(const value of [null,42,'','  ']) {
     const payload={annotations:[{...a,[field]:value}]};
     const data_path=path.join(dir,'invalid.json');await fs.writeFile(data_path,JSON.stringify(payload));
     await bad(client,'write_annotations',{...args(),...payload},/Invalid|small|nonblank/i);
@@ -1523,12 +1525,12 @@ test('validation batches stay atomic with matching compact inline and file diagn
   t.after(async () => {await client.close();await fs.rm(dir,{recursive:true,force:true});});
   const opened = await call(client,'open_report',{report:fixture});
   const args = {report_id:opened.report_id,expected_revision:opened.revision};
-  // The 24 failing locations from the Astra batch: two string checks per field.
+  // Preserve the 24 failing locations from the Astra batch with invalid root nulls.
   const indices = [1,3,5,7,9,11,13,15,17,19,20,21,22,23,24,27,29,30,31,35,36,37,38,42];
   const annotations = Array.from({length:43},(_,i)=>({
     id:'peak-'+i,title:'Signal',text:'Measured signal',
     anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},
-    ...(indices.includes(i)?{details:''}:{}),
+    ...(indices.includes(i)?{details:null}:{}),
   }));
   const data_path = path.join(dir,'batch.json');
   const state = async () => (await client.readResource({uri:`specdeck://reports/${opened.report_id}/state`})).contents[0].text;
@@ -1543,8 +1545,7 @@ test('validation batches stay atomic with matching compact inline and file diagn
   const fileError = JSON.parse(await reject({annotations},true));
   assert.equal(fileError.code,'operation_failed');
   for(const i of indices) assert.ok(fileError.error.includes(`annotations[${i}].details`));
-  assert.equal(fileError.error.match(/Too small/g).length,1);
-  assert.equal(fileError.error.match(/Invalid input/g).length,1);
+  assert.equal(fileError.error.match(/details must be a non-null JSON value/g).length,1);
   assert.ok(JSON.stringify(fileError).length < 1200);
   const inlineError = await reject({annotations},false);
   assert.match(inlineError,/Input validation error/);
@@ -1561,8 +1562,7 @@ test('validation batches stay atomic with matching compact inline and file diagn
   const largeInline=await reject({annotations:large},false);
   assert.equal(largeInline,prefix + largeFile);
   for(let i=0;i<large.length;i++) assert.ok(largeFile.includes(`annotations[${i}].details`));
-  assert.equal(largeFile.match(/Too small/g).length,1);
-  assert.equal(largeFile.match(/Invalid input/g).length,1);
+  assert.equal(largeFile.match(/details must be a non-null JSON value/g).length,1);
   assert.ok(largeInline.length < 7500);
   for(const annotation of annotations) delete annotation.details;
   await fs.writeFile(data_path,JSON.stringify({annotations}));
@@ -1785,7 +1785,7 @@ test('report validation rejects the same structural errors through inline and fi
     [doc => {doc.views[0].series[0].lable = 'misspelled';}, /lable/],
     [doc => {doc.datasets[0].axes.extra = {label:'extra',unit:null};}, /extra/],
     [doc => {doc.datasets[0].data.z = [1,2,3];}, /proton: trace data\.z is not supported; traces use only data\.x and data\.y/],
-    [doc => {doc.views = [{id:'image',kind:'image',label:'Image',alt:'Image',asset_id:'image',details:'undeclared'}];}, /details/],
+    [doc => {doc.views = [{id:'image',kind:'image',label:'Image',alt:'Image',asset_id:'image',details:null}];}, /details/],
     [doc => {doc.views[0].series[0].dataset_id = 'missing';}, /dataset/],
   ];
   for (const [change, pattern] of cases) {
@@ -1986,7 +1986,7 @@ test('mixed 250-record failures group complete alternatives across inline and fi
   // Reproduce the Sol stress-test pattern: ordinary errors interrupted by an
   // identical anchor union failure in every fifth record.
   const annotations=Array.from({length:250},(_,i)=>{
-    const record={id:'a'+i,title:'Fixture',text:'Synthetic validation',details:'',explanation:17,
+    const record={id:'a'+i,title:'Fixture',text:'Synthetic validation',details:null,explanation:17,
       anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}}};
     switch(i%5) {
       case 0:record.title=42;break;
@@ -2006,7 +2006,7 @@ test('mixed 250-record failures group complete alternatives across inline and fi
   const message=JSON.parse(file.content[0].text).error;
   assert.equal(inline.content[0].text,'Input validation error: Invalid arguments for tool write_annotations: '+message);
   assert.ok(message.length<23000); // Original mixed diagnostic was 61,259 characters.
-  assert.equal((message.match(/Too small: expected string to have >=1 characters/g)||[]).length,1);
+  assert.equal((message.match(/details must be a non-null JSON value/g)||[]).length,1);
   assert.equal((message.match(/Alternative \d:/g)||[]).length,2);
   const locations=[];
   for(let i=0;i<250;i++) {
@@ -2024,4 +2024,127 @@ test('mixed 250-record failures group complete alternatives across inline and fi
   await fs.writeFile(data_path,JSON.stringify({annotations:repaired}));
   const accepted=await call(client,'write_annotations',{...args,data_path});
   assert.equal(accepted.counts.annotations,250);
+});
+
+test('details are optional and consistent across all primary record schemas', async () => {
+  const {report, dataset, molecule, annotation, entity, assignmentAlternative, view: viewSchema, assetInput, record} =
+    await import('../plugins/specdeck-dev/src/report-schema.mjs');
+  const {reportAsset} = await import('../plugins/specdeck-dev/src/asset-schema.mjs');
+  const cases = [
+    [report, fixture], [dataset, trace], [record, {id:'source'}],
+    [molecule, {smiles:'O'}], [entity, {id:'identity'}],
+    [annotation, {id:'peak',title:'Peak',text:'Evidence',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1]}}}],
+    [assignmentAlternative, {id:'pair',alternatives:[[{entity_id:'a',target:{molecule_id:'water',atom_ids:['H1']}}],[{entity_id:'a',target:{molecule_id:'water',atom_ids:['H2']}}]]}],
+    [assetInput, {id:'asset',file:'/image.svg'}],
+    [reportAsset, {id:'asset',data:'YWJj'}],
+    ...['line','sticks','contour','heatmap'].map(kind => [viewSchema,{...view,kind}]),
+    [viewSchema,{id:'image',kind:'image',label:'Image',alt:'Source image',asset_id:'image'}],
+    [viewSchema,{id:'molecules',kind:'molecules',label:'Molecules',molecule_ids:['water']}],
+    [viewSchema,{id:'scheme',kind:'scheme',label:'Scheme',items:[{id:'water',kind:'molecule',molecule_id:'water'}]}],
+  ];
+  for(const [schema, record] of cases){
+    assert.ok(schema.safeParse(record).success);
+    const text='  Methods retained.\nLimitations recorded.  ';
+    assert.equal(schema.parse({...record,details:text}).details,text);
+    for(const details of ['', ' \n ', 42, false, {}, [], {method:['fitting',{limit:null}],confidence:0.7}])
+      assert.deepEqual(schema.parse({...record,details}).details,details);
+    for(const details of [null, NaN, Infinity, {bad:undefined}, {bad:()=>{}}, [Symbol('invalid')]])
+      assert.equal(schema.safeParse({...record,details}).success,false);
+  }
+});
+
+test('MCP details updates preserve records and survive reopen; invalid updates are atomic', {timeout:60000}, async t => {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-details-'));
+  const home=path.join(dir,'library');
+  let {client}=await clientAt(plugin,{SPECDECK_LIBRARY_HOME:home});
+  t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
+  const imageFile=path.join(dir,'image.svg');
+  await fs.writeFile(imageFile,'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="30"><rect width="20" height="30" fill="white"/></svg>');
+  const doc={...structuredClone(fixture),details:{summary:'Report context',limitations:[null,'Overlap']},
+    sources:[{id:'source',details:'Acquisition context',path:'/original/data'}],
+    molecules:{water:{smiles:'O',details:'Molecule context'}},
+    assets:[{id:'image',file:imageFile,details:'Image provenance context',provenance:{path:'/original.pdf',page:1,note:'Crop'}}],
+    views:[{...view,details:'View context'},{id:'image',kind:'image',label:'Image',asset_id:'image',alt:'Original image',details:'Image view context'},
+      {id:'scheme',kind:'scheme',label:'Scheme',items:[{id:'water',kind:'molecule',molecule_id:'water'}],details:'Scheme context'},
+      {id:'molecules',kind:'molecules',label:'Molecules',molecule_ids:['water'],details:'Collection context'}],
+    annotations:[{id:'peak',title:'Peak',text:'Evidence',explanation:'Visible interpretation',details:'Peak context',anchor:{asset_id:'image',kind:'point',coordinates:{x:[0.5],y:[0.5]}}},
+      {id:'area',title:'Area',text:'Integrated signal',details:'Integral context',anchor:{dataset_id:'proton',kind:'region',coordinates:{x:[1,3]}},integral:{mode:'computed',baseline:{kind:'none'}}}],
+  };
+  doc.datasets[0].source_ids=['source'];doc.datasets[0].details='Dataset context';
+  let ref=await call(client,'open_report',{report:doc});
+  const {molecule: water}=await call(client,'inspect_molecule',{report_id:ref.report_id,molecule_id:'water'});
+  const hs=water.atoms.filter(a=>a.element==='H');
+  const alt={id:'pair',details:'Pair context',alternatives:hs.map(h=>[{entity_id:'identity',target:{molecule_id:'water',atom_ids:[h.id]}}])};
+  const entity={id:'identity',details:'Entity context',properties:{nucleus:'1H'}};
+  ref={...ref,...await call(client,'write_entities',{report_id:ref.report_id,expected_revision:ref.revision,entities:[entity],assignment_alternatives:[alt]})};
+  const filename=path.join(home,ref.report_id,'current.json');
+  const readDisk=async()=>JSON.parse(await fs.readFile(filename,'utf8'));
+  let expected=await readDisk();
+  assert.equal(expected.assets[0].details,doc.assets[0].details);
+  const targets=[{section:'report'},...['sources','datasets','views','assets','annotations','entities','assignment_alternatives'].flatMap(section=>expected[section].map(r=>({section,id:r.id}))),{section:'molecules',id:'water'}];
+  const targetRecord=(doc,target)=>target.section==='report'?doc:target.section==='molecules'?doc.molecules[target.id]:doc[target.section].find(r=>r.id===target.id);
+  for(const target of targets){
+    for(const details of ['  Updated context.\nEvidence remains unchanged.  ',{method:['fitting',{limit:null}],confidence:0.7}, ['replacement',false], 0, false, '', {}, [], null, {persisted:target.section}]){
+      // A partial read supplies the revision; no complete record is resubmitted.
+      const partial=await call(client,'inspect_report',{report_id:ref.report_id,section:target.section,...(target.id?{ids:[target.id]}:{}),fields:['details']});
+      const result=await call(client,'update_details',{report_id:ref.report_id,expected_revision:partial.revision,target,details});
+      assert.deepEqual(Object.keys(result).sort(),['cleared','report_id','revision','target']);
+      assert.equal(result.cleared,details===null);assert.deepEqual(result.target,target);
+      ref.revision=result.revision;
+      const record=targetRecord(expected,target);
+      if(details===null)delete record.details;else record.details=details;
+      assert.deepEqual(await readDisk(),expected);
+      const read=await call(client,'inspect_report',{report_id:ref.report_id,section:target.section,...(target.id?{ids:[target.id]}:{}),fields:['details']});
+      assert.deepEqual(read.records[0].details,details??undefined);
+      assert.ok(Object.keys(read.records[0]).every(k=>['id','details'].includes(k)));
+      if(target.section==='annotations' && details?.confidence===0.7){
+        const found=await call(client,'inspect_report',{report_id:ref.report_id,section:'annotations',ids:[target.id],query:'method fitting confidence 0.7',fields:['title']});
+        assert.deepEqual(found.records.map(r=>r.id),[target.id]);
+        assert.ok(found.records.every(r=>!Object.hasOwn(r,'details')));
+      }
+    }
+  }
+  // Leave a durable note, then check stale revisions and schema failures preserve bytes.
+  const oldRevision=ref.revision;
+  ref.revision=(await call(client,'update_details',{report_id:ref.report_id,expected_revision:ref.revision,target:{section:'report'},details:'Persistent handover'})).revision;
+  expected.details='Persistent handover';
+  const before=await fs.readFile(filename,'utf8');
+  const args={report_id:ref.report_id,expected_revision:ref.revision,target:{section:'report'},details:'New'};
+  for(const patch of [
+    {expected_revision:oldRevision}, {target:{section:'report',id:'unexpected'}},
+    {target:{section:'datasets'}}, {target:{section:'overview'}}, {target:{section:'integrals',id:'area'}},
+    ...['sources','datasets','views','assets','annotations','entities','assignment_alternatives','molecules'].map(section=>({target:{section,id:'missing'}})),
+    {details:undefined},
+  ]){
+    await bad(client,'update_details',{...args,...patch},/revision|unknown|required|invalid|unrecognized|nonblank/i);
+    assert.equal(await fs.readFile(filename,'utf8'),before);
+  }
+  await bad(client,'update_details',{...args,report_id:'0'.repeat(24)},/not found/i);
+  await bad(client,'inspect_report',{report_id:ref.report_id,section:'report',dataset_id:'proton'},/only supported/);
+  assert.equal(JSON.stringify(await call(client,'inspect_report',{report_id:ref.report_id})).includes('Persistent handover'),false);
+  assert.equal(JSON.stringify(await call(client,'search_reports',{query:'Protocol'})).includes('Persistent handover'),false);
+  // Import validation uses the same optional-details contract for inline and file routes.
+  const invalidFile=path.join(dir,'invalid.json');
+  for(const location of [d=>d,d=>d.datasets[0],d=>d.views[1],d=>d.assets[0]]){
+    const invalid=structuredClone(expected);location(invalid).details=null;
+    await fs.writeFile(invalidFile,JSON.stringify(invalid));
+    await bad(client,'validate_report',{report:invalid},/details/);
+    await bad(client,'validate_report',{package_path:invalidFile},/details/);
+  }
+  // Valid JSON survives both complete-report admission routes.
+  const acceptedFile=path.join(dir,'accepted.json');
+  await fs.writeFile(acceptedFile,JSON.stringify(expected));
+  for(const input of [{report:expected},{package_path:acceptedFile}])await call(client,'validate_report',input);
+  // JSON numeric overflow is parsed as Infinity and must be rejected even nested.
+  await fs.writeFile(invalidFile,JSON.stringify(expected).replace('"Persistent handover"','{"overflow":1e999}'));
+  await bad(client,'validate_report',{package_path:invalidFile},/details/);
+  await fs.rm(imageFile);
+  await client.close();({client}=await clientAt(plugin,{SPECDECK_LIBRARY_HOME:home}));
+  const reopened=await call(client,'open_report',{report_id:ref.report_id});
+  assert.equal(reopened.revision,ref.revision);
+  assert.deepEqual(await readDisk(),expected);
+  assert.equal((await call(client,'inspect_report',{report_id:ref.report_id,section:'report'})).records[0].details,'Persistent handover');
+  for(const input of [{report:expected},{package_path:filename}])await call(client,'validate_report',input);
+  const afterMolecule=await call(client,'inspect_molecule',{report_id:ref.report_id,molecule_id:'water'});
+  water.details={persisted:'molecules'};assert.deepEqual(afterMolecule.molecule,water);
 });

@@ -1,3 +1,5 @@
+import {detailsSearchValues} from './details-value.mjs';
+import {detailsUpdate} from './report-schema-bundle.mjs';
 import {schemeMoleculeIDs} from '../web/scheme-contract.mjs';
 import {viewDisplaysAnchor} from '../web/view-group-model.mjs';
 import { requireValue, summary, materializedDocument, withMolecularView } from "./package.mjs";
@@ -9,6 +11,7 @@ export function applyEdits(pkg, edit) {
   const doc = materializedDocument(pkg);
   const allowed = [
     "title",
+    "details_update",
     "assets",
     "sources",
     "datasets",
@@ -146,6 +149,26 @@ export function applyEdits(pkg, edit) {
     );
     doc.views = order.map(id => records.get(id));
   }
+  if (edit.details_update !== undefined) {
+    const {target, details} = detailsUpdate.parse(edit.details_update);
+    const setDetails = record => {
+      const updated = {...record};
+      if (details === null) delete updated.details;
+      else updated.details = details;
+      return updated;
+    };
+    if (target.section === 'report') {
+      if (details === null) delete doc.details;
+      else doc.details = details;
+    } else if (target.section === 'molecules') {
+      requireValue(Object.hasOwn(doc.molecules, target.id), 'Unknown molecule ID: ' + target.id);
+      doc.molecules[target.id] = setDetails(doc.molecules[target.id]);
+    } else {
+      const records = doc[target.section] ?? [];
+      requireValue(records.some(record => record.id === target.id), 'Unknown ID in ' + target.section + ': ' + target.id);
+      doc[target.section] = records.map(record => record.id === target.id ? setDetails(record) : record);
+    }
+  }
   return doc;
 }
 
@@ -176,6 +199,7 @@ export function compactSummary(session) {
 }
 
 export const inspectionSections = [
+  "report",
   "assets",
   "overview",
   "sources",
@@ -343,8 +367,9 @@ function filterInspectionAnnotations(pkg, records, {section, entity_ids, molecul
       requireValue(typeof query === "string" && query.trim().length > 0, "query must be a nonblank string");
       const terms = query.trim().toLowerCase().split(/\s+/);
       records = records.filter(a => {
-        const text = [a.title, a.text, a.explanation, a.details]
-          .filter(value => typeof value === "string").map(value => value.toLowerCase());
+        const text = [a.title, a.text, a.explanation]
+          .filter(value => typeof value === "string").map(value => value.toLowerCase())
+          .concat(detailsSearchValues(a.details));
         return terms.every(term => text.some(value => value.includes(term)));
       });
     }
@@ -416,6 +441,11 @@ export function inspectPage(pkg, options = {}) {
   );
   let records;
   switch (section) {
+    case "report": {
+      const {id, title, details} = pkg.doc;
+      records = [{id, title, ...(details !== undefined ? {details} : {})}];
+      break;
+    }
     case "overview":
       records = pkg.views;
       break;

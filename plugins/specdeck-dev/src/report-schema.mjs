@@ -1,4 +1,5 @@
 import {z, ZodError} from 'zod';
+import {details} from './details-schema.mjs';
 import {schemeFields} from './scheme-schema.mjs';
 import {assetInput, reportAsset} from './asset-schema.mjs';
 import {LINE_PATTERNS, TRACE_PALETTES, COLOR_SCALES, HEX_COLOR} from '../web/plot-style.mjs';
@@ -7,7 +8,7 @@ import {MAX_GROUP_DEPTH, MAX_GROUP_LABEL} from '../web/view-group-model.mjs';
 // Shared input contract: structural objects reject unknown keys; explicitly
 // open metadata objects use passthrough. Validation never infers chemistry.
 const id = z.string().regex(/^(?!\.{1,2}$)[\w.-]+$/);
-const record = z.strictObject({ id }).passthrough();
+const record = z.strictObject({ id, details: details.optional() }).passthrough();
 const axis = z
   .strictObject({
     label: z.string(),
@@ -27,6 +28,7 @@ const array = z.union([
 const dataset = z
   .strictObject({
     id,
+    details: details.optional(),
     kind: z.enum(["trace", "grid"]),
     source_ids: z.array(id),
     axes: z.strictObject({ x: axis, y: axis, z: axis.optional() }),
@@ -44,7 +46,7 @@ const molecule = z
       ),
     label: z.string().optional().describe("Short molecule name or identifier for display."),
     explanation: z.string().optional().describe("Optional concise molecule-level interpretation or qualification. Stored and queryable; not displayed in the viewer."),
-    details: z.string().optional().describe("Optional fuller reasoning, provenance or limitations. Avoid repeating the explanation; retain observation-specific evidence on linked observations."),
+    details: details.optional(),
     groups: z
       .record(
         id,
@@ -85,6 +87,7 @@ const entityLink = z.strictObject({
 const entity = z
   .strictObject({
     id,
+    details: details.optional(),
     label: z.string().optional(),
     kind: z.string().min(1).optional().describe("Open descriptive kind; no registration or kind-specific behaviour."),
     properties: z.record(z.string(), z.unknown()).optional().describe("Descriptive JSON metadata, such as nucleus; does not select processing rules."),
@@ -99,6 +102,7 @@ const entity = z
 const assignmentAlternative = z
   .strictObject({
     id,
+    details: details.optional(),
     label: z.string().optional(),
     alternatives: z
       .array(z.array(z.strictObject({ entity_id: id, target: target.describe("One candidate atom or atom set (atom_ids or group_id). All atoms in this target are assigned together within this possibility.") })).min(1))
@@ -150,7 +154,7 @@ const annotation = z
     title: z.string().min(1).refine(v => v.trim().length > 0).describe("Chemist-facing headline stating the main finding, including essential uncertainty."),
     text: z.string().min(1).refine(v => v.trim().length > 0).describe("Compact key measurements or evidence, displayed in bold. Plain text; line breaks are preserved."),
     explanation: z.string().min(1).refine(v => v.trim().length > 0).optional().describe("Optional interpretation or essential qualification, displayed below text. Avoid repeating title or text."),
-    details: z.string().min(1).refine(v => v.trim().length > 0).optional().describe("Optional fuller scientific record: reasoning, methods, supporting evidence and limitations. Stored and returned by inspection. Keep essential uncertainty visible in title, text or explanation."),
+    details: details.optional(),
     anchor: z.union([z.strictObject({
       dataset_id: id,
       kind: z.enum(["point", "region"]),
@@ -197,6 +201,7 @@ const displayAxis = z
   })
   .passthrough();
 const viewBase = {
+  details: details.optional(),
   group_path: z.array(z.string().min(1).max(MAX_GROUP_LABEL).refine(s => s.trim() === s && s.trim().length > 0, "Use nonblank labels without surrounding whitespace")).max(MAX_GROUP_DEPTH).optional().describe("Optional navigation path, outermost first; free labels such as sample, condition or technique. Tabs appear only in their assigned group. Omit `group_path` or use `[]` to leave a tab ungrouped. In grouped reports, ungrouped tabs are accessible through Overview in the group menu. Visible tabs follow the report's views order. Does not change evidence links."),
   id,
   label: z
@@ -210,7 +215,7 @@ const view = z.discriminatedUnion("kind", [
   z.strictObject({...viewBase, kind:z.literal('image'), asset_id:id,
     alt:z.string().min(1).describe('Description of the displayed image.'),
     molecule_ids:z.array(id).optional().describe('Optional molecules beside the image; omitted means all, [] hides the panel.'),
-  }).strict(),
+  }).strict().describe('For supplied scientific figures or specialised renderings, not agent-drawn substitutes for spectra, plots or reaction schemes.'),
   z
     .strictObject({
       ...viewBase,
@@ -257,6 +262,7 @@ const view = z.discriminatedUnion("kind", [
 const report = z
   .strictObject({
     format: z.literal("specdeck-viewer-v1"),
+    details: details.optional(),
   assets: z.array(reportAsset).max(100).optional(),
     id,
     title: z.string().min(1),
@@ -270,6 +276,13 @@ const report = z
   })
   .passthrough();
 
+// A details update addresses one existing record, never arbitrary JSON paths.
+const detailsTarget = z.union([
+  z.strictObject({section: z.literal('report')}),
+  z.strictObject({section: z.enum(['sources', 'datasets', 'views', 'molecules', 'annotations', 'entities', 'assignment_alternatives', 'assets']), id}),
+]);
+const detailsUpdate = z.strictObject({target: detailsTarget, details: details.nullable()});
+
 // Dataset fragments and complete prepared packages share these record schemas.
 const datasetPayload = z.strictObject({
   datasets: z.array(dataset).min(1),
@@ -277,4 +290,4 @@ const datasetPayload = z.strictObject({
   views: z.array(view).optional(),
 });
 
-export {datasetPayload, z, ZodError, id, record, dataset, molecule, moleculeUpdate, entity, assignmentAlternative, annotation, view, report, assetInput};
+export {detailsUpdate, datasetPayload, z, ZodError, id, record, dataset, molecule, moleculeUpdate, entity, assignmentAlternative, annotation, view, report, assetInput};

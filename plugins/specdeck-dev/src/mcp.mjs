@@ -1,4 +1,4 @@
-import {datasetPayload, z, id, molecule, moleculeUpdate, entity, assignmentAlternative, annotation, view, report, assetInput} from './report-schema-bundle.mjs';
+import {detailsUpdate, datasetPayload, z, id, molecule, moleculeUpdate, entity, assignmentAlternative, annotation, view, report, assetInput} from './report-schema-bundle.mjs';
 import {resolveAssets} from './assets.mjs';
 import {renderSchemeSVG} from '../web/scheme-svg.mjs';
 import { validateDestination, viewLink } from '../web/view-links.mjs';
@@ -503,7 +503,7 @@ tool(
       .enum(inspectionSections)
       .optional()
       .describe(
-        "Default overview returns short tab records; other sections return their metadata. Views use label for tab names, series for spectral dataset references, and asset_id for images.",
+        "Default overview returns short tab records; report returns report-level id, title and optional details; other sections return their metadata. Views use label for tab names, series for spectral dataset references, and asset_id for images.",
       ),
     fields: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,127}$/)).min(1).max(32)
       .refine(values => new Set(values).size === values.length, "fields must be distinct").optional()
@@ -511,7 +511,7 @@ tool(
     dataset_id: id.optional().describe("Existing dataset ID. For annotations: observations anchored to it, including integrals. For views: tabs with any series referencing it, including overlays."),
     view_id: id.optional().describe("For section annotations only: observations anchored to a spectrum or image view's data. Overlays include all series; zoom and visibility do not restrict matches. Molecule/scheme views are unsupported."),
     query: z.string().refine(value => value.trim().length > 0, "query must be nonblank").optional()
-      .describe("For section annotations only: case-insensitive search of title, text, explanation and details. Every whitespace-separated term must occur as a literal substring in at least one of those fields. No regex, fuzzy matching or ranking. Searches full text regardless of selected output fields."),
+      .describe("For section annotations only: case-insensitive search of title, text, explanation and nested details keys and values. Every whitespace-separated term must occur as a literal substring in at least one of those fields. No regex, fuzzy matching or ranking. Searches full text regardless of selected output fields."),
     molecule_id: id.optional().describe("For section annotations only: return annotations linked to this report-local molecule through direct targets or entity assignments, including ambiguous candidates."),
     entity_ids: z.array(id).min(1).max(100).optional().describe("For section annotations only: observations linked to any of these existing entities, including unassigned ones; paginated with offset/limit."),
     ids: z
@@ -582,9 +582,20 @@ tool(
   { destructive: true, resultSchema: mutationResult },
 );
 tool(
+  "update_details",
+  "Update supporting details",
+  "Set or clear supporting scientific context on a report or an existing record without replacing its other fields. Supply any non-null JSON value to replace details completely, or null to remove it. No merging; nested null is allowed. Requires the current report revision. For integral notes target the annotation. Read details with inspect_report and the matching section.",
+  {...mutation, ...detailsUpdate.shape},
+  async (a) => {
+    const {revision} = await edit(a, {details_update: {target:a.target, details:a.details}});
+    return {report_id:a.report_id, revision, target:a.target, cleared:a.details === null};
+  },
+  {destructive:true, resultSchema:z.object({report_id:z.string(), revision:z.string(), target:detailsUpdate.shape.target, cleared:z.boolean()})},
+);
+tool(
   "update_molecules",
   "Add or update molecules",
-  "Create molecules from SMILES/CXSMILES; atom IDs and the expanded graph are persisted. For an existing molecule omit smiles to patch labels, explanation, details, groups or geometry while retaining other fields. Each supplied groups or geometry field replaces that field completely. Supplying smiles replaces the complete authored record. Changed structure requires a new molecule ID. Never submit graph or atom tables as structural input. Optional views are upserted in the same transaction. If no molecular view exists, a Molecules tab is automatic. Supply inline molecules and optional views OR data_path containing those fields.",
+  "Create molecules from SMILES/CXSMILES; atom IDs and the expanded graph are persisted. For an existing molecule omit smiles to patch labels, explanation, details, groups or geometry while retaining other fields. Each supplied details, groups or geometry field replaces that field completely. Supplying smiles replaces the complete authored record. Changed structure requires a new molecule ID. Never submit graph or atom tables as structural input. Optional views are upserted in the same transaction. If no molecular view exists, a Molecules tab is automatic. Supply inline molecules and optional views OR data_path containing those fields.",
   {
     ...mutation,
     data_path: dataPath,

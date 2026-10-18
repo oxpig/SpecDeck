@@ -111,14 +111,16 @@ Conventions: [nmrglue's 2D plotting example](https://nmrglue.readthedocs.io/en/l
 
 ## Evidence and selection context
 
-Annotations require unique IDs, nonblank `title` and `text`, and an `anchor`. Optional `explanation` and `details` must be nonblank when supplied. All four fields are plain text; line breaks are preserved, not parsed as formatting.
+Annotations require unique IDs, nonblank `title` and `text`, and an `anchor`. Optional `explanation` must be nonblank when supplied. These three display fields are plain text; line breaks are preserved, not parsed as formatting. Optional `details` accepts any non-null JSON value, including nested objects/arrays and existing text notes. Its keys are agent-chosen; nested null and empty values are valid.
 
 | Field | Content | Viewer |
 | --- | --- | --- |
 | `title` | Main finding | Teal headline |
 | `text` | Compact measurements or key evidence | Bold charcoal |
 | `explanation` | Interpretation or qualification when useful | Regular charcoal |
-| `details` | Fuller scientific account, methods or supporting information | Stored for inspection; not displayed |
+| `details` | Freeform JSON for supporting context, methods or reasoning | Stored for inspection; not displayed |
+
+For example: `"details": {"summary": "Peak fitting suggests possible overlap.", "method": "Peak fitting", "unresolved": ["Possible overlap"], "confidence": 0.7}`. The same optional JSON field is supported on the report, sources, datasets, views, molecules, entities, assignment alternatives and assets.
 
 There are no experiment-specific text templates or length limits. Spectral coordinates are displayed from the anchor; avoid repeating them unless they add information, such as a fitted centre within a region. Image coordinates are not displayed. Arbitrary measurement metadata remains on the same observation and is returned by `inspect_report` with `section: "annotations"`, alongside all authored text fields. Full-record updates must retain metadata and evidence links that should remain.
 

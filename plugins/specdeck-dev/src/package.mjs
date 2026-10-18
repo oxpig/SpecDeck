@@ -1,3 +1,4 @@
+import {assertRecordDetails} from './details-value.mjs';
 import {resolveAssets} from './assets.mjs';
 import { validateViewRange } from '../web/view-ranges.mjs';
 import { validateSeriesDisplay } from '../web/series-display.mjs';
@@ -328,6 +329,10 @@ export async function loadDocument(
     typeof doc.title === "string" && doc.title.trim(),
     "Package title required",
   );
+  assertRecordDetails(doc, 'report');
+  for (const section of ['sources', 'datasets', 'views', 'annotations', 'entities', 'assignment_alternatives', 'assets']) {
+    if (Array.isArray(doc[section])) doc[section].forEach((record, index) => assertRecordDetails(record, section + '[' + index + ']'));
+  }
   const sources = unique(doc.sources ?? [], "sources");
   unique(doc.datasets ?? [], "datasets");
   unique(doc.views ?? [], "views");
@@ -363,7 +368,7 @@ export async function loadDocument(
     isMolecularView(v) || v.kind === 'image' ? v : resolveView(v, datasets),
   );
   for (const a of doc.annotations ?? []) {
-    for (const field of ["title", "text", ...["explanation", "details"].filter(field => a[field] !== undefined)]) {
+    for (const field of ["title", "text", ...["explanation"].filter(field => a[field] !== undefined)]) {
       requireValue(typeof a[field] === "string" && a[field].trim(),
         a.id + ": Annotation " + field + " must be nonblank text");
     }
