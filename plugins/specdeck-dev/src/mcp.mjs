@@ -463,7 +463,7 @@ const server = new McpServer(
   },
   {
     instructions:
-      "SpecDeck supports viewing and analysing chemical data through interactive reports containing spectra, molecular structures, reaction schemes, images and linked evidence. To open the library, use `specdeck_home`; to open a specific report, use `open_report`. Reuse an already open viewer. Use `prepare_spectra` for supported datasets; prepare other inputs with external tools. The native viewer supplies selected evidence and temporary regions as context.",
+      "Use SpecDeck to create, explore and revise interactive chemical reports. Reports can combine data, molecular structures and interpretations, with evidence links connecting observations across experiments and to molecular targets.",
   },
 );
 function tool(

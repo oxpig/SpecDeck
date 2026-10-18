@@ -5,7 +5,7 @@ description: Explore and analyse chemical data with SpecDeck. Use when interpret
 
 # SpecDeck
 
-Use the installed SpecDeck MCP tools for viewer operations. Explicit user instructions take precedence. Open or reuse the SpecDeck viewer before loading analysis skills: use `specdeck_home` for the library or `open_report` for a saved report. For full NMR sample elucidation or assignment, then use [comprehensive NMR analysis](../comprehensive-nmr-analysis/SKILL.md); focused questions need only relevant evidence.
+Use the installed SpecDeck MCP tools for viewer operations. Explicit user instructions take precedence. Open the requested content directly: use `specdeck_home` for the library; otherwise, find or prepare the relevant report and open it with `open_report`. For full NMR sample elucidation or assignment, then use [comprehensive NMR analysis](../comprehensive-nmr-analysis/SKILL.md); focused questions need only relevant evidence.
 
 ## Display first
 
