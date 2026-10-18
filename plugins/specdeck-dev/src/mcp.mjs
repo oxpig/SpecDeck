@@ -757,7 +757,7 @@ tool(
 tool(
   "inspect_report",
   "Inspect current report",
-  "Read a concise report overview and tab catalogue. Spectral overview and dataset records include separate observation_count and integral_count fields for whole datasets, not peak counts or completeness scores. Select a section, optionally filter by IDs, and page with offset/limit. Annotations also support dataset_id, view_id and query; all filters intersect before pagination and field selection, preserving report order. Use expected_revision for consistent reads. Numerical arrays, SVG and atom tables are excluded.",
+  "Inspect a saved report’s overview or records by section. For observations, select section annotations and narrow results using query, dataset_id, view_id or entity_ids as appropriate. Results include report identity, revision, counts and paginated records. Filters intersect before pagination and field selection, preserving report order. Use fields to select returned record fields and expected_revision for consistent reads. Spectral observation_count and integral_count cover whole datasets, not peak counts or completeness scores. Dataset sample arrays, asset data, molecule SVG and atom tables are excluded.",
   {
     ...session,
     section: z

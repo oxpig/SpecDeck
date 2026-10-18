@@ -314,6 +314,53 @@ function annotationCountsByDataset(pkg) {
   return counts;
 }
 
+// Annotation scopes compose after explicit record IDs and before pagination.
+function filterInspectionAnnotations(pkg, records, {section, entity_ids, dataset_id, view_id, query}) {
+  if (entity_ids !== undefined) {
+    const known = new Set((pkg.doc.entities ?? []).map(e => e.id));
+    requireValue(section === "annotations", "entity_ids is only supported for annotations");
+    requireValue(Array.isArray(entity_ids) && entity_ids.length > 0 && entity_ids.length <= 100 && entity_ids.every(id => known.has(id)), "entity_ids must name between 1 and 100 existing entities");
+    const selected = new Set(entity_ids);
+    records = records.filter(a => (a.entities ?? []).some(link => selected.has(link.entity_id)));
+  }
+  if (dataset_id !== undefined || view_id !== undefined || query !== undefined) {
+    requireValue(section === "annotations", "dataset_id, view_id and query are only supported for annotations");
+    if (dataset_id !== undefined) {
+      requireValue(typeof dataset_id === "string" && pkg.datasets.has(dataset_id), "Unknown dataset_id");
+      records = records.filter(a => a.anchor.dataset_id === dataset_id);
+    }
+    if (view_id !== undefined) {
+      const view = pkg.views.find(v => v.id === view_id);
+      requireValue(view, "Unknown view_id");
+      requireValue(view.kind === "image" || Array.isArray(view.series), "view_id must name a spectrum or image view");
+      records = records.filter(a => viewDisplaysAnchor(view, a.anchor));
+    }
+    if (query !== undefined) {
+      requireValue(typeof query === "string" && query.trim().length > 0, "query must be a nonblank string");
+      const terms = query.trim().toLowerCase().split(/\s+/);
+      records = records.filter(a => {
+        const text = [a.title, a.text, a.explanation, a.details]
+          .filter(value => typeof value === "string").map(value => value.toLowerCase());
+        return terms.every(term => text.some(value => value.includes(term)));
+      });
+    }
+  }
+  return records;
+}
+
+// Select from sanitized page records, never from the raw package payloads.
+function selectInspectionFields(records, fields) {
+  if (fields === undefined) return {records};
+  const selected = [...new Set(["id", ...fields])];
+  return {
+    fields: selected,
+    unavailable_fields: fields.filter(field => !records.some(record => Object.hasOwn(record, field))),
+    records: records.map(record => Object.fromEntries(selected
+      .filter(field => Object.hasOwn(record, field))
+      .map(field => [field, record[field]]))),
+  };
+}
+
 // Filter before returning metadata; browser /session continues to receive its full rendering payload.
 export function inspectPage(pkg, options = {}) {
   const {
@@ -354,9 +401,14 @@ export function inspectPage(pkg, options = {}) {
         )),
     "ids must contain between 1 and 100 record IDs",
   );
-  requireValue(fields === undefined || (Array.isArray(fields) && fields.length > 0 && fields.length <= 32 &&
-    new Set(fields).size === fields.length && fields.every(field => typeof field === "string" && /^[A-Za-z_][A-Za-z0-9_-]{0,127}$/.test(field))),
-    "fields must contain 1–32 distinct top-level field names; nested paths are not supported");
+  requireValue(
+    fields === undefined || (
+      Array.isArray(fields) && fields.length > 0 && fields.length <= 32 &&
+      new Set(fields).size === fields.length &&
+      fields.every(field => typeof field === "string" && /^[A-Za-z_][A-Za-z0-9_-]{0,127}$/.test(field))
+    ),
+    "fields must contain 1–32 distinct top-level field names; nested paths are not supported",
+  );
   let records;
   switch (section) {
     case "overview":
@@ -390,35 +442,7 @@ export function inspectPage(pkg, options = {}) {
     const selected = new Set(ids);
     records = records.filter((record) => selected.has(recordId(record)));
   }
-  if (entity_ids !== undefined) {
-    const known = new Set((pkg.doc.entities ?? []).map(e => e.id));
-    requireValue(section === "annotations", "entity_ids is only supported for annotations");
-    requireValue(Array.isArray(entity_ids) && entity_ids.length > 0 && entity_ids.length <= 100 && entity_ids.every(id => known.has(id)), "entity_ids must name between 1 and 100 existing entities");
-    const selected = new Set(entity_ids);
-    records = records.filter(a => (a.entities ?? []).some(link => selected.has(link.entity_id)));
-  }
-  if (dataset_id !== undefined || view_id !== undefined || query !== undefined) {
-    requireValue(section === "annotations", "dataset_id, view_id and query are only supported for annotations");
-    if (dataset_id !== undefined) {
-      requireValue(typeof dataset_id === "string" && pkg.datasets.has(dataset_id), "Unknown dataset_id");
-      records = records.filter(a => a.anchor.dataset_id === dataset_id);
-    }
-    if (view_id !== undefined) {
-      const view = pkg.views.find(v => v.id === view_id);
-      requireValue(view, "Unknown view_id");
-      requireValue(view.kind === "image" || Array.isArray(view.series), "view_id must name a spectrum or image view");
-      records = records.filter(a => viewDisplaysAnchor(view, a.anchor));
-    }
-    if (query !== undefined) {
-      requireValue(typeof query === "string" && query.trim().length > 0, "query must be a nonblank string");
-      const terms = query.trim().toLowerCase().split(/\s+/);
-      records = records.filter(a => {
-        const text = [a.title, a.text, a.explanation, a.details]
-          .filter(value => typeof value === "string").map(value => value.toLowerCase());
-        return terms.every(term => text.some(value => value.includes(term)));
-      });
-    }
-  }
+  records = filterInspectionAnnotations(pkg, records, {section, entity_ids, dataset_id, view_id, query});
   const total = records.length;
   const datasetCounts = ["overview", "datasets"].includes(section)
     ? annotationCountsByDataset(pkg) : null;
@@ -477,14 +501,6 @@ export function inspectPage(pkg, options = {}) {
     }
     return record;
   });
-  // Project only the existing inspection output, never the underlying raw records.
-  const selection = {};
-  if (fields !== undefined) {
-    selection.fields = [...new Set(["id", ...fields])];
-    selection.unavailable_fields = fields.filter(field => !records.some(record => Object.hasOwn(record, field)));
-    records = records.map(record => Object.fromEntries(selection.fields
-      .filter(field => Object.hasOwn(record, field)).map(field => [field, record[field]])));
-  }
   return {
     id: pkg.doc.id,
     title: pkg.doc.title,
@@ -494,8 +510,7 @@ export function inspectPage(pkg, options = {}) {
       integrals: pkg.integrals.size,
     },
     section,
-    ...selection,
-    records,
+    ...selectInspectionFields(records, fields),
     total,
     offset,
     limit,
