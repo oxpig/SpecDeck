@@ -67,10 +67,9 @@ test('diamond progression changes only at the saved observation thresholds', () 
   assert.equal(diamondTier(100),2);
   assert.equal(diamondTier(999),2);
   assert.equal(diamondTier(1000),2);
-  assert.equal(diamondTier(99999),2);
-  assert.equal(diamondTier(100000),3);
-  assert.equal(diamondTier(999999),3);
-  assert.equal(diamondTier(1000000),4);
+  assert.equal(diamondTier(9999),2);
+  assert.equal(diamondTier(10000),3);
+  assert.equal(diamondTier(1000000),3);
 });
 
 test('folders, report names and recoverable Trash preserve report data', async t => {

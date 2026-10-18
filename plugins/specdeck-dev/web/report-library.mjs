@@ -1,5 +1,5 @@
 const number = value => value.toLocaleString();
-export function diamondTier(count) { return count >= 1000000 ? 4 : count >= 100000 ? 3 : count >= 100 ? 2 : 1; }
+export function diamondTier(count) { return count >= 10000 ? 3 : count >= 100 ? 2 : 1; }
 
 export function createReportLibrary(root, {list, open, organize, thumbnail, addToChat, canAddToChat = () => Boolean(addToChat), onError}) {
   const $ = selector => root.querySelector(selector);
