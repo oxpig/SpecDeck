@@ -1738,3 +1738,26 @@ test('annotation search filters are exposed over MCP with matching, pagination a
   }
   assert.deepEqual(await call(client,'inspect_report',scope),before);
 });
+
+test('view dataset lookup returns actual view IDs through MCP and preserves error semantics', async t => {
+  const {client}=await clientAt(plugin,{SPECDECK_APP_LINK_BASE:'codex://plugins/specdeck-dev@personal/app/specdeck_home'});
+  t.after(()=>client.close());
+  const opened=await call(client,'open_report',{report:{...fixture,
+    datasets:[{...trace,id:'h1'},{...trace,id:'unused'}],
+    views:[{...view,id:'proton',series:[{dataset_id:'h1'}]},
+      {...view,id:'zoom',series:[{dataset_id:'h1'}]}]}});
+  const scope={report_id:opened.report_id,section:'views'};
+  const tool=(await client.listTools()).tools.find(t=>t.name==='inspect_report');
+  assert.match(tool.inputSchema.properties.dataset_id.description,/For views:/);
+  const result=await call(client,'inspect_report',{...scope,dataset_id:'h1',fields:['label','series']});
+  assert.deepEqual(result.records.map(v=>v.id),['proton','zoom']);
+  for(const record of result.records){
+    await call(client,'get_view_link',{report_id:opened.report_id,view_id:record.id});
+  }
+  assert.equal((await call(client,'inspect_report',{...scope,dataset_id:'unused'})).total,0);
+  for(const args of [{dataset_id:'missing'},{dataset_id:''},{dataset_id:null},{dataset_id:42},
+    {section:'overview',dataset_id:'h1'},{dataset_id:'unused',query:'anything'}]){
+    await bad(client,'inspect_report',{...scope,...args},/dataset_id|query/);
+  }
+  assert.equal((await call(client,'inspect_report',scope)).revision,opened.revision);
+});

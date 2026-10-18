@@ -757,7 +757,7 @@ tool(
 tool(
   "inspect_report",
   "Inspect current report",
-  "Inspect a saved report’s overview or records by section. For observations, select section annotations and narrow results using query, dataset_id, view_id, entity_ids or molecule_id as appropriate. Results include report identity, revision, counts and paginated records. Filters intersect before pagination and field selection, preserving report order. Use fields to select returned record fields and expected_revision for consistent reads. Spectral observation_count and integral_count cover whole datasets, not peak counts or completeness scores. Dataset sample arrays, asset data, molecule SVG and atom tables are excluded.",
+  "Inspect a saved report’s overview or records by section. For observations, select section annotations and narrow results using query, dataset_id, view_id, entity_ids or molecule_id as appropriate. For views displaying a dataset, use section views with dataset_id. Results include report identity, revision, counts and paginated records. Filters intersect before pagination and field selection, preserving report order. Use fields to select returned record fields and expected_revision for consistent reads. Spectral observation_count and integral_count cover whole datasets, not peak counts or completeness scores. Dataset sample arrays, asset data, molecule SVG and atom tables are excluded.",
   {
     ...session,
     section: z
@@ -769,7 +769,7 @@ tool(
     fields: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,127}$/)).min(1).max(32)
       .refine(values => new Set(values).size === values.length, "fields must be distinct").optional()
       .describe("Return selected top-level record fields; id is always included. Example: [title, text, explanation]. Omit for the usual complete inspection records, especially before edits that replace whole records. Absent fields are omitted; unavailable_fields lists names absent from every returned record. No nested paths or access to excluded payloads."),
-    dataset_id: id.optional().describe("For section annotations only: observations anchored to this existing dataset, including integral annotations."),
+    dataset_id: id.optional().describe("Existing dataset ID. For annotations: observations anchored to it, including integrals. For views: tabs with any series referencing it, including overlays."),
     view_id: id.optional().describe("For section annotations only: observations anchored to a spectrum or image view's data. Overlays include all series; zoom and visibility do not restrict matches. Molecule/scheme views are unsupported."),
     query: z.string().refine(value => value.trim().length > 0, "query must be nonblank").optional()
       .describe("For section annotations only: case-insensitive search of title, text, explanation and details. Every whitespace-separated term must occur as a literal substring in at least one of those fields. No regex, fuzzy matching or ranking. Searches full text regardless of selected output fields."),

@@ -315,7 +315,7 @@ function annotationCountsByDataset(pkg) {
 }
 
 // Annotation scopes compose after explicit record IDs and before pagination.
-function filterInspectionAnnotations(pkg, records, {section, entity_ids, molecule_id, dataset_id, view_id, query}) {
+function filterInspectionAnnotations(pkg, records, {section, entity_ids, molecule_id, view_id, query}) {
   if (molecule_id !== undefined) {
     requireValue(section === "annotations", "molecule_id is only supported for annotations");
     requireValue(typeof molecule_id === "string" && pkg.molecules.has(molecule_id), "Unknown molecule_id");
@@ -331,12 +331,8 @@ function filterInspectionAnnotations(pkg, records, {section, entity_ids, molecul
     const selected = new Set(entity_ids);
     records = records.filter(a => (a.entities ?? []).some(link => selected.has(link.entity_id)));
   }
-  if (dataset_id !== undefined || view_id !== undefined || query !== undefined) {
-    requireValue(section === "annotations", "dataset_id, view_id and query are only supported for annotations");
-    if (dataset_id !== undefined) {
-      requireValue(typeof dataset_id === "string" && pkg.datasets.has(dataset_id), "Unknown dataset_id");
-      records = records.filter(a => a.anchor.dataset_id === dataset_id);
-    }
+  if (view_id !== undefined || query !== undefined) {
+    requireValue(section === "annotations", "view_id and query are only supported for annotations");
     if (view_id !== undefined) {
       const view = pkg.views.find(v => v.id === view_id);
       requireValue(view, "Unknown view_id");
@@ -453,7 +449,14 @@ export function inspectPage(pkg, options = {}) {
     const selected = new Set(ids);
     records = records.filter((record) => selected.has(recordId(record)));
   }
-  records = filterInspectionAnnotations(pkg, records, {section, entity_ids, molecule_id, dataset_id, view_id, query});
+  if (dataset_id !== undefined) {
+    requireValue(section === "annotations" || section === "views", "dataset_id is only supported for annotations and views");
+    requireValue(typeof dataset_id === "string" && pkg.datasets.has(dataset_id), "Unknown dataset_id");
+    records = records.filter(record => section === "views"
+      ? record.series?.some(series => series.dataset_id === dataset_id)
+      : record.anchor.dataset_id === dataset_id);
+  }
+  records = filterInspectionAnnotations(pkg, records, {section, entity_ids, molecule_id, view_id, query});
   const total = records.length;
   const datasetCounts = ["overview", "datasets"].includes(section)
     ? annotationCountsByDataset(pkg) : null;
