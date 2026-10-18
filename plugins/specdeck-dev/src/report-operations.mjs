@@ -444,9 +444,11 @@ export function inspectPage(pkg, options = {}) {
   const recordId = (record) => record.id;
   if (ids !== undefined) {
     const known = new Set(records.map(recordId));
+    const unknown = [...new Set(ids.filter(id => !known.has(id)))];
+    const shown = unknown.slice(0, 5).map(id => id.length > 128 ? id.slice(0, 125) + "..." : id);
     requireValue(
-      ids.every((id) => known.has(id)),
-      "Unknown ID in selected inspection section",
+      unknown.length === 0,
+      `Unknown IDs in ${section}: ${shown.join(", ")}${unknown.length > 5 ? ` (+${unknown.length - 5} more)` : ""}`,
     );
     const selected = new Set(ids);
     records = records.filter((record) => selected.has(recordId(record)));

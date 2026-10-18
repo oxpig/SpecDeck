@@ -63,3 +63,32 @@ test('field selection rejects malformed lists without changing existing filters'
   assert.throws(()=>inspectPage(pkg,{fields:['title'],ids:['unknown']}),/Unknown ID/);
   assert.throws(()=>inspectPage(pkg,{fields:['title'],entity_ids:['unknown']}),/entity_ids/);
 });
+
+test('invalid inspection IDs name the section and only the missing IDs, rejecting mixed requests',async()=>{
+  const pkg=await fixture();
+  for(const section of inspectionSections){
+    const before=inspectPage(pkg,{section});
+    const existing=before.records[0]?.id;
+    const ids=[...(existing?[existing]:[]),'missing-one','missing-two','missing-one'];
+    assert.throws(()=>inspectPage(pkg,{section,ids,fields:['title']}),{
+      message:`Unknown IDs in ${section}: missing-one, missing-two`,
+    });
+    assert.deepEqual(inspectPage(pkg,{section}),before);
+    if(existing)assert.deepEqual(inspectPage(pkg,{section,ids:[existing]}).records,[before.records[0]]);
+  }
+});
+
+test('invalid inspection IDs keep error messages bounded without changing ID acceptance',async()=>{
+  const pkg=await fixture();
+  const missing=Array.from({length:8},(_,i)=>`missing-${i}`);
+  assert.throws(()=>inspectPage(pkg,{section:'views',ids:missing}),{
+    message:'Unknown IDs in views: missing-0, missing-1, missing-2, missing-3, missing-4 (+3 more)',
+  });
+  const long='x'.repeat(2000);
+  assert.throws(()=>inspectPage(pkg,{section:'annotations',ids:[long]}),{
+    message:'Unknown IDs in annotations: '+'x'.repeat(125)+'...',
+  });
+  // Long existing IDs remain accepted; shortening is confined to the error text.
+  pkg.doc.annotations.push({...pkg.doc.annotations[0],id:long});
+  assert.equal(inspectPage(pkg,{section:'annotations',ids:[long]}).records[0].id,long);
+});
