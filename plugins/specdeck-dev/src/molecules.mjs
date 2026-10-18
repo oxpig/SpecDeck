@@ -1,3 +1,4 @@
+import {isDeepStrictEqual} from 'node:util';
 import {assertRecordDetails} from './details-value.mjs';
 import {validateScheme} from '../web/scheme-contract.mjs';
 import { spawn } from "node:child_process";
@@ -205,14 +206,6 @@ export function checkMoleculeIdentity(previous, next) {
   for (const [id, m] of previous.molecules) {
     const updated = next.molecules.get(id);
     check(
-      !updated ||
-        !m.hydrogen_reference ||
-        JSON.stringify(updated.hydrogen_reference) ===
-          JSON.stringify(m.hydrogen_reference),
-      id + ": retain the established hydrogen correspondence",
-      { code: "invalid_geometry", molecule_id: id },
-    );
-    check(
       !updated || updated.fingerprint === m.fingerprint,
       `Molecule ${id} changed: use a new molecule ID so atom references cannot silently move`,
       {
@@ -221,6 +214,13 @@ export function checkMoleculeIdentity(previous, next) {
         recovery:
           "Keep the exact original SMILES for metadata-only updates. For a revised structure, add a new molecule ID and update references explicitly.",
       },
+    );
+    check(
+      !updated ||
+        !m.hydrogen_reference ||
+        isDeepStrictEqual(updated.hydrogen_reference, m.hydrogen_reference),
+      id + ": retain the established hydrogen correspondence",
+      { code: "invalid_geometry", molecule_id: id },
     );
   }
 }

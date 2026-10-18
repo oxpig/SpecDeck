@@ -1,4 +1,4 @@
-import {detailsUpdate, datasetPayload, z, id, molecule, moleculeUpdate, entity, assignmentAlternative, annotation, view, report, assetInput} from './report-schema-bundle.mjs';
+import {recordUpdates, datasetPayload, z, id, molecule, moleculeUpdate, entity, assignmentAlternative, annotation, view, report, assetInput} from './report-schema-bundle.mjs';
 import {resolveAssets} from './assets.mjs';
 import {renderSchemeSVG} from '../web/scheme-svg.mjs';
 import { validateDestination, viewLink } from '../web/view-links.mjs';
@@ -258,7 +258,7 @@ function tool(
 }
 tool(
   "prepare_spectra",
-  "Prepare selected spectra",
+  "Prepare spectra",
   "Decode explicitly selected datasets into a prepared report without opening or modifying a viewer. Native formats: bruker-pdata (processed real 1D/2D), spectralworks-swx (supported centroid layout), spectralworks-swrx (supported processed-results layout). Each path names one exact dataset or file; no archive extraction or recursive discovery. One input can yield many datasets and editable suggested views. Other formats return unsupported; consider external preparation. Review every per-source outcome. Open package_path with open_report, or pass it as data_path to add_datasets in an existing report.",
   {
     sources: z
@@ -332,7 +332,7 @@ const edit = (args, changes) =>
   });
 tool(
   "list_reports",
-  "List saved reports",
+  "List reports",
   "Find saved SpecDeck reports to inspect or reopen. No viewer needs to be running.",
   {
     sort: z.enum(["updated", "oldest", "title"]).optional(),
@@ -368,7 +368,7 @@ tool(
 );
 tool(
   "search_reports",
-  "Search saved reports",
+  "Search reports",
   "Find reports by words in titles, tabs/groups, molecule labels, folder names and saved source filenames/paths/titles. All whitespace-separated terms must match at word boundaries; case-insensitive, ranked by relevance. Returns short match excerpts and IDs for inspect_report, open_report or viewer_library. Empty query lists filtered matches by modification time. Excludes Trash unless requested; does not open the viewer or read original files.",
   {
     query:z.string().max(256).optional(),
@@ -398,7 +398,7 @@ const molecularMethodSchema=z.object({version:z.number(),rdkit_version:z.string(
 const moleculePaging={offset:z.number().int().nonnegative().optional(),limit:z.number().int().min(1).max(100).optional().describe("Molecule matches per page; default 20, maximum 100. Follow next_offset for all matches.")};
 const moleculeFolder=z.string().optional().describe("all (default), unfiled, trash, or a folder ID from list_reports. Trash is excluded unless requested.");
 tool(
-  "search_molecules", "Search molecular structures",
+  "search_molecules", "Search molecules",
   "Find molecules across saved reports by exact structure or ranked Morgan/Tanimoto similarity. Query SMILES/CXSMILES or an existing report/molecule reference. Exact matching ignores atom maps and drawing labels but preserves stereo, isotopes, charge, components and tautomers. Similarity scores are not identity proofs. Returns molecule matches with report IDs; deduplicate report IDs before bulk organization. Read-only apart from rebuildable caches; requires the prepared scientific runtime for uncached structures. Does not open the viewer.",
   {query:z.union([z.object({smiles:z.string().trim().min(1).max(100000)}).strict(),z.object({report_id:session.report_id,molecule_id:id}).strict()]),
    mode:z.enum(["exact","similarity"]),min_similarity:z.number().min(0).max(1).optional().describe("Similarity mode only. Omit for nearest matches without a score cutoff."),folder:moleculeFolder,...moleculePaging},
@@ -406,7 +406,7 @@ tool(
   {read:true,resultSchema:z.object({records:z.array(molecularRecordSchema),total:z.number(),total_reports:z.number(),offset:z.number(),limit:z.number(),next_offset:z.number().nullable(),mode:z.enum(["exact","similarity"]),query_structure:z.string(),method:molecularMethodSchema})},
 );
 tool(
-  "list_molecules", "Read molecular catalogue",
+  "list_molecules", "List molecules",
   "Read compact structures and report/molecule IDs for custom chemical searches or analysis. Supply report_id OR folder; otherwise lists active reports. No spectra, atom tables or drawings. For complete scoped data set export_path to a NEW absolute JSON file and omit pagination; returns only path, count and method. Never overwrites a file. Rebuildable indexing may require the prepared scientific runtime. Does not open the viewer.",
   {report_id:session.report_id.optional(),folder:moleculeFolder,...moleculePaging,export_path:z.string().optional()},
   args=>library.listMolecules(args),
@@ -446,7 +446,7 @@ tool(
 );
 tool(
   "get_view_link",
-  "Link to SpecDeck evidence",
+  "Link to report view",
   "Return a validated link that opens a saved report view in the Codex global SpecDeck app. Use the returned URL in Markdown explanations. Does not open a viewer or change the report. Optional annotation_id highlights one observation; optional bounds override automatic observation framing in displayed axis units (before logarithms). Links address the current saved report, not a frozen revision, and require a configured Codex installation.",
   {
     ...session,
@@ -479,7 +479,7 @@ tool(
 );
 tool(
   "validate_report",
-  "Validate prepared report",
+  "Validate report",
   "Check arrays, axes, references and SMILES without opening a viewer. Returns validity, report identity, revision and record counts only; no report records or arrays. Molecule depiction requires the prepared scientific runtime; missing runtime returns an external setup command.",
   input,
   async (a) => validationReceipt(await readReportInput(a)),
@@ -496,7 +496,7 @@ tool(
 );
 tool(
   "inspect_report",
-  "Inspect current report",
+  "Inspect report contents",
   "Inspect a saved report’s overview or records by section. For observations, select section annotations and narrow results using query, dataset_id, view_id, entity_ids or molecule_id as appropriate. For views displaying a dataset, use section views with dataset_id. Results include report identity, revision, counts and paginated records. Filters intersect before pagination and field selection, preserving report order. Use fields to select returned record fields and expected_revision for consistent reads. Spectral observation_count and integral_count cover whole datasets, not peak counts or completeness scores. Dataset sample arrays, asset data, molecule SVG and atom tables are excluded.",
   {
     ...session,
@@ -585,20 +585,17 @@ tool(
   { destructive: true, resultSchema: mutationResult },
 );
 tool(
-  "update_details",
-  "Update supporting details",
-  "Set or clear supporting scientific context on a report or an existing record without replacing its other fields. Supply any non-null JSON value to replace details completely, or null to remove it. No merging; nested null is allowed. Requires the current report revision. For integral notes target the annotation. Read details with inspect_report and the matching section.",
-  {...mutation, ...detailsUpdate.shape},
-  async (a) => {
-    const {revision} = await edit(a, {details_update: {target:a.target, details:a.details}});
-    return {report_id:a.report_id, revision, target:a.target, cleared:a.details === null};
-  },
-  {destructive:true, resultSchema:z.object({report_id:z.string(), revision:z.string(), target:detailsUpdate.shape.target, cleared:z.boolean()})},
+  "update_records",
+  "Update report records",
+  "Update fields on existing report records without replacing other fields. Each set value replaces one complete top-level field; unset removes a field. Objects and arrays are not merged. Supply updates or data_path. Requires the current report revision; the batch is validated together.",
+  {...mutation, data_path:dataPath, updates:recordUpdates.shape.updates.optional()},
+  async a => edit(a, await readUpdate(a, recordUpdates)),
+  {destructive:true, resultSchema:mutationResult},
 );
 tool(
   "update_molecules",
   "Add or update molecules",
-  "Create molecules from SMILES/CXSMILES; atom IDs and the expanded graph are persisted. For an existing molecule omit smiles to patch labels, explanation, details, groups or geometry while retaining other fields. Each supplied details, groups or geometry field replaces that field completely. Supplying smiles replaces the complete authored record. Changed structure requires a new molecule ID. Never submit graph or atom tables as structural input. Optional views are upserted in the same transaction. Supply inline molecules and optional views OR data_path containing those fields.",
+  "Create or replace complete authored molecule records from SMILES/CXSMILES; atom IDs and the expanded graph are persisted. Use update_records to change individual fields while preserving the rest. Changed structure requires a new molecule ID. Never submit graph or atom tables as structural input. Optional views are upserted in the same transaction. Supply inline molecules and optional views OR data_path containing those fields.",
   {
     ...mutation,
     data_path: dataPath,
@@ -610,7 +607,7 @@ tool(
 );
 tool(
   "update_views",
-  "Add or update viewer tabs",
+  "Add or update views",
   "Upsert full view records by ID, preserving other tabs. Agent chooses labels, group_path navigation and presentation. Schemes use items, groups and connections with flow, cycle or manual layout; native 2D/3D molecules retain atom selection. Image views display standalone retained images, including rendered PDF pages, with point or region annotations. Optional assets import static SVG/PNG/WebP files into the report in the same transaction. Inline asset file paths must be absolute; data_path file references resolve beside that JSON. Optional view_order reorders all resulting tabs by ID without resending records. Without it, existing positions stay fixed and new views append. Supply views and/or view_order, optionally with assets, OR data_path containing those fields.",
   { ...mutation, data_path: dataPath, ...viewPayload.shape },
   async (a) => {
@@ -622,7 +619,7 @@ tool(
   { destructive: true, resultSchema: mutationResult },
 );
 server.registerTool('render_view', {
-  title:'Preview a reaction scheme',
+  title:'Preview scheme',
   description:'Render a saved scheme as a self-contained SVG resource with its revision, dimensions and layout warnings. Does not alter the report or open a browser. 3D items use their authored initial orientation; atom interaction remains available in the viewer. Currently supports scheme views only. Set diagnostics_only to true to return revision, dimensions and layout warnings without the SVG resource.',
   inputSchema:{report_id:session.report_id,view_id:id,expected_revision:z.string().optional(),diagnostics_only:z.boolean().default(false)},
   annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
@@ -655,8 +652,8 @@ tool(
 );
 tool(
   "write_entities",
-  "Link observations through shared entities",
-  "Create or revise shared identities when observations refer to the same underlying thing, including NMR resonances and tracked ions. Kinds are open text; entities can remain unassigned. Link with entities:[{entity_id,axis?}]. Include annotations and paired alternatives atomically; each alternative maps entities to non-overlapping atoms or atom groups, with all atoms in each group assigned together. Exact assigns one atom or one whole molecule; collective means all selected atoms contribute; ambiguous means one unresolved candidate atom. No scientific inference runs here.",
+  "Update evidence links",
+  "Create or replace full shared-identity records when observations refer to the same underlying thing, including NMR resonances and tracked ions. Kinds are open text; entities can remain unassigned. Link with entities:[{entity_id,axis?}]. Include annotations and paired alternatives atomically; each alternative maps entities to non-overlapping atoms or atom groups, with all atoms in each group assigned together. Exact assigns one atom or one whole molecule; collective means all selected atoms contribute; ambiguous means one unresolved candidate atom. No scientific inference runs here.",
   {
     ...mutation,
     data_path: dataPath,
@@ -673,11 +670,11 @@ tool(
 );
 tool(
   "add_datasets",
-  "Deposit prepared spectral data",
-  "Upsert prepared datasets, sources and optional views together. Supply data_path (JSON fragment with datasets, sources and views) OR datasets. File descriptors resolve beside data_path, or beneath base_dir for inline inputs. No vendor decoder or scientific processing runs here.",
+  "Add or update datasets",
+  "Upsert full prepared dataset, source and optional view records together. Supply data_path (JSON fragment with datasets, sources and views) OR datasets. File descriptors resolve beside data_path, or beneath base_dir for inline inputs. No vendor decoder or scientific processing runs here.",
   {
     ...mutation,
-    data_path: z.string().optional(),
+    data_path: z.string().optional().describe(dataPath.description),
     ...datasetPayload.partial().shape,
     base_dir: z.string().optional(),
   },
@@ -720,7 +717,7 @@ tool(
   (a) => edit(a, { remove: a.remove }),
   { destructive: true, resultSchema: mutationResult },
 );
-registerNativeUI(server);
+registerNativeUI(server, mutationResult);
 for (const [name, title] of Object.entries({
   contract: "Array and view contract",
   preparation: "Native preparation and external fallback",

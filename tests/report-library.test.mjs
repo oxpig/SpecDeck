@@ -182,7 +182,7 @@ test('library contents follow authored groups and search includes nested views a
     assert.equal((await lib.list({query})).reports[0].report_id, ref.report_id, query);
   }
   const updated = await lib.mutate(ref.report_id,{base_revision:ref.revision,edit:{
-    molecules:{water:{label:'Renamed standard'}},
+    molecules:{water:{smiles:'O',label:'Renamed standard'}},
     views:[{...doc.views[0],group_path:['Reclassified','Sample 9']}],
   }});
   const fresh = new ReportLibrary(root);

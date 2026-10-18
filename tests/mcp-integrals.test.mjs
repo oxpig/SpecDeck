@@ -44,9 +44,9 @@ test('MCP advertises integral alternatives and numeric arrays on shared annotati
   assert.ok(!schema.required.includes('details'));
   assert.deepEqual(schema.properties.details.type, ['object','array','string','number','boolean']);
   assert.ok(JSON.stringify(schema.properties.details).length < 600);
-  const update = tools.find(t => t.name === 'update_details').inputSchema;
-  assert.ok(update.required.includes('details'));
-  assert.deepEqual(update.properties.details.anyOf, [schema.properties.details, {type:'null'}]);
+  const update = tools.find(t => t.name === 'update_records').inputSchema;
+  assert.ok(update.properties.updates.items.properties.unset);
+  assert.ok(!tools.some(t => t.name === 'update_details'));
   const [computed, provided] = schema.properties.integral.anyOf;
   assert.ok(!computed.required.includes('mode'));
   assert.ok(computed.required.includes('baseline'));

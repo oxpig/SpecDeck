@@ -42,7 +42,7 @@ const molecule = z
       .min(1)
       .optional()
       .describe(
-        "SMILES/CXSMILES required for new molecules. Omit for metadata, group or geometry updates.",
+        "SMILES/CXSMILES defining molecular identity. Use update_records for metadata, group or geometry edits.",
       ),
     label: z.string().optional().describe("Short molecule name or identifier for display."),
     explanation: z.string().optional().describe("Optional concise molecule-level interpretation or qualification. Stored and queryable; not displayed in the viewer."),
@@ -66,7 +66,7 @@ const molecule = z
       .optional(),
   })
   .passthrough();
-const moleculeUpdate = molecule.refine(
+const moleculeUpdate = molecule.extend({smiles: z.string().min(1)}).refine(
   (m) =>
     !["graph", "atoms", "bonds", "hydrogen_reference"].some((k) =>
       Object.hasOwn(m, k),
@@ -276,12 +276,30 @@ const report = z
   })
   .passthrough();
 
-// A details update addresses one existing record, never arbitrary JSON paths.
-const detailsTarget = z.union([
+// Updates address existing records, never arbitrary JSON paths.
+const recordTarget = z.union([
   z.strictObject({section: z.literal('report')}),
   z.strictObject({section: z.enum(['sources', 'datasets', 'views', 'molecules', 'annotations', 'entities', 'assignment_alternatives', 'assets']), id}),
 ]);
-const detailsUpdate = z.strictObject({target: detailsTarget, details: details.nullable()});
+const fieldName = z.string().min(1).refine(k => !/[.\[\]*]/.test(k) && !['__proto__', 'constructor', 'prototype'].includes(k), 'Use a direct top-level field name');
+const recordUpdate = z.strictObject({
+  target: recordTarget.describe('Existing record. Report: title/details only. Molecules: metadata/groups/geometry, not structure. Datasets/sources: metadata, not numerical data. Assets: details/provenance only. IDs and view/dataset kinds cannot change.'),
+  set: z.record(fieldName, z.unknown()).optional().describe('Complete values for named top-level fields. Omitted fields are preserved; objects and arrays are replaced, not merged.'),
+  unset: z.array(fieldName).optional().describe('Top-level optional fields to remove. Use ["details"] to clear context.'),
+}).superRefine((v, ctx) => {
+  const keys = Object.keys(v.set ?? {}), unset = v.unset ?? [];
+  if (!keys.length && !unset.length) ctx.addIssue({code:'custom', message:'Supply at least one field in set or unset'});
+  if (new Set(unset).size !== unset.length) ctx.addIssue({code:'custom', path:['unset'], message:'Duplicate unset fields'});
+  if (unset.some(k => keys.includes(k))) ctx.addIssue({code:'custom', message:'A field cannot occur in both set and unset'});
+});
+const recordUpdates = z.strictObject({updates: z.array(recordUpdate).min(1).max(100)}).superRefine(({updates}, ctx) => {
+  const seen = new Set();
+  updates.forEach(({target}, i) => {
+    const key = JSON.stringify([target.section, target.id]);
+    if (seen.has(key)) ctx.addIssue({code:'custom', path:['updates',i,'target'], message:'Each target may occur only once per batch'});
+    seen.add(key);
+  });
+});
 
 // Dataset fragments and complete prepared packages share these record schemas.
 const datasetPayload = z.strictObject({
@@ -290,4 +308,4 @@ const datasetPayload = z.strictObject({
   views: z.array(view).optional(),
 });
 
-export {detailsUpdate, datasetPayload, z, ZodError, id, record, dataset, molecule, moleculeUpdate, entity, assignmentAlternative, annotation, view, report, assetInput};
+export {recordUpdates, reportAsset, datasetPayload, z, ZodError, id, record, dataset, molecule, moleculeUpdate, entity, assignmentAlternative, annotation, view, report, assetInput};

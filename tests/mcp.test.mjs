@@ -55,6 +55,7 @@ async function call(client, name, args) {
   assert.ok(!r.isError, JSON.stringify(r));
   return r.structuredContent.result;
 }
+const moleculeEdits = molecules => ({updates:Object.entries(molecules).map(([id,set]) => ({target:{section:'molecules',id},set}))});
 async function bad(client, name, args, pattern) {
   const r = await client.callTool({ name, arguments: args });
   assert.equal(r.isError, true);
@@ -781,8 +782,8 @@ test('molecule contracts expose view variants, preserve atomicity and report und
   const fields = tools.find(t=>t.name==='update_molecules').inputSchema.properties.molecules.additionalProperties.properties;
   assert.match(fields.label.description,/Short molecule/);
   assert.ok(fields.explanation && fields.details);
-  await update({molecules:{ethanol:{explanation:'Identity supported',details:'Full reasoning\nAdditional provenance'}}});
-  await update({molecules:{ethanol:{label:'Short label'}}});
+  for (const set of [{explanation:'Identity supported',details:'Full reasoning\nAdditional provenance'},{label:'Short label'}])
+    revision=(await call(client,'update_records',{...args(),...moleculeEdits({ethanol:set})})).revision;
   const afterText = await call(client,'inspect_molecule',{report_id:initial.report_id,molecule_id:'ethanol'});
   assert.equal(afterText.molecule.explanation,'Identity supported');
   assert.equal(afterText.molecule.details,'Full reasoning\nAdditional provenance');
@@ -793,7 +794,7 @@ test('molecule contracts expose view variants, preserve atomicity and report und
   const invalid=await client.callTool({name:'update_molecules',arguments:{...args(),molecules:{ethanol:{explanation:{bad:true}}}}});
   assert.ok(invalid.isError);
   await bad(client,'update_molecules',{...args(),molecules:{ethanol:{details:null}}},/details/);
-  const cleared = await call(client,'update_details',{...args(),target:{section:'molecules',id:'ethanol'},details:null});
+  const cleared = await call(client,'update_records',{...args(),updates:[{target:{section:'molecules',id:'ethanol'},unset:['details']}]});
   revision = cleared.revision;
   assert.equal((await call(client,'inspect_molecule',{report_id:initial.report_id,molecule_id:'ethanol'})).molecule.details,undefined);
   // Complete replacement removes omitted metadata, without changing atom IDs.
@@ -837,7 +838,7 @@ test('MCP exposes persisted CX stereo, groups, file export and atomic entity evi
   const {molecule:m}=await call(client,'inspect_molecule',{report_id:current.report_id,molecule_id:'product'});
   assert.equal(m.graph.stereo_groups[0].type,'or');
   const c=m.atoms.find(a=>a.hydrogens===3),ids=m.atoms.filter(a=>a.element==='H'&&a.bonded_to.includes(c.id)).map(a=>a.id);
-  await update('update_molecules',{molecules:{product:{groups:{methyl:{atom_ids:ids}}}}});
+  await update('update_records',moleculeEdits({product:{groups:{methyl:{atom_ids:ids}}}}));
   await update('write_entities',{entities:[{id:'r1',assignment:{mode:'collective',targets:[{molecule_id:'product',group_id:'methyl'}]}}],annotations:[{
     id:'multiplet',title: "Test observation", text:'Synthetic test methyl',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},entities:[{entity_id:'r1',axis:'x'}],
   }]});
@@ -849,7 +850,7 @@ test('MCP exposes persisted CX stereo, groups, file export and atomic entity evi
   const exported=await call(client,'inspect_molecule',{...args(),molecule_id:'product',export_path:output});
   assert.equal(exported.molecule,undefined);assert.equal(JSON.parse(await fs.readFile(output,'utf8')).molecule.graph.atoms.length,m.atoms.length);
   await bad(client,'remove_records',{...args(),remove:{entities:['r1']}},/unknown entity/);
-  await bad(client,'update_molecules',{...args(),molecules:{product:{graph:m.graph}}},/Structural input/);
+  await bad(client,'update_molecules',{...args(),molecules:{product:{smiles:m.smiles,graph:m.graph}}},/Structural input/);
   const doc=await client.readResource({uri:'specdeck://docs/evidence'});assert.match(doc.contents[0].text,/Alternative assignments/);
   await update('remove_records',{remove:{entities:['r1'],annotations:['multiplet']}});
 });
@@ -984,6 +985,56 @@ test('inspection counts separate observations and integrals across datasets and 
   assert.deepEqual(pair((await inspect({ids: ['overlay']})).records[0]), [0, 0]);
 });
 
+
+test('rename and publish receipts support follow-up writes; unchanged edits preserve storage and revision', async t => {
+  const home=await fs.mkdtemp(path.join(os.tmpdir(),'sd-receipt-refinements-'));
+  const {client}=await clientAt(plugin,{SPECDECK_LIBRARY_HOME:home});
+  t.after(async()=>{await client.close();await fs.rm(home,{recursive:true,force:true});});
+  const opened=await call(client,'open_report',{report:fixture});
+  const filename=path.join(home,opened.report_id,'current.json');
+  const infofile=path.join(home,opened.report_id,'info.json');
+  const original=await fs.readFile(filename,'utf8'), info=await fs.readFile(infofile,'utf8');
+  assert.equal(Object.hasOwn(JSON.parse(original),'assets'),false);
+  assert.equal(Object.hasOwn(JSON.parse(original),'assignment_alternatives'),false);
+  const fixed=new Date('2000-01-01');await fs.utimes(filename,fixed,fixed);
+  const stamp=(await fs.stat(filename)).mtimeMs;
+  const reportAck={upserted_ids:[fixture.id],removed_ids:[],upserted_count:1,removed_count:0,ids_truncated:false};
+  let revision=opened.revision;
+  for(let i=0;i<2;i++){
+    const r=await call(client,'viewer_library',{action:'rename_report',report_id:opened.report_id,expected_revision:revision,name:fixture.title});
+    assert.equal(r.revision,revision);assert.equal(r.id,fixture.id);
+    assert.deepEqual(r.changes.report,reportAck);assert.deepEqual(r.warnings,[]);
+    assert.equal(await fs.readFile(filename,'utf8'),original);
+    assert.equal(await fs.readFile(infofile,'utf8'),info);
+    assert.equal((await fs.stat(filename)).mtimeMs,stamp);
+  }
+  // Other collection edits must not insert untouched empty collections either.
+  const sameView=await call(client,'update_views',{report_id:opened.report_id,expected_revision:revision,views:fixture.views});
+  assert.equal(sameView.revision,revision);assert.equal(await fs.readFile(filename,'utf8'),original);
+  const renamed=await call(client,'viewer_library',{action:'rename_report',report_id:opened.report_id,expected_revision:revision,name:'Renamed'});
+  assert.notEqual(renamed.revision,revision);assert.deepEqual(renamed.changes.report,reportAck);
+  assert.equal(renamed.counts.datasets,1);revision=renamed.revision;
+  const updated=await call(client,'update_records',{report_id:opened.report_id,expected_revision:revision,updates:[{target:{section:'report'},set:{details:{summary:'Follow-up uses rename revision'}}}]});
+  revision=updated.revision;
+  for(const file of [false,true]){
+    const doc=JSON.parse(await fs.readFile(filename,'utf8'));
+    doc.title=file?'File publication':'Inline publication';doc.details={summary:'Metadata publication',file};
+    const input=file?{package_path:path.join(home,'publish.json')}:{report:doc};
+    if(file)await fs.writeFile(input.package_path,JSON.stringify(doc));
+    const published=await call(client,'publish_report',{report_id:opened.report_id,expected_revision:revision,...input});
+    assert.deepEqual(published.changes.report,reportAck);
+    assert.equal(published.counts.datasets,1);assert.ok(JSON.stringify(published).length<2000);
+    const saved=JSON.parse(await fs.readFile(filename,'utf8'));
+    assert.equal(saved.title,doc.title);assert.deepEqual(saved.details,doc.details);
+    assert.deepEqual(saved.datasets,JSON.parse(original).datasets);
+    const retry=await call(client,'publish_report',{report_id:opened.report_id,expected_revision:published.revision,...input});
+    assert.equal(retry.revision,published.revision);assert.deepEqual(retry.changes.report,reportAck);
+    revision=published.revision;
+  }
+  await bad(client,'viewer_library',{action:'rename_report',report_id:opened.report_id,expected_revision:opened.revision,name:'Stale'},/Revision conflict/);
+  assert.equal((await call(client,'inspect_report',{report_id:opened.report_id})).revision,revision);
+});
+
 test('agents and native library controls organize reports through MCP and keep deletion recoverable', async t => {
   const {client}=await clientAt();
   t.after(()=>client.close());
@@ -1081,7 +1132,7 @@ test('MCP accepts paired atom groups from file and rejects overlap without mutat
   const {molecule} = await call(client,'inspect_molecule',{report_id:opened.report_id,molecule_id:'dmf'});
   const methyls = molecule.atoms.filter(a => a.element==='C' && a.hydrogens===3);
   const groups = Object.fromEntries(methyls.map((c,i) => ['methyl-'+i,{atom_ids:molecule.atoms.filter(a => a.element==='H' && a.bonded_to.includes(c.id)).map(a=>a.id)}]));
-  const updated = await call(client,'update_molecules',{report_id:opened.report_id,expected_revision:opened.revision,molecules:{dmf:{groups}}});
+  const updated = await call(client,'update_records',{report_id:opened.report_id,expected_revision:opened.revision,...moleculeEdits({dmf:{groups}})});
   const pair = (entity_id,group_id) => ({entity_id,target:{molecule_id:'dmf',group_id}});
   const payload={entities:[{id:'a'},{id:'b'}],assignment_alternatives:[{id:'pair',alternatives:[
     [pair('a','methyl-0'),pair('b','methyl-1')],[pair('a','methyl-1'),pair('b','methyl-0')],
@@ -1254,8 +1305,8 @@ test('geometry coordinates advertise numeric triples and preserve strict MCP val
   assert.equal(before.atoms.length, positions.length);
   const coordinates = Object.fromEntries(before.atoms.map((atom, i) => [atom.id, positions[i]]));
   const geometry = {unit: 'angstrom', method: 'Synthetic water test geometry', coordinates};
-  const receipt = await call(client, 'update_molecules', {
-    report_id, expected_revision: opened.revision, molecules: {water: {geometry}},
+  const receipt = await call(client, 'update_records', {
+    report_id, expected_revision: opened.revision, ...moleculeEdits({water:{geometry}}),
   });
   const {molecule: after} = await call(client, 'inspect_molecule', {report_id, molecule_id: 'water'});
   assert.deepEqual(after.geometry, geometry);
@@ -1265,9 +1316,9 @@ test('geometry coordinates advertise numeric triples and preserve strict MCP val
 
   // Non-finite JS values become null on the JSON wire; none may be accepted.
   for (const invalid of [['0', '0', '0'], [0, 0], [0, 0, 0, 0], [true, 0, 0], [null, 0, 0], [NaN, 0, 0], [Infinity, 0, 0]]) {
-    await bad(client, 'update_molecules', {
+    await bad(client, 'update_records', {
       report_id, expected_revision: receipt.revision,
-      molecules: {water: {geometry: {...geometry, coordinates: {...coordinates, [before.atoms[0].id]: invalid}}}},
+      ...moleculeEdits({water:{geometry:{...geometry,coordinates:{...coordinates,[before.atoms[0].id]:invalid}}}}),
     }, /coordinates|Invalid input/i);
   }
   assert.equal((await call(client, 'inspect_report', {report_id})).revision, receipt.revision);
@@ -1369,7 +1420,7 @@ test('explicit view lifecycle is stable across molecular edits, ordering, remova
   await edit('update_views',{views:[scheme]});
   assert.deepEqual((await views()).map(v=>v.id),['proton','structures','scheme']);
   for(const target of [structures,scheme]) {
-    await edit('update_details',{target:{section:'views',id:target.id},details:{summary:'Saved view context'}});
+    await edit('update_records',{updates:[{target:{section:'views',id:target.id},set:{details:{summary:'Saved view context'}}}]});
     assert.deepEqual((await views()).find(v=>v.id===target.id).details,{summary:'Saved view context'});
   }
   const beforeOrder=await views();
@@ -1380,7 +1431,7 @@ test('explicit view lifecycle is stable across molecular edits, ordering, remova
   await edit('remove_records',{remove:{views:['scheme','structures']}});
   const remaining=await views();
   assert.deepEqual(remaining.map(v=>v.id),['molecules','proton']);
-  await edit('update_molecules',{molecules:{water:{label:'Water'}}});
+  await edit('update_records',moleculeEdits({water:{label:'Water'}}));
   assert.deepEqual(await views(),remaining);
   await bad(client,'update_views',{...scope,view_order:['molecules-overview','molecules','proton']},/view_order/);
   await bad(client,'remove_records',{...scope,remove:{views:['molecules','proton']}},/view|Invalid input/i);
@@ -2189,9 +2240,8 @@ test('MCP details updates preserve records and survive reopen; invalid updates a
     for(const details of ['  Updated context.\nEvidence remains unchanged.  ',{method:['fitting',{limit:null}],confidence:0.7}, ['replacement',false], 0, false, '', {}, [], null, {persisted:target.section}]){
       // A partial read supplies the revision; no complete record is resubmitted.
       const partial=await call(client,'inspect_report',{report_id:ref.report_id,section:target.section,...(target.id?{ids:[target.id]}:{}),fields:['details']});
-      const result=await call(client,'update_details',{report_id:ref.report_id,expected_revision:partial.revision,target,details});
-      assert.deepEqual(Object.keys(result).sort(),['cleared','report_id','revision','target']);
-      assert.equal(result.cleared,details===null);assert.deepEqual(result.target,target);
+      const result=await call(client,'update_records',{report_id:ref.report_id,expected_revision:partial.revision,updates:[{target,...(details===null?{unset:['details']}:{set:{details}})}]});
+      assert.deepEqual(Object.keys(result).sort(),['changes','counts','id','revision','warnings']);
       ref.revision=result.revision;
       const record=targetRecord(expected,target);
       if(details===null)delete record.details;else record.details=details;
@@ -2208,7 +2258,7 @@ test('MCP details updates preserve records and survive reopen; invalid updates a
   }
   // Leave a durable note, then check stale revisions and schema failures preserve bytes.
   const oldRevision=ref.revision;
-  ref.revision=(await call(client,'update_details',{report_id:ref.report_id,expected_revision:ref.revision,target:{section:'report'},details:'Persistent handover'})).revision;
+  ref.revision=(await call(client,'update_records',{report_id:ref.report_id,expected_revision:ref.revision,updates:[{target:{section:'report'},set:{details:'Persistent handover'}}]})).revision;
   expected.details='Persistent handover';
   const before=await fs.readFile(filename,'utf8');
   const args={report_id:ref.report_id,expected_revision:ref.revision,target:{section:'report'},details:'New'};
@@ -2218,10 +2268,11 @@ test('MCP details updates preserve records and survive reopen; invalid updates a
     ...['sources','datasets','views','assets','annotations','entities','assignment_alternatives','molecules'].map(section=>({target:{section,id:'missing'}})),
     {details:undefined},
   ]){
-    await bad(client,'update_details',{...args,...patch},/revision|unknown|required|invalid|unrecognized|nonblank/i);
+    const {target,details,...scope}={...args,...patch};
+    await bad(client,'update_records',{...scope,updates:[{target,set:{details}}]},/revision|unknown|required|invalid|unrecognized|nonblank|at least/i);
     assert.equal(await fs.readFile(filename,'utf8'),before);
   }
-  await bad(client,'update_details',{...args,report_id:'0'.repeat(24)},/not found/i);
+  await bad(client,'update_records',{report_id:'0'.repeat(24),expected_revision:ref.revision,updates:[{target:{section:'report'},set:{title:'Missing'}}]},/not found/i);
   await bad(client,'inspect_report',{report_id:ref.report_id,section:'report',dataset_id:'proton'},/only supported/);
   assert.equal(JSON.stringify(await call(client,'inspect_report',{report_id:ref.report_id})).includes('Persistent handover'),false);
   assert.equal(JSON.stringify(await call(client,'search_reports',{query:'Protocol'})).includes('Persistent handover'),false);

@@ -22,7 +22,7 @@ not accepted. Reaction SMILES must be split into molecule records and scheme ste
 
 Molecules use a short visible `label`. Optional text `explanation` and freeform JSON `details` retain
 interpretation and fuller reasoning for agent inspection; neither is displayed in
-the viewer. Molecule and atom selections show linked evidence. An empty string clears `explanation`. Clear `details` with `update_details`, targeting the molecule and supplying `details: null`.
+the viewer. Molecule and atom selections show linked evidence. An empty string clears `explanation`. Clear `details` with `update_records`, targeting the molecule and supplying `unset:["details"]`.
 
 ## Stable atom identities
 
@@ -46,24 +46,20 @@ files are not overwritten. Use the supplied Python helper below to read the file
 
 ## Updating a molecule
 
-A new molecule requires `smiles`. For an existing molecule, omit `smiles` to patch
-only the supplied fields, preserving the graph and other metadata. Each supplied `details`, `groups` or `geometry` field replaces that field in full; `geometry:null` removes the conformer while retaining the established hydrogen correspondence. Switch any affected 3D views or scheme occurrences to 2D, or remove them, in the same update. If `smiles` is supplied,
-the authored record is replaced: include metadata you want to retain. Its structure
-must remain unchanged under that ID. Use a new ID for a different hypothesis.
+Use `update_records` to edit an existing molecule’s metadata, groups or geometry. Omitted fields remain unchanged; each supplied field replaces its complete value. `geometry:null` removes the conformer while retaining hydrogen correspondence; update affected 3D views to 2D in the same batch. `update_molecules` creates or replaces complete authored records and requires `smiles`. Existing structure must stay unchanged under its ID; use a new ID for a different hypothesis.
 
 ```json
 {"report_id":"<report_id>","expected_revision":"<revision>",
- "molecules":{"product":{"groups":{
+ "updates":[{"target":{"section":"molecules","id":"product"},"set":{"groups":{
    "methylene":{"label":"CH2 protons","atom_ids":["a10","a11"]}
- }}}}
+ }}}]}
 ```
 
 The example IDs are illustrative: inspect the actual molecule first. Groups are
 named atom selections, not automatic symmetry/equivalence claims. Resonances can
 reference individual atoms or groups; see [evidence](evidence.md).
 
-For large payloads, pass an absolute `data_path` to JSON containing `molecules`
-and optionally `views`, rather than reading and resending the JSON through chat.
+For large edits, pass an absolute `data_path` to JSON containing `updates`, rather than reading and resending it through chat.
 
 ## One 3D conformer
 
@@ -78,16 +74,17 @@ from molecule_io import load_molecule, write_geometry
 from rdkit.Chem import AllChem
 
 record, mol = load_molecule("/work/product.json")
+method = (record.get("geometry") or {}).get("method", "ETKDG")
 if mol.GetNumConformers() == 0:
     assert AllChem.EmbedMolecule(mol, randomSeed=42) == 0
 status = AllChem.MMFFOptimizeMolecule(mol)
 # Assess convergence/parameters; choose a different scientific method if needed.
 write_geometry(record, mol, "/work/geometry-update.json",
-               method=f"ETKDG / MMFF94; optimisation status {status}")
+               method=f"{method}; MMFF94 optimisation status {status}")
 ```
 
 Run through `node <plugin-root>/scripts/science.mjs python script.py`, then pass
-`geometry-update.json` to `update_molecules`. The helper exports only a geometry
+`geometry-update.json` to `update_records`. The helper exports only a geometry
 update, preserving labels, groups and assignments. Do not remove/recreate hydrogens
 or reorder the graph. The method is an example, not a mandated analysis method.
 

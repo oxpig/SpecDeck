@@ -15,7 +15,7 @@ The product is in plugins/specdeck-dev. The official MCP SDK is bundled for agen
 | src/mcp.mjs, mcp-server.mjs | Focused MCP tools/resources and generated SDK bundle |
 | src/report-schema.mjs, report-schema-bundle.mjs | Shared report/input schemas and self-contained validation bundle |
 | src/viewer-client.mjs, viewer-process.mjs | Local transport client and detached viewer lifecycle |
-| src/report-operations.mjs | Targeted edits and model-facing metadata |
+| src/report-operations.mjs, record-updates.mjs | Record replacement, field updates and mutation receipts |
 | scripts/science.mjs | External scientific Python and runtime management |
 | src/ready-runtime.mjs | Offline runtime admission for MCP workers; actionable external setup command |
 | src/science-runtime.mjs | Isolated Python provisioning, verified activation, repair and process execution |
@@ -106,7 +106,6 @@ are selected by `kind` so field errors identify the relevant representation.
 Whole-report imports accept file-backed or retained image assets. Saved library
 state still loads through `loadPackage`/`loadDocument`, retaining graphs, image bytes,
 arrays and the accepted revision without reinterpreting it as an update payload.
-Targeted edits keep their existing replacement/patch semantics. `add_datasets`
-accepts either a datasets/sources/views fragment or a complete prepared report
-file, from which only those three collections are consumed. Schema failures may
-now occur before integrity errors that older file imports reached.
+`update_records` preserves omitted fields; collection upserts replace complete records.
+`add_datasets` accepts a fragment or prepared report, consuming only datasets, sources
+and views. Both update routes validate the complete candidate before saving.

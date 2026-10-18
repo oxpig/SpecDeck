@@ -50,7 +50,7 @@ Use exact files with format `spectralworks-swx` or `spectralworks-swrx`. Select 
 
 Results include `dataset_count`, `view_count`, a compact `summary`, `warnings` and `diagnostics_path` per loaded input. The diagnostics file lists dataset IDs, channel/scan metadata, array hashes and validation results. SWX TIC/BPC comparisons are representation-specific consistency checks; differences are reported without altering either stored chromatograms or scans. Files larger than 512 MiB, more than 20,000 scans or 20 million centroid pairs need external preparation.
 
-Suggested views are ordinary editable view records. Inspect the prepared report/diagnostics to find other datasets, then use `update_views` to display them, change labels, overlay compatible series, or choose another supported plot style. `publish_report` can replace/reorder the complete view list. No chromatogram-to-scan interactive selector is implied by storing the scans.
+Inspect the prepared report/diagnostics for dataset IDs. Use `update_views` to create or replace views, or reorder them with `view_order`; use `update_records` for field edits. `publish_report` replaces the entire report. No chromatogram-to-scan interactive selector is implied by storing the scans.
 
 Example input:
 

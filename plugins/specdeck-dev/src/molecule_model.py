@@ -118,6 +118,26 @@ def chirality_sign(points):
     return 1 if det>0 else -1
 
 
+def alkene_side(first, second, left, right):
+    """Labelled substituent relationship, independent of global orientation."""
+    axis=[second[i]-first[i] for i in range(3)]
+    norm=sum(v*v for v in axis)
+    if norm < 1e-10: raise ValueError('Indeterminate terminal alkene hydrogen geometry')
+    vectors=[]
+    for origin,point in ((first,left),(second,right)):
+        vector=[point[i]-origin[i] for i in range(3)]
+        along=sum(vector[i]*axis[i] for i in range(3))/norm
+        perpendicular=[vector[i]-along*axis[i] for i in range(3)]
+        length=math.sqrt(sum(v*v for v in perpendicular))
+        bond_length=math.sqrt(sum(v*v for v in vector))
+        if bond_length < 1e-5 or length/bond_length < 1e-4:
+            raise ValueError('Indeterminate terminal alkene hydrogen geometry')
+        vectors.append([v/length for v in perpendicular])
+    cosine=sum(vectors[0][i]*vectors[1][i] for i in range(3))
+    if abs(cosine) < 1e-4: raise ValueError('Indeterminate terminal alkene hydrogen geometry')
+    return 1 if cosine > 0 else -1
+
+
 def set_geometry(mol, geometry, reference=None):
     if geometry.get('unit') != 'angstrom': raise ValueError('Geometry unit must be angstrom')
     if not isinstance(geometry.get('method'),str) or not geometry['method'].strip():
@@ -163,6 +183,19 @@ def set_geometry(mol, geometry, reference=None):
         neighbors=list(a.GetNeighbors())
         if len(neighbors)==4 and sum(n.GetAtomicNum()==1 for n in neighbors)==2:
             signs[a.GetProp('_SpecDeckID')]=chirality_sign([coords[n.GetProp('_SpecDeckID')] for n in neighbors])
+        elif a.GetAtomicNum()==6 and len(neighbors)==3 and sum(n.GetAtomicNum()==1 for n in neighbors)==2:
+            # Terminal C=C hydrogens have no tetrahedral tag. Preserve their
+            # sides using fixed graph neighbours; cumulenes are not this case.
+            bonds=[b for b in a.GetBonds() if b.GetBondType()==Chem.BondType.DOUBLE]
+            if len(bonds)!=1: continue
+            partner=bonds[0].GetOtherAtom(a)
+            if partner.GetAtomicNum()!=6 or partner.GetDegree()!=3: continue
+            hydrogens=[n for n in neighbors if n.GetAtomicNum()==1]
+            substituent=next(n for n in partner.GetNeighbors() if n.GetIdx()!=a.GetIdx())
+            first,second,right=[coords[n.GetProp('_SpecDeckID')] for n in (a,partner,substituent)]
+            sides=[alkene_side(first,second,coords[h.GetProp('_SpecDeckID')],right) for h in hydrogens]
+            if sides[0]==sides[1]: raise ValueError('Indeterminate terminal alkene hydrogen geometry')
+            signs[a.GetProp('_SpecDeckID')]=sides[0]
     if reference is not None and signs!=reference:
         raise ValueError('Geometry swaps the established CH2 hydrogen correspondence; retain the exported atom mapping')
     mol.RemoveAllConformers(); mol.AddConformer(conf)

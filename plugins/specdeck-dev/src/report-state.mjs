@@ -1,6 +1,7 @@
 // Shared persistence and reference integrity for browser and MCP access.
 import fs from 'node:fs/promises';
 import crypto from 'node:crypto';
+import {isDeepStrictEqual} from 'node:util';
 import { requireValue, loadDocument, materializedDocument } from './package.mjs';
 import { checkMoleculeIdentity } from './molecules.mjs';
 import { checkAssetIdentity } from './assets.mjs';
@@ -29,6 +30,8 @@ export async function acceptReport(pkg, body, base, edit) {
   checkMoleculeIdentity(pkg, next);
   checkAssetIdentity(pkg, next);
   const document = materializedDocument(next);
+  if (isDeepStrictEqual(document, materializedDocument(pkg)))
+    return {document, accepted:pkg, receipt:mutationReceipt(pkg, pkg, edit ? body.edit : undefined)};
   const accepted = await loadDocument(document, {base});
   return {document, accepted, receipt: mutationReceipt(pkg, accepted, edit ? body.edit : undefined)};
 }

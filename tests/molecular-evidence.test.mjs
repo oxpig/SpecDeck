@@ -75,7 +75,7 @@ test("persisted molecule identities, file export and coordinate updates preserve
     (a) => a.element === "H" && a.bonded_to.includes(ch2.id),
   );
   const group = { label: "Methylene protons", atom_ids: hs.map((a) => a.id) };
-  await mutate({ molecules: { product: { groups: { methylene: group } } } });
+  await mutate({updates:[{target:{section:'molecules',id:'product'},set:{groups:{methylene:group}}}]});
   await mutate({
     entities: [
       { id: "r1", properties: {nucleus: "1H"} },
@@ -151,8 +151,19 @@ test("persisted molecule identities, file export and coordinate updates preserve
     m.graph,
   );
   const before = opened.revision;
+  const savedBefore = await fs.readFile(path.join(dir, 'library', report_id, 'current.json'), 'utf8');
+  // A valid revised graph must request a new ID, even if the old graph has a
+  // hydrogen reference and the replacement omits geometry.
+  await assert.rejects(mutate({molecules:{product:{smiles:'C[C@H](N)CC',groups:{methylene:group}}}}), e => {
+    assert.equal(e.code, 'molecule_identity_changed');
+    assert.match(e.message, /new molecule ID/);
+    assert.match(e.recovery, /update references explicitly/);
+    return true;
+  });
+  assert.equal(await fs.readFile(path.join(dir, 'library', report_id, 'current.json'), 'utf8'), savedBefore);
+  assert.equal((await lib.inspect(report_id)).revision, before);
   const swapped = structuredClone(payload),
-    coords = swapped.molecules.product.geometry.coordinates;
+    coords = swapped.updates[0].set.geometry.coordinates;
   [coords[hs[0].id], coords[hs[1].id]] = [coords[hs[1].id], coords[hs[0].id]];
   await assert.rejects(mutate(swapped), /hydrogen correspondence/);
   assert.equal((await lib.inspect(report_id)).revision, before);
@@ -252,4 +263,26 @@ test("alternative assignments retain complete methyl groups and reject invalid p
   doc.assignment_alternatives[0].alternatives[0][0].target={molecule_id:'product',atom_ids:groups[0]};
   const reloaded = summary(await loadDocument(materializedDocument(await loadDocument(doc))));
   assert.deepEqual(reloaded.annotations[0].targets.map(t => t.atom_ids), groups);
+});
+
+
+test('saved hydrogen-reference objects ignore key order but reject changed, missing and added correspondence', async t => {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-reference-order-'));
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  const lib=new ReportLibrary(dir);
+  // A persisted reference remains after its conformer is removed.
+  const reference={a2:1,a3:-1,a4:1};
+  const opened=await lib.open({report:{...fixture,molecules:{product:{smiles:'CCCCO',hydrogen_reference:reference}}}});
+  const filename=path.join(dir,opened.report_id,'current.json');
+  const before=await fs.readFile(filename,'utf8');
+  const reversed=JSON.parse(before);reversed.molecules.product.hydrogen_reference={a4:1,a3:-1,a2:1};
+  const receipt=await lib.mutate(opened.report_id,{base_revision:opened.revision,package:reversed},false);
+  assert.equal(receipt.revision,opened.revision);
+  assert.equal(await fs.readFile(filename,'utf8'),before);
+  for(const bad of [{a2:-1,a3:-1,a4:1},{a2:1,a3:-1},{...reference,a99:1}]){
+    const candidate=JSON.parse(before);candidate.title='Must not save';candidate.molecules.product.hydrogen_reference=bad;
+    await assert.rejects(lib.mutate(opened.report_id,{base_revision:opened.revision,package:candidate},false),e=>e.code==='invalid_geometry');
+    assert.equal(await fs.readFile(filename,'utf8'),before);
+  }
+  assert.deepEqual((await new ReportLibrary(dir).molecule(opened.report_id,'product')).molecule.hydrogen_reference,reference);
 });

@@ -21,7 +21,7 @@ If the user mentions LIAC, EPFL or Philippe Schwaller, default plot colours to P
 
 ## Continue in the same report
 
-Retain `report_id`; add data with `add_datasets` and use targeted updates. Reopening does not publish changes. Use stable record IDs and the current `expected_revision`; inspect and reconcile conflicts. For generated batches pass `data_path` rather than reading JSON back into chat.
+Retain `report_id`; use `add_datasets` for data and `update_records` for field edits. Reopening does not publish changes. Use stable record IDs and the current `expected_revision`; inspect and reconcile conflicts. For generated batches pass `data_path` rather than reading JSON back into chat.
 
 Make findings visible as you work: annotate signals when you first identify them, before detailed analysis. Treat these as working observations and refine them in place. Label uncertainty and correct or remove observations as evidence changes. Create or reuse entities for the underlying identities shared by observations. Link supporting observations to the same entity across experiments, and place any molecular assignment on that entity. Define entity kinds as needed. Use direct assignments when no meaningful shared identity is involved.
 

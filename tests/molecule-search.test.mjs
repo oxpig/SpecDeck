@@ -71,7 +71,7 @@ test('catalogue reuse, export and refresh retain labels, provenance and current 
   await assert.rejects(()=>fresh.listMolecules({export_path:path.join(root,'unused'),limit:1}),/omit offset and limit/);
   const cacheFile=path.join(root,first.report_id,'catalogue.json');const old=JSON.parse(await fs.readFile(cacheFile));
   const state=await library.state(first.report_id);
-  await library.mutate(first.report_id,{base_revision:state.version,edit:{molecules:{ethanol:{label:'Renamed'}}}});
+  await library.mutate(first.report_id,{base_revision:state.version,edit:{updates:[{target:{section:'molecules',id:'ethanol'},set:{label:'Renamed'}}]}});
   const renamed=(await fresh.listMolecules({report_id:first.report_id})).records.find(r=>r.molecule_id==='ethanol');
   assert.equal(renamed.label,'Renamed');
   const next=JSON.parse(await fs.readFile(cacheFile));

@@ -3,7 +3,7 @@
 record, mol = load_molecule('/tmp/product.json')
 # Generate/optimise a conformer on mol without removing/recreating its atoms.
 write_geometry(record, mol, '/tmp/geometry-update.json', method='ETKDG / MMFF94')
-# Pass the output as update_molecules(data_path=..., expected_revision=...).
+# Pass the output as update_records(data_path=..., expected_revision=...).
 """
 import json
 from pathlib import Path
@@ -28,6 +28,6 @@ def write_geometry(record,mol,path,*,method,conformer_id=-1):
     geometry={'unit':'angstrom','method':method,'coordinates':{
         a.GetProp('_SpecDeckID'):list(conf.GetAtomPosition(a.GetIdx())) for a in mol.GetAtoms()}}
     set_geometry(mol,geometry,record.get('hydrogen_reference'))
-    update={'molecules':{record['id']:{'geometry':geometry}}}
+    update={'updates':[{'target':{'section':'molecules','id':record['id']},'set':{'geometry':geometry}}]}
     Path(path).write_text(json.dumps(update,allow_nan=False))
     return update

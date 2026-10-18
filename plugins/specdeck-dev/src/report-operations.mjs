@@ -1,17 +1,17 @@
 import {detailsSearchValues} from './details-value.mjs';
-import {detailsUpdate} from './report-schema-bundle.mjs';
+import {applyRecordUpdates} from './record-updates.mjs';
 import {schemeMoleculeIDs} from '../web/scheme-contract.mjs';
 import {viewDisplaysAnchor} from '../web/view-group-model.mjs';
 import { requireValue, summary, materializedDocument } from "./package.mjs";
 import { projectedAnnotations } from "./evidence.mjs";
 
-// Collection upserts replace records; molecular metadata can patch by omitting SMILES.
+// Collection upserts replace authored records; update_records preserves omitted fields.
 // Omitted collections remain unchanged.
 export function applyEdits(pkg, edit) {
   const doc = materializedDocument(pkg);
   const allowed = [
     "title",
-    "details_update",
+    "updates",
     "assets",
     "sources",
     "datasets",
@@ -31,6 +31,10 @@ export function applyEdits(pkg, edit) {
     Object.keys(edit).every((k) => allowed.includes(k)),
     "Unknown edit field",
   );
+  if (edit.updates !== undefined) {
+    requireValue(Object.keys(edit).length === 1, 'Do not combine updates with replacement or removal operations');
+    return applyRecordUpdates(doc, edit);
+  }
   const remove = edit.remove ?? {};
   requireValue(
     Object.keys(remove).every((k) =>
@@ -57,6 +61,7 @@ export function applyEdits(pkg, edit) {
     "entities",
     "assignment_alternatives",
   ]) {
+    if (edit[field] === undefined && remove[field] === undefined) continue;
     const additions = edit[field] ?? [];
     const removals = remove[field] ?? [];
     requireValue(
@@ -112,18 +117,15 @@ export function applyEdits(pkg, edit) {
         !(remove.molecules ?? []).includes(id),
         "Cannot update and remove the same molecule",
       );
-      const old = doc.molecules[id];
+      const old = Object.hasOwn(doc.molecules, id) ? doc.molecules[id] : undefined;
       requireValue(
-        old || molecule.smiles,
-        "New molecules require SMILES/CXSMILES",
+        typeof molecule.smiles === "string" && molecule.smiles.length > 0,
+        "Molecule replacements require SMILES/CXSMILES; use update_records for field edits",
       );
-      const value =
-        molecule.smiles === undefined
-          ? { ...old, ...molecule }
-          : { ...molecule };
+      const value = { ...molecule };
       if (
         old &&
-        (molecule.smiles === undefined || molecule.smiles === old.smiles)
+        molecule.smiles === old.smiles
       ) {
         value.graph = old.graph;
         if (old.hydrogen_reference)
@@ -146,26 +148,6 @@ export function applyEdits(pkg, edit) {
       "view_order must contain every resulting view ID exactly once",
     );
     doc.views = order.map(id => records.get(id));
-  }
-  if (edit.details_update !== undefined) {
-    const {target, details} = detailsUpdate.parse(edit.details_update);
-    const setDetails = record => {
-      const updated = {...record};
-      if (details === null) delete updated.details;
-      else updated.details = details;
-      return updated;
-    };
-    if (target.section === 'report') {
-      if (details === null) delete doc.details;
-      else doc.details = details;
-    } else if (target.section === 'molecules') {
-      requireValue(Object.hasOwn(doc.molecules, target.id), 'Unknown molecule ID: ' + target.id);
-      doc.molecules[target.id] = setDetails(doc.molecules[target.id]);
-    } else {
-      const records = doc[target.section] ?? [];
-      requireValue(records.some(record => record.id === target.id), 'Unknown ID in ' + target.section + ': ' + target.id);
-      doc[target.section] = records.map(record => record.id === target.id ? setDetails(record) : record);
-    }
   }
   return doc;
 }
@@ -247,12 +229,16 @@ export function validationReceipt(pkg) {
 // Acknowledges submitted records, not a scientific or semantic diff. ID lists are bounded.
 export function mutationReceipt(before, after, edit) {
   const changes = {};
+  if (edit === undefined || edit.title !== undefined || edit.updates?.some(u => u.target.section === 'report'))
+    changes.report = {upserted_ids:[after.doc.id], removed_ids:[], upserted_count:1, removed_count:0, ids_truncated:false};
   for (const field of collections) {
     const previous = new Set(idsFor(before, field));
     const current = idsFor(after, field);
     const submitted =
       edit === undefined
         ? current
+        : edit.updates !== undefined
+          ? edit.updates.filter(u => u.target.section === field).map(u => u.target.id)
         : field === "views" && edit.view_order !== undefined
           ? edit.view_order
         : field === "molecules"
@@ -303,7 +289,7 @@ export function mutationReceipt(before, after, edit) {
   );
   const warnings = hidden.length
     ? [
-        `${hidden.length} newly added molecule(s) are not included in any molecular display: ${hidden.slice(0, receiptIdLimit).join(", ")}${hidden.length > receiptIdLimit ? " (list truncated)" : ""}. Add them to a view's molecule_ids or scheme steps if you want to display them.`,
+        `${hidden.length} newly added molecule(s) are not included in any molecular display: ${hidden.slice(0, receiptIdLimit).join(", ")}${hidden.length > receiptIdLimit ? " (list truncated)" : ""}. Display them through a view's molecule_ids or scheme molecule items.`,
       ]
     : [];
   for (const [id, m] of after.molecules)
@@ -314,7 +300,7 @@ export function mutationReceipt(before, after, edit) {
     )
       warnings.push(
         id +
-          ": first geometry establishes spatial hydrogen correspondence. Review any earlier individual-hydrogen assignments; coordinates do not resolve assignment ambiguity.",
+          ": geometry added. Preserve hydrogen correspondence and review individual-H assignments; coordinates do not resolve assignment ambiguity.",
       );
   return {
     id: after.doc.id,

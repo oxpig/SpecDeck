@@ -1,5 +1,5 @@
 // JSON context is preserved verbatim; null at the root is reserved for clearing.
-export const detailsError = 'details must be a non-null JSON value; omit the field or use update_details with null to clear it';
+export const detailsError = 'details must be a non-null JSON value; omit the field or use update_records with unset:["details"] to clear it';
 export function isDetails(value) {
   if (value === null || value === undefined) return false;
   const active = new Set(), stack = [{value}];

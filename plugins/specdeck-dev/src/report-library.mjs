@@ -330,8 +330,7 @@ export class ReportLibrary {
     }
     if (action === "rename_report") {
       requireValue(typeof expected_revision === "string", "Report revision required");
-      await this.mutate(report_id, {base_revision:expected_revision, edit:{title:name}});
-      return {ok:true};
+      return this.mutate(report_id, {base_revision:expected_revision, edit:{title:name}});
     }
     requireValue(["create_folder", "rename_folder", "delete_folder", "move_reports", "trash_reports", "restore_reports"].includes(action), "Unknown library action");
     await fs.mkdir(this.root, {recursive:true, mode:0o700});
@@ -458,13 +457,15 @@ export class ReportLibrary {
         dir,
         edit,
       );
+      if (accepted === s.pkg) return receipt;
       await atomic(path.join(dir, "current.json"), document);
       this.cache.delete(id);
-      await atomic(
-        path.join(dir, "info.json"),
-        this.reference(id, { pkg: accepted }),
-      );
-      await this.saveThumbnail(id, accepted);
+      try {
+        await atomic(path.join(dir, "info.json"), this.reference(id, {pkg:accepted}));
+        await this.saveThumbnail(id, accepted);
+      } catch {
+        receipt.warnings.push('Report saved at the returned revision; library metadata or thumbnail refresh failed. Reopen the report to refresh it.');
+      }
       return receipt;
     });
   }

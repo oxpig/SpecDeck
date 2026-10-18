@@ -71,7 +71,7 @@ class MolecularGraph(unittest.TestCase):
             r,calculation=load_molecule(path)
             AllChem.MMFFOptimizeMolecule(calculation)
             payload=write_geometry(r,calculation,Path(directory)/'update.json',method='MMFF94')
-            nextgeo=payload['molecules']['product']['geometry']
+            nextgeo=payload['updates'][0]['set']['geometry']
             self.assertEqual(set_geometry(calculation,nextgeo,ref),ref)
             # Rotate/translate freely; reflected CH2 hydrogen identities must fail.
             moved=copy.deepcopy(nextgeo)
@@ -93,5 +93,59 @@ class MolecularGraph(unittest.TestCase):
             if modification=='nan':bad['coordinates']['a1'][0]=float('nan')
             if modification=='units':bad['unit']='nm'
             with self.assertRaises(ValueError):set_geometry(m,bad)
+
+
+    def test_terminal_alkene_correspondence(self):
+        for smiles in ['C=CC','C=C','C=C(C)C','C=CC=C','C=Cc1ccccc1',
+                       'C=C1CCCCC1','C=CC(=O)O','C=CC[C@H](F)C',
+                       '[2H]/C([H])=C(/F)Cl']:
+            with self.subTest(smiles=smiles):
+                m=from_graph(graph_from_smiles(smiles));geo=geometry(m)
+                reference=set_geometry(m,geo)
+                terminals=[a for a in m.GetAtoms() if a.GetAtomicNum()==6 and a.GetDegree()==3
+                           and sum(n.GetAtomicNum()==1 for n in a.GetNeighbors())==2]
+                self.assertTrue(terminals)
+                for center in terminals:
+                    self.assertIn(center.GetProp('_SpecDeckID'),reference)
+                    h=[n.GetProp('_SpecDeckID') for n in center.GetNeighbors() if n.GetAtomicNum()==1]
+                    bad=copy.deepcopy(geo)
+                    bad['coordinates'][h[0]],bad['coordinates'][h[1]]=bad['coordinates'][h[1]],bad['coordinates'][h[0]]
+                    with self.assertRaisesRegex(ValueError,'correspondence|double-bond'):
+                        set_geometry(m,bad,reference)
+                moved=copy.deepcopy(geo)
+                for xyz in moved['coordinates'].values():xyz[:]=[-2*xyz[1]+5,2*xyz[0]-2,2*xyz[2]+8]
+                self.assertEqual(set_geometry(m,moved,reference),reference)
+                # Optimization retains the exported graph and must preserve mapping.
+                AllChem.MMFFOptimizeMolecule(m)
+                optimized={'unit':'angstrom','method':'MMFF94','coordinates':{
+                    a.GetProp('_SpecDeckID'):list(m.GetConformer().GetAtomPosition(a.GetIdx())) for a in m.GetAtoms()}}
+                self.assertEqual(set_geometry(m,optimized,reference),reference)
+                self.assertEqual(set_geometry(m,geo,dict(reversed(list(reference.items())))),reference)
+
+    def test_terminal_alkene_degenerate_geometry_and_scope(self):
+        m=from_graph(graph_from_smiles('C=CC'));geo=geometry(m)
+        reference=set_geometry(m,geo)
+        h=[n.GetProp('_SpecDeckID') for n in m.GetAtomWithIdx(0).GetNeighbors() if n.GetAtomicNum()==1]
+        for kind in ['coincident','axial','near_axial','same_side','orthogonal']:
+            with self.subTest(kind=kind):
+                bad=copy.deepcopy(geo);c=bad['coordinates'];a,b=c['a1'],c['a2']
+                axis=[b[i]-a[i] for i in range(3)];norm=sum(v*v for v in axis)
+                if kind=='coincident':c['a2']=a[:]
+                elif kind in ['axial','near_axial']:c[h[0]]=[a[i]+axis[i]+(1e-9 if kind=='near_axial' else 0) for i in range(3)]
+                elif kind=='same_side':c[h[0]]=c[h[1]][:]
+                else:
+                    v=[c['a3'][i]-b[i] for i in range(3)]
+                    cross=[axis[1]*v[2]-axis[2]*v[1],axis[2]*v[0]-axis[0]*v[2],axis[0]*v[1]-axis[1]*v[0]]
+                    c[h[0]]=[a[i]+cross[i] for i in range(3)]
+                with self.assertRaisesRegex(ValueError,'Indeterminate terminal alkene'):
+                    set_geometry(m,bad,reference)
+        allene=from_graph(graph_from_smiles('C=C=C'));g=geometry(allene)
+        self.assertEqual(set_geometry(allene,g),{})
+        # Exchanging both H pairs in ethene is equivalent to a rigid rotation.
+        ethene=from_graph(graph_from_smiles('C=C'));g=geometry(ethene);ref=set_geometry(ethene,g)
+        for center in [a for a in ethene.GetAtoms() if a.GetAtomicNum()==6]:
+            ids=[n.GetProp('_SpecDeckID') for n in center.GetNeighbors() if n.GetAtomicNum()==1]
+            g['coordinates'][ids[0]],g['coordinates'][ids[1]]=g['coordinates'][ids[1]],g['coordinates'][ids[0]]
+        self.assertEqual(set_geometry(ethene,g,ref),ref)
 
 if __name__=='__main__':unittest.main()
