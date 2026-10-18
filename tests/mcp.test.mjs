@@ -61,6 +61,71 @@ async function bad(client, name, args, pattern) {
   assert.match(r.content[0].text, pattern);
 }
 
+test('semantic diagnostics identify records and fields across inline/file inputs without applying failed edits', async t => {
+  const {client} = await clientAt();
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sd-semantic-errors-'));
+  t.after(async () => {await client.close(); await fs.rm(dir, {recursive:true,force:true});});
+  const annotations = Array.from({length:120}, (_, i) => ({id:`peak-${i}`,title:'Signal',text:'Measured feature',
+    anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}}}));
+  const report = {...fixture,molecules:{ethanol:{smiles:'CCO'}},annotations};
+  const opened = await call(client, 'open_report', {report});
+  const scope = {report_id:opened.report_id,expected_revision:opened.revision};
+  const original = await call(client, 'inspect_report', {report_id:opened.report_id});
+  const last = annotations.at(-1);
+  const cases = [
+    ['write_annotations', {annotations:[{...last,anchor:{...last.anchor,dataset_id:'protn'}}]},
+      /Annotation peak-119\.anchor: unknown dataset_id "protn"/],
+    ['write_annotations', {annotations:[{...last,anchor:{asset_id:'missing-image',kind:'point',coordinates:{x:[0.5],y:[0.5]}}}]},
+      /Annotation peak-119\.anchor: unknown asset_id "missing-image"/],
+    ['write_annotations', {annotations:[{...last,anchor:{...last.anchor,coordinates:{x:[12]}}}]},
+      /Annotation peak-119\.anchor: coordinates\.x \[12\] lies outside dataset bounds \[1,3\] for "proton"/],
+    ['update_views', {views:[{...view,series:[{dataset_id:'proton'},{dataset_id:'protn'}]}]},
+      /View proton, series\[1\]: unknown dataset_id "protn"/],
+    ['update_views', {views:[{...view,kind:'contour'}]},
+      /View proton, series\[0\]: contour requires grid data; "proton" is a trace/],
+    ['write_annotations', {annotations:[{...last,targets:[{molecule_id:'ethanol',atom_ids:['a999']}]}]},
+      /Annotation peak-119\.targets: ethanol: target atom_ids reference unknown atom a999/, 'unknown_atom'],
+    ['write_entities', {entities:[{id:'r1',assignment:{mode:'exact',targets:[{molecule_id:'missing'}]}}]},
+      /Entity r1\.assignment\.targets: .*unknown molecule: missing/, 'unknown_molecule'],
+    ['write_entities', {entities:[{id:'r1',assignment:{mode:'ambiguous',targets:[{molecule_id:'ethanol'}]}}]},
+      /Entity r1: Whole-molecule assignment requires exact mode/, 'invalid_evidence'],
+    ['write_entities', {entities:[{id:'r1'}],annotations:[{...last,entities:[{entity_id:'r1',axis:'z'}]}]},
+      /Observation peak-119: unknown entity axis "z" for entity "r1"/, 'invalid_evidence'],
+  ];
+  const reject = async (name, args, pattern, code) => {
+    const response = await client.callTool({name,arguments:args});
+    assert.equal(response.isError,true);
+    const error = JSON.parse(response.content[0].text);
+    assert.match(error.error,pattern);
+    assert.equal(error.code,code);
+    assert.ok(response.content[0].text.length < 600, response.content[0].text);
+    return error;
+  };
+  for (const [tool, edit, pattern, code='operation_failed'] of cases) {
+    const invalid = {...report,...edit,
+      annotations:edit.annotations ? [...annotations.slice(0,-1),...edit.annotations] : annotations};
+    const reportPath = path.join(dir,'report.json'), editPath = path.join(dir,'edit.json');
+    await fs.writeFile(reportPath,JSON.stringify(invalid));
+    // Put the failed annotation last in a batch of otherwise valid replacements.
+    const payload = {...edit,...(edit.annotations ? {annotations:invalid.annotations} : {})};
+    await fs.writeFile(editPath,JSON.stringify(payload));
+    const inline = await reject('validate_report',{report:invalid},pattern,code);
+    assert.deepEqual(await reject('validate_report',{package_path:reportPath},pattern,code),inline);
+    assert.deepEqual(await reject(tool,{...scope,...payload},pattern,code),inline);
+    assert.deepEqual(await reject(tool,{...scope,data_path:editPath},pattern,code),inline);
+    assert.deepEqual(await call(client,'inspect_report',{report_id:opened.report_id}),original);
+  }
+  const retained = await call(client,'inspect_report',{report_id:opened.report_id,section:'annotations',ids:[last.id]});
+  assert.deepEqual(retained.records[0].anchor,last.anchor);
+  // Existing endpoint tolerance and reversed regions remain valid through both routes.
+  const valid = {...report,annotations:[{...last,anchor:{...last.anchor,kind:'region',coordinates:{x:[3+Number.EPSILON*3,1]}}}]};
+  const validPath = path.join(dir,'valid.json');
+  await fs.writeFile(validPath,JSON.stringify(valid));
+  await call(client,'validate_report',{report:valid});
+  await call(client,'validate_report',{package_path:validPath});
+  await call(client,'write_annotations',{...scope,annotations:valid.annotations});
+});
+
 test('image views publish through existing MCP tools and preserve annotation/entity inspection', async t => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'specdeck-image-mcp-'));
   const {client} = await clientAt();

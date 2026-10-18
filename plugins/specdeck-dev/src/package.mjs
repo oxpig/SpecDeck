@@ -107,18 +107,19 @@ function withinBoundaryRoundoff(value, bound) {
   return Math.abs(value - bound) <=
     4 * Number.EPSILON * Math.max(Math.abs(value), Math.abs(bound));
 }
-export function validateAnchor(anchor, datasets, assets = []) {
+export function validateAnchor(anchor, datasets, assets = [], context = "Anchor") {
+  const need = (ok, message) => requireValue(ok, context + ": " + message);
   const image = anchor?.asset_id !== undefined;
-  requireValue(image ? anchor.dataset_id === undefined : anchor?.dataset_id !== undefined,
+  need(image ? anchor.dataset_id === undefined : anchor?.dataset_id !== undefined,
     'Anchor must reference exactly one dataset_id or asset_id');
   const d = image ? assets.find(a => a.id === anchor.asset_id) : datasets.get(anchor?.dataset_id);
-  requireValue(d, image ? 'Anchor must reference an existing asset_id' : "Anchor must reference an existing dataset_id");
-  requireValue(
+  need(d, `unknown ${image ? "asset_id" : "dataset_id"} ${JSON.stringify(image ? anchor.asset_id : anchor?.dataset_id)}`);
+  need(
     ["point", "region"].includes(anchor.kind),
     "Anchor kind must be point or region",
   );
   const c = anchor.coordinates;
-  requireValue(
+  need(
     c && Object.keys(c).every((k) => ["x", "y"].includes(k)),
     "Anchor coordinates must use x and optional y",
   );
@@ -127,21 +128,21 @@ export function validateAnchor(anchor, datasets, assets = []) {
     ...(image || d.kind === "grid" || c.y !== undefined ? ["y"] : []),
   ]) {
     const v = c[axis];
-    requireValue(
+    need(
       Array.isArray(v) &&
         v.length === (anchor.kind === "point" ? 1 : 2) &&
         v.every(Number.isFinite),
       `Anchor ${axis} needs ${anchor.kind === "point" ? "one coordinate" : "two bounds"}`,
     );
     const [lo, hi] = image ? [0, 1] : d.bounds[axis];
-    requireValue(
+    need(
       v.every((n) =>
         (n >= lo || !image && withinBoundaryRoundoff(n, lo)) &&
         (n <= hi || !image && withinBoundaryRoundoff(n, hi)),
       ),
-      `Anchor ${axis} lies outside ${image ? 'image [0,1]' : 'dataset'} bounds`,
+      `coordinates.${axis} ${JSON.stringify(v)} lies outside ${image ? "image [0,1]" : "dataset"} bounds [${lo},${hi}] for ${JSON.stringify(image ? anchor.asset_id : anchor.dataset_id)}`,
     );
-    if (image && anchor.kind === 'region') requireValue(v[0] !== v[1], 'Image region must have nonzero width and height');
+    if (image && anchor.kind === 'region') need(v[0] !== v[1], 'Image region must have nonzero width and height');
   }
 }
 async function loadDataset(record, sources, doc, base) {
@@ -234,16 +235,18 @@ function validateView(v, datasets) {
     Array.isArray(v.series) && v.series.length > 0,
     `${v.id}: series required`,
   );
-  for (const s of v.series) {
+  for (const [index, s] of v.series.entries()) {
     requireValue(
       s && typeof s === "object",
       `${v.id}: series entries must be objects`,
     );
     const d = datasets.get(s.dataset_id);
+    const context = `View ${v.id}, series[${index}]`;
+    requireValue(d, `${context}: unknown dataset_id ${JSON.stringify(s.dataset_id)}`);
+    const kind = ["contour", "heatmap"].includes(v.kind) ? "grid" : "trace";
     requireValue(
-      d &&
-        d.kind === (["contour", "heatmap"].includes(v.kind) ? "grid" : "trace"),
-      `${v.id}: series dataset incompatible with plot type`,
+      d.kind === kind,
+      `${context}: ${v.kind} requires ${kind} data; ${JSON.stringify(s.dataset_id)} is a ${d.kind}`,
     );
   }
   requireValue(
@@ -372,7 +375,7 @@ export async function loadDocument(
       requireValue(typeof a[field] === "string" && a[field].trim(),
         a.id + ": Annotation " + field + " must be nonblank text");
     }
-    validateAnchor(a.anchor, datasets, assets);
+    validateAnchor(a.anchor, datasets, assets, `Annotation ${a.id}.anchor`);
     requireValue(!a.anchor.asset_id || a.integral === undefined, 'Image observations cannot define numerical integrals');
     requireValue(a.classification === undefined || ["unclassified", "analyte", "non-analyte"].includes(a.classification),
       "Annotation classification must be unclassified, analyte or non-analyte");
@@ -382,7 +385,7 @@ export async function loadDocument(
         (a.marker.placement === undefined || ["auto", "above", "below", "at"].includes(a.marker.placement)),
         "Annotation marker placement must be auto, above, below or at; classification belongs on the annotation");
     }
-    validateTargets(a.targets, molecules);
+    validateTargets(a.targets, molecules, `Annotation ${a.id}.targets`);
   }
   validateEvidence(doc, molecules, datasets);
   const integrals = measureIntegrals(doc.annotations ?? [], datasets);

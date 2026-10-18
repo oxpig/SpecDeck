@@ -35,43 +35,44 @@ export function validateEvidence(doc, molecules, datasets) {
     "assignment_alternatives",
   );
   for (const r of entities.values()) {
-    need(
+    const requireEntity = (ok, message) => need(ok, `Entity ${r.id}: ${message}`);
+    requireEntity(
       r.label === undefined || typeof r.label === "string",
       "Entity label must be text",
     );
-    need(r.kind === undefined || (typeof r.kind === "string" && r.kind.trim().length > 0), "Entity kind must be nonempty text");
-    need(r.properties === undefined || isRecord(r.properties), "Entity properties must be an object");
-    need(!Object.hasOwn(r, "nucleus"), "Store nucleus in entity properties");
+    requireEntity(r.kind === undefined || (typeof r.kind === "string" && r.kind.trim().length > 0), "Entity kind must be nonempty text");
+    requireEntity(r.properties === undefined || isRecord(r.properties), "Entity properties must be an object");
+    requireEntity(!Object.hasOwn(r, "nucleus"), "Store nucleus in entity properties");
     if (r.assignment === undefined) continue;
-    need(isRecord(r.assignment), "Entity assignment must be an object; omit it for an unassigned entity");
+    requireEntity(isRecord(r.assignment), "Entity assignment must be an object; omit it for an unassigned entity");
     const { mode, targets } = r.assignment;
-    need(
+    requireEntity(
       ["exact", "collective", "ambiguous"].includes(mode),
       "Assignment mode must be exact, collective or ambiguous",
     );
-    validateTargets(targets, molecules);
-    need(targets?.length, "Assignment targets required");
+    validateTargets(targets, molecules, `Entity ${r.id}.assignment.targets`);
+    requireEntity(targets?.length, "Assignment targets required");
     const whole = targets.filter(t => t.atom_ids === undefined && t.group_id === undefined);
     if (whole.length) {
-      need(mode === "exact" && targets.length === 1, "Whole-molecule assignment requires exact mode and one whole-molecule target");
+      requireEntity(mode === "exact" && targets.length === 1, "Whole-molecule assignment requires exact mode and one whole-molecule target");
       continue;
     }
     const count = targets.reduce(
       (n, t) => n + selectedAtoms(t, molecules).length,
       0,
     );
-    need(
+    requireEntity(
       mode !== "exact" || count === 1,
       "Exact assignment must identify one atom; use collective for a group",
     );
-    need(
+    requireEntity(
       mode !== "ambiguous" || count >= 2,
       "Ambiguous assignment requires multiple candidate atoms",
     );
     const keys = targets.flatMap((t) =>
       selectedAtoms(t, molecules).map((id) => t.molecule_id + "/" + id),
     );
-    need(new Set(keys).size === keys.length, "Assignment repeats an atom");
+    requireEntity(new Set(keys).size === keys.length, "Assignment repeats an atom");
   }
   const grouped = new Set();
   for (const group of alternatives.values()) {
@@ -102,7 +103,7 @@ export function validateEvidence(doc, molecules, datasets) {
       const atoms = [];
       const mappings = [];
       for (const pair of possibility) {
-        validateTargets([pair.target], molecules);
+        validateTargets([pair.target], molecules, `Assignment alternative ${group.id}, entity ${pair.entity_id}.target`);
         const members = selectedAtoms(pair.target, molecules);
         const keys = members.map(id => pair.target.molecule_id + "/" + id).sort();
         atoms.push(...keys);
@@ -147,7 +148,7 @@ export function validateEvidence(doc, molecules, datasets) {
       need(
         link.axis === undefined ||
           (a.anchor.asset_id ? ['x', 'y'].includes(link.axis) : Object.hasOwn(datasets.get(a.anchor.dataset_id).axes, link.axis)),
-        "Unknown entity axis",
+        `Observation ${a.id}: unknown entity axis ${JSON.stringify(link.axis)} for entity ${JSON.stringify(link.entity_id)}`,
       );
     }
   }

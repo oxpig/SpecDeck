@@ -154,15 +154,16 @@ export function validateMolecularView(v, molecules, assets = []) {
   }
 }
 
-export function validateTargets(targets, molecules) {
+export function validateTargets(targets, molecules, context = "Target") {
   if (targets === undefined) return;
-  check(
+  const need = (ok, message, details) => check(ok, context + ": " + message, details);
+  need(
     Array.isArray(targets) && targets.length > 0,
     "Annotation targets must be a nonempty array",
   );
   for (const t of targets) {
     const m = molecules.get(t?.molecule_id);
-    check(
+    need(
       m,
       `Annotation target references an unknown molecule: ${t?.molecule_id}`,
       {
@@ -172,12 +173,12 @@ export function validateTargets(targets, molecules) {
           "Use an existing molecule ID from inspect_report, or add the molecule before linking it.",
       },
     );
-    check(!(t.atom_ids && t.group_id), "Use atom_ids OR group_id");
-    check(
+    need(!(t.atom_ids && t.group_id), "Use atom_ids OR group_id");
+    need(
       !t.group_id || Object.hasOwn(m.groups ?? {}, t.group_id),
       t.molecule_id + ": unknown group " + t.group_id,
     );
-    check(
+    need(
       t.atom_ids === undefined ||
         (Array.isArray(t.atom_ids) &&
           t.atom_ids.length > 0 &&
@@ -185,7 +186,7 @@ export function validateTargets(targets, molecules) {
       `${t.molecule_id}: target atom_ids must reference distinct existing atoms`,
     );
     for (const atom_id of t.atom_ids ?? [])
-      check(
+      need(
         m.atoms.some((a) => a.id === atom_id),
         `${t.molecule_id}: target atom_ids reference unknown atom ${atom_id}`,
         {
