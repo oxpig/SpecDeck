@@ -46,12 +46,12 @@ export function createMoleculeChooser(molecules, ids, current, onSelect, onPrevi
     row.type = "button";
     if (id === current) row.setAttribute("aria-current", "true");
     row.onpointerenter = event => {if (event.pointerType === "mouse") onPreview(id);};
-    row.onpointerleave = event => {if (event.pointerType === "mouse") onPreview(current);};
     row.onfocus = () => onPreview(id);
     row.onclick = () => {menu.hidePopover(); onSelect(id);};
     menu.append(row);
     return row;
   });
+  menu.onpointerleave = event => {if (event.pointerType === "mouse") onPreview(current);};
   const panel = document.getElementById("annotationList");
   let previousInert;
   const withinNavigation = target => button.contains(target) || menu.contains(target);
