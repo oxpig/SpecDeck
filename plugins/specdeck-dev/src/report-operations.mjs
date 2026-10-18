@@ -401,6 +401,7 @@ export function inspectPage(pkg, options = {}) {
     view_id,
     query,
     fields,
+    include_curve_points,
     offset = 0,
     limit = 20,
     expected_revision,
@@ -438,6 +439,10 @@ export function inspectPage(pkg, options = {}) {
       fields.every(field => typeof field === "string" && /^[A-Za-z_][A-Za-z0-9_-]{0,127}$/.test(field))
     ),
     "fields must contain 1–32 distinct top-level field names; nested paths are not supported",
+  );
+  requireValue(
+    include_curve_points === undefined || (section === "annotations" && typeof include_curve_points === "boolean"),
+    "include_curve_points must be a boolean and is only supported for annotations",
   );
   let records;
   switch (section) {
@@ -545,6 +550,16 @@ export function inspectPage(pkg, options = {}) {
     }
     return record;
   });
+  const selected = selectInspectionFields(records, fields);
+  const omitted_fields = [];
+  if (section === "annotations" && !include_curve_points) {
+    selected.records = selected.records.map(record => {
+      if (!record.integral || !Object.hasOwn(record.integral, "curve")) return record;
+      const {curve, ...integral} = record.integral;
+      omitted_fields.push({id: record.id, fields: ["integral.curve"]});
+      return {...record, integral};
+    });
+  }
   return {
     id: pkg.doc.id,
     title: pkg.doc.title,
@@ -554,7 +569,8 @@ export function inspectPage(pkg, options = {}) {
       integrals: pkg.integrals.size,
     },
     section,
-    ...selectInspectionFields(records, fields),
+    ...selected,
+    ...(section === "annotations" ? {omitted_fields} : {}),
     total,
     offset,
     limit,

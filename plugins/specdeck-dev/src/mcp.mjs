@@ -131,6 +131,7 @@ const inspectionResult = z.object({
   section: z.enum(inspectionSections),
   fields: z.array(z.string()).optional().describe("Present only for partial reads; includes the always-returned id."),
   unavailable_fields: z.array(z.string()).optional().describe("Requested fields absent from every record on this page; may be optional, misspelled or excluded. Does not establish absence elsewhere in the report."),
+  omitted_fields: z.array(z.object({id: z.string(), fields: z.array(z.string())})).optional(),
   records: z.array(z.record(z.string(), z.unknown())),
   total: z.number().int(),
   offset: z.number().int(),
@@ -507,7 +508,9 @@ tool(
       ),
     fields: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,127}$/)).min(1).max(32)
       .refine(values => new Set(values).size === values.length, "fields must be distinct").optional()
-      .describe("Return selected top-level record fields; id is always included. Example: [title, text, explanation]. Omit for the usual complete inspection records, especially before edits that replace whole records. Absent fields are omitted; unavailable_fields lists names absent from every returned record. No nested paths or access to excluded payloads."),
+      .describe("Return selected top-level record fields; id is always included. Example: [title, text, explanation]. Absent fields are omitted; unavailable_fields lists names absent from every returned record. No nested paths or access to excluded payloads."),
+    include_curve_points: z.boolean().optional()
+      .describe("Include stored integral curve coordinates. Annotations only; default false."),
     dataset_id: id.optional().describe("Existing dataset ID. For annotations: observations anchored to it, including integrals. For views: tabs with any series referencing it, including overlays."),
     view_id: id.optional().describe("For section annotations only: observations anchored to a spectrum or image view's data. Overlays include all series; zoom and visibility do not restrict matches. Molecule/scheme views are unsupported."),
     query: z.string().refine(value => value.trim().length > 0, "query must be nonblank").optional()

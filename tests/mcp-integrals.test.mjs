@@ -68,7 +68,7 @@ test('inline and file annotations retain integral defaults, external results, me
   let ref = await call('open_report', {report: fixture});
   const args = () => ({report_id: ref.report_id, expected_revision: ref.revision});
   ref = {...ref, ...await call('write_entities', {...args(), entities: [{id: 'signal', kind: 'feature'}]})};
-  const inspect = section => call('inspect_report', {report_id: ref.report_id, section});
+  const inspect = section => call('inspect_report', {report_id: ref.report_id, section, ...(section === 'annotations' ? {include_curve_points: true} : {})});
   const before = (await inspect('datasets')).records;
   const diamond = {id: 'peak', title: "Test observation", text: 'Peak', anchor: {dataset_id: 'trace', kind: 'point', coordinates: {x: [1]}}, entities: [{entity_id: 'signal'}]};
   const settings = [
@@ -114,4 +114,50 @@ test('inline and file annotations retain integral defaults, external results, me
       assert.deepEqual(after.records, annotations);
     }
   }
+});
+
+test('compact MCP reads support explicit curve retrieval and lossless inline/file replacement after reopening',async t=>{
+  const {client,root,call}=await connect(t);
+  const tools=(await client.listTools()).tools;
+  const inspection=tools.find(t=>t.name==='inspect_report');
+  assert.equal(inspection.inputSchema.properties.include_curve_points.type,'boolean');
+  assert.ok(!inspection.inputSchema.required.includes('include_curve_points'));
+  assert.ok(!tools.some(t=>t.name==='update_annotations'));
+  let ref=await call('open_report',{report:{...fixture,annotations:[{
+    id:'area',title:'External area',text:'Retain this text',details:{summary:'Retain context'},anchor:region,
+    integral:{mode:'provided',area:2,area_unit:'A s',method:'External trapezoids',curve:{x:[0,1,2],cumulative:[4,5,6]}}
+  }]}});
+  const fullArgs={report_id:ref.report_id,section:'annotations',ids:['area'],include_curve_points:true};
+  const original=(await call('inspect_report',fullArgs)).records[0];
+  for(const fromFile of [false,true]){
+    const compact=await call('inspect_report',{report_id:ref.report_id,section:'annotations',ids:['area']});
+    assert.equal(compact.records[0].integral.curve,undefined);
+    assert.deepEqual(compact.omitted_fields,[{id:'area',fields:['integral.curve']}]);
+    const full=await call('inspect_report',{...fullArgs,expected_revision:compact.revision});
+    const replacement={...full.records[0],title:fromFile?'File rename':'Inline rename'};
+    const data_path=path.join(root,'replacement.json');
+    await fs.writeFile(data_path,JSON.stringify({annotations:[replacement]}));
+    const receipt=await call('write_annotations',{report_id:ref.report_id,expected_revision:full.revision,...(fromFile?{data_path}:{annotations:[replacement]})});
+    ref={...ref,...receipt};
+    const after=(await call('inspect_report',fullArgs)).records[0];
+    assert.deepEqual(after,{...original,title:replacement.title});
+    assert.ok(!JSON.stringify(receipt).includes('cumulative'));
+  }
+  for(const arguments_ of [
+    {report_id:ref.report_id,section:'annotations',include_curve_points:'true'},
+    {report_id:ref.report_id,section:'integrals',include_curve_points:true},
+    {report_id:ref.report_id,section:'datasets',include_curve_points:false},
+  ])assert.equal((await client.callTool({name:'inspect_report',arguments:arguments_})).isError,true);
+  const beforeClose=await call('inspect_report',fullArgs);
+  await client.close();
+  const reopened=new Client({name:'curve-reopen-test',version:'1'});
+  t.after(()=>reopened.close());
+  await reopened.connect(new StdioClientTransport({command:process.execPath,
+    args:[fileURLToPath(new URL('../plugins/specdeck-dev/src/mcp-server.mjs',import.meta.url))],
+    env:{...process.env,SPECDECK_LIBRARY_HOME:root,SPECDECK_SCIENCE_OFFLINE:'1'},stderr:'pipe'}));
+  const result=await reopened.callTool({name:'inspect_report',arguments:fullArgs});
+  assert.ok(!result.isError,JSON.stringify(result));
+  assert.deepEqual(result.structuredContent.result,beforeClose);
+  const opened=await reopened.callTool({name:'open_report',arguments:{report_id:ref.report_id}});
+  assert.ok(!opened.isError,JSON.stringify(opened));
 });
