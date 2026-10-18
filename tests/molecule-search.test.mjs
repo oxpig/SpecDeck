@@ -28,7 +28,7 @@ async function setup(t) {
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-molecular-search-'));
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
   const library=new ReportLibrary(root);
-  const add=(id,molecules)=>library.open({report:{format:'specdeck-viewer-v1',id,title:id,datasets:[],views:[],molecules}});
+  const add=(id,molecules)=>library.open({report:{format:'specdeck-viewer-v1',id,title:id,datasets:[],views:[{id:'structures',kind:'molecules',label:'Molecules',molecule_ids:Object.keys(molecules)}],molecules}});
   const first=await add('First',{ethanol:{smiles:'CCO',label:'Alcohol'},repeat:{smiles:'OCC'},tautomer:{smiles:a}});
   const second=await add('Second',{ethanol:{smiles:'OCC',label:'Different name'},propanol:{smiles:'CCCO'},benzene:{smiles:'c1ccccc1'},tautomer:{smiles:b}});
   const folder=(await library.organize({action:'create_folder',name:'Chemistry'})).folder_id;
@@ -77,7 +77,7 @@ test('catalogue reuse, export and refresh retain labels, provenance and current 
   const next=JSON.parse(await fs.readFile(cacheFile));
   assert.equal(next.molecule_index.records[0].similarity_fingerprint,old.molecule_index.records[0].similarity_fingerprint);
   const current=await library.state(first.report_id);
-  await library.mutate(first.report_id,{base_revision:current.version,edit:{remove:{molecules:['repeat']},molecules:{methanol:{smiles:'CO'}}}});
+  await library.mutate(first.report_id,{base_revision:current.version,edit:{remove:{molecules:['repeat']},molecules:{methanol:{smiles:'CO'}},views:[{id:'structures',kind:'molecules',label:'Molecules',molecule_ids:['ethanol','tautomer','methanol']}]}});
   const changed=await fresh.listMolecules({report_id:first.report_id});
   assert.equal(changed.records.some(r=>r.molecule_id==='repeat'),false);assert.ok(changed.records.some(r=>r.molecule_id==='methanol'));
   const invalidated=JSON.parse(await fs.readFile(cacheFile));invalidated.molecule_index.version=0;await fs.writeFile(cacheFile,JSON.stringify(invalidated));

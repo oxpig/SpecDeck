@@ -11,7 +11,7 @@ To import a report, call `open_report` with exactly one of these inputs:
 ```
 
 ```json
-{"report":{"format":"specdeck-viewer-v1","id":"sample","title":"Proposed components","molecules":{"ethanol":{"smiles":"CCO","label":"Ethanol"}}}}
+{"report":{"format":"specdeck-viewer-v1","id":"sample","title":"Proposed components","molecules":{"ethanol":{"smiles":"CCO","label":"Ethanol"}},"views":[{"id":"structures","kind":"molecules","label":"Components","molecule_ids":["ethanol"]}]}}
 ```
 
 For an inline report with binary file descriptors, give an absolute `base_dir`. Binary files must remain beneath that directory. `validate_report` accepts the same report inputs when a separate preparation check is useful; opening and updates always validate too. Validation returns validity, report identity, revision and record counts, without echoing report records.
@@ -56,7 +56,7 @@ Use the latest inspected or returned revision. Here `REVISION` and `REPORT_ID` s
 {"report_id":"REPORT_ID","expected_revision":"REVISION","molecules":{"ethanol":{"smiles":"CCO","label":"Ethanol"}}}
 ```
 
-This is an `update_molecules` call. Optional `views` can accompany it so a reaction diagram and its participants arrive atomically. `update_views` accepts `views` and/or `view_order`. The latter lists every resulting view ID exactly once (including automatic tabs), and is applied after upserts; it can reorder tabs without resending records. `write_annotations` accepts an `annotations` array. View and annotation upserts replace full records by ID, preserving their position; new records append. Molecular updates that omit `smiles` patch the existing record; supplying `smiles` replaces its authored metadata. Omitted collections remain unchanged. Include fields that should remain when replacing a full record; omit superseded optional fields to clear them. To withdraw an unsupported observation, use `remove_records` and reconcile any references. A report revision is a concurrency guard, not scientific approval or a finalization state. `write_entities` atomically upserts shared entities, assignment alternatives and optional observations; see [evidence](evidence.md).
+This is an `update_molecules` call. Optional `views` can accompany it so a reaction diagram and its participants arrive atomically. `update_views` accepts `views` and/or `view_order`. The latter lists every resulting view ID exactly once, and is applied after upserts; it can reorder tabs without resending records. `write_annotations` accepts an `annotations` array. View and annotation upserts replace full records by ID, preserving their position; new records append. Molecular updates that omit `smiles` patch the existing record; supplying `smiles` replaces its authored metadata. Omitted collections remain unchanged. Include fields that should remain when replacing a full record; omit superseded optional fields to clear them. To withdraw an unsupported observation, use `remove_records` and reconcile any references. A report revision is a concurrency guard, not scientific approval or a finalization state. `write_entities` atomically upserts shared entities, assignment alternatives and optional observations; see [evidence](evidence.md).
 
 `update_molecules`, `update_views`, `write_annotations` and `write_entities` accept `data_path` instead of inline payload fields. The file contains the same payload keys as the tool, excluding `report_id` and `expected_revision`. Do not mix file and inline payloads. Both routes use the same validation; failed updates apply nothing.
 
@@ -78,7 +78,7 @@ For prepared spectral data call `add_datasets` with `data_path` referencing a JS
 {"datasets":[...],"sources":[...],"views":[...]}
 ```
 
-Use actual records from the array contract in place of the ellipses. Binary arrays resolve beside that fragment. Small datasets may be provided directly as `datasets`, with optional `sources`, `views`, and `base_dir`. This tool does not decode vendor files or infer experiment types. A data-only edit may add a dataset before its view; the current report must retain a usable view or molecule.
+Use actual records from the array contract in place of the ellipses. Binary arrays resolve beside that fragment. Small datasets may be provided directly as `datasets`, with optional `sources`, `views`, and `base_dir`. This tool does not decode vendor files or infer experiment types. A data-only edit may add a dataset before its view; the current report must retain an explicit view.
 
 Record-update and report-replacement receipts contain `id`, the new `revision`, `counts`, `changes` and `warnings`. `update_details` returns `report_id`, `revision`, `target` and `cleared`, without echoing the details value. Change lists acknowledge submitted IDs, not scientific differences; lists above 100 IDs are truncated. Inspect the relevant section for full records. A stale revision or invalid reference returns `isError` without modifying the report; inspect and reconcile before retrying. Molecule structure changes require a new ID to preserve atom identity.
 

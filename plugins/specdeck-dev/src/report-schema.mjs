@@ -269,7 +269,7 @@ const report = z
     sources: z.array(record).optional(),
     datasets: z.array(dataset).optional(),
     molecules: z.record(z.string(), molecule).optional(),
-    views: z.array(view).optional(),
+    views: z.array(view).min(1),
     annotations: z.array(annotation).optional(),
     entities: z.array(entity).optional(),
     assignment_alternatives: z.array(assignmentAlternative).optional(),

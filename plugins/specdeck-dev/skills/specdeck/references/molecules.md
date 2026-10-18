@@ -7,7 +7,8 @@ or `update_molecules` for an existing report. No spectral data is required:
 
 ```json
 {"format":"specdeck-viewer-v1","id":"structures","title":"Proposed product",
- "molecules":{"product":{"smiles":"CC[C@H](O)[C@H](C)O |o1:2,4|","label":"Relative diol"}}}
+ "molecules":{"product":{"smiles":"CC[C@H](O)[C@H](C)O |o1:2,4|","label":"Relative diol"}},
+ "views":[{"id":"structures","kind":"molecules","label":"Proposed product","molecule_ids":["product"]}]}
 ```
 
 Ordinary stereochemical SMILES specifies configurations. CXSMILES `OR` stereo
@@ -106,8 +107,7 @@ For new scheme compositions, see [Reaction schemes](schemes.md): native 2D/3D,
 text and image items, groups, cycle/branch layout, retained assets and previews.
 The `steps` example below remains supported as row shorthand.
 
-Without an authored molecular view, a Molecules tab appears automatically. The
-agent chooses labels and order through `update_views`. A collection reuses records:
+Create molecule tabs explicitly with `views`; choose their molecules, labels and order. A collection reuses records:
 
 ```json
 {"id":"structures","label":"Components","kind":"molecules",

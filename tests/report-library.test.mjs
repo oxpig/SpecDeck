@@ -190,7 +190,7 @@ test('library contents follow authored groups and search includes nested views a
   assert.equal((await fresh.list({query:'s5'})).total,0);
   assert.equal((await fresh.list({query:'sample 9'})).reports[0].revision,updated.revision);
   assert.equal((await fresh.list({query:'renamed standard'})).total,1);
-  const molecules = await fresh.open({report:{format:doc.format,id:'molecule-only',title:'Only structures',molecules:{water:{smiles:'O',label:'Water'}}}});
+  const molecules = await fresh.open({report:{format:doc.format,id:'molecule-only',title:'Only structures',molecules:{water:{smiles:'O',label:'Water'}},views:[{id:'structures',kind:'molecules',label:'Molecules',molecule_ids:['water']}]}});
   assert.deepEqual((await fresh.list({query:'Only structures'})).reports[0].contents,['Molecules']);
   assert.equal((await fresh.list({query:'Water'})).reports[0].report_id,molecules.report_id);
 });

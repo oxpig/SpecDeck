@@ -2,7 +2,7 @@ import {detailsSearchValues} from './details-value.mjs';
 import {detailsUpdate} from './report-schema-bundle.mjs';
 import {schemeMoleculeIDs} from '../web/scheme-contract.mjs';
 import {viewDisplaysAnchor} from '../web/view-group-model.mjs';
-import { requireValue, summary, materializedDocument, withMolecularView } from "./package.mjs";
+import { requireValue, summary, materializedDocument } from "./package.mjs";
 import { projectedAnnotations } from "./evidence.mjs";
 
 // Collection upserts replace records; molecular metadata can patch by omitting SMILES.
@@ -138,8 +138,6 @@ export function applyEdits(pkg, edit) {
     }
   }
   if (edit.view_order !== undefined) {
-    // Ordering makes the resulting tabs explicit, including an automatic molecule tab.
-    doc.views = withMolecularView(doc.views, Object.keys(doc.molecules));
     const records = new Map(doc.views.map(v => [v.id, v]));
     const order = edit.view_order;
     requireValue(

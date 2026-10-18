@@ -68,7 +68,7 @@ test('search count/date filters, Trash and pagination have explicit complete res
   const {root,lib,add}=await setup(t);
   const refs=[];
   for(let i=0;i<12;i++) refs.push(await add('series-'+i,'Series '+i));
-  const empty=await add('empty','Molecule only',{datasets:[],views:[],molecules:{water:{smiles:'O'}}});
+  const empty=await add('empty','Molecule only',{datasets:[],views:[{id:'structures',kind:'molecules',label:'Water',molecule_ids:['water']}],molecules:{water:{smiles:'O'}}});
   const first=await lib.search();assert.equal(first.reports.length,10);assert.equal(first.total,13);assert.equal(first.next_offset,10);
   const second=await lib.search({offset:first.next_offset});assert.equal(second.reports.length,3);assert.equal(second.next_offset,null);
   assert.equal(new Set([...first.reports,...second.reports].map(r=>r.report_id)).size,13);

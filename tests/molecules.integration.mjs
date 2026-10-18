@@ -106,7 +106,7 @@ test("collections and all scheme forms reuse molecule IDs without imposing chemi
     ),
   );
 });
-test("molecule-only packages get a default overview; failed publication preserves atom identity", async (t) => {
+test("explicit molecule-only views persist; failed publication preserves atom identity", async (t) => {
   const dir = await fs.mkdtemp(
     path.join(os.tmpdir(), "specdeck-molecules-test-"),
   );
@@ -117,6 +117,7 @@ test("molecule-only packages get a default overview; failed publication preserve
     id: "molecular-test",
     title: "Molecules",
     molecules: structures,
+    views: [{id: "structures", kind: "molecules", label: "Molecules", molecule_ids: Object.keys(structures)}],
   };
   await fs.writeFile(file, JSON.stringify(doc));
   const pkg = await loadPackage(file);
@@ -209,8 +210,8 @@ test("spectral reports gain optional molecules without changing axes; invalid li
     return loadPackage(file);
   };
   const p = await read();
-  assert.equal(p.views.length, 2);
-  assert.equal(p.views[1].id, "molecules-overview");
+  assert.equal(p.views.length, 1);
+  assert.equal(p.views[0].id, "molecules");
   assert.equal(p.views[0].x.direction, "descending");
   assert.deepEqual(p.views[0].molecule_ids, []);
   doc.annotations[0].targets[0].atom_ids = ["a999"];

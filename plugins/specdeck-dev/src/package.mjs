@@ -339,10 +339,10 @@ export async function loadDocument(
   unique(doc.annotations ?? [], "annotations");
   const molecules = await loadMolecules(doc.molecules);
   const assets = await resolveAssets(doc.assets, base);
-  const requestedViews = withMolecularView(doc.views, [...molecules.keys()]);
+  const requestedViews = doc.views ?? [];
   requireValue(
     requestedViews.length > 0,
-    "At least one view or molecule is required",
+    "At least one explicit view is required",
   );
   const datasets = new Map();
   for (const record of doc.datasets ?? [])
@@ -446,20 +446,4 @@ export function materializedDocument(pkg) {
       ({ bounds, fingerprint, ...d }) => d,
     ),
   };
-}
-
-// Use the same automatic tab and collision handling for display and tab ordering.
-export function withMolecularView(views, moleculeIds) {
-  const requestedViews = [...(views ?? [])];
-  if (moleculeIds.length && !requestedViews.some(isMolecularView)) {
-    let id = "molecules";
-    while (requestedViews.some((v) => v.id === id)) id += "-overview";
-    requestedViews.push({
-      id,
-      kind: "molecules",
-      label: "Molecules",
-      molecule_ids: moleculeIds,
-    });
-  }
-  return requestedViews;
 }

@@ -26,7 +26,7 @@ const input = {
   report: report
     .optional()
     .describe(
-      "Inline report, alternative to package_path. At least one view or molecule is required.",
+      "Inline report, alternative to package_path. At least one explicit view is required.",
     ),
   base_dir: z
     .string()
@@ -164,7 +164,7 @@ const viewPayload = z.object({
   assets: z.array(assetInput).max(100).optional(),
   views: z.array(view).min(1).optional(),
   view_order: z.array(id).min(1).optional().describe(
-    "All resulting view IDs exactly once, in desired order, including automatic tabs. Applied after view updates; omit to retain existing order and append new views.",
+    "All resulting view IDs exactly once, in desired order. Applied after view updates; omit to retain existing order and append new views.",
   ),
 }).strict().refine(v => v.views !== undefined || v.view_order !== undefined, "Supply views or view_order");
 const annotationPayload = z
@@ -598,7 +598,7 @@ tool(
 tool(
   "update_molecules",
   "Add or update molecules",
-  "Create molecules from SMILES/CXSMILES; atom IDs and the expanded graph are persisted. For an existing molecule omit smiles to patch labels, explanation, details, groups or geometry while retaining other fields. Each supplied details, groups or geometry field replaces that field completely. Supplying smiles replaces the complete authored record. Changed structure requires a new molecule ID. Never submit graph or atom tables as structural input. Optional views are upserted in the same transaction. If no molecular view exists, a Molecules tab is automatic. Supply inline molecules and optional views OR data_path containing those fields.",
+  "Create molecules from SMILES/CXSMILES; atom IDs and the expanded graph are persisted. For an existing molecule omit smiles to patch labels, explanation, details, groups or geometry while retaining other fields. Each supplied details, groups or geometry field replaces that field completely. Supplying smiles replaces the complete authored record. Changed structure requires a new molecule ID. Never submit graph or atom tables as structural input. Optional views are upserted in the same transaction. Supply inline molecules and optional views OR data_path containing those fields.",
   {
     ...mutation,
     data_path: dataPath,

@@ -166,8 +166,8 @@ test(
       },
     });
     current.revision = result.revision;
-    assert.equal(result.counts.views, 2);
-    assert.equal(result.changes.views.upserted_count, 1);
+    assert.equal(result.counts.views, 1);
+    assert.equal(result.changes.views, undefined);
     const molecules = await call(c, "inspect_report", { report_id: current.report_id, section: "molecules", ids: ["ethanol"] });
     assert.equal(molecules.records[0].svg, undefined);
     assert.equal(molecules.records[0].atoms, undefined);
@@ -512,7 +512,7 @@ test("tool annotations describe overwrites and a cold runtime fails promptly wit
   assert.equal(list.find((x) => x.name === "validate_report").annotations.readOnlyHint, true);
   for (const tool of list) assert.equal(tool.annotations.openWorldHint, false, tool.name);
   const before = Date.now();
-  const molecular = await client.callTool({ name: "validate_report", arguments: { report: { format: "specdeck-viewer-v1", id: "cold", title: "Cold", molecules: { ethanol: { smiles: "CCO" } } } } });
+  const molecular = await client.callTool({ name: "validate_report", arguments: { report: { format: "specdeck-viewer-v1", id: "cold", title: "Cold", molecules: { ethanol: { smiles: "CCO" } }, views: [{id:"structures",kind:"molecules",label:"Ethanol",molecule_ids:["ethanol"]}] } } });
   assert.equal(molecular.isError, true);
   const failure = JSON.parse(molecular.content[0].text);
   assert.equal(failure.code, "runtime_unavailable");
@@ -580,7 +580,7 @@ test("file updates match inline updates; receipts and inspection stay bounded an
   const overview = await inspect();
   assert.equal(overview.counts.annotations, 102);
   assert.ok(JSON.stringify(overview).length < 1000);
-  assert.deepEqual(overview.records.map((v) => v.label), ["¹H NMR", "Molecules"]);
+  assert.deepEqual(overview.records.map((v) => v.label), ["¹H NMR"]);
   const first = await inspect({ section: "annotations" });
   assert.equal(first.records.length, 20);
   assert.equal(first.total, 102);
@@ -1286,32 +1286,69 @@ test('update_views reorders and regroups atomically without changing evidence or
   assert.equal((await call(client, 'open_report', {report_id})).revision, revision);
 });
 
-test('update_views can order an automatically supplied molecular tab', async t => {
-  const {client} = await clientAt();
-  t.after(() => client.close());
-  const opened = await call(client, 'open_report', {report: {...fixture, molecules: {water: {smiles: 'O'}}}});
-  const before = await call(client, 'inspect_report', {report_id: opened.report_id, section: 'views'});
-  const ids = before.records.map(v => v.id).reverse();
-  await call(client, 'update_views', {report_id: opened.report_id, expected_revision: opened.revision, view_order: ids});
-  const after = await call(client, 'inspect_report', {report_id: opened.report_id, section: 'views'});
-  assert.deepEqual(after.records, before.records.slice().reverse());
+test('explicit view lifecycle is stable across molecular edits, ordering, removal and reopening', async t => {
+  const libraryHome = await fs.mkdtemp(path.join(os.tmpdir(), 'sd-explicit-views-'));
+  const {client} = await clientAt(plugin, {SPECDECK_LIBRARY_HOME: libraryHome});
+  t.after(async () => {await client.close(); await fs.rm(libraryHome, {recursive:true,force:true});});
+  const structures = {id:'structures',kind:'molecules',label:'Components',molecule_ids:['water']};
+  const opened = await call(client, 'open_report', {report:{...fixture,molecules:{water:{smiles:'O'}},views:[view,structures]}});
+  const scope = {report_id:opened.report_id,expected_revision:opened.revision};
+  const edit = async (name, fields) => {
+    const result = await call(client,name,{...scope,...fields}); scope.expected_revision=result.revision; return result;
+  };
+  const views = async () => (await call(client,'inspect_report',{report_id:scope.report_id,section:'views'})).records;
+  const original = await views();
+  await edit('update_molecules',{molecules:{ethanol:{smiles:'CCO'}}});
+  assert.deepEqual(await views(),original);
+  const scheme = {id:'scheme',kind:'scheme',label:'Comparison',steps:[{from:['water'],to:['ethanol']}]};
+  await edit('update_views',{views:[scheme]});
+  assert.deepEqual((await views()).map(v=>v.id),['proton','structures','scheme']);
+  for(const target of [structures,scheme]) {
+    await edit('update_details',{target:{section:'views',id:target.id},details:{summary:'Saved view context'}});
+    assert.deepEqual((await views()).find(v=>v.id===target.id).details,{summary:'Saved view context'});
+  }
+  const beforeOrder=await views();
+  await edit('update_views',{view_order:['scheme','structures','proton']});
+  assert.deepEqual(await views(),beforeOrder.slice().reverse());
+  // Reordering never creates records, including when a spectrum uses the name molecules.
+  await edit('update_views',{views:[{...view,id:'molecules',label:'Another spectrum'}],view_order:['molecules','scheme','structures','proton']});
+  await edit('remove_records',{remove:{views:['scheme','structures']}});
+  const remaining=await views();
+  assert.deepEqual(remaining.map(v=>v.id),['molecules','proton']);
+  await edit('update_molecules',{molecules:{water:{label:'Water'}}});
+  assert.deepEqual(await views(),remaining);
+  await bad(client,'update_views',{...scope,view_order:['molecules-overview','molecules','proton']},/view_order/);
+  await bad(client,'remove_records',{...scope,remove:{views:['molecules','proton']}},/view|Invalid input/i);
+  assert.equal((await call(client,'inspect_report',{report_id:scope.report_id})).revision,scope.expected_revision);
+  assert.deepEqual(await views(),remaining);
+  // A fresh server reopens the same saved authored tabs, without a runtime-only fallback.
+  const fresh=await clientAt(plugin,{SPECDECK_LIBRARY_HOME:libraryHome});
+  try {
+    assert.equal((await call(fresh.client,'open_report',{report_id:scope.report_id})).revision,scope.expected_revision);
+    assert.deepEqual((await call(fresh.client,'inspect_report',{report_id:scope.report_id,section:'views'})).records,remaining);
+  } finally {await fresh.client.close();}
 });
 
-test('ordering resolves automatic tab ID collisions and replacement by authored molecule views', async t => {
-  const {client} = await clientAt();
-  t.after(() => client.close());
-  for (const [id, added, expected] of [
-    ['collision', {...view, id: 'molecules', label: 'Spectrum'}, ['molecules-overview', 'molecules', 'proton']],
-    ['replacement', {id: 'structures', kind: 'molecules', label: 'Structures', molecule_ids: ['water']}, ['structures', 'proton']],
-  ]) {
-    const opened = await call(client, 'open_report', {report: {...fixture, id,
-      molecules: {water: {smiles: 'O'}}}});
-    await call(client, 'update_views', {report_id: opened.report_id, expected_revision: opened.revision,
-      views: [added], view_order: expected});
-    const after = await call(client, 'inspect_report', {report_id: opened.report_id, section: 'views'});
-    assert.deepEqual(after.records.map(v => v.id), expected);
-    assert.equal(after.records.find(v => v.id === added.id).kind, added.kind);
+test('full reports require explicit views for inline and file inputs; invalid publication is atomic', async t => {
+  const {client}=await clientAt();t.after(()=>client.close());
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-required-view-'));
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  const filename=path.join(dir,'report.json');
+  const moleculeReport={format:fixture.format,id:'explicit-molecule',title:'Molecules',molecules:{water:{smiles:'O'}},
+    views:[{id:'structures',kind:'molecules',label:'Water',molecule_ids:['water']}]};
+  const opened=await call(client,'open_report',{report:moleculeReport});
+  assert.equal((await call(client,'inspect_report',{report_id:opened.report_id,section:'views'})).records[0].id,'structures');
+  for(const views of [undefined,[]]) for(const fromFile of [false,true]) {
+    const report={...moleculeReport,views};
+    await fs.writeFile(filename,JSON.stringify(report));
+    const input=fromFile?{package_path:filename}:{report};
+    for(const name of ['validate_report','open_report']) await bad(client,name,input,/views|explicit view|Invalid input/i);
+    await bad(client,'publish_report',{...input,report_id:opened.report_id,expected_revision:opened.revision},/views|explicit view|Invalid input/i);
+    assert.equal((await call(client,'inspect_report',{report_id:opened.report_id})).revision,opened.revision);
   }
+  await fs.writeFile(filename,JSON.stringify({...moleculeReport,id:'file-molecule'}));
+  const fromFile=await call(client,'open_report',{package_path:filename});
+  assert.equal((await call(client,'inspect_report',{report_id:fromFile.report_id,section:'views'})).records[0].id,'structures');
 });
 
 test('unknown report IDs return recovery guidance through read and update tools', async t => {
