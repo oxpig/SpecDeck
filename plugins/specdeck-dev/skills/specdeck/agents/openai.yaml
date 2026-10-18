@@ -1,7 +1,7 @@
 interface:
-  display_name: "View spectra and molecules"
+  display_name: "SpecDeck"
   short_description: "Display spectra, SMILES and schemes through SpecDeck"
-  default_prompt: "Use $view-spectral-data to load my experimental files into SpecDeck before interpreting them."
+  default_prompt: "Use $specdeck to load my experimental files into SpecDeck before interpreting them."
 policy:
   allow_implicit_invocation: true
 

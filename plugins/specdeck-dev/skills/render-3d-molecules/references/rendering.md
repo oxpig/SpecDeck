@@ -4,7 +4,7 @@ This skill guides local Blender scripting. It does not introduce a rendering MCP
 
 ## Prepare coordinates
 
-For a SpecDeck record, use `inspect_molecule` with a new absolute `export_path`, optionally guarded by `expected_revision`. Read the existing [molecule contract](../../view-spectral-data/references/molecules.md) for graph, stereo and hydrogen correspondence. Use `scripts/molecule_io.py` from the plugin root to load that export without rebuilding its graph. A file-only render does not require a viewer report.
+For a SpecDeck record, use `inspect_molecule` with a new absolute `export_path`, optionally guarded by `expected_revision`. Read the existing [molecule contract](../../specdeck/references/molecules.md) for graph, stereo and hydrogen correspondence. Use `scripts/molecule_io.py` from the plugin root to load that export without rebuilding its graph. A file-only render does not require a viewer report.
 
 Run preparation through the plugin's absolute scientific launcher:
 
@@ -12,7 +12,7 @@ Run preparation through the plugin's absolute scientific launcher:
 node <plugin-root>/scripts/science.mjs python <absolute-preparation-script>
 ```
 
-Resolve `<plugin-root>` from this installed skill's location. Angle-bracket paths in these examples are placeholders to replace, not literal commands. Follow [runtime guidance](../../view-spectral-data/references/science-runtime.md) for setup and available dependencies; do not change the managed environment ad hoc. Blender runs its own Python: exchange plain scene data with the preparation process rather than assuming RDKit or the plugin's Python packages exist inside Blender.
+Resolve `<plugin-root>` from this installed skill's location. Angle-bracket paths in these examples are placeholders to replace, not literal commands. Follow [runtime guidance](../../specdeck/references/science-runtime.md) for setup and available dependencies; do not change the managed environment ad hoc. Blender runs its own Python: exchange plain scene data with the preparation process rather than assuming RDKit or the plugin's Python packages exist inside Blender.
 
 Represent source coordinates in explicit units, normally angstroms. Keep molecule-scoped atom IDs, bonds, source method and component transforms. Use one shared frame/scale for intermolecular contacts. Preserve source coordinates separately from display transforms; reject missing references or nonfinite coordinates.
 

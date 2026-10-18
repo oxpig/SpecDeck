@@ -463,7 +463,7 @@ const server = new McpServer(
   },
   {
     instructions:
-      "SpecDeck displays agent-prepared spectra, SMILES molecules, images and annotations. Use prepare_spectra for supported exact datasets, or external scientific tools for other formats and custom processing. Then open the report in SpecDeck before interpretation unless instructed otherwise. The native viewer supplies selected evidence and temporary regions as context. Use stable IDs and the inspected revision for updates.",
+      "SpecDeck supports viewing and analysing chemical data through interactive reports containing spectra, molecular structures, reaction schemes, images and linked evidence. To open the library, use `specdeck_home`; to open a specific report, use `open_report`. Reuse an already open viewer. Use `prepare_spectra` for supported datasets; prepare other inputs with external tools. The native viewer supplies selected evidence and temporary regions as context.",
   },
 );
 function tool(
@@ -1000,7 +1000,7 @@ for (const [name, title] of Object.entries({
           mimeType: "text/markdown",
           text: await fs.readFile(
             new URL(
-              "../skills/view-spectral-data/references/" + name + ".md",
+              "../skills/specdeck/references/" + name + ".md",
               import.meta.url,
             ),
             "utf8",

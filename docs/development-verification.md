@@ -109,7 +109,7 @@ The existing 12 automated tests and frontend syntax/whitespace checks pass.
 
 ## Display-first skill
 
-The existing `view-spectral-data` skill now treats supplied experimental uploads,
+The existing `specdeck` skill now treats supplied experimental uploads,
 archives and file/directory paths as intake triggers, including analysis-only
 requests. It requires numerical preparation, launch, a visible browser view and
 source-to-display checks before scientific interpretation. Initial packages need

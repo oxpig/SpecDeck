@@ -25,7 +25,7 @@ progress goes to stderr.
 allows bundled scripts, skills and hooks, but installing a plugin does not
 implicitly trust its hooks. Accordingly, this implementation uses an ordinary
 packaged launcher, invoked by the focused
-[skill](../plugins/specdeck-dev/skills/view-spectral-data/SKILL.md), and makes no
+[skill](../plugins/specdeck-dev/skills/specdeck/SKILL.md), and makes no
 claim that downloading the plugin executes an installer. There is no additional
 MCP server, mandatory SessionStart hook or unsupported dependency manifest field.
 The concise skill links conditional setup details, following
@@ -71,7 +71,7 @@ installation into another virtualenv. Invocation checks the six pinned versions;
 setup, repair and doctor also exercise scientific operations. Checks are runtime
 health tests, not restrictions on the agent's analysis method.
 
-See the [agent runtime reference](../plugins/specdeck-dev/skills/view-spectral-data/references/science-runtime.md)
+See the [agent runtime reference](../plugins/specdeck-dev/skills/specdeck/references/science-runtime.md)
 for storage, custom location, offline operation and additional specialist software.
 Libraries and downloaded tools retain their own upstream licenses and notices.
 

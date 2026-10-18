@@ -3,7 +3,7 @@
 SpecDeck is a local, vendor-independent experimental-data viewer.
 
 The plugin in `plugins/specdeck-dev` bundles a local MCP server, embedded MCP Apps viewer
-and `view-spectral-data` skill. All agent-facing viewer operations use MCP.
+and `specdeck` skill. All agent-facing viewer operations use MCP.
 Native preparation decodes explicitly selected processed Bruker datasets and the supported SpectralWorks SWX/SWRX layouts. One input may produce multiple datasets and editable suggested views. Other formats and custom scientific processing use a separate managed Python launcher. There is no chemistry-checker admission step or viewer CLI.
 
 ## Use the plugin
@@ -18,11 +18,11 @@ Use `prepare_spectra` for exact supported datasets, or prepare a report external
 are also supported. `inspect_report` returns a revision for subsequent updates.
 Use `add_datasets`, `update_molecules`, `update_views` and `write_annotations` for
 small changes and `publish_report` for complete replacement. Use the returned persistent `report_id` for all report operations. See the
-[MCP workflow](plugins/specdeck-dev/skills/view-spectral-data/references/mcp.md).
+[MCP workflow](plugins/specdeck-dev/skills/specdeck/references/mcp.md).
 
 The skill displays supplied experimental data before interpretation unless the
 user asks otherwise. Skill selection is model-driven, not an upload interceptor.
-The agent discovers files and chooses readers and scientific methods; native and external readers both supply the same arrays and provenance. See [native preparation](plugins/specdeck-dev/skills/view-spectral-data/references/preparation.md). Original experimental files are not modified.
+The agent discovers files and chooses readers and scientific methods; native and external readers both supply the same arrays and provenance. See [native preparation](plugins/specdeck-dev/skills/specdeck/references/preparation.md). Original experimental files are not modified.
 
 Saved reports live in the user's application-data library (stored under `SpecDeck2`), outside the plugin cache. Use `list_reports` to find them and `open_report({report_id})` to reopen accepted data. Panel closure does not remove reports. The native path has no detached localhost viewer process. MCP startup retains a content-addressed runtime snapshot so installed-cache updates do not break an active connection.
 
@@ -34,9 +34,9 @@ and order define tabs. SMILES records are reused across collections, reactions,
 multistep schemes, tautomerism and equilibrium diagrams. Optional links connect
 spectral annotations to atoms or molecules. The eye controls authored annotations. Option/Alt-drag or the Select regions button adds temporary spectrum regions to chat context, one block per drag; questions are written in chat.
 
-See the [array contract](plugins/specdeck-dev/skills/view-spectral-data/references/contract.md),
-[molecular API](plugins/specdeck-dev/skills/view-spectral-data/references/molecules.md)
-and [integrals](plugins/specdeck-dev/skills/view-spectral-data/references/integrals.md).
+See the [array contract](plugins/specdeck-dev/skills/specdeck/references/contract.md),
+[molecular API](plugins/specdeck-dev/skills/specdeck/references/molecules.md)
+and [integrals](plugins/specdeck-dev/skills/specdeck/references/integrals.md).
 
 ## Codex evidence links
 

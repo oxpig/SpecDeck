@@ -1,11 +1,11 @@
 ---
-name: view-spectral-data
-description: Open supplied experimental data in SpecDeck before interpretation; use for spectrum, molecule, reaction-scheme, image, annotation and evidence-link updates.
+name: specdeck
+description: Explore and analyse chemical data with SpecDeck. Use when interpreting spectra or experimental measurements, working with molecular structures or reaction schemes, or creating, opening, searching or updating SpecDeck reports.
 ---
 
 # SpecDeck
 
-Use the installed SpecDeck MCP tools for viewer operations. Explicit user instructions take precedence. For full NMR sample elucidation or assignment, use [comprehensive NMR analysis](../comprehensive-nmr-analysis/SKILL.md); focused questions need only relevant evidence.
+Use the installed SpecDeck MCP tools for viewer operations. Explicit user instructions take precedence. Open or reuse the SpecDeck viewer before loading analysis skills: use `specdeck_home` for the library or `open_report` for a saved report. For full NMR sample elucidation or assignment, then use [comprehensive NMR analysis](../comprehensive-nmr-analysis/SKILL.md); focused questions need only relevant evidence.
 
 ## Display first
 

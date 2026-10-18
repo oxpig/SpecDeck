@@ -5,7 +5,7 @@ description: Create or refine static 3D molecular images in Blender for publicat
 
 # 3D molecular rendering
 
-Explicit user instructions take precedence over these defaults. A generic molecule drawing, paper figure or orbital explanation does not establish 3D rendering intent. For interactive viewing, use this plugin's `view-spectral-data` skill.
+Explicit user instructions take precedence over these defaults. A generic molecule drawing, paper figure or orbital explanation does not establish 3D rendering intent. For interactive viewing, use this plugin's `specdeck` skill.
 
 ## Prepare
 
