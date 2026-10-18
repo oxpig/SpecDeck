@@ -127,11 +127,11 @@ export function createViewGroups({container, menu, select, onError}) {
   return {
     update(views,view) {
       if(catalogue!==views) {catalogue=views;tree=groupViews(views);renderedPath=undefined;close();}
-      // Report-level views do not move the user's location in the group tree.
-      const path=view?.group_path?.length ? view.group_path : tree.groups.has(groupKey(activePath)) ? activePath : [];
+      // Every view selects its own location, including ungrouped views at the root.
+      const path=view?.group_path || [];
       const key=groupKey(path);
       activePath=path;
-      if(view?.group_path?.length)for(let i=0;i<=path.length;i++)remembered.set(groupKey(path.slice(0,i)),view.id);
+      if(view)for(let i=0;i<=path.length;i++)remembered.set(groupKey(path.slice(0,i)),view.id);
       container.hidden=!tree.root.children.size;
       if(renderedPath!==key) {
         renderedPath=key;close();container.replaceChildren();
@@ -155,7 +155,7 @@ export function createViewGroups({container, menu, select, onError}) {
           container.append(button);
         });
       }
-      return views.filter(v=>!v.group_path?.length || groupKey(v.group_path)===key);
+      return views.filter(v=>groupKey(v.group_path)===key);
     },
     reset() {catalogue=undefined;renderedPath=undefined;activePath=[];remembered.clear();close();},
   };

@@ -37,7 +37,7 @@ export function evidenceView(views, currentId, annotation) {
 // Each menu page contains only the current group's immediate children.
 export function groupChoices(node) {
   const choices=[...node.children.values()].map(child=>({node:child,label:child.path.at(-1)}));
-  if(node.path.length && node.views.length) choices.unshift({node,label:'Overview',direct:true});
+  if(node.views.length && node.children.size) choices.unshift({node,label:'Overview',direct:true});
   return choices;
 }
 // Breadcrumbs expose siblings at each level, including direct parent views.
@@ -45,7 +45,7 @@ export function groupBreadcrumbs(tree, path = []) {
   const crumbs=[];let node=tree.root;
   while(node.children.size) {
     const child=node.children.get(path[node.path.length]);
-    crumbs.push({node,label:child?.path.at(-1) || (node.path.length ? 'Overview' : 'Groups'),selected:child?.key || node.key});
+    crumbs.push({node,label:child?.path.at(-1) || (node.views.length ? 'Overview' : 'Groups'),selected:child?.key || node.key});
     if(!child) break;
     node=child;
   }
