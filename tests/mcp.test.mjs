@@ -1656,3 +1656,25 @@ test('search_reports exposes compact ranked metadata, filters and actionable IDs
     assert.ok(response.content[0].text.length<2000);
   }
 });
+
+test('molecular search and catalogue export work through bundled MCP with explicit query semantics',async t=>{
+  const {client}=await clientAt();t.after(()=>client.close());
+  const home=await fs.mkdtemp(path.join(os.tmpdir(),'sd-molecule-export-'));t.after(()=>fs.rm(home,{recursive:true,force:true}));
+  const opened=await call(client,'open_report',{report:{...fixture,molecules:{alcohol:{smiles:'CCO'},homologue:{smiles:'CCCO'}}}});
+  const tools=await client.listTools();
+  assert.equal(tools.tools.find(t=>t.name==='search_molecules').annotations.readOnlyHint,true);
+  assert.equal(tools.tools.find(t=>t.name==='list_molecules').annotations.readOnlyHint,false,'export creates a file');
+  const exact=await call(client,'search_molecules',{query:{smiles:'OCC'},mode:'exact'});
+  assert.equal(exact.total,1);assert.equal(exact.records[0].molecule_id,'alcohol');assert.equal(exact.total_reports,1);
+  const similar=await call(client,'search_molecules',{query:{report_id:opened.report_id,molecule_id:'alcohol'},mode:'similarity'});
+  assert.equal(similar.records[0].score,1);assert.equal(similar.total,2);
+  const list=await call(client,'list_molecules',{report_id:opened.report_id,limit:1});assert.equal(list.total,2);assert.equal(list.next_offset,1);
+  const output=path.join(home,'structures.json');
+  const exported=await call(client,'list_molecules',{report_id:opened.report_id,export_path:output});assert.equal(exported.total,2);assert.equal('records' in exported,false);
+  assert.equal(JSON.parse(await fs.readFile(output)).records.length,2);
+  await bad(client,'list_molecules',{export_path:output},/EEXIST/);
+  await bad(client,'search_molecules',{query:{smiles:'CCO'},mode:'exact',min_similarity:.8},/only valid/);
+  await bad(client,'search_molecules',{query:{smiles:'CCO',molecule_id:'alcohol'},mode:'exact'},/molecule_id|Unrecognized/);
+  await bad(client,'search_molecules',{query:{smiles:'bad smiles'},mode:'exact'},/Invalid/);
+  assert.equal((await call(client,'inspect_report',{report_id:opened.report_id})).revision,opened.revision);
+});

@@ -648,6 +648,31 @@ tool(
     total:z.number(),offset:z.number(),limit:z.number(),next_offset:z.number().nullable(),
   })},
 );
+const molecularRecordSchema=z.object({
+  report_id:z.string(),report_title:z.string(),revision:z.string(),folder_id:z.string().nullable(),folder_name:z.string().nullable(),
+  molecule_id:z.string(),label:z.string(),source_smiles:z.string(),canonical_structure:z.string(),formula:z.string(),score:z.number().optional(),
+});
+const molecularMethodSchema=z.object({version:z.number(),rdkit_version:z.string(),identity:z.string(),fingerprint:z.string(),radius:z.number(),bits:z.number(),chirality:z.boolean(),metric:z.string()});
+const moleculePaging={offset:z.number().int().nonnegative().optional(),limit:z.number().int().min(1).max(100).optional().describe("Molecule matches per page; default 20, maximum 100. Follow next_offset for all matches.")};
+const moleculeFolder=z.string().optional().describe("all (default), unfiled, trash, or a folder ID from list_reports. Trash is excluded unless requested.");
+tool(
+  "search_molecules", "Search molecular structures",
+  "Find molecules across saved reports by exact structure or ranked Morgan/Tanimoto similarity. Query SMILES/CXSMILES or an existing report/molecule reference. Exact matching ignores atom maps and drawing labels but preserves stereo, isotopes, charge, components and tautomers. Similarity scores are not identity proofs. Returns molecule matches with report IDs; deduplicate report IDs before bulk organization. Read-only apart from rebuildable caches; requires the prepared scientific runtime for uncached structures. Does not open the viewer.",
+  {query:z.union([z.object({smiles:z.string().trim().min(1).max(100000)}).strict(),z.object({report_id:session.report_id,molecule_id:id}).strict()]),
+   mode:z.enum(["exact","similarity"]),min_similarity:z.number().min(0).max(1).optional().describe("Similarity mode only. Omit for nearest matches without a score cutoff."),folder:moleculeFolder,...moleculePaging},
+  args=>library.searchMolecules(args),
+  {read:true,resultSchema:z.object({records:z.array(molecularRecordSchema),total:z.number(),total_reports:z.number(),offset:z.number(),limit:z.number(),next_offset:z.number().nullable(),mode:z.enum(["exact","similarity"]),query_structure:z.string(),method:molecularMethodSchema})},
+);
+tool(
+  "list_molecules", "Read molecular catalogue",
+  "Read compact structures and report/molecule IDs for custom chemical searches or analysis. Supply report_id OR folder; otherwise lists active reports. No spectra, atom tables or drawings. For complete scoped data set export_path to a NEW absolute JSON file and omit pagination; returns only path, count and method. Never overwrites a file. Rebuildable indexing may require the prepared scientific runtime. Does not open the viewer.",
+  {report_id:session.report_id.optional(),folder:moleculeFolder,...moleculePaging,export_path:z.string().optional()},
+  args=>library.listMolecules(args),
+  {resultSchema:z.union([
+    z.object({records:z.array(molecularRecordSchema),total:z.number(),offset:z.number(),limit:z.number(),next_offset:z.number().nullable(),method:molecularMethodSchema}),
+    z.object({export_path:z.string(),total:z.number(),method:molecularMethodSchema}),
+  ])},
+);
 tool(
   "open_report",
   "SpecDeck",

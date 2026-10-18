@@ -22,9 +22,11 @@ import {
 } from "./report-state.mjs";
 import { inspectPage } from "./report-operations.mjs";
 
+import {MOLECULE_METHOD, molecularIndex, listMolecules, searchMolecules} from './molecule-search.mjs';
+
 export const MAX_ARRAY_CHUNK = 65536;
 // Bump the catalogue stamp when its derived metadata contract changes.
-const fileStamp = stat => `3:${stat.ino}:${stat.mtimeMs}:${stat.size}`;
+const fileStamp = stat => `4:${stat.ino}:${stat.mtimeMs}:${stat.size}`;
 const searchText = text => text.normalize("NFKC").toLocaleLowerCase();
 
 const searchWeights = {title:10, molecule:6, view:4, group:4, folder:4, source:2};
@@ -81,6 +83,9 @@ export class ReportLibrary {
     this.thumbnailJobs = new Map();
     this.thumbnailQueue = Promise.resolve();
   }
+  catalogueStamp(stat) {return fileStamp(stat);}
+  listMolecules(args) {return listMolecules(this,args);}
+  searchMolecules(args) {return searchMolecules(this,args);}
   directory(id) {
     requireValue(/^[a-f0-9]{24}$/.test(id), "Invalid report_id");
     return path.join(this.root, id);
@@ -224,7 +229,7 @@ export class ReportLibrary {
         const stat = await fs.stat(filename);
         const stamp = fileStamp(stat);
         const cached = this.catalogue.get(id) ?? await readJSON(path.join(dir, "catalogue.json"), null);
-        if (cached?.stamp === stamp) {
+        if (cached?.stamp === stamp && cached.molecule_index?.version === MOLECULE_METHOD.version && cached.molecule_index?.rdkit_version === MOLECULE_METHOD.rdkit_version) {
           this.rememberSummary(id, cached);
           return cached.row;
         }
@@ -262,7 +267,8 @@ export class ReportLibrary {
       search_text: [...new Set(terms.map(searchText))].join("\n"),
       search_fields: searchFields(doc),
     };
-    const value = {stamp:fileStamp(stat), row};
+    const previous=this.catalogue.get(id)??await readJSON(path.join(dir,'catalogue.json'),null);
+    const value = {stamp:fileStamp(stat), row, molecule_index:molecularIndex(doc,previous?.molecule_index)};
     this.rememberSummary(id, value);
     try {await atomic(path.join(dir, "catalogue.json"), value);}
     catch (error) {console.error("SpecDeck catalogue cache unavailable:", error.code ?? "write_failed");}
