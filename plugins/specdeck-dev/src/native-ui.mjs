@@ -63,6 +63,6 @@ export function registerNativeUI(server) {
       z.object({action:z.literal('rename_folder'),folder_id:z.string().uuid(),name:z.string().trim().min(1).max(200)}),
       z.object({action:z.literal('delete_folder'),folder_id:z.string().uuid()}),
     ]),
-    _meta:{ui:{visibility:['app']}}, annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:false},
+    _meta:{ui:{visibility:['app','model']}}, annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:false},
   }, safe(value => library.organize(value)));
 }

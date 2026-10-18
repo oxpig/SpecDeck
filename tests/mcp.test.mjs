@@ -917,22 +917,34 @@ test('inspection counts separate observations and integrals across datasets and 
   assert.deepEqual(pair((await inspect({ids: ['overlay']})).records[0]), [0, 0]);
 });
 
-test('native library controls organize reports through MCP and keep deletion recoverable', async t => {
+test('agents and native library controls organize reports through MCP and keep deletion recoverable', async t => {
   const {client}=await clientAt();
   t.after(()=>client.close());
   const tool=(await client.listTools()).tools.find(tool=>tool.name==='viewer_library');
-  assert.deepEqual(tool._meta.ui.visibility,['app']);
+  assert.deepEqual(tool._meta.ui.visibility,['app','model']);
   const report=await call(client,'open_report',{report:fixture});
+  const other=await call(client,'open_report',{report:{...fixture,id:'untouched-report',title:'Untouched'}});
+  const datasets=await call(client,'inspect_report',{report_id:report.report_id,section:'datasets'});
+  const untouched=(await call(client,'list_reports',{})).reports.find(row=>row.report_id===other.report_id);
   const folder=await call(client,'viewer_library',{action:'create_folder',name:'Project'});
   await call(client,'viewer_library',{action:'move_report',report_id:report.report_id,folder_id:folder.folder_id});
   assert.equal((await call(client,'list_reports',{folder:folder.folder_id})).total,1);
   await call(client,'viewer_library',{action:'rename_report',report_id:report.report_id,expected_revision:report.revision,name:'Updated title'});
-  assert.equal((await call(client,'list_reports',{})).reports[0].title,'Updated title');
+  assert.equal((await call(client,'list_reports',{})).reports.find(row=>row.report_id===report.report_id).title,'Updated title');
+  await bad(client,'viewer_library',{action:'rename_report',report_id:report.report_id,expected_revision:report.revision,name:'Stale title'},/Revision conflict/);
+  await call(client,'viewer_library',{action:'rename_folder',folder_id:folder.folder_id,name:'Renamed project'});
+  assert.equal((await call(client,'list_reports',{})).folders[0].name,'Renamed project');
   await call(client,'viewer_library',{action:'trash_report',report_id:report.report_id});
-  assert.equal((await call(client,'list_reports',{})).total,0);
+  assert.equal((await call(client,'list_reports',{})).total,1);
   assert.equal((await call(client,'list_reports',{folder:'trash'})).total,1);
   await call(client,'viewer_library',{action:'restore_report',report_id:report.report_id});
-  assert.equal((await call(client,'list_reports',{})).statistics.datasets,1);
+  assert.equal((await call(client,'list_reports',{folder:folder.folder_id})).total,1);
+  await call(client,'viewer_library',{action:'delete_folder',folder_id:folder.folder_id});
+  assert.equal((await call(client,'list_reports',{folder:'unfiled'})).total,2);
+  await bad(client,'viewer_library',{action:'trash_report',report_id:'000000000000000000000000'},/Unknown report/);
+  const after=await call(client,'inspect_report',{report_id:report.report_id,section:'datasets'});
+  assert.deepEqual(after.records,datasets.records);
+  assert.deepEqual((await call(client,'list_reports',{})).reports.find(row=>row.report_id===other.report_id),untouched);
 });
 
 test('packaged library browsing and thumbnails work without an installed science runtime', async t => {
