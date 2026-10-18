@@ -397,6 +397,8 @@ const inspectionResult = z.object({
   revision: z.string(),
   counts,
   section: z.enum(inspectionSections),
+  fields: z.array(z.string()).optional().describe("Present only for partial reads; includes the always-returned id."),
+  unavailable_fields: z.array(z.string()).optional().describe("Requested fields absent from every record on this page; may be optional, misspelled or excluded. Does not establish absence elsewhere in the report."),
   records: z.array(z.record(z.string(), z.unknown())),
   total: z.number().int(),
   offset: z.number().int(),
@@ -755,7 +757,7 @@ tool(
 tool(
   "inspect_report",
   "Inspect current report",
-  "Read a concise report overview and tab catalogue. Spectral overview and dataset records include separate observation_count and integral_count fields for whole datasets, not peak counts or completeness scores. Select a section, optionally filter by IDs, and page with offset/limit. Use expected_revision for consistent reads. Numerical arrays, SVG and atom tables are excluded.",
+  "Read a concise report overview and tab catalogue. Spectral overview and dataset records include separate observation_count and integral_count fields for whole datasets, not peak counts or completeness scores. Select a section, optionally filter by IDs, and page with offset/limit. Annotations also support dataset_id, view_id and query; all filters intersect before pagination and field selection, preserving report order. Use expected_revision for consistent reads. Numerical arrays, SVG and atom tables are excluded.",
   {
     ...session,
     section: z
@@ -764,6 +766,13 @@ tool(
       .describe(
         "Default overview returns short tab records; other sections return their metadata.",
       ),
+    fields: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,127}$/)).min(1).max(32)
+      .refine(values => new Set(values).size === values.length, "fields must be distinct").optional()
+      .describe("Return selected top-level record fields; id is always included. Example: [title, text, explanation]. Omit for the usual complete inspection records, especially before edits that replace whole records. Absent fields are omitted; unavailable_fields lists names absent from every returned record. No nested paths or access to excluded payloads."),
+    dataset_id: id.optional().describe("For section annotations only: observations anchored to this existing dataset, including integral annotations."),
+    view_id: id.optional().describe("For section annotations only: observations anchored to a spectrum or image view's data. Overlays include all series; zoom and visibility do not restrict matches. Molecule/scheme views are unsupported."),
+    query: z.string().refine(value => value.trim().length > 0, "query must be nonblank").optional()
+      .describe("For section annotations only: case-insensitive search of title, text, explanation and details. Every whitespace-separated term must occur as a literal substring in at least one of those fields. No regex, fuzzy matching or ranking. Searches full text regardless of selected output fields."),
     entity_ids: z.array(id).min(1).max(100).optional().describe("For section annotations only: observations linked to any of these existing entities, including unassigned ones; paginated with offset/limit."),
     ids: z
       .array(id)

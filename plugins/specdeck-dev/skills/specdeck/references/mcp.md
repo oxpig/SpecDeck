@@ -24,6 +24,10 @@ Saved reports live under the user's application-data library (stored under `Spec
 
 `ids` optionally selects records in that section (up to 100 IDs; unknown IDs are errors). Overview IDs are view IDs; integral IDs are their annotation IDs. Results retain report order. Every section is paginated: `offset` defaults to 0, `limit` to 20 (maximum 100); `total` counts matching records and `next_offset` is null at the end. To keep multiple reads consistent, supply the first result's revision as `expected_revision`; a changed report returns a conflict.
 
+For `section: "annotations"`, `dataset_id` selects observations anchored to that dataset; `view_id` selects a spectrum or image tab’s observations (all series in an overlay, independent of zoom/visibility). Unknown IDs and molecule/scheme views are errors. `query` searches `title`, `text`, `explanation` and `details` case-insensitively: every whitespace-separated term must match a literal substring in at least one field. Blank queries are errors; there is no regex, fuzzy matching or ranking. These filters intersect with each other, `ids` and `entity_ids`, before pagination and field selection. Integrals are included; results retain report order, `total` counts matches and report `counts` remain unchanged.
+
+Optional `fields` selects up to 32 distinct top-level record fields, for example `["title", "text", "explanation"]`; `id` is always returned. The response echoes the selected `fields` and lists `unavailable_fields` absent from every record on that page (including absent optional, misspelled or excluded fields); this says nothing about other pages. No nested paths or excluded payloads are accessible. Omit `fields` for the usual complete inspection records. Before a full-record replacement, read the affected record without `fields` and preserve its other contents; partial reads are not replacement payloads.
+
 For example, inspect selected dataset metadata:
 
 ```json

@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {loadDocument} from '../plugins/specdeck-dev/src/package.mjs';
+import {inspectPage} from '../plugins/specdeck-dev/src/report-operations.mjs';
+
+async function fixture() {
+  const dataset=id=>({id,kind:'trace',source_ids:[],axes:{x:{label:'X',unit:null},y:{label:'Y',unit:null}},data:{x:[1,2,3],y:[0,2,0]}});
+  const anchor=(dataset_id,region=false)=>({dataset_id,kind:region?'region':'point',coordinates:{x:region?[1,3]:[2]}});
+  return loadDocument({format:'specdeck-viewer-v1',id:'filters',title:'Filters',
+    datasets:[dataset('trace'),dataset('other')],
+    assets:[{id:'trace',data:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="white"/></svg>').toString('base64')}],
+    views:[{id:'single',label:'Spectrum',kind:'line',series:[{dataset_id:'trace'}]},
+      {id:'overlay',label:'Overlay',kind:'line',series:[{dataset_id:'trace'},{dataset_id:'other'}]},
+      {id:'image',label:'Image',kind:'image',asset_id:'trace',alt:'Source image'}],
+    entities:[{id:'signal',kind:'resonance'}],
+    annotations:[
+      {id:'unrelated',title:'Blank',text:'Background',anchor:anchor('trace'),custom:'unresolved aromatic'},
+      {id:'peak',title:'Aromatic signal',text:'At 2 units',explanation:'Unresolved assignment',details:'Method (A+B)',anchor:anchor('trace'),entities:[{entity_id:'signal'}]},
+      {id:'area',title:'Integrated area',text:'Aromatic region',details:'Unresolved contribution',anchor:anchor('trace',true),integral:{baseline:{kind:'none'}},entities:[{entity_id:'signal'}]},
+      {id:'other',title:'Unresolved aromatic signal',text:'Other spectrum',anchor:anchor('other')},
+      {id:'image-band',title:'Unresolved aromatic band',text:'Read from image',anchor:{asset_id:'trace',kind:'point',coordinates:{x:[0.5],y:[0.5]}}}
+    ]});
+}
+const read=(pkg,filters={})=>inspectPage(pkg,{section:'annotations',...filters});
+const ids=result=>result.records.map(r=>r.id);
+
+test('annotation filters scope spectra, overlays and images by anchor identity',async()=>{
+  const pkg=await fixture(),before=read(pkg);
+  assert.deepEqual(ids(read(pkg,{dataset_id:'trace'})),['unrelated','peak','area']);
+  assert.deepEqual(ids(read(pkg,{view_id:'single'})),['unrelated','peak','area']);
+  assert.deepEqual(ids(read(pkg,{view_id:'overlay'})),['unrelated','peak','area','other']);
+  assert.deepEqual(ids(read(pkg,{view_id:'image'})),['image-band']);
+  assert.deepEqual(ids(read(pkg,{view_id:'image',dataset_id:'trace'})),[]);
+  assert.deepEqual(ids(read(pkg,{view_id:'overlay',dataset_id:'other'})),['other']);
+  assert.deepEqual(read(pkg),before);
+});
+
+test('annotation text search matches every literal case-insensitive term across authored text fields',async()=>{
+  const pkg=await fixture();
+  assert.deepEqual(ids(read(pkg,{query:'  UNRESOLVED\tAromat\n'})),['peak','area','other','image-band']);
+  assert.deepEqual(ids(read(pkg,{query:'2 assignment method'})),['peak']);
+  assert.deepEqual(ids(read(pkg,{query:'(A+B)'})),['peak']);
+  assert.deepEqual(ids(read(pkg,{query:'.*'})),[]);
+  assert.deepEqual(ids(read(pkg,{query:'aromattic'})),[]);
+  assert.deepEqual(ids(read(pkg,{query:'unresolved absent'})),[]);
+  const partial=read(pkg,{query:'contribution',fields:['title']});
+  assert.deepEqual(partial.records,[{id:'area',title:'Integrated area'}]);
+});
+
+test('combined annotation filters precede pagination and field selection, preserving counts and revision guards',async()=>{
+  const pkg=await fixture();
+  const filters={dataset_id:'trace',view_id:'overlay',query:'unresolved aromatic',entity_ids:['signal'],ids:['area','peak'],fields:['title'],limit:1};
+  const first=read(pkg,filters);
+  assert.deepEqual(ids(first),['peak']);
+  assert.equal(first.total,2);
+  assert.equal(first.next_offset,1);
+  assert.deepEqual(first.counts,read(pkg).counts);
+  const next=read(pkg,{...filters,offset:first.next_offset,expected_revision:first.revision});
+  assert.deepEqual(ids(next),['area']);
+  assert.equal(next.next_offset,null);
+  const empty=read(pkg,{...filters,offset:20});
+  assert.equal(empty.total,2);
+  assert.deepEqual(empty.records,[]);
+  assert.equal(empty.next_offset,null);
+  assert.throws(()=>read(pkg,{...filters,expected_revision:'stale'}),/Revision conflict/);
+});
+
+test('annotation filters reject unknown identities, unsupported sections/views and malformed queries even with no matches',async()=>{
+  const pkg=await fixture();
+  pkg.views.push({id:'molecule-view',kind:'molecules'},{id:'scheme-view',kind:'scheme'});
+  for(const filter of [{dataset_id:'trace'},{view_id:'single'},{query:'unresolved'}]){
+    for(const section of ['overview','integrals','views'])assert.throws(()=>inspectPage(pkg,{section,...filter}),/only supported for annotations/);
+  }
+  for(const dataset_id of ['missing','',null,42])assert.throws(()=>read(pkg,{dataset_id}),/Unknown dataset_id/);
+  for(const view_id of ['missing','',null,42])assert.throws(()=>read(pkg,{view_id}),/Unknown view_id/);
+  for(const view_id of ['molecule-view','scheme-view'])assert.throws(()=>read(pkg,{view_id}),/spectrum or image/);
+  for(const query of ['', ' \n\t ',null,42,[]])assert.throws(()=>read(pkg,{query}),/query must be a nonblank string/);
+  assert.throws(()=>read(pkg,{ids:['other'],dataset_id:'trace',view_id:'missing'}),/Unknown view_id/);
+  assert.throws(()=>read(pkg,{ids:['other'],dataset_id:'trace',query:''}),/query must/);
+});

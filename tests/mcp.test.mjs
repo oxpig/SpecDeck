@@ -1678,3 +1678,63 @@ test('molecular search and catalogue export work through bundled MCP with explic
   await bad(client,'search_molecules',{query:{smiles:'bad smiles'},mode:'exact'},/Invalid/);
   assert.equal((await call(client,'inspect_report',{report_id:opened.report_id})).revision,opened.revision);
 });
+
+
+test('field selection supports partial-read then complete-read edits without metadata loss', async t => {
+  const {client}=await clientAt();
+  t.after(()=>client.close());
+  const annotation={id:'peak',title:'Finding',text:'Measurement',explanation:'Old interpretation',details:'Original method and limitations',classification:'analyte',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},provenance:{source:'original acquisition',reviewed:true}};
+  const opened=await call(client,'open_report',{report:{...fixture,annotations:[annotation]}});
+  const scope={report_id:opened.report_id};
+  const tools=(await client.listTools()).tools;
+  assert.ok(tools.find(t=>t.name==='inspect_report').inputSchema.properties.fields);
+  const partial=await call(client,'inspect_report',{...scope,section:'annotations',fields:['title','text','anchor']});
+  assert.deepEqual(partial.fields,['id','title','text','anchor']);
+  assert.deepEqual(Object.keys(partial.records[0]),partial.fields);
+  assert.deepEqual(partial.unavailable_fields,[]);
+  for(const fields of [[],['title','title'],['anchor.coordinates'],[1],Array.from({length:33},(_,i)=>'field'+i)]) {
+    await bad(client,'inspect_report',{...scope,section:'annotations',fields},/fields/);
+  }
+  const missing=await call(client,'inspect_report',{...scope,section:'annotations',fields:['titel']});
+  assert.deepEqual(missing.unavailable_fields,['titel']);
+  const full=await call(client,'inspect_report',{...scope,section:'annotations',ids:['peak'],expected_revision:partial.revision});
+  const edited={...full.records[0],explanation:'Revised interpretation'};
+  const receipt=await call(client,'write_annotations',{...scope,expected_revision:full.revision,annotations:[edited]});
+  const after=await call(client,'inspect_report',{...scope,section:'annotations',ids:['peak'],expected_revision:receipt.revision});
+  assert.deepEqual(after.records,[edited]);
+  assert.deepEqual(after.records[0].provenance,annotation.provenance);
+  await bad(client,'inspect_report',{...scope,fields:['id'],expected_revision:partial.revision},/Revision conflict/);
+  const dataset=await call(client,'inspect_report',{...scope,section:'datasets',fields:['data','axes']});
+  assert.deepEqual(dataset.unavailable_fields,['data']);
+  assert.equal(dataset.records[0].data,undefined);
+});
+
+test('annotation search filters are exposed over MCP with matching, pagination and explicit errors', async t => {
+  const {client}=await clientAt();
+  t.after(()=>client.close());
+  const annotations=[
+    {id:'unrelated',title:'Background',text:'Blank',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1]}}},
+    {id:'peak',title:'Aromatic signal',text:'At 2 ppm',details:'Unresolved assignment',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}}},
+    {id:'area',title:'Aromatic region',text:'Integrated area',explanation:'Unresolved overlap',anchor:{dataset_id:'proton',kind:'region',coordinates:{x:[1,3]}},integral:{baseline:{kind:'none'}}}
+  ];
+  const opened=await call(client,'open_report',{report:{...fixture,annotations}});
+  const scope={report_id:opened.report_id,section:'annotations'};
+  const tool=(await client.listTools()).tools.find(t=>t.name==='inspect_report');
+  for(const key of ['dataset_id','view_id','query'])assert.ok(tool.inputSchema.properties[key]);
+  const before=await call(client,'inspect_report',scope);
+  const filters={dataset_id:'proton',view_id:'proton',query:' UNRESOLVED aromat ',fields:['title'],limit:1};
+  const first=await call(client,'inspect_report',{...scope,...filters});
+  assert.deepEqual(first.records,[{id:'peak',title:'Aromatic signal'}]);
+  assert.equal(first.total,2);
+  assert.equal(first.next_offset,1);
+  assert.deepEqual(first.counts,before.counts);
+  const next=await call(client,'inspect_report',{...scope,...filters,offset:first.next_offset,expected_revision:first.revision});
+  assert.deepEqual(next.records,[{id:'area',title:'Aromatic region'}]);
+  assert.equal(next.next_offset,null);
+  assert.equal((await call(client,'inspect_report',{...scope,query:'.*'})).total,0);
+  for(const args of [{query:''},{query:'  '},{query:42},{dataset_id:'missing'},{view_id:'missing'},
+    {section:'views',query:'aromatic'},{section:'datasets',dataset_id:'proton'},{section:'integrals',view_id:'proton'}]){
+    await bad(client,'inspect_report',{...scope,...args},/query|dataset_id|view_id/);
+  }
+  assert.deepEqual(await call(client,'inspect_report',scope),before);
+});
