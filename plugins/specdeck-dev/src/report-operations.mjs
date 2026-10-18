@@ -315,7 +315,15 @@ function annotationCountsByDataset(pkg) {
 }
 
 // Annotation scopes compose after explicit record IDs and before pagination.
-function filterInspectionAnnotations(pkg, records, {section, entity_ids, dataset_id, view_id, query}) {
+function filterInspectionAnnotations(pkg, records, {section, entity_ids, molecule_id, dataset_id, view_id, query}) {
+  if (molecule_id !== undefined) {
+    requireValue(section === "annotations", "molecule_id is only supported for annotations");
+    requireValue(typeof molecule_id === "string" && pkg.molecules.has(molecule_id), "Unknown molecule_id");
+    const matched = new Set(projectedAnnotations(pkg)
+      .filter(a => (a.targets ?? []).some(t => t.molecule_id === molecule_id))
+      .map(a => a.id));
+    records = records.filter(a => matched.has(a.id));
+  }
   if (entity_ids !== undefined) {
     const known = new Set((pkg.doc.entities ?? []).map(e => e.id));
     requireValue(section === "annotations", "entity_ids is only supported for annotations");
@@ -367,6 +375,7 @@ export function inspectPage(pkg, options = {}) {
     section = "overview",
     ids,
     entity_ids,
+    molecule_id,
     dataset_id,
     view_id,
     query,
@@ -442,7 +451,7 @@ export function inspectPage(pkg, options = {}) {
     const selected = new Set(ids);
     records = records.filter((record) => selected.has(recordId(record)));
   }
-  records = filterInspectionAnnotations(pkg, records, {section, entity_ids, dataset_id, view_id, query});
+  records = filterInspectionAnnotations(pkg, records, {section, entity_ids, molecule_id, dataset_id, view_id, query});
   const total = records.length;
   const datasetCounts = ["overview", "datasets"].includes(section)
     ? annotationCountsByDataset(pkg) : null;
