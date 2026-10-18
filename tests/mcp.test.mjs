@@ -1503,3 +1503,93 @@ test('authored scheme layouts validate consistently across MCP and package input
   await bad(client, 'update_views', {...args, data_path}, /layout|Invalid/i);
   assert.equal((await call(client, 'inspect_report', {report_id:opened.report_id})).revision, opened.revision);
 });
+
+test('validation batches stay atomic with compact file errors and SDK inline errors', async t => {
+  const {client} = await clientAt();
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(),'sd-error-batch-'));
+  t.after(async () => {await client.close();await fs.rm(dir,{recursive:true,force:true});});
+  const opened = await call(client,'open_report',{report:fixture});
+  const args = {report_id:opened.report_id,expected_revision:opened.revision};
+  // The 24 failing locations from the Astra batch: two string checks per field.
+  const indices = [1,3,5,7,9,11,13,15,17,19,20,21,22,23,24,27,29,30,31,35,36,37,38,42];
+  const annotations = Array.from({length:43},(_,i)=>({
+    id:'peak-'+i,title:'Signal',text:'Measured signal',
+    anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},
+    ...(indices.includes(i)?{details:''}:{}),
+  }));
+  const data_path = path.join(dir,'batch.json');
+  const state = async () => (await client.readResource({uri:`specdeck://reports/${opened.report_id}/state`})).contents[0].text;
+  const before = await state();
+  async function reject(payload,fromFile) {
+    await fs.writeFile(data_path,JSON.stringify(payload));
+    const result = await client.callTool({name:'write_entities',arguments:{...args,...(fromFile?{data_path}:payload)}});
+    assert.equal(result.isError,true);
+    assert.equal(await state(),before);
+    return result.content[0].text;
+  }
+  const fileError = JSON.parse(await reject({annotations},true));
+  assert.equal(fileError.code,'operation_failed');
+  for(const i of indices) assert.ok(fileError.error.includes(`annotations[${i}].details`));
+  assert.equal(fileError.error.match(/Too small/g).length,1);
+  assert.equal(fileError.error.match(/Invalid input/g).length,1);
+  assert.ok(JSON.stringify(fileError).length < 1200);
+  const inlineError = await reject({annotations},false);
+  assert.match(inlineError,/Input validation error/);
+  assert.ok(inlineError.length > JSON.stringify(fileError).length);
+  const mixed = structuredClone(annotations);mixed[0].text=42;
+  const mixedError = JSON.parse(await reject({annotations:mixed},true)).error;
+  assert.match(mixedError,/annotations\[0\]\.text: Invalid input: expected string, received number/);
+  for(const i of indices) assert.ok(mixedError.includes(`annotations[${i}].details`));
+  await reject({annotations:mixed},false);
+  for(const annotation of annotations) delete annotation.details;
+  await fs.writeFile(data_path,JSON.stringify({annotations}));
+  const accepted = await call(client,'write_entities',{...args,data_path});
+  assert.notEqual(accepted.revision,opened.revision);
+  const saved = await call(client,'inspect_report',{report_id:opened.report_id,section:'annotations',limit:100});
+  assert.deepEqual(saved.records,annotations);
+  const inlineAccepted = await call(client,'write_entities',{...args,expected_revision:accepted.revision,annotations});
+  assert.equal(inlineAccepted.counts.annotations,43);
+});
+
+test('nested validation diagnostics preserve alternatives and rejected batches stay atomic', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(),'sd-nested-errors-'));
+  const {client} = await clientAt();
+  t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
+  const opened = await call(client,'open_report',{report:fixture});
+  const args = {report_id:opened.report_id,expected_revision:opened.revision};
+  const state = async () => (await client.readResource({uri:`specdeck://reports/${opened.report_id}/state`})).contents[0].text;
+  const before = await state();
+  const anchor = {dataset_id:'proton',kind:'region',coordinates:{x:[1,3]}};
+  const payload = {annotations:[
+    {id:'integral',title:'Integral test',text:'Test only',anchor,integral:{mode:'provided',area:'two',area_unit:null,method:'synthetic',normalization:{mode:'reference',value:0,unit:'test'}}},
+    {id:'sentinel',title:'Valid record',text:'Should not apply before repair',anchor},
+  ]};
+  const data_path = path.join(dir,'nested.json');
+  await fs.writeFile(data_path,JSON.stringify(payload));
+  const file = await client.callTool({name:'write_annotations',arguments:{...args,data_path}});
+  assert.equal(file.isError,true);
+  const message = JSON.parse(file.content[0].text).error;
+  assert.match(message,/annotations\[0\]\.integral: Invalid input\n  Alternative 1:/);
+  for(const field of ['area','normalization.reference_id','normalization.value','normalization.description']) {
+    assert.ok(message.includes('annotations[0].integral.'+field),field);
+  }
+  assert.match(message,/Alternative 2:/);
+  assert.ok(file.content[0].text.length < 5630);
+  assert.equal(await state(),before);
+  const inline = await client.callTool({name:'write_annotations',arguments:{...args,...payload}});
+  assert.equal(inline.isError,true);
+  assert.match(inline.content[0].text,/Input validation error.*annotations\.0\.integral: Invalid input/);
+  assert.equal(await state(),before);
+  const invalidMode = structuredClone(payload);invalidMode.annotations[0].integral.mode='unknown';
+  await fs.writeFile(data_path,JSON.stringify(invalidMode));
+  await bad(client,'write_annotations',{...args,data_path},/computed[\s\S]*provided/);
+  assert.equal(await state(),before);
+  const integral = payload.annotations[0].integral;
+  integral.area=2;integral.normalization={mode:'reference',reference_id:'reference',value:1,unit:'test',description:'Known reference'};
+  payload.annotations.push({id:'reference',title:'Reference',text:'Test only',anchor,integral:{mode:'provided',area:1,area_unit:null,method:'synthetic'}});
+  await fs.writeFile(data_path,JSON.stringify(payload));
+  const saved = await call(client,'write_annotations',{...args,data_path});
+  assert.equal(saved.counts.annotations,3);
+  const repeated = await call(client,'write_annotations',{...args,expected_revision:saved.revision,...payload});
+  assert.equal(repeated.counts.annotations,3);
+});

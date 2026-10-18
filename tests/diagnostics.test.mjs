@@ -56,3 +56,80 @@ test("selective inspection pages tab catalogues and filters integral metadata by
   assert.equal(integral.cumulative, undefined);
   assert.equal(inspectPage(report, { offset: 100 }).next_offset, null);
 });
+
+test('validation diagnostics group repeated fields without losing distinct constraints', async () => {
+  const {z} = await import('zod');
+  const nonblank = z.string().min(1).refine(value => value.trim().length > 0);
+  const schema = z.object({annotations:z.array(z.object({details:nonblank.optional(),text:nonblank}))});
+  const result = schema.safeParse({annotations:[{details:'',text:'Valid'},{details:'',text:'Valid'},{text:42},{text:' '}]});
+  assert.equal(result.success,false);
+  const formatted = errorDetails(result.error);
+  assert.equal(formatted.code,'operation_failed');
+  assert.match(formatted.error,/annotations\[0\]\.details, annotations\[1\]\.details:/);
+  assert.match(formatted.error,/annotations\[2\]\.text: Invalid input: expected string, received number/);
+  assert.match(formatted.error,/annotations\[3\]\.text: Invalid input/);
+  for(const issue of result.error.issues) assert.ok(formatted.error.includes(issue.message));
+  assert.equal(formatted.error.split('\n').length,3);
+  assert.ok(formatted.error.length < result.error.message.length / 2);
+});
+
+test('validation diagnostics preserve unusual paths and unfamiliar failures', async () => {
+  const {z} = await import('zod');
+  const result = z.object({'a.b':z.string(),a:z.object({b:z.string()})}).safeParse({'a.b':42,a:{b:42}});
+  assert.match(errorDetails(result.error).error,/\["a\.b"\], a\.b:/);
+  const nested = z.union([z.object({a:z.string()}),z.object({b:z.number()})]).safeParse({});
+  assert.match(errorDetails(nested.error).error, /Alternative 1:[\s\S]*a: Invalid input[\s\S]*Alternative 2:[\s\S]*b: Invalid input/);
+  const unknown = new z.ZodError([{code:'future_check',path:['x'],message:'Keep full diagnostic',extra:{reason:'unknown'}}]);
+  assert.equal(errorDetails(unknown).error,unknown.message);
+  const bigint = z.bigint().min(2n).safeParse(1n);
+  assert.equal(errorDetails(bigint.error).error,bigint.error.message);
+  const sameMessage = new z.ZodError([1,2].map(minimum=>({code:'too_small',origin:'string',minimum,inclusive:true,path:['field'+minimum],message:'Too short'})));
+  assert.equal(errorDetails(sameMessage).error.split('\n').length,2);
+});
+
+
+test('nested diagnostics preserve every branch, leaf message and full path in mixed batches', async () => {
+  const {z} = await import('zod');
+  const normalization = z.union([
+    z.object({mode:z.literal('reference'), reference_id:z.string(), value:z.number().positive()}),
+    z.object({mode:z.literal('provided'), value:z.number()}),
+  ]);
+  const integral = z.union([
+    z.object({mode:z.literal('computed'), baseline:z.number(), normalization}),
+    z.object({mode:z.literal('provided'), area:z.number(), normalization}),
+  ]);
+  const schema = z.object({annotations:z.array(z.object({title:z.string(), integral}))});
+  const parsed = schema.safeParse({annotations:[{title:42,integral:{mode:'provided',area:'two',normalization:{mode:'reference',value:0}}}]});
+  assert.equal(parsed.success,false);
+  const message = errorDetails(parsed.error).error;
+  assert.match(message,/^annotations\[0\]\.title: Invalid input: expected string, received number/);
+  assert.match(message,/annotations\[0\]\.integral\.normalization\.reference_id:/);
+  assert.match(message,/annotations\[0\]\.integral\.area:/);
+  assert.equal((message.match(/Alternative \d:/g)||[]).length,6);
+  const checkLeaves = issues => {for(const issue of issues) {assert.ok(message.includes(issue.message));if(issue.errors)issue.errors.forEach(checkLeaves);}};
+  checkLeaves(parsed.error.issues);
+  assert.ok(message.length < parsed.error.message.length);
+  // Formatting must not mutate the diagnostics or input schema.
+  assert.deepEqual(schema.safeParse({annotations:[{title:42,integral:{mode:'provided',area:'two',normalization:{mode:'reference',value:0}}}]}).error.issues,parsed.error.issues);
+});
+
+test('union variants and unknown nested issues retain diagnostics without false no-match claims', async () => {
+  const {z} = await import('zod');
+  const xor = z.xor([z.object({a:z.string()}),z.object({b:z.string()})]).safeParse({a:'a',b:'b'});
+  assert.equal(xor.success,false);
+  assert.equal(errorDetails(xor.error).error,xor.error.message);
+  const discriminated = z.discriminatedUnion('kind',[
+    z.object({kind:z.literal('a'),a:z.string()}),z.object({kind:z.literal('b'),b:z.string()})
+  ]).safeParse({kind:'c'});
+  assert.equal(errorDetails(discriminated.error).error,discriminated.error.message);
+  const unknown = {code:'future_check',path:['a.b'],message:'Keep extra diagnostic',extra:{reason:'future constraint'}};
+  const error = new z.ZodError([
+    {code:'invalid_union',path:['records',2],message:'Original union message',errors:[[unknown],[{code:'custom',path:['leaf'],message:'Custom failure',params:{meaning:'retain'}}]]},
+    {code:'invalid_type',expected:'string',path:['title'],message:'Expected a string'},
+  ]);
+  const text = errorDetails(error).error;
+  assert.ok(text.includes(new z.ZodError([{...unknown,path:['records',2,'a.b']}]).message.split('\n').map(line=>'    '+line).join('\n')));
+  assert.match(text,/Original union message\n  Alternative 1:/);
+  assert.match(text,/future constraint/);assert.match(text,/retain/);
+  assert.match(text,/\ntitle: Expected a string$/);
+});
