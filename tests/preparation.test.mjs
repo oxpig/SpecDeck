@@ -4,7 +4,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { prepareSpectra } from "../plugins/specdeck-dev/src/preparation.mjs";
-import { loadPackage } from "../plugins/specdeck-dev/src/package.mjs";
+import { loadPackage, loadDocument } from "../plugins/specdeck-dev/src/package.mjs";
+import { inspectPage } from "../plugins/specdeck-dev/src/report-operations.mjs";
 import { brukerFixture } from "./fixtures/bruker.mjs";
 
 test("native preparation preserves calibrated coordinates, blocked layout, signs and both encodings", async (t) => {
@@ -33,6 +34,13 @@ test("native preparation preserves calibrated coordinates, blocked layout, signs
     [2, -4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32],
   );
   assert.equal(loaded.doc.views[0].label, "Signed trace");
+  assert.deepEqual(loaded.doc.datasets.map(d => d.label), ["Signed trace", "2D"]);
+  // A comparison tab must not rename source experiments in evidence context.
+  loaded.doc.views.unshift({id: "comparison", kind: "line", label: "Comparison", series: [{dataset_id: loaded.doc.datasets[0].id}]});
+  loaded.doc.entities = [{id: "resonance"}];
+  loaded.doc.annotations = [{entities: [{entity_id: "resonance", axis: "x"}], id: "peak", title: "Peak", text: "Source observation", anchor: {dataset_id: loaded.doc.datasets[0].id, kind: "point", coordinates: {x: [9]}}}];
+  const reordered = await loadDocument({...loaded.doc, datasets: [...loaded.datasets.values()]}, {base: dir});
+  assert.equal(inspectPage(reordered, {section: "annotations", entity_ids: ["resonance"]}).records[0].dataset_label, "Signed trace");
   assert.equal(loaded.doc.sources[1].files.length, 3);
   assert.ok(
     loaded.doc.sources[1].files.every((f) => /^[a-f0-9]{64}$/.test(f.sha256)),

@@ -53,16 +53,17 @@ export function registerNativeUI(server) {
   server.registerResource('report-thumbnail', new ResourceTemplate('specdeck://reports/{report_id}/thumbnail', {list:undefined}),
     {mimeType:'application/json'}, async (uri, v) => ({contents:[{uri:uri.href,mimeType:'application/json',text:JSON.stringify(await library.thumbnail(v.report_id))}]}));
   server.registerTool('viewer_library', {
-    title: 'Organize saved reports', description: 'Rename, file or move reports to recoverable Trash. Folder removal keeps its reports. Originals and report contents are retained when trashed.',
+    title: 'Organize saved reports', description: 'Rename reports and organize folders. Move, trash or restore 1–100 report IDs per call; duplicates count once. Batches validate all IDs before saving; retries leave matching reports unchanged. Use folder_id:null for Unfiled. Trash is recoverable; folder removal keeps reports and originals are unchanged.',
     inputSchema: z.discriminatedUnion('action', [
       z.object({action:z.literal('rename_report'),report_id:reportId,expected_revision:z.string(),name:z.string().trim().min(1).max(200)}),
-      z.object({action:z.literal('move_report'),report_id:reportId,folder_id:z.string().uuid().nullable()}),
-      z.object({action:z.literal('trash_report'),report_id:reportId}),
-      z.object({action:z.literal('restore_report'),report_id:reportId}),
+      z.object({action:z.literal('move_reports'),report_ids:z.array(reportId).min(1).max(100),folder_id:z.string().uuid().nullable()}),
+      z.object({action:z.literal('trash_reports'),report_ids:z.array(reportId).min(1).max(100)}),
+      z.object({action:z.literal('restore_reports'),report_ids:z.array(reportId).min(1).max(100)}),
       z.object({action:z.literal('create_folder'),name:z.string().trim().min(1).max(200)}),
       z.object({action:z.literal('rename_folder'),folder_id:z.string().uuid(),name:z.string().trim().min(1).max(200)}),
       z.object({action:z.literal('delete_folder'),folder_id:z.string().uuid()}),
     ]),
+    outputSchema:z.object({result:z.union([z.object({ok:z.literal(true),changed:z.number().int().nonnegative(),unchanged:z.number().int().nonnegative()}),z.object({ok:z.literal(true),folder_id:z.string().uuid().optional()})])}),
     _meta:{ui:{visibility:['app','model']}}, annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:false},
   }, safe(value => library.organize(value)));
 }

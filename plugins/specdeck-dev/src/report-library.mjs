@@ -24,8 +24,52 @@ import { inspectPage } from "./report-operations.mjs";
 
 export const MAX_ARRAY_CHUNK = 65536;
 // Bump the catalogue stamp when its derived metadata contract changes.
-const fileStamp = stat => `2:${stat.ino}:${stat.mtimeMs}:${stat.size}`;
+const fileStamp = stat => `3:${stat.ino}:${stat.mtimeMs}:${stat.size}`;
 const searchText = text => text.normalize("NFKC").toLocaleLowerCase();
+
+const searchWeights = {title:10, molecule:6, view:4, group:4, folder:4, source:2};
+function searchFields(doc) {
+  const fields = [], seen = new Set();
+  const add = (field, text) => {
+    if (typeof text !== "string" || !text.trim() || seen.has(field + "\0" + text)) return;
+    seen.add(field + "\0" + text);fields.push({field,text});
+  };
+  add("title",doc.title);
+  for (const view of doc.views ?? []) {
+    add("view",view.label);
+    for (const group of view.group_path ?? []) add("group",group);
+  }
+  for (const molecule of Object.values(doc.molecules ?? {})) add("molecule",molecule.label);
+  for (const source of doc.sources ?? []) {
+    for (const key of ["title","label","path"]) add("source",source[key]);
+    if (Array.isArray(source.files)) for (const file of source.files) add("source",file?.path);
+  }
+  return fields;
+}
+function rankReport(row, query, terms, folderName) {
+  const patterns=terms.map(term=>new RegExp('(?<![\\p{L}\\p{N}])'+term.replace(/[.*+?^{}$()|[\]\\]/g,'\\$&')+'(?![\\p{L}\\p{N}])','u'));
+  const fields = [...row.search_fields, ...(folderName ? [{field:"folder",text:folderName}] : [])];
+  const matches = fields.map(value => ({...value, normalized:searchText(value.text)}))
+    .map(value => ({...value, terms:terms.filter((term,i) => patterns[i].test(value.normalized))}))
+    .filter(value => value.terms.length);
+  if (!terms.every(term => matches.some(value => value.terms.includes(term)))) return null;
+  const title=searchText(row.title);
+  const score=(query && title===query ? 100 : query && title.includes(query) ? 20 : 0) +
+    terms.reduce((sum,term) => sum + Math.max(...matches.filter(value => value.terms.includes(term)).map(value => searchWeights[value.field])),0);
+  matches.sort((a,b) => b.terms.length-a.terms.length || searchWeights[b.field]-searchWeights[a.field]);
+  const covered=new Set();
+  const selected=matches.filter(value=>{
+    if(value.terms.every(term=>covered.has(term))) return false;
+    value.terms.forEach(term=>covered.add(term));return true;
+  });
+  const excerpts=selected.slice(0,3).map(({field,text,normalized,terms}) => {
+    const start=text.length<=160 ? 0 : Math.max(0,normalized.indexOf(terms[0])-30);
+    return {field,text:(start ? "…" : "") + text.slice(start,start+160) + (text.length>start+160 ? "…" : "")};
+  });
+  return {score,report:{report_id:row.report_id,title:row.title,updated_at:row.updated_at,
+    folder_id:row.folder_id,folder_name:folderName ?? null,counts:row.counts,matches:excerpts}};
+}
+
 export class ReportLibrary {
   constructor(
     root = process.env.SPECDECK_LIBRARY_HOME ||
@@ -118,6 +162,50 @@ export class ReportLibrary {
     requireValue(["updated", "oldest", "title"].includes(sort), "Invalid sort order");
     const organization = await this.organization();
     requireValue(["all", "unfiled", "trash"].includes(folder) || Object.hasOwn(organization.folders, folder), "Unknown folder");
+    const rows = await this.catalogueRows(organization);
+    rows.sort((a, b) => (sort === "title" ? a.title.localeCompare(b.title, undefined, {numeric:true, sensitivity:"base"})
+      : sort === "oldest" ? a.updated_at.localeCompare(b.updated_at) : b.updated_at.localeCompare(a.updated_at)) || a.report_id.localeCompare(b.report_id));
+    const active = rows.filter(row => !row.deleted_at);
+    const statistics = active.reduce((sum, row) => {
+      for (const key of ["datasets", "observations", "molecules"]) sum[key] += row.counts[key];
+      return sum;
+    }, {reports: active.length, datasets: 0, observations: 0, molecules: 0});
+    const search = searchText(query.trim());
+    const matches = rows.filter(row => (folder === "trash" ? Boolean(row.deleted_at) : !row.deleted_at &&
+      (folder === "all" || (folder === "unfiled" ? !row.folder_id : row.folder_id === folder))) &&
+      (!search || row.search_text.includes(search)));
+    const folders = Object.entries(organization.folders).map(([id, name]) => ({id, name,
+      count: active.filter(row => row.folder_id === id).length})).sort((a,b) => a.name.localeCompare(b.name));
+    return {reports: matches.slice(offset, offset + limit).map(({search_text, search_fields, ...row}) => row), total: matches.length, statistics, folders, trash_count: rows.length - active.length};
+  }
+  async search({query="",folder="all",updated_since,updated_until,datasets_min,datasets_max,offset=0,limit=10} = {}) {
+    requireValue(typeof query === "string" && query.length <= 256, "Invalid search query");
+    requireValue(Number.isInteger(offset) && offset>=0 && Number.isInteger(limit) && limit>=1 && limit<=100, "Invalid pagination");
+    for (const count of [datasets_min,datasets_max]) requireValue(count===undefined || Number.isSafeInteger(count) && count>=0, "Dataset count must be a nonnegative integer");
+    requireValue(datasets_min===undefined || datasets_max===undefined || datasets_min<=datasets_max, "datasets_min must not exceed datasets_max");
+    const date = value => {
+      if (value===undefined) return undefined;
+      requireValue(typeof value === "string" && /^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value) && Number.isFinite(Date.parse(value)), "Modification dates must be ISO timestamps with a timezone");
+      return Date.parse(value);
+    };
+    const since=date(updated_since), until=date(updated_until);
+    requireValue(since===undefined || until===undefined || since<=until, "updated_since must not exceed updated_until");
+    const organization=await this.organization();
+    requireValue(["all","unfiled","trash"].includes(folder) || Object.hasOwn(organization.folders,folder), "Unknown folder");
+    const normalized=searchText(query.trim()), terms=[...new Set(normalized.split(/\s+/).filter(Boolean))];
+    const rows=await this.catalogueRows(organization), results=[];
+    for (const row of rows) {
+      if (folder==="trash" ? !row.deleted_at : row.deleted_at || !(folder==="all" || (folder==="unfiled" ? !row.folder_id : row.folder_id===folder))) continue;
+      const count=row.counts.datasets, modified=Date.parse(row.updated_at);
+      if (datasets_min!==undefined && count<datasets_min || datasets_max!==undefined && count>datasets_max || since!==undefined && modified<since || until!==undefined && modified>until) continue;
+      const match=rankReport(row,terms.join(" "),terms,organization.folders[row.folder_id]);
+      if (match) results.push(match);
+    }
+    results.sort((a,b) => b.score-a.score || b.report.updated_at.localeCompare(a.report.updated_at) || a.report.report_id.localeCompare(b.report.report_id));
+    const reports=results.slice(offset,offset+limit).map(value=>value.report);
+    return {reports,total:results.length,offset,limit,next_offset:offset+reports.length<results.length ? offset+reports.length : null};
+  }
+  async catalogueRows(organization) {
     let names;
     try {
       names = await fs.readdir(this.root);
@@ -146,20 +234,7 @@ export class ReportLibrary {
       });
       if (row) rows.push({...row, folder_id: organization.reports[id]?.folder_id ?? null, deleted_at: organization.reports[id]?.deleted_at ?? null});
     }
-    rows.sort((a, b) => (sort === "title" ? a.title.localeCompare(b.title, undefined, {numeric:true, sensitivity:"base"})
-      : sort === "oldest" ? a.updated_at.localeCompare(b.updated_at) : b.updated_at.localeCompare(a.updated_at)) || a.report_id.localeCompare(b.report_id));
-    const active = rows.filter(row => !row.deleted_at);
-    const statistics = active.reduce((sum, row) => {
-      for (const key of ["datasets", "observations", "molecules"]) sum[key] += row.counts[key];
-      return sum;
-    }, {reports: active.length, datasets: 0, observations: 0, molecules: 0});
-    const search = searchText(query.trim());
-    const matches = rows.filter(row => (folder === "trash" ? Boolean(row.deleted_at) : !row.deleted_at &&
-      (folder === "all" || (folder === "unfiled" ? !row.folder_id : row.folder_id === folder))) &&
-      (!search || row.search_text.includes(search)));
-    const folders = Object.entries(organization.folders).map(([id, name]) => ({id, name,
-      count: active.filter(row => row.folder_id === id).length})).sort((a,b) => a.name.localeCompare(b.name));
-    return {reports: matches.slice(offset, offset + limit).map(({search_text, ...row}) => row), total: matches.length, statistics, folders, trash_count: rows.length - active.length};
+    return rows;
   }
   rememberSummary(id, value) {
     this.catalogue.set(id, value);
@@ -185,6 +260,7 @@ export class ReportLibrary {
       has_thumbnail: await fs.access(path.join(dir, "thumbnail.json")).then(() => true, () => false),
       contents: [...new Set(contents)],
       search_text: [...new Set(terms.map(searchText))].join("\n"),
+      search_fields: searchFields(doc),
     };
     const value = {stamp:fileStamp(stat), row};
     this.rememberSummary(id, value);
@@ -241,7 +317,7 @@ export class ReportLibrary {
   async organization() {
     return readJSON(path.join(this.root, "organization.json"), {folders:{}, reports:{}});
   }
-  async organize({action, report_id, folder_id, name, expected_revision}) {
+  async organize({action, report_id, report_ids, folder_id, name, expected_revision}) {
     if (["rename_report", "create_folder", "rename_folder"].includes(action)) {
       requireValue(typeof name === "string" && name.trim().length > 0 && name.trim().length <= 200, "Name must contain 1–200 characters");
       name = name.trim();
@@ -251,20 +327,38 @@ export class ReportLibrary {
       await this.mutate(report_id, {base_revision:expected_revision, edit:{title:name}});
       return {ok:true};
     }
-    requireValue(["create_folder", "rename_folder", "delete_folder", "move_report", "trash_report", "restore_report"].includes(action), "Unknown library action");
+    requireValue(["create_folder", "rename_folder", "delete_folder", "move_reports", "trash_reports", "restore_reports"].includes(action), "Unknown library action");
     await fs.mkdir(this.root, {recursive:true, mode:0o700});
     return this.lockDirectory(this.root, async () => {
       const data = await this.organization();
-      if (action.endsWith("_report")) {
-        requireValue(await readJSON(path.join(this.directory(report_id), "info.json"), null), "Unknown report");
-        const record = data.reports[report_id] ?? {};
-        if (action === "move_report") {
-          requireValue(!record.deleted_at, "Restore the report before moving it");
-          requireValue(folder_id === null || Object.hasOwn(data.folders, folder_id), "Unknown folder");
-          record.folder_id = folder_id;
-        } else if (action === "trash_report") record.deleted_at = new Date().toISOString();
-        else delete record.deleted_at;
-        data.reports[report_id] = record;
+      if (action.endsWith("_reports")) {
+        requireValue(Array.isArray(report_ids) && report_ids.length >= 1 && report_ids.length <= 100, "Provide 1–100 report_ids");
+        requireValue(report_ids.every(id => typeof id === "string" && /^[a-f0-9]{24}$/.test(id)), "Invalid report_ids: expected 24-character lowercase hexadecimal IDs");
+        const ids = [...new Set(report_ids)];
+        if (action === "move_reports") requireValue(folder_id === null || (typeof folder_id === "string" && Object.hasOwn(data.folders, folder_id)), "Unknown folder");
+        for (const id of ids) {
+          requireValue(await readJSON(path.join(this.directory(id), "info.json"), null), `Unknown report: ${id}`);
+          if (action === "move_reports") requireValue(!data.reports[id]?.deleted_at, `Restore the report before moving it: ${id}`);
+        }
+        let changed = 0;
+        const deletedAt = new Date().toISOString();
+        for (const id of ids) {
+          const record = data.reports[id] ?? {};
+          if (action === "move_reports") {
+            if ((record.folder_id ?? null) === folder_id) continue;
+            record.folder_id = folder_id;
+          } else if (action === "trash_reports") {
+            if (record.deleted_at) continue;
+            record.deleted_at = deletedAt;
+          } else {
+            if (!record.deleted_at) continue;
+            delete record.deleted_at;
+          }
+          data.reports[id] = record;
+          changed++;
+        }
+        if (changed) await atomic(path.join(this.root, "organization.json"), data);
+        return {ok:true, changed, unchanged:ids.length - changed};
       } else if (action === "create_folder") {
         requireValue(!Object.values(data.folders).some(value => value.toLocaleLowerCase() === name.toLocaleLowerCase()), "A folder with this name already exists");
         folder_id = crypto.randomUUID();

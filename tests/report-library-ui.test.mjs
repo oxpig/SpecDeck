@@ -2,24 +2,62 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createReportLibrary} from '../plugins/specdeck-dev/web/report-library.mjs';
 
-test('library refresh preserves unchanged rows and previews without hiding report updates', async t => {
-  class Node {
-    constructor() {this.children=[];this.style={};this.dataset={};this.value='';this.textContent='';this.nodes=new Map();this.attributes=new Map();}
-    append(...nodes) {this.children.push(...nodes);}
-    replaceChildren(...nodes) {this.children=[...nodes];}
-    setAttribute(key,value) {this.attributes.set(key,value);}
-    removeAttribute(key) {this.attributes.delete(key);}
-    focus() {this.focused=true;}
-    addEventListener() {}
-    querySelector(selector) {if(!this.nodes.has(selector))this.nodes.set(selector,new Node());return this.nodes.get(selector);}
+class Node extends EventTarget {
+  constructor(document,tag='div') {super();this.ownerDocument=document;this.tagName=tag.toUpperCase();this.children=[];this.style={};this.dataset={};this.value='';this.textContent='';this.nodes=new Map();this.attributes=new Map();this.scrollTop=0;}
+  append(...nodes) {for(const node of nodes){node.parentNode=this;this.children.push(node);}}
+  replaceChildren(...nodes) {for(const node of this.children)node.parentNode=null;this.children=[];this.append(...nodes);}
+  setAttribute(key,value) {this.attributes.set(key,value);}
+  removeAttribute(key) {this.attributes.delete(key);}
+  hasAttribute(key) {return this.attributes.has(key);}
+  focus() {this.ownerDocument.activeElement=this;}
+  select() {}
+  showModal() {this.open=true;}
+  close() {this.open=false;}
+  get isConnected() {return this===this.ownerDocument.root || Boolean(this.parentNode?.isConnected);}
+  closest(selector) {return selector==='.library-row' && this.className==='library-row'?this:this.parentNode?.closest(selector);}
+  querySelectorAll(selector) {
+    const all=[...this.nodes.values(),...this.children];
+    return all.flatMap(node=>[...(selector==='details[open]'?node.tagName==='DETAILS'&&node.open:selector==='summary'?node.tagName==='SUMMARY':selector==='.library-open'?node.className==='library-open':selector==='button'?node.tagName==='BUTTON':false)?[node]:[],...node.querySelectorAll(selector)]);
   }
+  querySelector(selector) {
+    if(!selector.startsWith('#')&&!selector.startsWith('[data-stat-count'))return this.querySelectorAll(selector)[0]??null;
+    if(!this.nodes.has(selector)){const node=new Node(this.ownerDocument);node.parentNode=this;this.nodes.set(selector,node);}
+    return this.nodes.get(selector);
+  }
+  getBoundingClientRect() {
+    const top=this.className==='library-row'?200+this.parentNode.children.indexOf(this)*100-this.ownerDocument.root.scrollTop:0;
+    return {top,bottom:top+100};
+  }
+}
+function dom(t) {
+  t.mock.timers.enable({apis:['setTimeout']});
   const original={IntersectionObserver:globalThis.IntersectionObserver,ResizeObserver:globalThis.ResizeObserver};
   t.after(()=>Object.assign(globalThis,original));
   class Observer {observe() {} unobserve() {} disconnect() {}}
   globalThis.IntersectionObserver=globalThis.ResizeObserver=Observer;
-  const root=new Node();root.ownerDocument={createElement:()=>new Node()};
+  const document=new EventTarget();document.defaultView=new EventTarget();document.createElement=tag=>new Node(document,tag);
+  const root=new Node(document);document.root=root;
   const get=selector=>root.querySelector(selector);
-  get('#reportFolder').value='all';get('#reportSort').value='updated';
+  for(const [id,value] of [['#reportFolder','all'],['#reportSort','updated']]) {
+    const details=get(id);details.tagName='DETAILS';details.dataset.value=value;
+    details.append(new Node(document,'summary'),new Node(document,'div'));
+  }
+  return {root,get,document};
+}
+const settle=()=>new Promise(resolve=>setImmediate(resolve));
+function refreshHarness(t,count=125) {
+  const h=dom(t);h.requests=[];h.errors=[];h.folders=[];
+  h.reports=Array.from({length:count},(_,i)=>({report_id:String(i),revision:'1',title:'Sample '+i,updated_at:'2026-10-01T12:00:00Z',contents:[],counts:{datasets:1,observations:2,molecules:1}}));
+  h.result=args=>({reports:structuredClone(h.reports.slice(args.offset||0,(args.offset||0)+args.limit)),total:h.reports.length,statistics:{reports:h.reports.length,datasets:count,observations:count*2,molecules:count},folders:h.folders,trash_count:0});
+  h.fetch=async args=>h.result(args);
+  h.library=createReportLibrary(h.root,{list:async args=>{h.requests.push(args);return h.fetch(args);},open:async()=>{},organize:async()=>{},onError:error=>h.errors.push(error)});
+  t.after(()=>h.library.dispose());
+  h.tick=async()=>{t.mock.timers.tick(5000);await settle();};
+  return h;
+}
+
+test('library refresh preserves unchanged rows and previews without hiding report updates', async t => {
+  const {root,get}=dom(t);
   const report={report_id:'a',revision:'1',title:'Sample',updated_at:'2026-10-01T12:00:00Z',contents:['NMR','Reaction scheme'],counts:{datasets:1,observations:2,molecules:1}};
   let result={reports:[report],total:1,statistics:{reports:1,datasets:1,observations:2,molecules:1},folders:[],trash_count:0};
   const requests=[], opens=[], errors=[], attached=[];
@@ -30,6 +68,7 @@ test('library refresh preserves unchanged rows and previews without hiding repor
     list:async args=>{requests.push(args);return structuredClone(result);},
     open:id=>{opens.push(id);return new Promise((resolve,reject)=>{finishOpen=resolve;failOpen=reject;});},organize:async()=>{},thumbnail:async()=>null,onError:error=>errors.push(error),
   });
+  t.after(()=>library.dispose());
   await library.show();
   const container=get('#reportList'), first=container.children[0];
   const text=first.children[0].children[1];
@@ -98,4 +137,106 @@ test('library refresh preserves unchanged rows and previews without hiding repor
   await library.show();
   assert.equal(container.children.length,0);
   assert.equal(get('#nativeStatus').textContent,'Your library is ready.');
+});
+
+
+test('automatic refresh retains loaded pages, filters and the visible report when rows change',async t=>{
+  const h=refreshHarness(t);await h.library.show();
+  await h.get('#moreReports').onclick();await h.get('#moreReports').onclick();
+  const container=h.get('#reportList');assert.equal(container.children.length,125);
+  h.root.scrollTop=7050;const row=container.children[68];const top=row.getBoundingClientRect().top;
+  row.children[0].focus();
+  h.reports.splice(0,1);h.reports[70].title='Renamed externally';
+  h.get('#reportSearch').value='Sample';h.get('#reportSort').dataset.value='title';h.get('#reportFolder').dataset.value='trash';
+  await h.tick();
+  assert.equal(container.children.length,124);
+  assert.deepEqual(h.requests.slice(-2).map(({offset,limit})=>[offset,limit]),[[0,100],[100,25]]);
+  assert.ok(h.requests.slice(-2).every(args=>args.query==='Sample'&&args.folder==='trash'&&args.sort==='title'));
+  const replacement=container.children.find(node=>node.dataset.reportId===row.dataset.reportId);
+  assert.equal(replacement.getBoundingClientRect().top,top);
+  assert.equal(h.document.activeElement,replacement.children[0]);
+  const unchanged=container.children[0];await h.tick();assert.equal(container.children[0],unchanged);
+});
+
+test('automatic refresh pauses for menus, dialogs, hidden views and teardown',async t=>{
+  const h=refreshHarness(t,2);await h.library.show();
+  const menu=h.get('#reportList').children[0].children[1];menu.open=true;
+  await h.tick();assert.equal(h.requests.length,1);menu.open=false;
+  h.get('#libraryDialog').open=true;await h.tick();assert.equal(h.requests.length,1);
+  h.get('#libraryDialog').open=false;await h.tick();assert.equal(h.requests.length,2);
+  h.document.hidden=true;h.document.dispatchEvent(new Event('visibilitychange'));
+  await h.tick();assert.equal(h.requests.length,2);
+  h.document.hidden=false;h.document.dispatchEvent(new Event('visibilitychange'));await settle();assert.equal(h.requests.length,3);
+  h.document.defaultView.dispatchEvent(new Event('focus'));await settle();assert.equal(h.requests.length,4);
+  h.library.hide();await h.tick();assert.equal(h.requests.length,4);
+  await h.library.show();assert.equal(h.requests.length,5);
+  h.library.dispose();await h.tick();h.document.defaultView.dispatchEvent(new Event('focus'));await settle();assert.equal(h.requests.length,5);
+});
+
+test('in-flight automatic refresh never overlaps or overwrites a newer query or an opened menu',async t=>{
+  const h=refreshHarness(t,2);await h.library.show();
+  let finish;h.fetch=()=>new Promise(resolve=>{finish=resolve;});
+  await h.tick();h.document.defaultView.dispatchEvent(new Event('focus'));await settle();assert.equal(h.requests.length,2);
+  const stale=h.result({limit:50});stale.reports[0].title='Stale result';
+  h.fetch=async args=>h.result(args);h.get('#reportSearch').value='new';await h.library.show();
+  finish(stale);await settle();assert.equal(h.get('#reportList').children[0].children[0].title,'Sample 0');
+  h.fetch=()=>new Promise(resolve=>{finish=resolve;});await h.tick();
+  const row=h.get('#reportList').children[0];row.children[1].open=true;
+  finish(stale);await settle();assert.equal(h.get('#reportList').children[0],row);assert.equal(row.children[1].open,true);
+});
+
+test('automatic refresh recovers from temporary failures and externally removed folders',async t=>{
+  const h=refreshHarness(t,2);await h.library.show();
+  h.fetch=async()=>{throw new Error('temporarily disconnected');};await h.tick();assert.equal(h.errors.length,0);
+  h.get('#reportFolder').dataset.value='removed-folder';h.reports[0].title='Recovered';
+  h.fetch=async args=>{if(args.folder==='removed-folder')throw new Error('Unknown folder');return h.result(args);};
+  await h.tick();assert.equal(h.get('#reportFolder').dataset.value,'all');assert.equal(h.get('#reportList').children[0].children[0].title,'Recovered');
+});
+
+test('returning from a report restores scroll, loaded pages and filters while refreshing changed rows',async t=>{
+  const h=refreshHarness(t);await h.library.show();
+  await h.get('#moreReports').onclick();await h.get('#moreReports').onclick();
+  h.get('#reportSearch').value='Sample';h.get('#reportSort').dataset.value='title';h.get('#reportFolder').dataset.value='trash';
+  const container=h.get('#reportList'), row=container.children[68];
+  h.root.scrollTop=7050;const top=row.getBoundingClientRect().top;
+  h.library.hide();h.root.hidden=true;h.root.scrollTop=0;
+  h.library.hide(); // Switching reports while away must not replace the saved position.
+  h.reports.splice(0,1);h.reports[70].title='Changed while viewing a report';
+  h.root.hidden=false;await h.library.show();
+  assert.equal(container.children.length,124);
+  assert.deepEqual(h.requests.slice(-2).map(({offset,limit})=>[offset,limit]),[[0,100],[100,25]]);
+  assert.ok(h.requests.slice(-2).every(args=>args.query==='Sample'&&args.folder==='trash'&&args.sort==='title'));
+  assert.equal(container.children.find(n=>n.dataset.reportId===row.dataset.reportId).getBoundingClientRect().top,top);
+  assert.equal(container.children[70].children[0].title,'Changed while viewing a report');
+  const scroll=h.root.scrollTop;
+  h.library.hide();h.root.scrollTop=0;await h.library.show();assert.equal(h.root.scrollTop,scroll);
+  // Changing the query is a new listing, not another return to saved pages.
+  h.get('#reportSearch').value='New query';await h.library.show();
+  assert.equal(h.requests.at(-1).limit,50);
+  assert.equal(container.children.length,50);
+});
+
+
+test('folder and sort menus keep selection, close other menus and support keyboard navigation',async t=>{
+  const h=refreshHarness(t,2);h.folders=[{id:'labs',name:'Undergraduate labs',count:2}];
+  await h.library.show();
+  const folder=h.get('#reportFolder'), sort=h.get('#reportSort');
+  assert.deepEqual(folder.children[1].children.map(b=>b.textContent),['All reports','Unfiled','Undergraduate labs (2)','Trash (0)']);
+  folder.open=true;await h.tick();assert.equal(h.requests.length,1);
+  folder.children[1].children[2].onclick();await settle();
+  assert.equal(h.requests.at(-1).folder,'labs');assert.equal(folder.open,false);
+  assert.equal(folder.children[0].textContent,'Undergraduate labs (2)');
+  assert.equal(folder.children[1].children[2].attributes.get('aria-current'),'true');
+  assert.equal(h.document.activeElement,folder.children[0]);
+  folder.open=true;sort.open=true;sort.ontoggle();assert.equal(folder.open,false);
+  sort.children[0].focus();
+  const key=key=>sort.onkeydown({key,preventDefault(){}});
+  key('ArrowDown');assert.equal(h.document.activeElement,sort.children[1].children[0]);
+  key('End');assert.equal(h.document.activeElement,sort.children[1].children[2]);
+  key('ArrowUp');assert.equal(h.document.activeElement,sort.children[1].children[1]);
+  sort.children[1].children[1].onclick();await settle();
+  assert.equal(h.requests.at(-1).sort,'oldest');assert.equal(h.requests.at(-1).folder,'labs');
+  assert.equal(sort.children[0].textContent,'Oldest first');assert.equal(sort.open,false);
+  const requests=h.requests.length;sort.children[1].children[1].onclick();await settle();
+  assert.equal(h.requests.length,requests);
 });

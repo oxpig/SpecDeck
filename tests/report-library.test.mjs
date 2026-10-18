@@ -85,18 +85,18 @@ test('folders, report names and recoverable Trash preserve report data', async t
   ]);
   assert.equal((await lib.list()).folders.length,2);
   await assert.rejects(lib.organize({action:'create_folder',name:'project a'}),/already exists/);
-  await lib.organize({action:'move_report',report_id:ref.report_id,folder_id:a.folder_id});
+  await lib.organize({action:'move_reports',report_ids:[ref.report_id],folder_id:a.folder_id});
   assert.equal((await lib.list({folder:a.folder_id})).total,1);
   assert.equal((await lib.list({folder:'unfiled'})).total,0);
   await lib.organize({action:'rename_folder',folder_id:a.folder_id,name:'Chemistry'});
   assert.equal((await other.list()).folders[0].name,'Chemistry');
-  await lib.organize({action:'trash_report',report_id:ref.report_id});
+  await lib.organize({action:'trash_reports',report_ids:[ref.report_id]});
   assert.equal((await lib.list()).total,0);
   assert.equal((await lib.list()).statistics.observations,0);
   assert.equal((await lib.list({folder:'trash'})).total,1);
   assert.equal(await fs.readFile(filename,'utf8'),original);
-  await assert.rejects(lib.organize({action:'move_report',report_id:ref.report_id,folder_id:b.folder_id}),/Restore/);
-  await lib.organize({action:'restore_report',report_id:ref.report_id});
+  await assert.rejects(lib.organize({action:'move_reports',report_ids:[ref.report_id],folder_id:b.folder_id}),/Restore/);
+  await lib.organize({action:'restore_reports',report_ids:[ref.report_id]});
   assert.equal((await lib.list({folder:a.folder_id})).total,1);
   await lib.organize({action:'delete_folder',folder_id:a.folder_id});
   assert.equal((await lib.list({folder:'unfiled'})).total,1);
@@ -263,4 +263,58 @@ test('missing-report handling preserves file, invalid-lock and permission errors
   const failing = new ReportLibrary(root);
   failing.lockDirectory = async () => {throw denied;};
   await assert.rejects(failing.inspect(ref.report_id, {}), e => e === denied);
+});
+
+test('bulk organization is atomic, deduplicated and safe to retry across library instances', async t => {
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-bulk-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const lib=new ReportLibrary(root), other=new ReportLibrary(root);
+  const refs=[];
+  for (let i=0;i<3;i++) refs.push(await lib.open({report:{...doc,id:`bulk-${i}`}}));
+  const ids=refs.map(r=>r.report_id), pair=ids.slice(0,2);
+  const contents=await Promise.all(ids.map(id=>fs.readFile(path.join(root,id,'current.json'),'utf8')));
+  const folder=await lib.organize({action:'create_folder',name:'Batch'});
+  const saved=()=>fs.readFile(path.join(root,'organization.json'),'utf8');
+  const original=await saved();
+  const missing='000000000000000000000000';
+  for(const action of ['move_reports','trash_reports','restore_reports']) {
+    await assert.rejects(lib.organize({action,report_ids:[ids[0],missing],folder_id:folder.folder_id}),new RegExp(missing));
+    assert.equal(await saved(),original);
+  }
+  for(const report_ids of [undefined,[],Array(101).fill(ids[0]),[ids[0],'../invalid'],[ids[0],null]]) {
+    await assert.rejects(lib.organize({action:'trash_reports',report_ids}),/report_ids/);
+    assert.equal(await saved(),original);
+  }
+  await assert.rejects(lib.organize({action:'move_reports',report_ids:pair,folder_id:'missing'}),/Unknown folder/);
+  assert.equal(await saved(),original);
+  assert.deepEqual(await lib.organize({action:'move_reports',report_ids:pair,folder_id:null}),{ok:true,changed:0,unchanged:2});
+  assert.equal(await saved(),original);
+  assert.deepEqual(await lib.organize({action:'move_reports',report_ids:[...pair,pair[0]],folder_id:folder.folder_id}),{ok:true,changed:2,unchanged:0});
+  assert.equal((await lib.list({folder:folder.folder_id})).total,2);
+  assert.deepEqual(await other.organize({action:'move_reports',report_ids:pair,folder_id:folder.folder_id}),{ok:true,changed:0,unchanged:2});
+  assert.deepEqual(await lib.organize({action:'trash_reports',report_ids:[pair[1]]}),{ok:true,changed:1,unchanged:0});
+  const before=await saved();
+  await assert.rejects(lib.organize({action:'move_reports',report_ids:pair,folder_id:null}),new RegExp(pair[1]));
+  assert.equal(await saved(),before);
+  const timestamp=JSON.parse(before).reports[pair[1]].deleted_at;
+  assert.deepEqual(await lib.organize({action:'trash_reports',report_ids:pair}),{ok:true,changed:1,unchanged:1});
+  assert.equal(JSON.parse(await saved()).reports[pair[1]].deleted_at,timestamp);
+  const trashed=await saved();
+  assert.deepEqual(await other.organize({action:'trash_reports',report_ids:[...pair,pair[0]]}),{ok:true,changed:0,unchanged:2});
+  assert.equal(await saved(),trashed);
+  assert.equal((await lib.list({folder:'trash'})).total,2);
+  assert.deepEqual(await lib.organize({action:'restore_reports',report_ids:pair}),{ok:true,changed:2,unchanged:0});
+  assert.deepEqual(await lib.organize({action:'restore_reports',report_ids:pair}),{ok:true,changed:0,unchanged:2});
+  assert.equal((await lib.list({folder:folder.folder_id})).total,2);
+  assert.deepEqual(await lib.organize({action:'move_reports',report_ids:pair,folder_id:null}),{ok:true,changed:2,unchanged:0});
+  assert.equal((await lib.list({folder:'unfiled'})).total,3);
+  // Concurrent instances serialize overlapping batches without losing either change.
+  const results=await Promise.all([
+    lib.organize({action:'trash_reports',report_ids:pair}),
+    other.organize({action:'trash_reports',report_ids:[pair[1],ids[2]]})
+  ]);
+  assert.equal(results.reduce((sum,r)=>sum+r.changed,0),3);
+  assert.equal(results.reduce((sum,r)=>sum+r.unchanged,0),1);
+  assert.equal((await lib.list({folder:'trash'})).total,3);
+  assert.deepEqual(await Promise.all(ids.map(id=>fs.readFile(path.join(root,id,'current.json'),'utf8'))),contents);
 });

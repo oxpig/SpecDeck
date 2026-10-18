@@ -927,21 +927,21 @@ test('agents and native library controls organize reports through MCP and keep d
   const datasets=await call(client,'inspect_report',{report_id:report.report_id,section:'datasets'});
   const untouched=(await call(client,'list_reports',{})).reports.find(row=>row.report_id===other.report_id);
   const folder=await call(client,'viewer_library',{action:'create_folder',name:'Project'});
-  await call(client,'viewer_library',{action:'move_report',report_id:report.report_id,folder_id:folder.folder_id});
+  await call(client,'viewer_library',{action:'move_reports',report_ids:[report.report_id],folder_id:folder.folder_id});
   assert.equal((await call(client,'list_reports',{folder:folder.folder_id})).total,1);
   await call(client,'viewer_library',{action:'rename_report',report_id:report.report_id,expected_revision:report.revision,name:'Updated title'});
   assert.equal((await call(client,'list_reports',{})).reports.find(row=>row.report_id===report.report_id).title,'Updated title');
   await bad(client,'viewer_library',{action:'rename_report',report_id:report.report_id,expected_revision:report.revision,name:'Stale title'},/Revision conflict/);
   await call(client,'viewer_library',{action:'rename_folder',folder_id:folder.folder_id,name:'Renamed project'});
   assert.equal((await call(client,'list_reports',{})).folders[0].name,'Renamed project');
-  await call(client,'viewer_library',{action:'trash_report',report_id:report.report_id});
+  await call(client,'viewer_library',{action:'trash_reports',report_ids:[report.report_id]});
   assert.equal((await call(client,'list_reports',{})).total,1);
   assert.equal((await call(client,'list_reports',{folder:'trash'})).total,1);
-  await call(client,'viewer_library',{action:'restore_report',report_id:report.report_id});
+  await call(client,'viewer_library',{action:'restore_reports',report_ids:[report.report_id]});
   assert.equal((await call(client,'list_reports',{folder:folder.folder_id})).total,1);
   await call(client,'viewer_library',{action:'delete_folder',folder_id:folder.folder_id});
   assert.equal((await call(client,'list_reports',{folder:'unfiled'})).total,2);
-  await bad(client,'viewer_library',{action:'trash_report',report_id:'000000000000000000000000'},/Unknown report/);
+  await bad(client,'viewer_library',{action:'trash_reports',report_ids:['000000000000000000000000']},/Unknown report/);
   const after=await call(client,'inspect_report',{report_id:report.report_id,section:'datasets'});
   assert.deepEqual(after.records,datasets.records);
   assert.deepEqual((await call(client,'list_reports',{})).reports.find(row=>row.report_id===other.report_id),untouched);
@@ -1604,4 +1604,55 @@ test('nested validation diagnostics preserve alternatives and rejected batches s
   assert.equal(saved.counts.annotations,3);
   const repeated = await call(client,'write_annotations',{...args,expected_revision:saved.revision,...payload});
   assert.equal(repeated.counts.annotations,3);
+});
+
+test('MCP bulk library operations validate batches and return compact counts', async t => {
+  const {client}=await clientAt();
+  t.after(()=>client.close());
+  const tool=(await client.listTools()).tools.find(tool=>tool.name==='viewer_library');
+  assert.ok(tool.outputSchema);
+  const first=await call(client,'open_report',{report:fixture});
+  const second=await call(client,'open_report',{report:{...fixture,id:'bulk-second'}});
+  const report_ids=[first.report_id,second.report_id];
+  const folder=await call(client,'viewer_library',{action:'create_folder',name:'Bulk'});
+  const organize=args=>call(client,'viewer_library',args);
+  const missing='000000000000000000000000';
+  for(const args of [
+    {action:'trash_reports',report_ids:[]},
+    {action:'trash_reports',report_ids:Array(101).fill(first.report_id)},
+    {action:'trash_reports',report_ids:[first.report_id,'invalid']},
+    {action:'trash_reports',report_ids:[first.report_id,missing]},
+    {action:'move_reports',report_ids,folder_id:'00000000-0000-4000-8000-000000000000'},
+  ]) await bad(client,'viewer_library',args,/report|folder|100|small/i);
+  assert.equal((await call(client,'list_reports',{})).total,2);
+  assert.deepEqual(await organize({action:'move_reports',report_ids:[...report_ids,first.report_id],folder_id:folder.folder_id}),{ok:true,changed:2,unchanged:0});
+  assert.equal((await call(client,'list_reports',{folder:folder.folder_id})).total,2);
+  assert.deepEqual(await organize({action:'trash_reports',report_ids}),{ok:true,changed:2,unchanged:0});
+  assert.deepEqual(await organize({action:'trash_reports',report_ids}),{ok:true,changed:0,unchanged:2});
+  await bad(client,'viewer_library',{action:'move_reports',report_ids,folder_id:null},/Restore/);
+  assert.deepEqual(await organize({action:'restore_reports',report_ids}),{ok:true,changed:2,unchanged:0});
+  assert.deepEqual(await organize({action:'move_reports',report_ids,folder_id:null}),{ok:true,changed:2,unchanged:0});
+  assert.equal((await call(client,'list_reports',{folder:'unfiled'})).total,2);
+});
+
+test('search_reports exposes compact ranked metadata, filters and actionable IDs through MCP',async t=>{
+  const {client}=await clientAt();t.after(()=>client.close());
+  const tool=(await client.listTools()).tools.find(tool=>tool.name==='search_reports');
+  assert.equal(tool.annotations.readOnlyHint,true);assert.equal(tool.annotations.openWorldHint,false);
+  assert.ok(tool.outputSchema);assert.equal(tool._meta?.ui?.resourceUri,undefined);
+  const lab=await call(client,'open_report',{report:{...fixture,title:'Bipyridyl complexes',sources:[{id:'s',path:'/not-present/Labs/Inorganic/Experiment 5/Co.txt'}]}});
+  const demo=await call(client,'open_report',{report:{...fixture,id:'aspirin-search',title:'Aspirin fragmentation demo'}});
+  const result=await call(client,'search_reports',{query:'Labs Inorganic'});
+  assert.equal(result.total,1);assert.equal(result.reports[0].report_id,lab.report_id);
+  assert.equal(result.reports[0].matches[0].field,'source');
+  assert.equal('contents' in result.reports[0],false);
+  assert.equal((await call(client,'search_reports',{query:'aspirin fragmentation'})).reports[0].report_id,demo.report_id);
+  assert.equal((await call(client,'inspect_report',{report_id:result.reports[0].report_id})).title,'Bipyridyl complexes');
+  assert.equal((await call(client,'search_reports',{datasets_max:0})).total,0);
+  const page=await call(client,'search_reports',{limit:1});assert.equal(page.next_offset,1);
+  assert.equal((await call(client,'search_reports',{limit:1,offset:page.next_offset})).next_offset,null);
+  for(const args of [{limit:101},{datasets_max:-1},{updated_since:'yesterday'},{datasets_min:5,datasets_max:2},{folder:'missing'},{updated_since:'2026-10-18T00:00:00Z',updated_until:'2026-10-17T00:00:00Z'}]) {
+    const response=await client.callTool({name:'search_reports',arguments:args});assert.equal(response.isError,true);
+    assert.ok(response.content[0].text.length<2000);
+  }
 });

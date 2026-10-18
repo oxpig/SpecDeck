@@ -40,7 +40,7 @@ app.ontoolresult=result => {
   const value = initial;
   if(ready && !pendingLink) void navigate(() => display(value)).catch(fail);
 };
-app.onteardown=async () => {await transport.dispose();return {};};
+app.onteardown=async () => {reportLibrary.dispose();await transport.dispose();return {};};
 function navigate(action) {
   selecting = selecting.catch(() => {}).then(action);
   return selecting;
@@ -77,6 +77,7 @@ async function activate(id, destination, current = () => true) {
   if (current()) showViewer();
 }
 function showViewer() {
+  reportLibrary.hide();
   $('nativeError').hidden=true;
   $('reportLibraryButton').hidden=false;
   $('nativeHome').hidden=true;
@@ -127,7 +128,7 @@ async function openLibrary() {
     await navigate(async () => {
       await showReports();
       for (const button of buttons) button.disabled=false;
-      ($('librarySearch').hidden?$('toggleLibrarySearch'):$('reportSearch')).focus();
+      ($('librarySearch').hidden?$('toggleLibrarySearch'):$('reportSearch')).focus({preventScroll:true});
     });
   } catch(error) {fail(error);}
   finally {for (const button of buttons) button.disabled=false;}

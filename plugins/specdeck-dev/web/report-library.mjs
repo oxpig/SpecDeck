@@ -8,14 +8,48 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
     if(text !== undefined)node.textContent=text;
     return node;
   };
+  const document=root.ownerDocument;
+  let active=false, refreshing=false, refreshTimer, returnScroll=null;
   const search=$('#reportSearch'), more=$('#moreReports'), container=$('#reportList');
   const folder=$('#reportFolder'), sort=$('#reportSort'), dialog=$('#libraryDialog');
-  let generation=0, offset=0, timer, folders=[], submission, saving=false, opening=false, renderedReports='';
-  const query=()=>({query:search.value.trim(),folder:folder.value,sort:sort.value});
+  let generation=0, offset=0, timer, folders=[], submission, saving=false, opening=false, renderedReports=[];
+  const query=()=>({query:search.value.trim(),folder:folder.dataset.value,sort:sort.dataset.value});
   const options=(select, values, value)=>{
     select.replaceChildren(...values.map(([id,name])=>{const option=el('option','',name);option.value=id;return option;}));
     select.value=value;
   };
+  function exclusiveMenu(details) {
+    details.ontoggle=()=>{if(details.open)for(const other of root.querySelectorAll('details[open]'))if(other!==details)other.open=false;};
+  }
+  function filterOptions(details, values, value) {
+    details.dataset.value=value;
+    const summary=details.querySelector('summary');
+    summary.textContent=values.find(([id])=>id===value)?.[1]??'';
+    summary.setAttribute('aria-label',(details===folder?'Folder: ':'Sort reports: ')+summary.textContent);
+    details.children[1].replaceChildren(...values.map(([id,name])=>{
+      const button=el('button','group-menu-choice',name);button.type='button';
+      button.setAttribute('aria-current',String(id===value));
+      button.onclick=()=>{
+        details.open=false;summary.focus({preventScroll:true});
+        if(details.dataset.value===id)return;
+        filterOptions(details,values,id);
+        void show().catch(onError);
+      };
+      return button;
+    }));
+  }
+  for(const details of [folder,sort]) {
+    exclusiveMenu(details);
+    details.onkeydown=event=>{
+      if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+      event.preventDefault();details.open=true;
+      const buttons=[...details.querySelectorAll('button')], index=buttons.indexOf(document.activeElement);
+      const next=event.key==='Home'?0:event.key==='End'?buttons.length-1
+        :event.key==='ArrowDown'?(index+1)%buttons.length:index<0?buttons.length-1:(index-1+buttons.length)%buttons.length;
+      buttons[next]?.focus();
+    };
+  }
+  filterOptions(sort,[['updated','Most recent'],['oldest','Oldest first'],['title','Title: A–Z']],sort.dataset.value);
   function edit({title,message='',name,move,confirm='Save',submit}) {
     for(const menu of root.querySelectorAll('details[open]')) menu.open=false;
     $('#libraryDialogTitle').textContent=title;$('#libraryDialogMessage').textContent=message;
@@ -39,10 +73,10 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
   function actionMenu(report) {
     const details=el('details','library-menu'), summary=el('summary','','···'), menu=el('div','');
     summary.setAttribute('aria-label',`Options for ${report.title}`);details.append(summary,menu);
-    details.ontoggle=()=>{if(details.open)for(const other of root.querySelectorAll('details[open]'))if(other!==details)other.open=false;};
+    exclusiveMenu(details);
     const action=(label,handler,danger=false)=>{const b=el('button','group-menu-choice',label);b.type='button';if(danger)b.dataset.danger='';b.onclick=handler;menu.append(b);return b;};
     if(report.deleted_at) {
-      action('Restore report',()=>edit({title:'Restore report?',message:report.title,confirm:'Restore',submit:()=>organize({action:'restore_report',report_id:report.report_id})}));
+      action('Restore report',()=>edit({title:'Restore report?',message:report.title,confirm:'Restore',submit:()=>organize({action:'restore_reports',report_ids:[report.report_id]})}));
     } else {
       if (addToChat) {
         const add = action('Add to chat', async () => {
@@ -58,8 +92,8 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
         if (add.disabled) add.title = 'This host does not support adding reports to a chat draft.';
       }
       action('Rename',()=>edit({title:'Rename report',name:report.title,submit:()=>organize({action:'rename_report',report_id:report.report_id,expected_revision:report.revision,name:$('#libraryName').value.trim()})}));
-      action('Move to folder',()=>edit({title:'Move report',message:report.title,move:report.folder_id??'',confirm:'Move',submit:()=>organize({action:'move_report',report_id:report.report_id,folder_id:$('#libraryMove').value||null})}));
-      action('Move to Trash',()=>edit({title:'Move to Trash?',message:`“${report.title}” will leave your library. You can restore it from Trash; the report and original data are kept.`,confirm:'Move to Trash',submit:()=>organize({action:'trash_report',report_id:report.report_id})}),true);
+      action('Move to folder',()=>edit({title:'Move report',message:report.title,move:report.folder_id??'',confirm:'Move',submit:()=>organize({action:'move_reports',report_ids:[report.report_id],folder_id:$('#libraryMove').value||null})}));
+      action('Move to Trash',()=>edit({title:'Move to Trash?',message:`“${report.title}” will leave your library. You can restore it from Trash; the report and original data are kept.`,confirm:'Move to Trash',submit:()=>organize({action:'trash_reports',report_ids:[report.report_id]})}),true);
     }
     return details;
   }
@@ -161,6 +195,7 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
   }
   function row(report) {
     const row=el('div','library-row'), button=el('button','library-open'), text=el('span','library-row-text');button.type='button';
+    row.dataset.reportId=report.report_id;
     text.append(el('span','library-row-title',report.title));button.title=report.title;
     const c=report.counts;
     const counts=el('span','library-row-counts');
@@ -185,10 +220,10 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
     // Returning from a spectrum still fetches fresh metadata, but unchanged rows
     // keep their decoded previews and measured labels instead of flashing again.
     const signature=JSON.stringify(result.reports);
-    if(append || signature!==renderedReports) {
+    if(append || signature!==JSON.stringify(renderedReports)) {
       if(!append){titleObserver.disconnect();observer.disconnect();queue.length=0;container.replaceChildren();offset=0;}
       for(const report of result.reports)container.append(row(report));offset+=result.reports.length;
-      renderedReports=append?'':signature;
+      renderedReports=append?[...renderedReports,...result.reports]:result.reports;
     }
     const stats=$('#libraryStatistics');
     for(const [key,label] of [['reports','reports'],['datasets','datasets'],['observations','observations'],['molecules','molecules']])stats.querySelector(`[data-stat-count="${key}"]`).textContent=`${number(result.statistics[key])} ${label}`;
@@ -196,18 +231,88 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
     const diamond=$('#libraryDiamond');diamond.dataset.tier=diamondTier(result.statistics.observations);
     diamond.title=`${number(result.statistics.observations)} saved observations`;diamond.setAttribute('aria-label',diamond.title);
     folders=result.folders;
-    const selected=folder.value;
-    options(folder,[['all','All reports'],['unfiled','Unfiled'],...folders.map(f=>[f.id,`${f.name} (${f.count})`]),['trash',`Trash (${result.trash_count})`]],selected);
-    $('#folderActions').hidden=!folders.some(f=>f.id===folder.value);
+    const selected=folder.dataset.value;
+    filterOptions(folder,[['all','All reports'],['unfiled','Unfiled'],...folders.map(f=>[f.id,`${f.name} (${f.count})`]),['trash',`Trash (${result.trash_count})`]],selected);
+    $('#folderActions').hidden=!folders.some(f=>f.id===folder.dataset.value);
     more.hidden=offset>=result.total;
-    $('#emptyLibrary').hidden=result.statistics.reports>0 || folder.value==='trash';
+    $('#emptyLibrary').hidden=result.statistics.reports>0 || folder.dataset.value==='trash';
     $('#nativeStatus').textContent=result.total?(search.value.trim()?`${number(result.total)} ${result.total===1?'report':'reports'} found`:'')
-      :search.value.trim()?'No matching reports.':folder.value==='trash'?'Trash is empty.':folder.value==='all'?'Your library is ready.':'No reports in this folder.';
+      :search.value.trim()?'No matching reports.':folder.dataset.value==='trash'?'Trash is empty.':folder.dataset.value==='all'?'Your library is ready.':'No reports in this folder.';
   }
   async function show(initial) {
-    clearTimeout(timer);const request=++generation;more.hidden=true;root.setAttribute('aria-busy','true');
-    try{const result=initial&&!search.value.trim()&&folder.value==='all'&&sort.value==='updated'?initial:await list({...query(),limit:50});if(request===generation)render(result);}
-    finally{if(request===generation)root.removeAttribute('aria-busy');}
+    const returning=returnScroll!==null;
+    if(returning) {root.scrollTop=returnScroll;returnScroll=null;}
+    active=true;clearTimeout(refreshTimer);
+    clearTimeout(timer);timer=undefined;const request=++generation;more.hidden=true;root.setAttribute('aria-busy','true');
+    try {
+      const result=returning ? await loadedReports(query())
+        : initial&&!search.value.trim()&&folder.dataset.value==='all'&&sort.dataset.value==='updated'?initial:await list({...query(),limit:50});
+      if(request===generation) {if(returning) renderInPlace(result);else render(result);}
+    }
+    finally{if(request===generation)root.removeAttribute('aria-busy');scheduleRefresh();}
+  }
+  function canRefresh() {
+    return active && !root.hidden && !document.hidden && !saving && !opening && !dialog.open &&
+      !root.querySelector('details[open]') && !more.disabled && !root.hasAttribute('aria-busy') &&
+      !timer && document.activeElement?.tagName !== 'SELECT';
+  }
+  function scheduleRefresh() {
+    clearTimeout(refreshTimer);
+    if(active && !document.hidden) refreshTimer=setTimeout(refresh,5000);
+  }
+  async function loadedReports(parameters) {
+    const count=Math.max(50,offset), reports=[];
+    let result;
+    do {
+      result=await list({...parameters,offset:reports.length,limit:Math.min(100,count-reports.length)});
+      reports.push(...result.reports);
+    } while(result.reports.length && reports.length<count && reports.length<result.total);
+    return {...result,reports};
+  }
+  function renderInPlace(result) {
+    const scroll=root.scrollTop, top=root.getBoundingClientRect().top;
+    const ids=new Set(result.reports.map(report=>report.report_id));
+    const anchor=scroll>0 ? [...container.children].find(row=>ids.has(row.dataset.reportId) && row.getBoundingClientRect().bottom>top) : undefined;
+    const position=anchor?.getBoundingClientRect().top;
+    const focused=document.activeElement, focusedRow=focused?.closest('.library-row');
+    render(result);
+    const replacement=anchor && [...container.children].find(row=>row.dataset.reportId===anchor.dataset.reportId);
+    root.scrollTop=scroll;
+    if(replacement) root.scrollTop+=replacement.getBoundingClientRect().top-position;
+    if(focusedRow && !focused.isConnected) {
+      const row=[...container.children].find(row=>row.dataset.reportId===focusedRow.dataset.reportId);
+      (row?.querySelector(focused.tagName==='SUMMARY'?'summary':'.library-open') || $('#toggleLibrarySearch')).focus({preventScroll:true});
+    }
+  }
+  async function refresh() {
+    if(refreshing) return;
+    if(!canRefresh()) {scheduleRefresh();return;}
+    refreshing=true;
+    const request=generation, parameters=query();
+    try {
+      let result, removedFolder=false;
+      try {result=await loadedReports(parameters);}
+      catch(error) {
+        if(['all','unfiled','trash'].includes(parameters.folder)) throw error;
+        result=await loadedReports({...parameters,folder:'all'});
+        if(result.folders.some(folder=>folder.id===parameters.folder)) throw error;
+        removedFolder=true;
+      }
+      if(request===generation && canRefresh()) {
+        if(removedFolder) folder.dataset.value='all';
+        renderInPlace(result);
+      }
+    } catch { /* Retry background failures quietly; manual refresh still reports errors. */ }
+    finally {refreshing=false;scheduleRefresh();}
+  }
+  function resume() {clearTimeout(refreshTimer);void refresh();}
+  document.addEventListener('visibilitychange',resume);
+  document.defaultView?.addEventListener('focus',resume);
+  function hide() {if(active) returnScroll=root.scrollTop;active=false;generation++;clearTimeout(refreshTimer);}
+  function dispose() {
+    hide();clearTimeout(timer);observer.disconnect();titleObserver.disconnect();
+    document.removeEventListener('visibilitychange',resume);
+    document.defaultView?.removeEventListener('focus',resume);
   }
   const searchPanel=$('#librarySearch'), searchToggle=$('#toggleLibrarySearch');
   function toggleSearch() {
@@ -222,11 +327,10 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
   searchToggle.onclick=toggleSearch;
   search.onkeydown=event=>{if(event.key==='Escape'){event.preventDefault();toggleSearch();}};
   search.oninput=()=>{generation++;clearTimeout(timer);more.hidden=true;timer=setTimeout(()=>void show().catch(onError),180);};
-  folder.onchange=sort.onchange=()=>void show().catch(onError);
-  more.onclick=async()=>{const request=generation;more.disabled=true;try{const result=await list({...query(),offset,limit:50});if(request===generation)render(result,true);}catch(e){onError(e);}finally{more.disabled=false;}};
-  $('#newFolder').onclick=()=>edit({title:'New folder',name:'',confirm:'Create',submit:async()=>{const result=await organize({action:'create_folder',name:$('#libraryName').value.trim()});options(folder,[[result.folder_id,$('#libraryName').value]],result.folder_id);}});
-  $('#renameFolder').onclick=()=>edit({title:'Rename folder',name:folders.find(f=>f.id===folder.value)?.name??'',submit:()=>organize({action:'rename_folder',folder_id:folder.value,name:$('#libraryName').value.trim()})});
-  $('#deleteFolder').onclick=()=>edit({title:'Remove folder?',message:'The reports will be kept in Unfiled.',confirm:'Remove folder',submit:async()=>{await organize({action:'delete_folder',folder_id:folder.value});folder.value='unfiled';}});
+  more.onclick=async()=>{const request=++generation;more.disabled=true;try{const result=await list({...query(),offset,limit:50});if(request===generation)render(result,true);}catch(e){onError(e);}finally{more.disabled=false;}};
+  $('#newFolder').onclick=()=>edit({title:'New folder',name:'',confirm:'Create',submit:async()=>{const result=await organize({action:'create_folder',name:$('#libraryName').value.trim()});filterOptions(folder,[[result.folder_id,$('#libraryName').value]],result.folder_id);}});
+  $('#renameFolder').onclick=()=>edit({title:'Rename folder',name:folders.find(f=>f.id===folder.dataset.value)?.name??'',submit:()=>organize({action:'rename_folder',folder_id:folder.dataset.value,name:$('#libraryName').value.trim()})});
+  $('#deleteFolder').onclick=()=>edit({title:'Remove folder?',message:'The reports will be kept in Unfiled.',confirm:'Remove folder',submit:async()=>{await organize({action:'delete_folder',folder_id:folder.dataset.value});folder.dataset.value='unfiled';}});
   root.addEventListener('keydown',event=>{
     if (event.key !== 'Escape') return;
     for (const menu of root.querySelectorAll('details[open]')) {
@@ -234,5 +338,5 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
     }
   });
   root.addEventListener('click',event=>{for(const menu of root.querySelectorAll('details[open]'))if(!menu.contains(event.target))menu.open=false;});
-  return {show};
+  return {show,hide,dispose};
 }

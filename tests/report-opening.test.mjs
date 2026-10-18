@@ -14,7 +14,7 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 // gets an isolated module instance and DOM; no report files or network needed.
 const stubs = {
   './host-presentation.mjs': 'export const createHostPresentation=()=>({update(){}});',
-  './report-library.mjs': 'export const createReportLibrary=(root,options)=>{fixture.library=options;return {show:async()=>{}};};',
+  './report-library.mjs': 'export const createReportLibrary=(root,options)=>{fixture.library=options;return {show:async()=>{},hide(){},dispose(){}};};',
   '../assets/specdeck-icon.png': 'export default "icon";',
   '@modelcontextprotocol/ext-apps': 'export class App {constructor(){return fixture.app;}} export const applyHostStyleVariables=()=>{};',
   './transport.mjs': 'export const configureTransport=()=>{};',

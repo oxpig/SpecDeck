@@ -625,6 +625,30 @@ tool(
   },
 );
 tool(
+  "search_reports",
+  "Search saved reports",
+  "Find reports by words in titles, tabs/groups, molecule labels, folder names and saved source filenames/paths/titles. All whitespace-separated terms must match at word boundaries; case-insensitive, ranked by relevance. Returns short match excerpts and IDs for inspect_report, open_report or viewer_library. Empty query lists filtered matches by modification time. Excludes Trash unless requested; does not open the viewer or read original files.",
+  {
+    query:z.string().max(256).optional(),
+    folder:z.string().optional().describe("all (default), unfiled, trash, or a folder ID from list_reports."),
+    updated_since:z.iso.datetime({offset:true}).optional().describe("Inclusive report modification time, not experiment acquisition time."),
+    updated_until:z.iso.datetime({offset:true}).optional().describe("Inclusive report modification time."),
+    datasets_min:z.number().int().nonnegative().optional(),
+    datasets_max:z.number().int().nonnegative().optional().describe("Set 0 to find reports with no datasets."),
+    offset:z.number().int().nonnegative().optional(),
+    limit:z.number().int().min(1).max(100).optional().describe("Results per page; default 10. Follow next_offset for all matches."),
+  },
+  args=>library.search(args),
+  {read:true,resultSchema:z.object({
+    reports:z.array(z.object({
+      report_id:z.string(),title:z.string(),updated_at:z.string(),folder_id:z.string().nullable(),folder_name:z.string().nullable(),
+      counts:z.object({datasets:z.number(),observations:z.number(),molecules:z.number()}),
+      matches:z.array(z.object({field:z.enum(["title","view","group","molecule","source","folder"]),text:z.string()})),
+    })),
+    total:z.number(),offset:z.number(),limit:z.number(),next_offset:z.number().nullable(),
+  })},
+);
+tool(
   "open_report",
   "SpecDeck",
   "Display a report in the native SpecDeck panel. Supply report_id to reopen saved work, OR package_path / inline report to import. Reopening preserves accepted data. Returns a durable report_id for later tools; no browser URL is needed. In hosts without MCP Apps the report remains available through tools.",

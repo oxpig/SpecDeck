@@ -134,6 +134,9 @@ export async function prepareSpectra(
         const datasetIds = new Map(d.datasets.map((v) => [v.id, prefix + "-" + v.id]));
         const datasets = d.datasets.map((v) => ({
           ...v, id: datasetIds.get(v.id), source_ids: [origin.id],
+          // Dataset identity must survive view relabelling, overlays and reordering.
+          label: v.label ?? (d.datasets.length === 1 ? source.label : undefined) ??
+            d.views.find(view => view.series?.some(series => series.dataset_id === v.id))?.label ?? v.id,
         }));
         const views = d.views.map((v) => ({
           ...v, id: prefix + "-view-" + v.id,
