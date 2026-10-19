@@ -430,7 +430,7 @@ function renderInspector() {
       prompt: rows.length ? "Select an annotation to inspect its details." : "Option/Alt-drag to select a region for chat.",
       summary: state.view.observation_ids === undefined
         ? `${rows.length} observation${rows.length === 1 ? "" : "s"}`
-        : `${displayedRecords().length} of ${rows.length} observations displayed`,
+        : `${displayedRecords().length} shown · ${rows.length} recorded`,
       visible: state.visible,
       onShow: showAnnotations,
     }));
