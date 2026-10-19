@@ -678,27 +678,26 @@ const integralScaleKey = (result) =>
   JSON.stringify([result.dataset_id, result.area_unit]);
 function integralOverlays() {
   const r = rect(),
-    rows = displayedRecords().filter((row) => state.integrals.get(row.id)?.x.length > 1);
+    rows = displayedRecords()
+      .filter((row) => state.integrals.get(row.id)?.x.length > 1)
+      .map(row => {
+        const result = state.integrals.get(row.id);
+        return { row, result, key: integralScaleKey(result),
+          curve: displayedIntegral(result, cfg("x").direction === "descending") };
+      });
   const maxima = new Map();
-  for (const row of rows) {
-    const value = state.integrals.get(row.id),
-      curve = displayedIntegral(value, cfg("x").direction === "descending");
+  for (const { key, curve } of rows) {
     for (const v of curve.cumulative)
-      maxima.set(
-        integralScaleKey(value),
-        Math.max(maxima.get(integralScaleKey(value)) || 0, Math.abs(v)),
-      );
+      maxima.set(key, Math.max(maxima.get(key) || 0, Math.abs(v)));
   }
   return rows
-    .map((row) => {
-      const result = state.integrals.get(row.id),
-        curve = displayedIntegral(result, cfg("x").direction === "descending");
+    .map(({ row, result, key, curve }) => {
       const dataset = state.loaded.find(d => d.id === result.dataset_id),
         stacked = hasDisplayTransform(displays.get(result.dataset_id)),
         base = stacked ? Math.max(r.top + 15, Math.min(r.top + r.height - 15, projectFor(result.dataset_id)(dataset.bounds.y[1], "y") - 15)) : r.top + r.height * 0.27,
         scale =
           Math.min(85, r.height * 0.17) /
-          (maxima.get(integralScaleKey(result)) || 1);
+          (maxima.get(key) || 1);
       const points = curve.x.map((x, i) => ({
         x: project(x, "x"),
         y: base - curve.cumulative[i] * scale,
@@ -708,17 +707,15 @@ function integralOverlays() {
         right = Math.max(...xs);
       if (right < r.left || left > r.left + r.width) return null;
       const path = new Path2D();
-      if (points.length) {
-        path.moveTo(points[0].x, points[0].y);
-        for (let i = 1; i < points.length; i++) path.lineTo(points[i].x, points[i].y);
-      }
+      path.moveTo(points[0].x, points[0].y);
+      for (let i = 1; i < points.length; i++) path.lineTo(points[i].x, points[i].y);
       let hit;
       return { row, path,
         hit: (point, distance) => (hit ??= createIntegralHitTest(points))(point, distance) };
     })
     .filter(Boolean);
 }
-function drawIntegrals() {
+function drawIntegrals(emphasized) {
   if (!integralLayout || integralSelection !== state.selected) {
     integralLayout = integralOverlays();
     integralSelection = state.selected;
@@ -726,14 +723,13 @@ function drawIntegrals() {
   state.integralHits = integralLayout;
   for (const item of state.integralHits) {
     const { row, path } = item;
-    const emphasized = chatSelection.hasRecord(row.id) || row.id === state.selected || matchesTargets(row, molecules.evidenceTargets);
-    const color = annotationAppearance(row.classification, emphasized).color;
+    const selected = emphasized(row);
+    const color = annotationAppearance(row.classification, selected).color;
     ctx.strokeStyle = color;
-    ctx.fillStyle = color;
-    ctx.lineWidth = emphasized ? 1.8 : 1.25;
+    ctx.lineWidth = selected ? 1.8 : 1.25;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    ctx.globalAlpha = emphasized ? 0.92 : 0.72;
+    ctx.globalAlpha = selected ? 0.92 : 0.72;
     ctx.stroke(path);
     ctx.globalAlpha = 1;
   }
@@ -838,7 +834,7 @@ function drawNow() {
         annotationAppearance(row.classification).color);
     }
     // Integral curves supplement the observation's marker and selection region.
-    if (!isImage()) drawIntegrals();
+    if (!isImage()) drawIntegrals(emphasized);
     for (const row of annotations)
       overlay(
         row.anchor,

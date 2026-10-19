@@ -951,7 +951,7 @@ test('unlinked observations accept empty entity lists through import and increme
   await bad(client, 'validate_report', {report: {...report, annotations: [{...observation, entities: null}]}}, /array/);
 });
 
-test('inspection counts separate observations and integrals across datasets and views', {timeout: 60000}, async t => {
+test('inspection counts integral-bearing observations in totals across datasets and views', {timeout: 60000}, async t => {
   const {client} = await clientAt();
   t.after(() => client.close());
   const anchor = (dataset_id, x = [2]) => ({dataset_id, kind: x.length === 1 ? 'point' : 'region', coordinates: {x}});
@@ -984,13 +984,13 @@ test('inspection counts separate observations and integrals across datasets and 
   const before = await client.readResource({uri: `specdeck://reports/${current.report_id}/state`});
   const overview = await inspect();
   assert.deepEqual(byId(overview), {
-    proton: [1, 1], empty: [0, 0], overlay: [1, 1], repeat: [1, 1], grid: [1, 0],
+    proton: [2, 1], empty: [0, 0], overlay: [2, 1], repeat: [2, 1], grid: [1, 0],
     molecules: [undefined, undefined], scheme: [undefined, undefined],
   });
   assert.equal(overview.counts.annotations, 4); // Existing total includes integral records.
   assert.equal(overview.counts.integrals, 1);
   const datasets = await inspect({section: 'datasets'});
-  assert.deepEqual(byId(datasets), {proton: [1, 1], empty: [0, 0], unshown: [1, 0], grid: [1, 0]});
+  assert.deepEqual(byId(datasets), {proton: [2, 1], empty: [0, 0], unshown: [1, 0], grid: [1, 0]});
   assert.ok(datasets.records.every(r => r.data === undefined));
   assert.deepEqual(await client.readResource({uri: `specdeck://reports/${current.report_id}/state`}), before,
     'inspection must not mutate report state');
@@ -1002,7 +1002,7 @@ test('inspection counts separate observations and integrals across datasets and 
   const stale = current.revision;
   current = {...current, ...await call(client, 'write_annotations', {...args(), annotations: [
     {...point, anchor: anchor('empty')}, // Move a record, do not duplicate it.
-    {...integral, integral: undefined}, // Same ID becomes an ordinary observation.
+    {...integral, integral: undefined}, // Remove the measurement, retaining the observation.
   ]})};
   assert.deepEqual(byId(await inspect({section: 'datasets'})), {
     proton: [1, 0], empty: [1, 0], unshown: [1, 0], grid: [1, 0],

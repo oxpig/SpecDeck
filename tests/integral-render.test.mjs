@@ -21,7 +21,8 @@ function harness() {
   const r = {left:0,top:0,width:100,height:100};
   const h = {state,drawn,r,displayedIntegral,createIntegralHitTest,annotationSelectionShape,annotationAppearance,hitAnnotation,
     integralLayout:null,integralSelection:null,rect:()=>r,cfg:()=>({direction:'ascending'}),
-    displayedRecords:()=>rows,project:(v,a)=>a==='x'?v*50:100-v*20,projectFor:()=>h.project,
+    displayedRecords:()=>rows.filter(row=>!h.visibleIds || h.visibleIds.includes(row.id) || row.id===state.selected),
+    project:(v,a)=>a==='x'?v*50:100-v*20,projectFor:()=>h.project,
     displays:new Map(),hasDisplayTransform:()=>false,molecules:{evidenceTargets:[]},
     matchesTargets:row=>h.molecules.evidenceTargets.includes(row.id),chatSelection:{hasRecord:id=>h.collected===id},
     viewAnchor:a=>a,isImage:()=>false,
@@ -32,7 +33,7 @@ function harness() {
     Path2D:class {points=[];moveTo(x,y){this.points.push([x,y]);}lineTo(x,y){this.points.push([x,y]);}},
   };
   runInNewContext(curves+'\nfunction render(){'+overlays+'}',h);
-  return {...h,rows,render:h.render};
+  return Object.assign(h,{rows});
 }
 
 test('computed and supplied curves supplement the same observation diamonds; scalar results retain diamonds',()=>{
@@ -66,4 +67,16 @@ test('hiding observations removes integral curves, diamonds and region selection
   h.state.visible=false;h.render();
   assert.equal(h.state.integralHits.length,0);
   assert.equal(h.drawn.curves.length+h.drawn.diamonds.length+h.drawn.regions.length,0);
+});
+
+test('evidence selection temporarily reveals a hidden integral and clearing it removes the curve',()=>{
+  const h=harness();h.visibleIds=['scalar'];h.render();
+  assert.equal(h.state.integralHits.length,0);
+  h.state.selected='provided';h.render();
+  assert.deepEqual(Array.from(h.state.integralHits,item=>item.row.id),['provided']);
+  const [x,y]=h.state.integralHits[0].path.points[1];
+  assert.strictEqual(h.hitRecord({x,y}),h.rows[1]);
+  h.state.selected=null;h.render();
+  assert.equal(h.state.integralHits.length,0);
+  assert.equal(h.hitRecord({x,y}),null);
 });
