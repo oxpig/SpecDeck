@@ -1,16 +1,6 @@
 # Evidence links and shared entities
 
-Read this when linking observations to molecular targets or shared identities.
-
-Evidence is optional for display and authored by the agent. Sources describe input
-provenance; datasets carry numbers; annotations identify source-anchored points/regions.
-Annotations can optionally share an entity when they observe the same underlying
-thing: an NMR resonance, a tracked ion, or an agent-defined feature. An entity has
-an ID, optional label, open-text kind, descriptive properties and optional assignment.
-Kinds and properties describe the entity; they do not select processing rules.
-Use direct molecular links when no shared identity is needed.
-No experiment whitelist, required fitting algorithm, fixed shift tolerance or
-one-resonance-per-atom rule is imposed.
+Link observations directly to molecular targets, or through shared entities when they refer to the same underlying identity across experiments. Entity kinds and properties are descriptive metadata, not processing rules. Evidence links are optional for display.
 
 ## Direct molecular evidence
 
@@ -24,11 +14,6 @@ Use `atom_ids` or `group_id`, not both. Omit both for a whole-molecule link.
 Direct links do not assert NMR equivalence or a resolved stereospecific assignment.
 
 ## Shared entities, including NMR resonances
-
-`write_entities` upserts full entity records and may include annotations in
-the same atomic transaction. It accepts inline fields or an absolute `data_path`.
-Use returned revisions as for every mutation. Inspect `entities` or
-`assignment_alternatives` through `inspect_report` when needed.
 
 ```json
 {"entities":[{"id":"r-methyl","label":"Methyl protons","kind":"nmr_resonance","properties":{"nucleus":"1H"},
@@ -82,7 +67,4 @@ alternative set. Resolve ambiguity by publishing a coherent report or removing
 its alternative set before writing the now-resolved assignments. `remove_records`
 rejects dangling references; it never removes linked evidence silently.
 
-Geometry and molecule updates do not rewrite these records. Source-anchored
-observations and proposed assignments remain separate from temporary viewer selections. Viewer
-projection resolves links for highlighting; it never persists those derived
-highlights as independent scientific claims.
+Geometry updates preserve evidence links. Viewer selections and highlights do not create observations or assignments.

@@ -1,7 +1,5 @@
 # Molecules, groups and 3D
 
-Read the section needed for structures, stable atom IDs, groups, conformers or schemes.
-
 Submit structures as **SMILES or CXSMILES**, using `open_report` for a new report
 or `update_molecules` for an existing report. No spectral data is required:
 
@@ -20,9 +18,7 @@ stereo are not supported in this first version; submit ordinary molecular topolo
 supported stereo and separately labelled coordinates. Trailing molecule names are
 not accepted. Reaction SMILES must be split into molecule records and scheme steps.
 
-Molecules use a short visible `label`. Optional text `explanation` and freeform JSON `details` retain
-interpretation and fuller reasoning for agent inspection; neither is displayed in
-the viewer. Molecule and atom selections show linked evidence. An empty string clears `explanation`. Clear `details` with `update_records`, targeting the molecule and supplying `unset:["details"]`.
+`label` is visible; `explanation` and `details` retain context for agents. Molecule and atom selections show linked evidence.
 
 ## Stable atom identities
 
@@ -39,14 +35,11 @@ Do not rebuild from canonical SMILES and assume that atom numbers still match.
 The stored graph preserves tetrahedral configuration relative to its bond order,
 double-bond stereo and enhanced stereo groups; it is produced by the runtime.
 
-For computation, use `inspect_molecule` with an absolute `export_path` naming a
-**new** JSON file. The result contains the saved path and a compact receipt rather
-than the complete graph. Optional `expected_revision` guards the export. Existing
-files are not overwritten. Use the supplied Python helper below to read the file.
+Export the stored molecule with `inspect_molecule(export_path: …)` for the Python helper below.
 
 ## Updating a molecule
 
-Use `update_records` to edit an existing molecule’s metadata, groups or geometry. Omitted fields remain unchanged; each supplied field replaces its complete value. `geometry:null` removes the conformer while retaining hydrogen correspondence; update affected 3D views to 2D in the same batch. `update_molecules` creates or replaces complete authored records and requires `smiles`. Existing structure must stay unchanged under its ID; use a new ID for a different hypothesis.
+Edit metadata, groups or geometry with `update_records`. Setting `geometry:null` removes the conformer but retains hydrogen correspondence; switch affected 3D views to 2D in the same batch.
 
 ```json
 {"report_id":"<report_id>","expected_revision":"<revision>",
@@ -58,8 +51,6 @@ Use `update_records` to edit an existing molecule’s metadata, groups or geomet
 The example IDs are illustrative: inspect the actual molecule first. Groups are
 named atom selections, not automatic symmetry/equivalence claims. Resonances can
 reference individual atoms or groups; see [evidence](evidence.md).
-
-For large edits, pass an absolute `data_path` to JSON containing `updates`, rather than reading and resending it through chat.
 
 ## One 3D conformer
 
@@ -98,9 +89,7 @@ No populations, exchange states or ensemble interface is implemented.
 
 ## Views, mixtures and schemes
 
-For new scheme compositions, see [Reaction schemes](schemes.md): native 2D/3D,
-text and image items, groups, cycle/branch layout, retained assets and previews.
-The `steps` example below remains supported as row shorthand.
+For reaction compositions, see [schemes](schemes.md).
 
 Create molecule tabs explicitly with `views`; choose their molecules, labels and order. A collection reuses records:
 
@@ -112,20 +101,10 @@ Create molecule tabs explicitly with `views`; choose their molecules, labels and
 Molecules display in 2D by default. Use `representation:"3d"` only when the user
 explicitly requests interactive 3D; all displayed molecules must have geometry.
 
-```json
-{"id":"reaction","label":"Proposed sequence","kind":"scheme","steps":[
- {"from":["reactant"],"to":["intermediate"],"label":"Step 1"},
- {"from":["intermediate","reagent"],"to":["product"],"label":"Step 2"}
-]}
-```
-
-Use `arrow:"forward"` (default), `"equilibrium"` or `"reversible"` as appropriate.
-Branches can share intermediates. A scheme asserts no presence, mechanism or atom
-mapping by itself. The spectrum-side panel offers all molecules by default; a
+The spectrum-side panel offers all molecules by default; a
 spectral view's `molecule_ids` restricts them, and `[]` hides the panel. Selected
 linked evidence can bring its target molecule into an enabled selector.
 
-Molecular selections supply chat context without modifying observations. Molecular
-views use the same plot area and toolbar as spectra.
+Molecular selections supply chat context without modifying observations.
 When host inspection is available, check rendering and selection, especially
 stereo labels and 3D hydrogen links. The report contract validates representation, not scientific truth.
