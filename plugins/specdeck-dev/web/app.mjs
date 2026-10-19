@@ -50,6 +50,7 @@ import {
   drawMarkerSelectionTicks,
   annotationSelectionShape,
   drawAnnotationSelection,
+  drawRegionSelection,
 } from "./geometry.mjs";
 const $ = (id) => document.getElementById(id),
   canvas = $("plotCanvas"),
@@ -123,7 +124,7 @@ $("annotationList").addEventListener("click", event => {
 const dataLoader = createDatasetLoader((...args) => transport.fetch(...args));
 const C = {
   agent: "#0f766e",
-  selection: "#b45309",
+  selection: "#0f766e",
 };
 function fail(e) {
   $("errorBanner").textContent = e.message || String(e);
@@ -847,20 +848,24 @@ function drawNow() {
   for (const item of contextRegions()) {
     const anchor = viewAnchor(item.selected_anchor);
     const dataset = state.loaded.find(d => d.id === anchor.dataset_id);
-    drawAnnotationSelection(ctx, annotationSelectionShape(anchor, isImage() || dataset?.kind === 'grid', projectFor(anchor.dataset_id), r), C.selection);
+    drawRegionSelection(ctx, annotationSelectionShape(anchor, isImage() || dataset?.kind === 'grid', projectFor(anchor.dataset_id), r), C.selection, r);
     if (showRegionMarkers) overlay(item.selected_anchor, C.selection, true);
   }
   if (state.drag && !state.drag.pan) {
     const b = state.drag;
-    ctx.strokeStyle = C.agent;
-    ctx.setLineDash([4, 3]);
-    ctx.strokeRect(
-      Math.min(b.start.x, b.end.x),
-      (state.drag.selectRegion ? isPlane() : navigatesY()) ? Math.min(b.start.y, b.end.y) : r.top,
-      Math.abs(b.end.x - b.start.x),
-      (state.drag.selectRegion ? isPlane() : navigatesY()) ? Math.abs(b.end.y - b.start.y) : r.height,
-    );
-    ctx.setLineDash([]);
+    const box = {
+      left: Math.min(b.start.x, b.end.x),
+      top: (b.selectRegion ? isPlane() : navigatesY()) ? Math.min(b.start.y, b.end.y) : r.top,
+      width: Math.abs(b.end.x - b.start.x),
+      height: (b.selectRegion ? isPlane() : navigatesY()) ? Math.abs(b.end.y - b.start.y) : r.height,
+    };
+    if (b.selectRegion) drawRegionSelection(ctx, box, C.selection, r);
+    else {
+      ctx.strokeStyle = C.agent;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(box.left, box.top, box.width, box.height);
+      ctx.setLineDash([]);
+    }
   }
   ctx.restore();
 }

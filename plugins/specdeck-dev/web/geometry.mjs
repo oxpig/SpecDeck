@@ -404,6 +404,35 @@ export function annotationSelectionShape(anchor, grid, project, rect) {
   return {kind: "rect", left, top: Math.min(...y), width, height: Math.max(1, Math.abs(y.at(-1) - y[0]))};
 }
 
+// Human region selection stays visually distinct from annotation emphasis.
+export function drawRegionSelection(ctx, shape, color, plot) {
+  if (!shape) return;
+  const left = Math.max(shape.left, plot.left), top = Math.max(shape.top, plot.top);
+  const right = Math.min(shape.left + shape.width, plot.left + plot.width);
+  const bottom = Math.min(shape.top + shape.height, plot.top + plot.height);
+  if (right <= left || bottom <= top) return;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(left, top, right - left, bottom - top); ctx.clip();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = .7;
+  ctx.globalAlpha = .18;
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  // Screen-aligned strokes keep spacing steady and work bounded when zoomed in.
+  for (let sum = Math.floor((left + top) / 9) * 9; sum <= right + bottom; sum += 9) {
+    ctx.moveTo(sum - top, top); ctx.lineTo(sum - bottom, bottom);
+  }
+  ctx.stroke();
+  ctx.restore();
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.3;
+  ctx.globalAlpha = .85;
+  ctx.setLineDash([5, 4]);
+  ctx.strokeRect(shape.left, shape.top, shape.width, shape.height);
+  ctx.restore();
+}
+
 export function drawAnnotationSelection(ctx, shape, color) {
   if (!shape) return;
   ctx.save();

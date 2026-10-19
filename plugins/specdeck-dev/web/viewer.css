@@ -158,7 +158,7 @@ button:focus-visible {
 #regionModeButton[aria-pressed="true"] {
   color: var(--region-selection);
   border-color: var(--region-selection);
-  background: #fff7ed;
+  background: #f0fdfa;
 }
 .plot-visibility-button svg {
   width: 16px;
