@@ -1,6 +1,6 @@
 # Viewer package v1
 
-Use this reference when authoring custom arrays, annotations or view settings. The package is UTF-8 JSON; opening and updates validate it automatically. See [report lifecycle and edit safeguards](mcp.md).
+Use this reference when authoring custom arrays, annotations or view settings. The package is UTF-8 JSON; opening and updates validate it automatically.
 
 ## Minimal signed trace
 
@@ -139,7 +139,7 @@ For spectral anchors, a point uses `coordinates: {x: [value]}`; a region uses `{
 
 Region annotations on continuous traces can optionally define an `integral`; see [integral overlays](integrals.md) for baseline, normalization, computed measurements and display behavior.
 
-Reports persist in the application-data library, outside the plugin cache; reopen with `report_id`. Viewer selections are temporary context and do not modify observations. See [MCP operations](mcp.md).
+Reports persist in the application-data library, outside the plugin cache; reopen with `report_id`. Viewer selections are temporary context and do not modify observations.
 
 The browser Print/PDF action prints the active view; automatic multi-page report export is not an MCP tool.
 

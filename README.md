@@ -17,8 +17,7 @@ For Claude Code and the Desktop MCPB bundle, see [Claude integration](docs/claud
 Use `prepare_spectra` for exact supported datasets, or prepare a report externally, then call `open_report` with its absolute `package_path`. A compatible host renders the embedded viewer. Inline molecular-only reports
 are also supported. `inspect_report` returns a revision for subsequent updates.
 Use `update_records` for existing-record field edits, specialised tools for additions,
-and `replace_report` for complete replacement. Use the returned persistent `report_id` for all report operations. See the
-[MCP workflow](plugins/specdeck-dev/skills/specdeck/references/mcp.md).
+and `replace_report` for complete replacement. Use the returned persistent `report_id` for all report operations.
 
 The skill displays supplied experimental data before interpretation unless the
 user asks otherwise. Skill selection is model-driven, not an upload interceptor.
