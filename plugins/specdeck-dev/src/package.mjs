@@ -3,7 +3,7 @@ import {resolveAssets} from './assets.mjs';
 import { validateViewRange } from '../web/view-ranges.mjs';
 import { validateSeriesDisplay } from '../web/series-display.mjs';
 import { validatePlotStyle } from "../web/plot-style.mjs";
-import { validGroupPath } from "../web/view-group-model.mjs";
+import { validGroupPath, observationSelectionError } from "../web/view-group-model.mjs";
 import { validateEvidence, projectedAnnotations } from "./evidence.mjs";
 import { storedMolecule } from "./molecules.mjs";
 import fs from "node:fs/promises";
@@ -351,6 +351,8 @@ export async function loadDocument(
   for (const record of doc.datasets ?? [])
     datasets.set(record.id, await loadDataset(record, sources, doc, base));
   for (const view of requestedViews) {
+    const selectionError = observationSelectionError(view, doc.annotations ?? []);
+    requireValue(!selectionError, view.id + ": " + selectionError);
     requireValue(validGroupPath(view.group_path), view.id + ": group_path must be an array of at most 8 nonblank, trimmed labels of at most 120 characters");
     requireValue(
       typeof view.label === "string" && view.label.trim(),

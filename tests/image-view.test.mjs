@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loadDocument, materializedDocument, summary} from '../plugins/specdeck-dev/src/package.mjs';
 import {acceptReport} from '../plugins/specdeck-dev/src/report-state.mjs';
-import {inspectPage} from '../plugins/specdeck-dev/src/report-operations.mjs';
+import {inspectPage, mutationReceipt} from '../plugins/specdeck-dev/src/report-operations.mjs';
 import {fitImageWindow, drawImageView, imageRegion, imageContext} from '../plugins/specdeck-dev/web/image-view.mjs';
 import {createPlotProjection, navigationAxes, normalize} from '../plugins/specdeck-dev/web/geometry.mjs';
 import {annotationsForView, evidenceView} from '../plugins/specdeck-dev/web/view-group-model.mjs';
@@ -188,4 +188,35 @@ test('image and spectral sources with the same ID never share observations or li
   assert.equal(evidenceView(session.views,'image',observation).id,'spectrum');
   assert.throws(()=>validateDestination({report_id:'a'.repeat(24),view_id:'image',annotation_id:'peak'},session),/not displayed/);
   assert.throws(()=>validateDestination({report_id:'a'.repeat(24),view_id:'spectrum',annotation_id:'band'},session),/not displayed/);
+});
+
+test('image observation selection preserves evidence links and rejects cross-asset membership',async()=>{
+ const doc=fixture();doc.views[0].observation_ids=[];
+ const pkg=await loadDocument(doc);
+ assert.deepEqual(inspectPage(pkg,{section:'annotations',view_id:'image',fields:['id']}).records,[{id:'band'}]);
+ assert.equal(validateDestination({report_id:'0'.repeat(24),view_id:'image',annotation_id:'band'},summary(pkg)).annotation.id,'band');
+ const retained=materializedDocument(pkg);
+ assert.deepEqual(retained.views[0].observation_ids,[]);
+ assert.deepEqual(retained.annotations,doc.annotations);
+ const other=fixture();other.assets.push(asset('other'));other.annotations.push({id:'foreign',title:'Other',text:'Other image',anchor:{...anchor,asset_id:'other'}});
+ other.views[0].observation_ids=['foreign'];
+ await assert.rejects(loadDocument(other),/foreign.*does not belong/);
+});
+
+
+test('image mutation receipts describe the stored selection including none and all',async()=>{
+ const before=await loadDocument(fixture());
+ for(const ids of [undefined,[],['band']]){
+  const doc=fixture();
+  if(ids!==undefined)doc.views[0].observation_ids=ids;
+  const after=await loadDocument(doc);
+  const receipt=mutationReceipt(before,after,{views:doc.views});
+  assert.deepEqual(receipt.changes.views.observation_selection,{image:ids===undefined?{mode:'all'}:{mode:'selected',count:ids.length}});
+ }
+ // Non-plot view kinds must not imply support for observation selection.
+ for(const kind of ['molecules','scheme']){
+  const view={id:'other',kind,molecule_ids:[],items:[],groups:[],connections:[]};
+  const receipt=mutationReceipt(before,{...before,views:[view]},{views:[view]});
+  assert.equal(receipt.changes.views.observation_selection,undefined);
+ }
 });

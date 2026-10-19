@@ -6,7 +6,7 @@ import { spectralAnchors, selectedRegion, regionModifier, visibleRegion } from '
 import { displayValue, hasDisplayTransform, seriesProjection } from './series-display.mjs';
 import { traceStyle, contourStyle, heatmapScale } from "./plot-style.mjs";
 import { createViewGroups } from "./view-groups.mjs";
-import { annotationsForView, evidenceView, viewTitle } from "./view-group-model.mjs";
+import { annotationsForView, displayedAnnotationsForView, evidenceView, viewTitle } from "./view-group-model.mjs";
 import { getTransport } from "./transport.mjs";
 const transport = getTransport();
 import { createChatSelection, selectionKey } from "./chat-selection.mjs";
@@ -305,6 +305,9 @@ function records() {
   if (!state.view || isMolecularView(state.view)) return [];
   return annotationsForView(state.session, state.view);
 }
+function displayedRecords() {
+  return displayedAnnotationsForView(state.session, state.view, state.selected);
+}
 function coordinateRows(anchor) {
   if (anchor.asset_id) return [];
   if (anchor.kind === 'regions') return anchor.anchors.flatMap(a => coordinateRows(a).map(row => ({
@@ -425,7 +428,9 @@ function renderInspector() {
     target.append(evidenceSummary(document, {
       title: state.view.label + " annotations",
       prompt: rows.length ? "Select an annotation to inspect its details." : "Option/Alt-drag to select a region for chat.",
-      summary: `${rows.length} observation${rows.length === 1 ? "" : "s"}`,
+      summary: state.view.observation_ids === undefined
+        ? `${rows.length} observation${rows.length === 1 ? "" : "s"}`
+        : `${displayedRecords().length} of ${rows.length} observations displayed`,
       visible: state.visible,
       onShow: showAnnotations,
     }));
@@ -680,7 +685,7 @@ const integralScaleKey = (result) =>
   JSON.stringify([result.dataset_id, result.area_unit]);
 function integralOverlays() {
   const r = rect(),
-    rows = records().filter((row) => state.integrals.has(row.id));
+    rows = displayedRecords().filter((row) => state.integrals.has(row.id));
   const maxima = new Map();
   for (const row of rows) {
     const value = state.integrals.get(row.id),
@@ -721,7 +726,10 @@ function integralOverlays() {
     .filter(Boolean);
 }
 function drawIntegrals() {
-  if (!integralLayout) integralLayout = integralOverlays();
+  if (!integralLayout || integralSelection !== state.selected) {
+    integralLayout = integralOverlays();
+    integralSelection = state.selected;
+  }
   state.integralHits = integralLayout;
   for (const item of state.integralHits) {
     const { row, path } = item;
@@ -738,7 +746,7 @@ function drawIntegrals() {
   }
 }
 function hitRecord(point, after = null) {
-  const rows = records();
+  const rows = displayedRecords();
   const diamond = hitAnnotation(
     rows,
     point,
@@ -759,7 +767,7 @@ function hitRecord(point, after = null) {
   return closest;
 }
 
-let spectrumFrameKey = null, integralLayout = null, sampleFrameKey = null, sampleFor;
+let spectrumFrameKey = null, integralLayout = null, integralSelection = null, sampleFrameKey = null, sampleFor;
 const spectrumFrame = document.createElement("canvas");
 let drawFrame = null;
 function draw() {
@@ -828,7 +836,7 @@ function drawNow() {
   ctx.beginPath(); ctx.rect(r.left, r.top, r.width, r.height); ctx.clip();
   state.integralHits = [];
   if (state.visible) {
-    const annotations = records();
+    const annotations = displayedRecords();
     const emphasized = row => chatSelection.hasRecord(row.id) || row.id === state.selected || matchesTargets(row, molecules.evidenceTargets);
     // Integrals indicate selection through their curve, not a filled region.
     for (const row of annotations.filter(row => !row.integral && emphasized(row))) {
@@ -1120,7 +1128,7 @@ canvas.onpointerup = (e) => {
 };
 canvas.ondblclick = (e) => {
   if (!ready() || !insideImage(e) || regionGesture(e) || !state.visible || e.shiftKey || e.button !== 0) return;
-  const found = hitAnnotation(records(), pointer(e), markerFor, 7);
+  const found = hitAnnotation(displayedRecords(), pointer(e), markerFor, 7);
   if (!found) return;
   // The preceding pointer clicks already recorded the return destination.
   selectObservation(found, null);

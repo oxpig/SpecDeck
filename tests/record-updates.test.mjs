@@ -189,3 +189,77 @@ test('failure to refresh info.json after committing is not reported as a rejecte
  assert.equal(saved.title,'Persisted despite metadata failure');
  assert.equal((await new ReportLibrary(home).inspect(ref.report_id)).revision,result.revision);
 });
+
+test('view observation_ids preserves evidence and curves across inline/file edits, replacement and reopen',async t=>{
+ const {call,client,ref,read,patch,home,filename}=await setup(t);
+ const before=await read();
+ await patch([update('views','trace',{observation_ids:['point']})]);
+ const selected=await read();
+ assert.deepEqual(selected,{...before,views:[{...before.views[0],observation_ids:['point']}]});
+ const evidence=await call('inspect_report',{report_id:ref.report_id,section:'annotations',view_id:'trace',fields:['id']});
+ assert.deepEqual(evidence.records.map(r=>r.id),['area','point']);
+ const file=path.join(home,'selection.json');
+ await fs.writeFile(file,JSON.stringify({updates:[update('views','trace',{observation_ids:[]})]}));
+ ref.revision=(await call('update_records',{report_id:ref.report_id,expected_revision:ref.revision,data_path:file})).revision;
+ assert.deepEqual((await read()).views[0].observation_ids,[]);
+ await patch([update('views','trace',{observation_ids:['area']})]);
+ for(const value of [['missing'],['area','area'],null,'area']) for(const useFile of [false,true]){
+  const saved=await fs.readFile(filename,'utf8');
+  const updates=[update('report',null,{title:'Must not save'}),update('views','trace',{observation_ids:value})];
+  await fs.writeFile(file,JSON.stringify({updates}));
+  const r=await client.callTool({name:'update_records',arguments:{report_id:ref.report_id,expected_revision:ref.revision,...(useFile?{data_path:file}:{updates})}});
+  assert.equal(r.isError,true,JSON.stringify(value));
+  assert.equal(await fs.readFile(filename,'utf8'),saved);
+ }
+ const saved=await fs.readFile(filename,'utf8');
+ const removal=await client.callTool({name:'remove_records',arguments:{report_id:ref.report_id,expected_revision:ref.revision,remove:{annotations:['area']}}});
+ assert.equal(removal.isError,true);
+ assert.match(removal.content[0].text,/observation_ids.*area/);
+ assert.equal(await fs.readFile(filename,'utf8'),saved);
+ const reopened=new ReportLibrary(home);
+ assert.deepEqual((await reopened.inspect(ref.report_id,{section:'views'})).records[0].observation_ids,['area']);
+ assert.deepEqual((await read()).annotations,before.annotations);
+ await patch([update('views','trace',null,['observation_ids'])]);
+ assert.deepEqual(await read(),before);
+ // Complete view replacement obeys the same contract, including restoring default by omission.
+ ref.revision=(await call('update_views',{report_id:ref.report_id,expected_revision:ref.revision,views:[{...before.views[0],observation_ids:[]}]})).revision;
+ assert.deepEqual((await read()).views[0].observation_ids,[]);
+ ref.revision=(await call('update_views',{report_id:ref.report_id,expected_revision:ref.revision,views:before.views})).revision;
+ assert.deepEqual(await read(),before);
+});
+
+
+test('mutation receipts confirm saved observation selection through MCP without echoing IDs',async t=>{
+ const {call,client,ref,read,patch,home}=await setup(t);
+ const selection=r=>r.changes.views.observation_selection;
+ assert.deepEqual(selection(await patch([update('views','trace',{label:'Renamed'})])),{trace:{mode:'all'}});
+ assert.deepEqual(selection(await patch([update('views','trace',{observation_ids:['point','area']})])),{trace:{mode:'selected',count:2}});
+ // A permissive unknown field is saved but must not be mistaken for the actual selection.
+ assert.deepEqual(selection(await patch([update('views','trace',{visible_annotation_ids:['point']})])),{trace:{mode:'selected',count:2}});
+ assert.deepEqual((await read()).views[0].observation_ids,['point','area']);
+ const file=path.join(home,'receipt-selection.json');
+ await fs.writeFile(file,JSON.stringify({updates:[update('views','trace',{observation_ids:[]})]}));
+ const response=await client.callTool({name:'update_records',arguments:{report_id:ref.report_id,expected_revision:ref.revision,data_path:file}});
+ assert.ok(!response.isError,JSON.stringify(response));
+ const result=response.structuredContent.result;ref.revision=result.revision;
+ assert.deepEqual(selection(result),{trace:{mode:'selected',count:0}});
+ assert.deepEqual(JSON.parse(response.content[0].text),result);
+ assert.deepEqual(selection(await patch([update('views','trace',null,['observation_ids'])])),{trace:{mode:'all'}});
+ const replace=async views=>{const r=await call('update_views',{report_id:ref.report_id,expected_revision:ref.revision,views});ref.revision=r.revision;return r;};
+ assert.deepEqual(selection(await replace([{...fixture.views[0],observation_ids:['area']} ])),{trace:{mode:'selected',count:1}});
+ assert.deepEqual(selection(await replace(fixture.views)),{trace:{mode:'all'}});
+ const report=await read();report.views[0].observation_ids=[];
+ const published=await call('publish_report',{report_id:ref.report_id,expected_revision:ref.revision,report});ref.revision=published.revision;
+ assert.deepEqual(selection(published),{trace:{mode:'selected',count:0}});
+ assert.equal((await patch([update('annotations','point',{title:'Edited signal'})])).changes.views,undefined);
+ // Bound selection receipts by the same IDs as the existing mutation receipt.
+ const many=Array.from({length:105},(_,i)=>({...fixture.views[0],id:'view-'+i,observation_ids:['area','point']}));
+ const bounded=await replace(many);
+ assert.equal(bounded.changes.views.upserted_count,105);
+ assert.equal(bounded.changes.views.ids_truncated,true);
+ assert.deepEqual(Object.keys(selection(bounded)),bounded.changes.views.upserted_ids);
+ assert.equal(Object.keys(selection(bounded)).length,100);
+ assert.ok(Object.values(selection(bounded)).every(s=>s.mode==='selected'&&s.count===2));
+ const removed=await call('remove_records',{report_id:ref.report_id,expected_revision:ref.revision,remove:{views:['view-0']}});
+ assert.equal(removed.changes.views.observation_selection,undefined);
+});

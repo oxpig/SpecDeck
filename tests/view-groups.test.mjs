@@ -171,3 +171,34 @@ test('evidence navigation crosses groups by dataset identity, retaining the curr
   assert.deepEqual(grouped.views.map(v=>v.id),['b']);
   assert.equal(observation.id,'one-peak');
 });
+
+test('observation selection filters display only, including explicit temporary evidence targets', async () => {
+  const {annotationsForView, displayedAnnotationsForView, observationSelectionError} = await import('../plugins/specdeck-dev/web/view-group-model.mjs');
+  const rows = [
+    {id:'peak',anchor:{dataset_id:'a'}},
+    {id:'integral',anchor:{dataset_id:'b'},integral:{mode:'provided'}},
+    {id:'other',anchor:{dataset_id:'c'}},
+    {id:'image',anchor:{asset_id:'figure'}},
+  ];
+  const session = {annotations:rows};
+  const view = {id:'overlay',kind:'line',series:[{dataset_id:'a'},{dataset_id:'b'}]};
+  const ids = values => values.map(row => row.id);
+  assert.deepEqual(ids(displayedAnnotationsForView(session,view)),['peak','integral']);
+  const selected = {...view,observation_ids:['integral']};
+  assert.deepEqual(ids(displayedAnnotationsForView(session,selected)),['integral']);
+  assert.deepEqual(ids(annotationsForView(session,selected)),['peak','integral']);
+  assert.deepEqual(ids(displayedAnnotationsForView(session,selected,'peak')),['peak','integral']);
+  assert.deepEqual(ids(displayedAnnotationsForView(session,selected,'other')),['integral']);
+  assert.equal(evidenceView([selected],'overlay',rows[0]),selected);
+  assert.deepEqual(displayedAnnotationsForView(session,{...view,observation_ids:[]}),[]);
+  assert.equal(observationSelectionError(selected,rows),null);
+  assert.match(observationSelectionError({...view,observation_ids:['other']},rows),/does not belong/);
+  assert.match(observationSelectionError({...view,observation_ids:['missing']},rows),/unknown observation/);
+  assert.match(observationSelectionError({...view,observation_ids:['peak','peak']},rows),/distinct/);
+  assert.match(observationSelectionError({...view,observation_ids:null},rows),/array/);
+  assert.match(observationSelectionError({kind:'molecules',observation_ids:[]},rows),/only supported/);
+  const image = {id:'figure',kind:'image',asset_id:'figure',observation_ids:[]};
+  assert.deepEqual(displayedAnnotationsForView(session,image),[]);
+  assert.deepEqual(ids(displayedAnnotationsForView(session,image,'image')),['image']);
+  assert.equal(observationSelectionError({...image,observation_ids:['image']},rows),null);
+});

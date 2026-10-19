@@ -119,6 +119,10 @@ const mutationResult = z.object({
       upserted_count: z.number().int(),
       removed_count: z.number().int(),
       ids_truncated: z.boolean(),
+      observation_selection: z.record(z.string(), z.discriminatedUnion('mode', [
+        z.object({mode: z.literal('all')}),
+        z.object({mode: z.literal('selected'), count: z.number().int().nonnegative()}),
+      ])).optional(),
     }),
   ),
   warnings: z.array(z.string()),

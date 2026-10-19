@@ -228,3 +228,54 @@ test('union grouping preserves different constraints, relative paths, branch ord
   assert.ok(formatted.startsWith(new z.ZodError([unknown]).message));
   assert.ok(formatted.endsWith(new z.ZodError([{...unknown,path:['y']}]).message));
 });
+
+test('regex diagnostics group complete constraints and preserve custom messages, patterns and flags',async()=>{
+  const {z}=await import('zod');
+  const pattern=/^peak-[\d]+$/i;
+  const schema=z.array(z.string().regex(pattern));
+  const parsed=schema.safeParse([' ','bad']);
+  const original=structuredClone(parsed.error.issues);
+  const text=errorDetails(parsed.error).error;
+  assert.equal(text,'[0], [1]: '+parsed.error.issues[0].message);
+  assert.ok(text.includes(pattern.toString()));
+  assert.deepEqual(parsed.error.issues,original);
+  const custom=z.object({
+    a:z.string().regex(/^a/, 'Bad ID'),
+    b:z.string().regex(/z$/i, 'Bad ID'),
+    both:z.string().regex(/^a/, 'Bad ID').regex(/z$/i, 'Bad ID'),
+  }).safeParse({a:'x',b:'x',both:'x'});
+  assert.equal(errorDetails(custom.error).error,
+    'a: Bad ID (pattern: /^a/)\nb: Bad ID (pattern: /z$/i)\nboth: Bad ID (pattern: /^a/); Bad ID (pattern: /z$/i)');
+});
+
+test('unfamiliar regex diagnostics and other formats retain full output',async()=>{
+  const {z}=await import('zod');
+  const base={code:'invalid_format',format:'regex',origin:'string',pattern:'/^a$/',path:['id'],message:'Bad ID'};
+  for(const issue of [
+    {...base,extra:'Retain context'}, {...base,pattern:undefined}, {...base,pattern:42},
+    {...base,origin:'future-origin'}, {...base,format:'email'}, {...base,format:'uuid'},
+  ]){
+    const error=new z.ZodError([issue]);
+    assert.equal(errorDetails(error).error,error.message);
+  }
+});
+
+test('nested regex failures preserve alternatives and compact adapter acceptance',async()=>{
+  const {z}=await import('zod');
+  const schema=z.array(z.union([
+    z.object({id:z.string().regex(/^peak-\d+$/,'Use a peak ID')}),
+    z.object({id:z.string().regex(/^other-\d+$/,'Use another ID')}),
+  ]));
+  const input=[{id:'bad'},{id:'bad'}];
+  const parsed=schema.safeParse(input);
+  const text=errorDetails(parsed.error).error;
+  assert.ok(text.startsWith('[0], [1]: Invalid input\n  Paths below are relative to each listed location.'));
+  assert.equal((text.match(/Alternative \d:/g)||[]).length,2);
+  assert.ok(text.includes('id: Use a peak ID (pattern: /^peak-\\d+$/)'));
+  assert.ok(text.includes('id: Use another ID (pattern: /^other-\\d+$/)'));
+  const adapter=withCompactValidation(schema)['~standard'];
+  assert.deepEqual(await adapter.validate(input),{issues:[{message:text}]});
+  assert.deepEqual(input,[{id:'bad'},{id:'bad'}]);
+  const valid=[{id:'peak-1'},{id:'other-3'}];
+  assert.deepEqual(await adapter.validate(valid),await schema['~standard'].validate(valid));
+});

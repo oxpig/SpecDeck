@@ -211,8 +211,10 @@ const viewBase = {
       "Short human-readable tab name. Lead spectral labels with the experiment, e.g. ¹H NMR or NOESY; add known sample/condition details only to distinguish views. Keep source filenames in provenance; do not invent identities.",
     ),
 };
+const observationIds = z.array(id).refine(ids => new Set(ids).size === ids.length, 'observation_ids must be distinct').optional()
+  .describe('Observation IDs to display on this spectrum or image. Omitted: all; []: none; listed IDs: fixed subset, including integrals. Evidence remains accessible. Newly added observations are not included automatically in an explicit list.');
 const view = z.discriminatedUnion("kind", [
-  z.strictObject({...viewBase, kind:z.literal('image'), asset_id:id,
+  z.strictObject({...viewBase, kind:z.literal('image'), asset_id:id, observation_ids:observationIds,
     alt:z.string().min(1).describe('Description of the displayed image.'),
     molecule_ids:z.array(id).optional().describe('Optional molecules beside the image; omitted means all, [] hides the panel.'),
   }).strict().describe('For supplied scientific figures or specialised renderings, not agent-drawn substitutes for spectra, plots or reaction schemes.'),
@@ -220,6 +222,7 @@ const view = z.discriminatedUnion("kind", [
     .strictObject({
       ...viewBase,
       kind: z.enum(["line", "sticks", "contour", "heatmap"]),
+      observation_ids: observationIds,
       series: z
         .array(z.strictObject({ dataset_id: id, label: z.string().optional(),
           display: z.strictObject({ y_scale: z.number().positive().optional(), y_offset: z.number().optional() }).strict().optional().describe("Display y = source y × y_scale + y_offset (defaults 1, 0). Line/stick views with linear y only; each dataset once. Data, annotations and integrals retain source coordinates."),

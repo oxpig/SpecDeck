@@ -2301,3 +2301,47 @@ test('MCP details updates preserve records and survive reopen; invalid updates a
   const afterMolecule=await call(client,'inspect_molecule',{report_id:ref.report_id,molecule_id:'water'});
   water.details={persisted:'molecules'};assert.deepEqual(afterMolecule.molecule,water);
 });
+
+test('mixed regex ID failures stay compact across inline/file validation and atomic updates',async t=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-regex-errors-'));
+  const {client}=await clientAt();
+  t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
+  const annotations=Array.from({length:120},(_,i)=>({id:'peak-'+i,title:'Signal',text:'Synthetic evidence',
+    anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}}}));
+  const report={...fixture,annotations};
+  const opened=await call(client,'open_report',{report});
+  const scope={report_id:opened.report_id,expected_revision:opened.revision};
+  const invalid={...view,observation_ids:Array.from({length:120},(_,i)=>i%3===0?' ':i%3===1?i:'missing-'+i)};
+  const invalidReport={...report,views:[invalid]};
+  const filename=path.join(dir,'report.json');
+  await fs.writeFile(filename,JSON.stringify(invalidReport));
+  const inline=await client.callTool({name:'validate_report',arguments:{report:invalidReport}});
+  const file=await client.callTool({name:'validate_report',arguments:{package_path:filename}});
+  assert.equal(inline.isError,true);assert.equal(file.isError,true);
+  const message=JSON.parse(file.content[0].text).error;
+  assert.equal(inline.content[0].text.replace('Input validation error: Invalid arguments for tool validate_report: ','').replaceAll('report.',''),message);
+  assert.ok(message.length<4000,'Previously more than 12,000 characters');
+  assert.equal(message.split('\n').length,2);
+  assert.equal((message.match(/must match pattern/g)||[]).length,1);
+  assert.equal((message.match(/expected string, received number/g)||[]).length,1);
+  for(let i=0;i<120;i++)if(i%3!==2)assert.ok(message.includes(`views[0].observation_ids[${i}]`));
+  const state=async()=>(await client.readResource({uri:`specdeck://reports/${opened.report_id}/state`})).contents[0].text;
+  const before=await state();
+  for(const [name,payload] of [
+    ['update_views',{views:[invalid]}],
+    ['update_records',{updates:[{target:{section:'views',id:'proton'},set:{observation_ids:invalid.observation_ids}}]}],
+  ]){
+    const data_path=path.join(dir,'edit.json');await fs.writeFile(data_path,JSON.stringify(payload));
+    for(const args of [payload,{data_path}]){
+      const response=await client.callTool({name,arguments:{...scope,...args}});
+      assert.equal(response.isError,true);
+      assert.ok(response.content[0].text.length<5000);
+      assert.equal(await state(),before);
+    }
+  }
+  const data_path=path.join(dir,'repaired.json');
+  await fs.writeFile(data_path,JSON.stringify({views:[{...view,observation_ids:['peak-0','peak-1']}]}));
+  const saved=await call(client,'update_views',{...scope,data_path});
+  const inspected=await call(client,'inspect_report',{report_id:opened.report_id,section:'views',ids:['proton'],expected_revision:saved.revision});
+  assert.deepEqual(inspected.records[0].observation_ids,['peak-0','peak-1']);
+});

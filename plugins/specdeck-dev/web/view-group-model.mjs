@@ -30,6 +30,27 @@ export function annotationsForView(session, view) {
   if (view?.kind !== 'image' && !view?.series) return session.annotations || [];
   return (session.annotations || []).filter(annotation => viewDisplaysAnchor(view, annotation.anchor));
 }
+// Display selection never removes evidence. Explicit navigation reveals its target temporarily.
+export function displayedAnnotationsForView(session, view, selectedId = null) {
+  const rows = annotationsForView(session, view);
+  if (view?.observation_ids === undefined) return rows;
+  const ids = new Set(view.observation_ids);
+  return rows.filter(row => ids.has(row.id) || row.id === selectedId);
+}
+export function observationSelectionError(view, annotations) {
+  const ids = view.observation_ids;
+  if (ids === undefined) return null;
+  if (view.kind !== 'image' && !Array.isArray(view.series)) return 'observation_ids is only supported on spectrum and image views';
+  if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string') || new Set(ids).size !== ids.length)
+    return 'observation_ids must be an array of distinct observation IDs';
+  const records = new Map(annotations.map(row => [row.id, row]));
+  for (const id of ids) {
+    const row = records.get(id);
+    if (!row) return 'observation_ids: unknown observation "' + id + '"';
+    if (!viewDisplaysAnchor(view, row.anchor)) return 'observation_ids: observation "' + id + '" does not belong to this view’s data';
+  }
+  return null;
+}
 export function evidenceView(views, currentId, annotation) {
   const matches = view => viewDisplaysAnchor(view, annotation.anchor);
   return views.find(view => view.id === currentId && matches(view)) || views.find(matches);

@@ -260,6 +260,17 @@ export function mutationReceipt(before, after, edit) {
           upserted.length > receiptIdLimit || removed.length > receiptIdLimit,
       };
   }
+  if (changes.views) {
+    const views = new Map(after.views.map(view => [view.id, view]));
+    const selections = changes.views.upserted_ids.flatMap(id => {
+      const view = views.get(id);
+      if (!view || !['line', 'sticks', 'contour', 'heatmap', 'image'].includes(view.kind)) return [];
+      return [[id, view.observation_ids === undefined
+        ? {mode: 'all'}
+        : {mode: 'selected', count: view.observation_ids.length}]];
+    });
+    if (selections.length) changes.views.observation_selection = Object.fromEntries(selections);
+  }
   // Warn only about newly added records with no route to a molecular display.
   // Explicit schemes/collections retain their authored membership.
   const displayed = new Set();

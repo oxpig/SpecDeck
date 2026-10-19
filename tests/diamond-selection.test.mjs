@@ -5,7 +5,7 @@ import {runInNewContext} from 'node:vm';
 import {createChatSelection, selectionKey} from '../plugins/specdeck-dev/web/chat-selection.mjs';
 import {createNativeTransport} from '../plugins/specdeck-dev/web/native-transport.mjs';
 import {regionModifier, selectedRegion, spectralAnchors} from '../plugins/specdeck-dev/web/spectral-selection.mjs';
-import {evidenceView} from '../plugins/specdeck-dev/web/view-group-model.mjs';
+import {evidenceView,displayedAnnotationsForView} from '../plugins/specdeck-dev/web/view-group-model.mjs';
 import {normalize, hitAnnotation, forward as transformValue} from '../plugins/specdeck-dev/web/geometry.mjs';
 import {revealWindow} from '../plugins/specdeck-dev/web/view-ranges.mjs';
 import {displayValue} from '../plugins/specdeck-dev/web/series-display.mjs';
@@ -37,14 +37,14 @@ async function harness({native = true, regionMode = false} = {}) {
     focusAnchor:anchor=>{h.focused=anchor;},markerFor:anchor=>({x:anchor.coordinates.x[0],y:50}),
     hitAnnotation,regionModifier,selectedRegion,updateRegionCursor(){},observationHistory:[],
     contextRegions:()=>chatSelection.values().filter(v=>!v.selected_annotation_id && spectralAnchors(v.selected_anchor).length),
-    hitRecord:p=>annotations.find((_,i)=>Math.hypot(p.x-(20+i*40),p.y-50)<=7),
+    hitRecord:p=>h.displayedRecords().find(a=>Math.hypot(p.x-a.anchor.coordinates.x[0],p.y-50)<=7),
     clearSelection(){state.selected=null;h.molecules.selectTargets([]);},draw(){},
     renderInspector(){h.inspected=state.selected;},
     navigatesY:()=>true,isGrid:()=>false,
     ready:()=>h.isImage() ? !!state.image : state.loaded.length > 0,
     isImage:()=>state.view.kind==='image',isPlane:()=>h.isGrid()||h.isImage(),insideImage:()=>true,
     imageRegion,imageContext,
-    unproject:(v)=>v,forward:v=>v,records:()=>annotations,
+    unproject:(v)=>v,forward:v=>v,records:()=>annotations,displayedRecords:()=>displayedAnnotationsForView({annotations},state.view,state.selected),
     molecules:{targets:[],filter:null,get navigationState(){return structuredClone({targets:this.targets,filter:this.filter});},restoreNavigation(value){this.targets=value.targets;this.filter=value.filter;},selectTargets(targets){this.targets=targets;}},anchorText:a=>String((a.coordinates || a.anchors[0].coordinates).x[0]),viewTitle:v=>v.label,
     $:id=>{if(!nodes.has(id)){const viewport={scrollTop:0};nodes.set(id,{setAttribute(){},querySelectorAll:()=>[],querySelector:()=>viewport});}return nodes.get(id);},
   };
@@ -582,3 +582,13 @@ test('hidden plot overlays do not suppress selected details or molecular evidenc
  for (const kind of ['molecules','scheme']) {h.state.view.kind=kind;render();}
  assert.equal(evidence,3);assert.equal(summary,1);
 });
+
+ test('omitted observation markers cannot be clicked or double-clicked; selected evidence is temporarily available',async()=>{
+  const h=await harness(); h.state.view.observation_ids=['a'];
+  h.click(60);assert.equal(h.state.selected,null);assert.deepEqual(h.ids(),[]);
+  h.doubleClick(60);assert.equal(h.focused,undefined);assert.equal(h.state.selected,null);
+  h.click(20);assert.equal(h.state.selected,'a');
+  h.state.selected='b';assert.deepEqual(h.displayedRecords().map(a=>a.id),['a','b']);
+  h.clearSelection();assert.deepEqual(h.displayedRecords().map(a=>a.id),['a']);
+  assert.deepEqual(h.state.view.observation_ids,['a']);
+ });
