@@ -24,6 +24,24 @@ async function fixture() {
 const read=(pkg,filters={})=>inspectPage(pkg,{section:'annotations',...filters});
 const ids=result=>result.records.map(r=>r.id);
 
+test('dataset and overview counts include integral-bearing observations as a subset',async()=>{
+  const pkg=await fixture();
+  const counts=records=>records.map(({id,observation_count,integral_count})=>({id,observation_count,integral_count}));
+  assert.deepEqual(counts(inspectPage(pkg,{section:'datasets'}).records),[
+    {id:'trace',observation_count:3,integral_count:1},
+    {id:'other',observation_count:1,integral_count:0},
+    {id:'unused',observation_count:0,integral_count:0},
+  ]);
+  // Display selection and duplicate series never inflate or hide dataset-wide counts.
+  pkg.views[1].series.push({...pkg.views[1].series[0]});
+  pkg.views[1].observation_ids=['peak'];
+  assert.deepEqual(counts(inspectPage(pkg,{section:'overview'}).records),[
+    {id:'single',observation_count:3,integral_count:1},
+    {id:'overlay',observation_count:4,integral_count:1},
+    {id:'image',observation_count:1,integral_count:undefined},
+  ]);
+});
+
 test('annotation filters scope spectra, overlays and images by anchor identity',async()=>{
   const pkg=await fixture(),before=read(pkg);
   assert.deepEqual(ids(read(pkg,{dataset_id:'trace'})),['unrelated','peak','area']);

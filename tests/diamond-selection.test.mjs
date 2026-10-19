@@ -171,14 +171,33 @@ test('browser-only diamond selection works',async()=>{
   }
  });
  test('double-click blank space, hidden markers, or Shift gestures do not focus',async()=>{
-  for (const mode of ['blank','hidden','shift','regionMode','integral']) {
+  for (const mode of ['blank','hidden','shift','regionMode']) {
    const h=await harness();
    if(mode==='hidden')h.state.visible=false;
    if(mode==='regionMode')h.state.regionMode=true;
-   if(mode==='integral')h.annotations[0].integral={};
    h.doubleClick(mode==='blank'?95:20,50,mode==='shift');
    assert.equal(h.focused,undefined,mode);
   }
+ });
+
+ test('integral curve and diamond select the same observation card and molecular targets',async()=>{
+  const h=await harness();installViewSwitching(h);
+  const row=h.annotations[0];
+  row.anchor.kind='region';row.anchor.coordinates.x=[20,30];
+  row.integral={mode:'provided',area:2,method:'External'};
+  h.state.integralHits=[{row,hit:p=>Math.hypot(p.x-25,p.y-20)}];
+  const hit=source.slice(source.indexOf('function hitRecord('),source.indexOf('let spectrumFrameKey'));
+  runInNewContext(hit,h);
+  h.click(25,20);
+  assert.equal(h.state.selected,row.id);assert.equal(h.inspected,row.id);
+  assert.deepEqual(h.molecules.targets,row.targets);assert.deepEqual(h.ids(),[row.id]);
+  h.click(20,50);
+  assert.equal(h.state.selected,row.id);assert.equal(h.inspected,row.id);
+  assert.deepEqual(h.molecules.targets,row.targets);assert.deepEqual(h.ids(),[row.id]);
+  h.doubleClick(20,50);assert.strictEqual(h.focused,row.anchor);
+  // No supplied cumulative curve is required for the diamond interaction.
+  h.state.integralHits=[];h.click(95,95);h.click(20,50);
+  assert.equal(h.inspected,row.id);assert.deepEqual(h.ids(),[row.id]);
  });
 
  test('Back restores the preceding atom selection, plot window and context',async()=>{
@@ -223,13 +242,17 @@ test('hover shows finding and measurements without coordinates; selecting retain
   const lookup=h.$;
   Object.assign(h,{document,observationText,$:id=>id==='annotationTooltip'?tip:lookup(id),
     el:(tag,className,textContent)=>Object.assign(document.createElement(tag),{className,textContent}),
-    annotationAppearance:()=>({color:'#0f766e'}),tooltipLayout:()=>({left:0,top:0,maxHeight:100})});
+    annotationAppearance:()=>({color:'#0f766e'}),tooltipLayout:point=>{h.tooltipPoint=point;return {left:0,top:0,maxHeight:100};}});
   Object.assign(h.annotations[0],{title:'Finding',text:'Measured feature',explanation:'Essential caveat',details:'Complete provenance',integral:{}});
-  h.move(20,50);
+  h.move(22,49);
+  assert.equal(h.tooltipPoint.x,20);assert.equal(h.tooltipPoint.y,50);
   assert.equal(tip.hidden,false);assert.equal(tip.children.length,2);
   assert.equal(tip.children[0].textContent,'Finding');
   assert.equal(tip.children[1].children.length,1);
   assert.equal(tip.children[1].children[0].textContent,'Measured feature');
+  const hit=h.hitRecord;h.hitRecord=()=>h.annotations[0];h.move(30,20);
+  assert.equal(h.tooltipPoint.x,30);assert.equal(h.tooltipPoint.y,20);
+  h.hitRecord=hit;
   h.click(20);assert.equal(h.state.selected,'a');
   assert.equal(h.annotations[0].explanation,'Essential caveat');
   assert.equal(h.annotations[0].details,'Complete provenance');

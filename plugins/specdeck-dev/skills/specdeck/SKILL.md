@@ -29,7 +29,7 @@ Write annotations for quick reading: aim for a short `title` stating the finding
 
 Explain findings in chat. Do not render narrative analysis as images or text-only scheme tabs.
 
-Set `classification: "non-analyte"` (red) for recognised solvent, impurity and artifact observations, including their integrals, in every spectrum where they appear. An unidentified impurity is still non-analyte. Use `"analyte"` (teal) for signals attributed to the analyte, and `"unclassified"` (grey) only while their role is unresolved. When that role becomes clear, update previously published observations consistently across spectra. Integrals supplement signal diamonds.
+Set `classification: "non-analyte"` (red) for recognised solvent, impurity and artifact observations, including their integrals, in every spectrum where they appear. An unidentified impurity is still non-analyte. Use `"analyte"` (teal) for signals attributed to the analyte, and `"unclassified"` (grey) only while their role is unresolved. When that role becomes clear, update previously published observations consistently across spectra. Attach integrals to the region observations they measure.
 
 When your explanation involves a possible equilibrium or reaction, draw the corresponding scheme in the viewer, including proposed tautomer equilibria. Use molecule views for other consequential interpretations, such as competing structures, stereoisomers or conformational relationships. Choose only visuals that help answer the chemist’s question; distinguish proposed explanations from established findings.
 

@@ -18,6 +18,15 @@ async function fixture() {
 }
 const read=(pkg,opts={})=>inspectPage(pkg,{section:'annotations',...opts});
 
+test('computed and provided integrals are each counted as one observation and one measurement',async()=>{
+  const pkg=await fixture();
+  for(const section of ['datasets','overview']){
+    const [record]=inspectPage(pkg,{section}).records;
+    assert.equal(record.observation_count,4);
+    assert.equal(record.integral_count,3);
+  }
+});
+
 test('compact annotation reads omit only stored curves and never mutate saved or rendering data',async()=>{
   const pkg=await fixture(),stored=structuredClone(pkg.doc),rendered=summary(pkg);
   const full=read(pkg,{include_curve_points:true});

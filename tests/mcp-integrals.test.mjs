@@ -30,6 +30,39 @@ const fixture = {
 };
 const region = {dataset_id: 'trace', kind: 'region', coordinates: {x: [0, 2]}};
 
+test('MCP rejects cancelling normalization references atomically but retains small and negative integrals', async t => {
+  const {client, root, call} = await connect(t);
+  const normalization = id => ({reference_id:id,value:1,unit:'rel.',description:'Test calibration'});
+  const annotations = ['cancelling','small','negative'].map((id,i) => ({id,title:id,text:'Measured test region',
+    anchor:{...region,coordinates:{x:[i*2,i*2+1]}},
+    integral:{baseline:{kind:'none'},...(i ? {normalization:normalization(id)} : {})}}));
+  const doc = {...fixture,id:'cancellation-guard',annotations,datasets:[{...fixture.datasets[0],
+    data:{x:[0,1,2,3,4,5],y:[-1,1+1e-15,1e-30,1e-30,-2,-2]}}]};
+  const ref = await call('open_report',{report:doc});
+  const read = () => call('inspect_report',{report_id:ref.report_id,section:'annotations'});
+  const before = await read();
+  const measured = await call('inspect_report',{report_id:ref.report_id,section:'integrals'});
+  assert.equal(measured.records.find(r=>r.id==='small').area,1e-30);
+  assert.equal(measured.records.find(r=>r.id==='negative').area,-2);
+  for(const id of ['small','negative'])assert.equal(measured.records.find(r=>r.id===id).normalized_value,1);
+  const integral = {...annotations[0].integral,normalization:normalization('cancelling')};
+  for(const name of ['write_annotations','update_records'])for(const fromFile of [false,true]) {
+    const payload = name==='write_annotations'
+      ? {annotations:[{...annotations[1],title:'Must not persist'},{...annotations[0],integral}]}
+      : {updates:[{target:{section:'annotations',id:'small'},set:{title:'Must not persist'}},
+          {target:{section:'annotations',id:'cancelling'},set:{integral}}]};
+    const data_path = path.join(root,'cancelling.json');
+    await fs.writeFile(data_path,JSON.stringify(payload));
+    const result = await client.callTool({name,arguments:{report_id:ref.report_id,expected_revision:before.revision,
+      ...(fromFile?{data_path}:payload)}});
+    assert.equal(result.isError,true);
+    assert.match(JSON.stringify(result),/normalization reference has zero or cancelling area/);
+    assert.deepEqual(await read(),before);
+  }
+  await call('open_report',{report_id:ref.report_id});
+  assert.deepEqual(await read(),before);
+});
+
 test('MCP advertises integral alternatives and numeric arrays on shared annotation inputs', async t => {
   const {client} = await connect(t);
   const tools = (await client.listTools()).tools;
@@ -93,7 +126,7 @@ test('inline and file annotations retain integral defaults, external results, me
     assert.deepEqual(measured.map(r => r.area), [2, 0, 1, -5, 7]);
     assert.equal(measured[2].normalized_value, 0.5);
     assert.equal(measured[3].normalized_value, -2.5);
-    assert.deepEqual((await inspect('datasets')).records, before.map(d => ({...d, observation_count: 1, integral_count: 5})));
+    assert.deepEqual((await inspect('datasets')).records, before.map(d => ({...d, observation_count: 6, integral_count: 5})));
   }
   for (const integral of [
     {mode: 'computed'},

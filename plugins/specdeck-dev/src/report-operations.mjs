@@ -328,7 +328,10 @@ function annotationCountsByDataset(pkg) {
     [id, { observation_count: 0, integral_count: 0 }]));
   for (const annotation of pkg.doc.annotations ?? []) {
     const count = counts.get(annotation.anchor.dataset_id);
-    if (count) count[annotation.integral ? "integral_count" : "observation_count"]++;
+    if (count) {
+      count.observation_count++;
+      if (annotation.integral) count.integral_count++;
+    }
   }
   return counts;
 }

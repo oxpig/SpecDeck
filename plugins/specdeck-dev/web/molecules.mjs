@@ -155,7 +155,7 @@ export function molecularEvidenceGroups(session, targets, currentViewId, wholeOn
 export function renderMolecularEvidenceSummary(parent, session, view) {
   const ids = view.kind === "scheme" ? schemeMoleculeIDs(view) : view.molecule_ids || [];
   const groups = molecularEvidenceGroups(
-    {...session, annotations: (session.annotations || []).filter(a => !a.integral)},
+    session,
     [...new Set(ids)].map(molecule_id => ({molecule_id})), view.id,
   );
   const labels = groups.map(group => group.view?.label || group.dataset?.label || "Evidence");

@@ -242,7 +242,7 @@ export function createAnnotationMarkerLayout(datasets, project, rect, sampleFor,
 }
 
 export function hitAnnotation(items, point, markerFor, tolerance = 7, after = null) {
-  const hits = items.filter(item => !item.integral).map(item => {
+  const hits = items.map(item => {
     const marker = markerFor(item.anchor, item.marker);
     return { item, distance: Math.hypot(point.x - marker.x, point.y - marker.y) };
   }).filter(hit => hit.distance <= tolerance).sort((a, b) => a.distance - b.distance);

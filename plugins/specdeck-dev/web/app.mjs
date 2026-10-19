@@ -674,18 +674,11 @@ function overlay(anchor, color, selected = false, marker, classification) {
   drawDiamondMarker(ctx, point, classification, selected && !isPlane(), color);
   if (selected && isPlane()) drawMarkerSelectionTicks(ctx, point);
 }
-function integralLabel(result) {
-  if (result.normalized_value !== undefined)
-    return result.normalized_value.toFixed(2) + " " + result.normalized_unit;
-  return (
-    format(result.area) + (result.area_unit ? " " + result.area_unit : " area")
-  );
-}
 const integralScaleKey = (result) =>
   JSON.stringify([result.dataset_id, result.area_unit]);
 function integralOverlays() {
   const r = rect(),
-    rows = displayedRecords().filter((row) => state.integrals.has(row.id));
+    rows = displayedRecords().filter((row) => state.integrals.get(row.id)?.x.length > 1);
   const maxima = new Map();
   for (const row of rows) {
     const value = state.integrals.get(row.id),
@@ -733,7 +726,7 @@ function drawIntegrals() {
   state.integralHits = integralLayout;
   for (const item of state.integralHits) {
     const { row, path } = item;
-    const emphasized = row.id === state.selected || matchesTargets(row, molecules.evidenceTargets);
+    const emphasized = chatSelection.hasRecord(row.id) || row.id === state.selected || matchesTargets(row, molecules.evidenceTargets);
     const color = annotationAppearance(row.classification, emphasized).color;
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
@@ -838,16 +831,15 @@ function drawNow() {
   if (state.visible) {
     const annotations = displayedRecords();
     const emphasized = row => chatSelection.hasRecord(row.id) || row.id === state.selected || matchesTargets(row, molecules.evidenceTargets);
-    // Integrals indicate selection through their curve, not a filled region.
-    for (const row of annotations.filter(row => !row.integral && emphasized(row))) {
+    for (const row of annotations.filter(emphasized)) {
       const anchor = viewAnchor(row.anchor), dataset = state.loaded.find(d => d.id === anchor.dataset_id);
       drawAnnotationSelection(ctx,
         annotationSelectionShape(anchor, isImage() || dataset?.kind === "grid", projectFor(anchor.dataset_id), r),
         annotationAppearance(row.classification).color);
     }
-    // Integrals are standalone curves; only observations get diamonds.
+    // Integral curves supplement the observation's marker and selection region.
     if (!isImage()) drawIntegrals();
-    for (const row of annotations.filter(row => !row.integral))
+    for (const row of annotations)
       overlay(
         row.anchor,
         undefined,
@@ -1057,7 +1049,8 @@ canvas.onpointermove = (e) => {
     const bounds = rect();
     tip.style.maxWidth = Math.max(1, Math.min(270, bounds.width - 12)) + "px";
     tip.style.maxHeight = "none";
-    const target = found.integral ? p : markerFor(found.anchor, found.marker);
+    const marker = markerFor(found.anchor, found.marker);
+    const target = found.integral && Math.hypot(p.x - marker.x, p.y - marker.y) > 7 ? p : marker;
     const layout = tooltipLayout(target, { width: tip.offsetWidth, height: tip.offsetHeight }, bounds);
     tip.style.maxHeight = layout.maxHeight + "px";
     tip.style.left = layout.left + "px";

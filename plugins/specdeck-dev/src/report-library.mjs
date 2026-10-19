@@ -41,7 +41,7 @@ const validThumbnail = value => typeof value?.key === 'string' && (value.preview
 
 export const MAX_ARRAY_CHUNK = 65536;
 // Bump the catalogue stamp when its derived metadata contract changes.
-const fileStamp = stat => `4:${stat.ino}:${stat.mtimeMs}:${stat.size}`;
+const fileStamp = stat => `5:${stat.ino}:${stat.mtimeMs}:${stat.size}`;
 const searchText = text => text.normalize("NFKC").toLocaleLowerCase();
 
 const searchWeights = {title:10, molecule:6, view:4, group:4, folder:4, source:2};
@@ -287,7 +287,7 @@ export class ReportLibrary {
       ...info, report_id:id, title:doc.title, updated_at:stat.mtime.toISOString(),
       counts: {
         datasets:(doc.datasets ?? []).length,
-        observations:(doc.annotations ?? []).filter(a => !a.integral).length,
+        observations:(doc.annotations ?? []).length,
         molecules:Object.keys(doc.molecules ?? {}).length,
       },
       has_thumbnail: await fs.access(path.join(dir, "thumbnail.json")).then(() => true, () => false),

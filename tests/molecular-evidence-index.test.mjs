@@ -487,6 +487,25 @@ test('empty molecular summary lists unique linked sources without observation co
  } finally {delete globalThis.document;}
 });
 
+test('integral-bearing observations alone supply molecular summary sources and prompt',()=>{
+ globalThis.document=document;
+ try {
+  const session=fixture();
+  session.annotations=[{...observation('area','h',[{molecule_id:'m'}]),integral:{mode:'computed'}}];
+  const before=structuredClone(session);
+  for(const view of [
+   {id:'components',kind:'molecules',molecule_ids:['m']},
+   {id:'scheme',kind:'scheme',items:[{id:'a',kind:'molecule',molecule_id:'m'},{id:'b',kind:'molecule',molecule_id:'m'}]},
+  ]) {
+   const parent=document.createElement('div');renderMolecularEvidenceSummary(parent,session,view);
+   const children=parent.children[0].children;
+   assert.equal(children[1].children[0].textContent,'Select an atom or molecule to explore its evidence.');
+   assert.equal(children[2].children[0].textContent,'1H');
+   assert.deepEqual(session,before);
+  }
+ } finally {delete globalThis.document;}
+});
+
 test('molecular summary truncates source lists and handles absent evidence',()=>{
  globalThis.document=document;
  try {

@@ -147,7 +147,7 @@ const integral = z.union([
     }).passthrough().optional().describe("Optional matching arrays in source x and area units; endpoint change must equal area. Omit for scalar-only results."),
     normalization: integralNormalization.optional(),
   }).passthrough(),
-]).describe("Integral on an x-only trace region; renders a curve or range line instead of a diamond. Default computed mode uses signed trapezoids with an explicit baseline. Provided mode accepts external methods. Extra provenance metadata is retained.");
+]).describe("Optional measurement of an x-only trace-region observation. Diamond and curve select the same record; atom assignments are optional. Default computed mode uses signed trapezoids with an explicit baseline; provided mode accepts external results. Extra provenance metadata is retained.");
 const annotation = z
   .strictObject({
     id,

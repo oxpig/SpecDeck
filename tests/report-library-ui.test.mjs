@@ -75,6 +75,7 @@ test('library refresh preserves unchanged rows and previews without hiding repor
   assert.equal(text.children[1].children[0].textContent,'1 dataset');
   assert.deepEqual(text.children[2].children[0].children.map(n=>n.textContent),['NMR','Reaction scheme']);
   assert.equal(get('#libraryStatistics').querySelector('[data-stat-count="datasets"]').textContent,'1 datasets');
+  assert.match(get('#libraryStatistics').title,/Observations include those with integral measurements\./);
   const menu=first.children[1], actions=menu.children[1].children;
   assert.deepEqual(actions.map(b=>b.textContent),['Add to chat','Rename','Move to folder','Move to Trash']);
   menu.open=true;

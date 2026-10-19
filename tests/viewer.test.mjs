@@ -197,14 +197,17 @@ test("annotation selection uses diamonds, never invisible region interiors", asy
   assert.equal(hitAnnotation([region, point], { x: 80, y: 80 }, locate), undefined);
 });
 
-test("integral records have no diamond hit target alongside signal observations", async () => {
+test("integral-bearing observations retain selectable diamonds, including scalar results", async () => {
   const { hitAnnotation } = await import("../plugins/specdeck-dev/web/geometry.mjs");
   const signal = { id: "signal", anchor: { marker: { x: 50, y: 50 } } };
   const integral = { ...signal, id: "integral", integral: { mode: "computed" } };
   const locate = anchor => anchor.marker;
-  assert.equal(hitAnnotation([integral], { x: 50, y: 50 }, locate), undefined);
-  assert.equal(hitAnnotation([integral, signal], { x: 50, y: 50 }, locate), signal);
-  assert.equal(hitAnnotation([integral, signal], { x: 50, y: 50 }, locate, 7, signal.id), signal);
+  assert.equal(hitAnnotation([integral], { x: 50, y: 50 }, locate), integral);
+  assert.equal(hitAnnotation([integral, signal], { x: 50, y: 50 }, locate), integral);
+  assert.equal(hitAnnotation([integral, signal], { x: 50, y: 50 }, locate, 7, integral.id), signal);
+  assert.equal(hitAnnotation([integral, signal], { x: 50, y: 50 }, locate, 7, signal.id), integral);
+  const scalar = {...integral, integral: {mode:'provided', area:2, method:'External'}};
+  assert.equal(hitAnnotation([scalar], {x:50,y:50}, locate), scalar);
 });
 
 test("region markers preserve coordinates on reversed axes, signed traces and gaps", async () => {

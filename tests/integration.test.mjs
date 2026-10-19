@@ -54,6 +54,40 @@ test('display direction changes curve traversal but retains signed height and cu
  assert.equal(integralDistance([{x:0,y:0},{x:10,y:10}],{x:5,y:5}),0);
  close(integralDistance([{x:0,y:0},{x:10,y:0}],{x:5,y:3}),3);
 });
+
+test('normalization detects within-segment cancellation after baseline correction in either direction',()=>{
+ for(const baseline of [none,{kind:'constant',value:2},{kind:'linear',y:[2,4]}]) {
+  const offset=baseline.kind==='none'?[0,0]:baseline.kind==='constant'?[2,2]:[2,4];
+  const x=[0,1], y=[-1+offset[0],1+1e-15+offset[1]];
+  for(const reverse of [false,true]) {
+   const data={x:reverse?[...x].reverse():x,y:reverse?[...y].reverse():y};
+   const a=annotation('ref',reverse?[1,0]:[0,1]);a.integral.baseline=baseline;
+   const datasets=new Map([['t',{...trace,data}]]);
+   const result=measureIntegrals([a],datasets).get('ref');
+   assert.ok(Math.abs(result.area)<1e-14);close(result.absoluteArea,0.5);
+   assert.equal(result.cumulative.at(-1),result.area);
+   a.integral.normalization={reference_id:'ref',value:1,unit:'rel.',description:'Cancellation test'};
+   assert.throws(()=>measureIntegrals([a],datasets),/normalization reference has zero or cancelling area/);
+  }
+ }
+ close(integrateTrace([0,1],[-2,1],[0,1],none).absoluteArea,5/6);
+ close(integrateTrace([0,1],[-1,1],[.25,.75],none).absoluteArea,.125);
+ const large=integrateTrace([0,1],[-1e200,1e200],[0,1],none);
+ assert.equal(large.absoluteArea,5e199);
+});
+
+test('small and negative reference areas remain valid without an absolute size cutoff',()=>{
+ for(const signal of [1e-30,-1e-30,-2]) {
+  const data={x:[0,1,2,3],y:[signal,signal,signal,signal]};
+  const a=annotation('ref',[0,1]),b=annotation('other',[1,3]);
+  for(const row of [a,b])row.integral.normalization={reference_id:'ref',value:1,unit:'rel.',description:'Signed reference'};
+  const results=measureIntegrals([a,b],new Map([['t',{...trace,data}]]));
+  assert.equal(results.get('ref').area,signal);
+  assert.equal(results.get('ref').absoluteArea,Math.abs(signal));
+  assert.equal(results.get('ref').normalized_value,1);
+  assert.equal(results.get('other').normalized_value,2);
+ }
+});
 test('package inspection exposes computed integrals without curves and does not change dataset fingerprints',async()=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'integral-test-'));
  try {

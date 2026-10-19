@@ -4,7 +4,7 @@ Read this when adding an integral: choose built-in calculation or a supplied res
 
 An optional `integral` on an agent-authored x-only region annotation projects an integral onto a trace. **The agent chooses the scientific method.** The viewer offers a built-in calculator and accepts results from other calculations or software. It validates the representation, not whether the chosen method is scientifically correct.
 
-For directly integrated regions, display the cumulative curve: use built-in calculation when appropriate, or supply your calculated `curve` with the area. Scalar-only results show a range line and optional value, not a staircase. Integrals have no diamond; record signal observations separately. Hover or select an integral for details.
+Attach an integral to the region observation it measures; assignments are optional. For directly integrated regions, use built-in calculation or supply your calculated `curve` with the area. Diamond and curve select the same observation. Scalar-only results retain the diamond without a curve.
 
 ## Built-in calculation
 
@@ -79,7 +79,7 @@ Provided normalization has no `reference_id`. Use a meaningful unit and explanat
 
 ## Display and inspection
 
-Curves share one area-to-height scale per dataset and area unit. Zoom, pan, logarithmic display and signal-height controls do not recalculate results. Monotonic curves are oriented to accumulate left to right; positive area rises and negative area falls. Returning paths retain their traversal. No-curve results do not set curve height. Click the curve or label for its area, method and normalization. The eye button toggles integrals with other annotations.
+Curves share one area-to-height scale per dataset and area unit. Zoom, pan, logarithmic display and signal-height controls do not recalculate results. Monotonic curves are oriented to accumulate left to right; positive area rises and negative area falls. Returning paths retain their traversal. No-curve results do not set curve height. Select the diamond or curve to read the observation. The eye button toggles integrals with other annotations.
 
 `inspect_report` with `section: "integrals"` returns integral summaries as paginated `records`: `id`, `dataset_id`, `area`, `area_unit`, `origin` (computed/provided), `method`, and optional normalization fields. Supplied values are preserved rather than replaced. To retrieve stored curve coordinates, read `section: "annotations"` with `include_curve_points: true`. Use `update_records` for field edits; `write_annotations` requires complete annotation records.
 

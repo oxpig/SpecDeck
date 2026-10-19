@@ -40,7 +40,12 @@ export function integrateTrace(x, y, bounds, baseline) {
     // Compensated summation retains small increments beside large ones.
     const adjusted=increment-compensation, sum=area+adjusted;
     compensation=(sum-area)-adjusted; area=sum;
-    absoluteArea+=Math.abs(increment);
+    const left=corrected[i-1], right=corrected[i];
+    if ((left<0 && right>0) || (left>0 && right<0)) {
+      // Sum both triangles at a zero crossing, without cancelling them first.
+      const high=Math.max(Math.abs(left),Math.abs(right)), ratio=Math.min(Math.abs(left),Math.abs(right))/high;
+      absoluteArea+=(high/2)*((1+ratio*ratio)/(1+ratio))*(coordinates[i]-coordinates[i-1]);
+    } else absoluteArea+=Math.abs(increment);
     check(Number.isFinite(area) && Number.isFinite(absoluteArea), 'Integral area overflow');
     cumulative.push(area);
   }
