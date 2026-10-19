@@ -193,6 +193,40 @@ test('automatic refresh recovers from temporary failures and externally removed 
   await h.tick();assert.equal(h.get('#reportFolder').dataset.value,'all');assert.equal(h.get('#reportList').children[0].children[0].title,'Recovered');
 });
 
+test('partial discovery keeps available rows, warns without claiming an empty library and clears on recovery',async t=>{
+  const h=refreshHarness(t,1);
+  const available=h.result;
+  const unavailable_reports=[{report_id:'blocked',reason:'Report busy'}];
+  h.fetch=async args=>({...available(args),unavailable_reports});
+  await h.library.show();
+  const container=h.get('#reportList'), row=container.children[0];
+  assert.equal(container.children.length,1);
+  assert.equal(row.children[0].title,'Sample 0');
+  assert.equal(h.get('#nativeStatus').textContent,'1 report unavailable. Counts exclude it.');
+  assert.equal(h.get('#emptyLibrary').hidden,true);
+  assert.equal(h.get('#libraryStatistics').querySelector('[data-stat-count="reports"]').textContent,'1 reports');
+  // Identical report rows must still clear a warning when discovery recovers.
+  h.fetch=async args=>available(args);
+  await h.tick();
+  assert.equal(container.children[0],row);
+  assert.equal(h.get('#nativeStatus').textContent,'');
+  assert.equal(h.get('#emptyLibrary').hidden,true);
+  // If every report is unavailable, zero available counts do not establish
+  // that the library is empty.
+  h.fetch=async()=>({reports:[],total:0,statistics:{reports:0,datasets:0,observations:0,molecules:0},
+    folders:[],trash_count:0,unavailable_reports});
+  await h.tick();
+  assert.equal(container.children.length,0);
+  assert.equal(h.get('#nativeStatus').textContent,'1 report unavailable. Counts exclude it.');
+  assert.equal(h.get('#emptyLibrary').hidden,true);
+  h.fetch=async args=>available(args);
+  await h.tick();
+  assert.equal(container.children.length,1);
+  assert.equal(h.get('#nativeStatus').textContent,'');
+  assert.equal(h.get('#emptyLibrary').hidden,true);
+  assert.deepEqual(h.errors,[]);
+});
+
 test('returning from a report restores scroll, loaded pages and filters while refreshing changed rows',async t=>{
   const h=refreshHarness(t);await h.library.show();
   await h.get('#moreReports').onclick();await h.get('#moreReports').onclick();

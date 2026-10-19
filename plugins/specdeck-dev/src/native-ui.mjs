@@ -16,7 +16,7 @@ const safe = handler => async (args, context) => {
   try { return {structuredContent: {result: await handler(args, context)}, content: []}; }
   catch(e) { return {isError: true, content: [{type: 'text', text: JSON.stringify(errorDetails(e))}]}; }
 };
-export function registerNativeUI(server, mutationResult) {
+export function registerNativeUI(server, mutationResult, libraryResult) {
   const fileSchema = z.object({name:z.string().min(1),resourceUri:z.string().min(1)});
   const openFile = createFileOpener(library);
   server.registerTool('specdeck_file', {
@@ -35,6 +35,7 @@ export function registerNativeUI(server, mutationResult) {
   for (const [name, title, type] of [['specdeck_home','SpecDeck','global'],['specdeck_panel','Spectra and molecules','thread']]) {
     server.registerTool(name, {
       title, description: 'Open the SpecDeck report library.', inputSchema: {}, icons: [specdeckNavigationIcon],
+      outputSchema: z.object({result:libraryResult}),
       annotations: {readOnlyHint: true, destructiveHint: false, openWorldHint: false},
       _meta: {ui: {resourceUri: UI_URI, visibility: type === 'global' ? ['app','model'] : ['app']}, 'openai/ui': {entrypoints: [{type}]}},
     }, safe(() => library.list()));

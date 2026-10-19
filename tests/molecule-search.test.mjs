@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import {unavailableReport} from '../plugins/specdeck-dev/src/library-discovery.mjs';
 import {ReportLibrary} from '../plugins/specdeck-dev/src/report-library.mjs';
 import {calculateStructures, MOLECULE_METHOD, tanimoto} from '../plugins/specdeck-dev/src/molecule-search.mjs';
 
@@ -84,7 +85,7 @@ test('catalogue reuse, export and refresh retain labels, provenance and current 
   // A method-version change must rebuild derived chemistry, even if report bytes did not change.
   const rebuilt=await new ReportLibrary(root).listMolecules({report_id:first.report_id});assert.equal(rebuilt.total,3);
 });
-test('invalid queries and catalogue failures are explicit, not empty matches',async t=>{
+test('invalid queries throw and broad catalogue failures return available matches with diagnostics',async t=>{
   const {root,library,first}=await setup(t);
   for(const args of [
     {query:{smiles:'bad smiles'},mode:'exact'},
@@ -98,7 +99,12 @@ test('invalid queries and catalogue failures are explicit, not empty matches',as
   const file=path.join(root,first.report_id,'current.json'),doc=JSON.parse(await fs.readFile(file));
   doc.molecules.ethanol.smiles='broken smiles';await fs.writeFile(file,JSON.stringify(doc));
   const bytes=await fs.readFile(file);
-  await assert.rejects(()=>library.searchMolecules({query:{smiles:'CCO'},mode:'exact'}),e=>e.code==='molecule_index_failed'&&e.molecule_id==='ethanol');
+  const partial=await library.searchMolecules({query:{smiles:'CCO'},mode:'exact'});
+  assert.equal(partial.total,1);
+  assert.equal(partial.unavailable_reports.length,1);
+  assert.equal(partial.unavailable_reports[0].report_id,first.report_id);
+  await assert.rejects(()=>library.listMolecules({report_id:first.report_id}),e=>e.code==='molecule_index_failed'&&e.molecule_id==='ethanol');
+  await assert.rejects(()=>library.searchMolecules({query:{report_id:first.report_id,molecule_id:'ethanol'},mode:'exact'}),e=>e.code==='molecule_index_failed');
   assert.deepEqual(await fs.readFile(file),bytes);
 });
 test('an edit during indexing rejects stale results and the next search sees the edit',async t=>{
@@ -117,4 +123,73 @@ test('an edit during indexing rejects stale results and the next search sees the
   spy.mock.restore();
   const result=await library.listMolecules({report_id:first.report_id});
   assert.equal(result.records.find(r=>r.molecule_id==='ethanol').canonical_structure,'CO');
+});
+
+
+test('molecule discovery scopes before reading reports and exposes skipped reports in lists and exports',async t=>{
+  const {root,library,first,second,folder}=await setup(t);
+  const file=path.join(root,second.report_id,'current.json');
+  await fs.writeFile(file,'invalid JSON');
+  const bytes=await fs.readFile(file);
+  const fresh=new ReportLibrary(root);
+  const scoped=await fresh.listMolecules({folder});
+  assert.equal(scoped.total,3);
+  assert.equal(Object.hasOwn(scoped,'unavailable_reports'),false);
+  const direct=await fresh.listMolecules({report_id:first.report_id});
+  assert.equal(direct.total,3);
+  assert.equal(Object.hasOwn(direct,'unavailable_reports'),false);
+  const broad=await fresh.listMolecules();
+  assert.equal(broad.total,3);
+  assert.equal(broad.unavailable_reports.length,1);
+  assert.equal(broad.unavailable_reports[0].report_id,second.report_id);
+  assert.ok(broad.unavailable_reports[0].reason);
+  const export_path=path.join(root,'partial-molecules.json');
+  const exported=await fresh.listMolecules({export_path});
+  assert.deepEqual(exported.unavailable_reports,broad.unavailable_reports);
+  const contents=JSON.parse(await fs.readFile(export_path));
+  assert.deepEqual(contents.unavailable_reports,broad.unavailable_reports);
+  assert.equal(contents.records.length,3);
+  await assert.rejects(()=>fresh.listMolecules({report_id:second.report_id}),e=>e instanceof SyntaxError);
+  assert.deepEqual(await fs.readFile(file),bytes);
+});
+
+test('per-report index snapshot and final read failures preserve other molecular results',async t=>{
+  const {library,first,second}=await setup(t);
+  await library.listMolecules({limit:100});
+  const catalogueRows=library.catalogueRows.bind(library);
+  for(const stage of ['snapshot','final']) {
+    const failure=Object.assign(new Error('Test report cache read failed'),{code:'EIO'});
+    let scoped=false,locks=0;
+    const rowsSpy=t.mock.method(library,'catalogueRows',async(...args)=>{
+      const result=await catalogueRows(...args);scoped=true;return result;
+    });
+    const locked=library.locked.bind(library);
+    const lockSpy=t.mock.method(library,'locked',async(id,action)=>{
+      if(scoped && id===first.report_id && ++locks===(stage==='snapshot'?1:2))throw failure;
+      return locked(id,action);
+    });
+    const result=await library.listMolecules({limit:100});
+    assert.equal(result.total,4);
+    assert.ok(result.records.every(r=>r.report_id===second.report_id));
+    assert.deepEqual(result.unavailable_reports,[unavailableReport(first.report_id,failure)]);
+    rowsSpy.mock.restore();lockSpy.mock.restore();
+  }
+});
+
+test('an edit during broad indexing reports only the changing report unavailable',async t=>{
+  const {root,library,first,second}=await setup(t),locked=library.locked.bind(library);
+  const file=path.join(root,first.report_id,'current.json');let calls=0;
+  const spy=t.mock.method(library,'locked',async(id,action)=>{
+    if(id===first.report_id && ++calls===3) {
+      const doc=JSON.parse(await fs.readFile(file));doc.molecules.ethanol.smiles='CO';
+      await fs.writeFile(file,JSON.stringify(doc));
+    }
+    return locked(id,action);
+  });
+  const result=await library.listMolecules({limit:100});
+  assert.equal(result.total,4);
+  assert.ok(result.records.every(r=>r.report_id===second.report_id));
+  assert.equal(result.unavailable_reports[0].report_id,first.report_id);
+  assert.ok(result.unavailable_reports[0].reason);
+  spy.mock.restore();
 });

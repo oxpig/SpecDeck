@@ -709,6 +709,7 @@ test('native entrypoints expose icons and a self-contained versioned MCP App', a
     assert.deepEqual(tool._meta['openai/ui'].entrypoints, [{type}]);
     assert.deepEqual(tool._meta.ui.visibility, type === 'global' ? ['app','model'] : ['app']);
     assert.equal(tool._meta.ui.resourceUri, uri);
+    assert.ok(tool.outputSchema.properties.result.properties.unavailable_reports);
     assert.equal(tool.icons[0].mimeType, 'image/svg+xml');
     const svg = decodeURIComponent(tool.icons[0].src.split(',')[1]);
     assert.match(svg, /fill="#0F766E"/);
@@ -722,6 +723,33 @@ test('native entrypoints expose icons and a self-contained versioned MCP App', a
   assert.ok(!resource.text.includes('id="askAgent"'));
   assert.ok(!resource.text.includes('src="./app.mjs"'));
   assert.equal(tools.find(tool => tool.name === 'write_annotations')._meta?.ui, undefined);
+});
+
+test('library MCP returns compact partial results and recovers without changing reports', async t => {
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-discovery-mcp-'));
+  const {client}=await clientAt(plugin,{SPECDECK_LIBRARY_HOME:root});
+  t.after(async()=>{await client.close();await fs.rm(root,{recursive:true,force:true});});
+  const good=await call(client,'open_report',{report:fixture});
+  const blocked=await call(client,'open_report',{report:{...fixture,id:'blocked-report'}});
+  const filename=path.join(root,blocked.report_id,'current.json');
+  const original=await fs.readFile(filename);
+  const guard=path.join(root,blocked.report_id,'server.lock.guard');
+  await fs.writeFile(guard,'invalid-owner');
+  for(const name of ['list_reports','search_reports','specdeck_home','specdeck_panel']) {
+    const result=await call(client,name,{});
+    assert.equal(result.total,1);
+    assert.equal(result.reports[0].report_id,good.report_id);
+    assert.deepEqual(result.unavailable_reports,[{report_id:blocked.report_id,reason:'Report lock unavailable'}]);
+  }
+  const molecules=await call(client,'list_molecules',{});
+  assert.equal(molecules.total,0);
+  assert.equal(molecules.unavailable_reports[0].report_id,blocked.report_id);
+  assert.equal((await call(client,'list_molecules',{report_id:good.report_id})).unavailable_reports,undefined);
+  await bad(client,'inspect_report',{report_id:blocked.report_id},/invalid_viewer_lock/);
+  await fs.unlink(guard);
+  const recovered=await call(client,'list_reports',{});
+  assert.equal(recovered.total,2);assert.equal(recovered.unavailable_reports,undefined);
+  assert.deepEqual(await fs.readFile(filename),original);
 });
 
 test('native file entrypoint advertises exact extensions and preserves host metadata errors',async t=>{

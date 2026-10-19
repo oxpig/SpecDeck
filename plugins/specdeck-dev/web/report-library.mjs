@@ -227,7 +227,8 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
     }
     const stats=$('#libraryStatistics');
     for(const [key,label] of [['reports','reports'],['datasets','datasets'],['observations','observations'],['molecules','molecules']])stats.querySelector(`[data-stat-count="${key}"]`).textContent=`${number(result.statistics[key])} ${label}`;
-    stats.title='Totals across saved reports, excluding Trash. Datasets include measured and derived data, not independent experiments. Observations exclude integrals. Molecules are records, not unique structures.';
+    const unavailable=result.unavailable_reports?.length ?? 0;
+    stats.title='Totals across available saved reports, excluding Trash. Datasets include measured and derived data, not independent experiments. Observations exclude integrals. Molecules are records, not unique structures.';
     const diamond=$('#libraryDiamond');diamond.dataset.tier=diamondTier(result.statistics.observations);
     diamond.title=`${number(result.statistics.observations)} saved observations`;diamond.setAttribute('aria-label',diamond.title);
     folders=result.folders;
@@ -235,8 +236,9 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
     filterOptions(folder,[['all','All reports'],['unfiled','Unfiled'],...folders.map(f=>[f.id,`${f.name} (${f.count})`]),['trash',`Trash (${result.trash_count})`]],selected);
     $('#folderActions').hidden=!folders.some(f=>f.id===folder.dataset.value);
     more.hidden=offset>=result.total;
-    $('#emptyLibrary').hidden=result.statistics.reports>0 || folder.dataset.value==='trash';
-    $('#nativeStatus').textContent=result.total?(search.value.trim()?`${number(result.total)} ${result.total===1?'report':'reports'} found`:'')
+    $('#emptyLibrary').hidden=result.statistics.reports>0 || unavailable>0 || folder.dataset.value==='trash';
+    $('#nativeStatus').textContent=unavailable ? `${number(unavailable)} ${unavailable===1?'report':'reports'} unavailable. Counts exclude ${unavailable===1?'it':'them'}.`
+      :result.total?(search.value.trim()?`${number(result.total)} ${result.total===1?'report':'reports'} found`:'')
       :search.value.trim()?'No matching reports.':folder.dataset.value==='trash'?'Trash is empty.':folder.dataset.value==='all'?'Your library is ready.':'No reports in this folder.';
   }
   async function show(initial) {

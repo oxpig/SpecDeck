@@ -23,6 +23,21 @@ import {
 import { inspectPage } from "./report-operations.mjs";
 
 import {MOLECULE_METHOD, molecularIndex, listMolecules, searchMolecules} from './molecule-search.mjs';
+import {readDerivedCache, unavailableReport, withUnavailable, inFolder} from './library-discovery.mjs';
+
+const validCatalogue = value => {
+  const row = value?.row;
+  return typeof value?.stamp === 'string' && row &&
+    ['report_id','id','title','revision','updated_at','search_text'].every(key => typeof row[key] === 'string') &&
+    Number.isFinite(Date.parse(row.updated_at)) &&
+    ['datasets','observations','molecules'].every(key => Number.isSafeInteger(row.counts?.[key]) && row.counts[key] >= 0) &&
+    Array.isArray(row.contents) && row.contents.every(v => typeof v === 'string') &&
+    Array.isArray(row.search_fields) && row.search_fields.every(v => v && Object.hasOwn(searchWeights,v.field) && typeof v.text === 'string') &&
+    typeof row.has_thumbnail === 'boolean' && Array.isArray(value.molecule_index?.records) &&
+    value.molecule_index.records.every(r => r && ['molecule_id','label','source_smiles','structure_signature'].every(key => typeof r[key] === 'string'));
+};
+const validThumbnail = value => typeof value?.key === 'string' && (value.preview === null ||
+  ['molecule','spectrum'].includes(value.preview?.kind) && typeof value.preview?.svg === 'string' && typeof value.preview?.label === 'string');
 
 export const MAX_ARRAY_CHUNK = 65536;
 // Bump the catalogue stamp when its derived metadata contract changes.
@@ -90,10 +105,10 @@ export class ReportLibrary {
     requireValue(/^[a-f0-9]{24}$/.test(id), "Invalid report_id");
     return path.join(this.root, id);
   }
-  async locked(id, action) {
+  async locked(id, action, options) {
     const dir = this.directory(id);
     try {
-      return await this.lockDirectory(dir, action);
+      return await this.lockDirectory(dir, action, options);
     } catch (error) {
       if (error.code === "ENOENT") {
         // Missing files inside an existing report retain their original errors.
@@ -109,8 +124,8 @@ export class ReportLibrary {
       throw error;
     }
   }
-  async lockDirectory(dir, action) {
-    const deadline = Date.now() + 15000;
+  async lockDirectory(dir, action, {timeoutMs = 15000} = {}) {
+    const deadline = Date.now() + timeoutMs;
     let release;
     while (!release) {
       try {
@@ -167,7 +182,7 @@ export class ReportLibrary {
     requireValue(["updated", "oldest", "title"].includes(sort), "Invalid sort order");
     const organization = await this.organization();
     requireValue(["all", "unfiled", "trash"].includes(folder) || Object.hasOwn(organization.folders, folder), "Unknown folder");
-    const rows = await this.catalogueRows(organization);
+    const {rows, unavailable_reports} = await this.catalogueRows(organization);
     rows.sort((a, b) => (sort === "title" ? a.title.localeCompare(b.title, undefined, {numeric:true, sensitivity:"base"})
       : sort === "oldest" ? a.updated_at.localeCompare(b.updated_at) : b.updated_at.localeCompare(a.updated_at)) || a.report_id.localeCompare(b.report_id));
     const active = rows.filter(row => !row.deleted_at);
@@ -181,7 +196,7 @@ export class ReportLibrary {
       (!search || row.search_text.includes(search)));
     const folders = Object.entries(organization.folders).map(([id, name]) => ({id, name,
       count: active.filter(row => row.folder_id === id).length})).sort((a,b) => a.name.localeCompare(b.name));
-    return {reports: matches.slice(offset, offset + limit).map(({search_text, search_fields, ...row}) => row), total: matches.length, statistics, folders, trash_count: rows.length - active.length};
+    return {reports: matches.slice(offset, offset + limit).map(({search_text, search_fields, ...row}) => row), total: matches.length, statistics, folders, trash_count: rows.length - active.length, ...withUnavailable(unavailable_reports)};
   }
   async search({query="",folder="all",updated_since,updated_until,datasets_min,datasets_max,offset=0,limit=10} = {}) {
     requireValue(typeof query === "string" && query.length <= 256, "Invalid search query");
@@ -198,7 +213,7 @@ export class ReportLibrary {
     const organization=await this.organization();
     requireValue(["all","unfiled","trash"].includes(folder) || Object.hasOwn(organization.folders,folder), "Unknown folder");
     const normalized=searchText(query.trim()), terms=[...new Set(normalized.split(/\s+/).filter(Boolean))];
-    const rows=await this.catalogueRows(organization), results=[];
+    const {rows, unavailable_reports}=await this.catalogueRows(organization,{folder}), results=[];
     for (const row of rows) {
       if (folder==="trash" ? !row.deleted_at : row.deleted_at || !(folder==="all" || (folder==="unfiled" ? !row.folder_id : row.folder_id===folder))) continue;
       const count=row.counts.datasets, modified=Date.parse(row.updated_at);
@@ -208,9 +223,9 @@ export class ReportLibrary {
     }
     results.sort((a,b) => b.score-a.score || b.report.updated_at.localeCompare(a.report.updated_at) || a.report.report_id.localeCompare(b.report.report_id));
     const reports=results.slice(offset,offset+limit).map(value=>value.report);
-    return {reports,total:results.length,offset,limit,next_offset:offset+reports.length<results.length ? offset+reports.length : null};
+    return {reports,total:results.length,offset,limit,next_offset:offset+reports.length<results.length ? offset+reports.length : null,...withUnavailable(unavailable_reports)};
   }
-  async catalogueRows(organization) {
+  async catalogueRows(organization, {report_id, folder} = {}) {
     let names;
     try {
       names = await fs.readdir(this.root);
@@ -218,28 +233,41 @@ export class ReportLibrary {
       if (e.code !== "ENOENT") throw e;
       names = [];
     }
-    const rows = [];
-    const ids = names.filter(n => /^[a-f0-9]{24}$/.test(n));
-    for (const id of this.catalogue.keys()) if (!ids.includes(id)) this.catalogue.delete(id);
+    const rows = [], unavailable_reports = [];
+    if (report_id !== undefined) this.directory(report_id);
+    const ids = report_id === undefined ? names.filter(n => /^[a-f0-9]{24}$/.test(n)) : [report_id];
+    for (const id of this.catalogue.keys()) if (!names.includes(id)) this.catalogue.delete(id);
     for (const id of ids) {
-      const row = await this.locked(id, async dir => {
-        const info = await readJSON(path.join(dir, "info.json"), null);
-        if (!info) return null;
-        const filename = path.join(dir, "current.json");
-        const stat = await fs.stat(filename);
-        const stamp = fileStamp(stat);
-        const cached = this.catalogue.get(id) ?? await readJSON(path.join(dir, "catalogue.json"), null);
-        if (cached?.stamp === stamp && cached.molecule_index?.version === MOLECULE_METHOD.version && cached.molecule_index?.rdkit_version === MOLECULE_METHOD.rdkit_version) {
-          this.rememberSummary(id, cached);
-          return cached.row;
-        }
-        // Index older or externally changed reports once. Subsequent browsing
-        // uses the small saved summary, without parsing spectral arrays.
-        return this.saveSummary(id, info, await readJSON(filename), stat);
-      });
-      if (row) rows.push({...row, folder_id: organization.reports[id]?.folder_id ?? null, deleted_at: organization.reports[id]?.deleted_at ?? null});
+      if (folder !== undefined && !inFolder(organization,id,folder)) continue;
+      try {
+        const row = await this.locked(id, async dir => {
+          const info = await readJSON(path.join(dir, "info.json"), null);
+          requireValue(info?.report_id === id && ['id','title','revision'].every(key => typeof info[key] === 'string'), "Invalid report metadata");
+          const filename = path.join(dir, "current.json");
+          const stat = await fs.stat(filename);
+          const stamp = fileStamp(stat);
+          const cached = await this.readCatalogue(id);
+          if (cached?.stamp === stamp && cached.molecule_index?.version === MOLECULE_METHOD.version && cached.molecule_index?.rdkit_version === MOLECULE_METHOD.rdkit_version) {
+            this.rememberSummary(id, cached);
+            return cached.row;
+          }
+          // Index older or externally changed reports once. Subsequent browsing
+          // uses the small saved summary, without parsing spectral arrays.
+          return this.saveSummary(id, info, await readJSON(filename), stat);
+        }, report_id === undefined ? {timeoutMs:250} : undefined);
+        if (row) rows.push({...row, folder_id: organization.reports[id]?.folder_id ?? null, deleted_at: organization.reports[id]?.deleted_at ?? null});
+      } catch (error) {
+        if (report_id !== undefined) throw error;
+        unavailable_reports.push(unavailableReport(id,error));
+      }
     }
-    return rows;
+    return {rows, unavailable_reports};
+  }
+  async readCatalogue(id) {
+    const cached = this.catalogue.get(id);
+    if (validCatalogue(cached) && cached.row.report_id === id) return cached;
+    this.catalogue.delete(id);
+    return readDerivedCache(path.join(this.directory(id),'catalogue.json'), value => validCatalogue(value) && value.row.report_id === id);
   }
   rememberSummary(id, value) {
     this.catalogue.set(id, value);
@@ -267,7 +295,7 @@ export class ReportLibrary {
       search_text: [...new Set(terms.map(searchText))].join("\n"),
       search_fields: searchFields(doc),
     };
-    const previous=this.catalogue.get(id)??await readJSON(path.join(dir,'catalogue.json'),null);
+    const previous=await this.readCatalogue(id);
     const value = {stamp:fileStamp(stat), row, molecule_index:molecularIndex(doc,previous?.molecule_index)};
     this.rememberSummary(id, value);
     try {await atomic(path.join(dir, "catalogue.json"), value);}
@@ -279,7 +307,7 @@ export class ReportLibrary {
     // report-title edits do not regenerate or rewrite the thumbnail.
     try {
       const filename=path.join(this.directory(id), "thumbnail.json");
-      const spec=thumbnailSpec(pkg),saved=await readJSON(filename,null);
+      const spec=thumbnailSpec(pkg),saved=await readDerivedCache(filename,validThumbnail);
       if(saved?.key!==spec.key)await atomic(filename,{key:spec.key,preview:spec.create()});
       await this.saveSummary(id, this.reference(id, {pkg}), pkg.doc);
     } catch (error) {
@@ -288,13 +316,13 @@ export class ReportLibrary {
   }
   async thumbnail(id) {
     const dir=this.directory(id),filename=path.join(dir,"thumbnail.json");
-    const saved=await readJSON(filename,null);
+    const saved=await readDerivedCache(filename,validThumbnail);
     if(saved?.preview)return saved.preview;
     if(this.thumbnailJobs.has(id))return this.thumbnailJobs.get(id);
     // One background renderer per server. Visible rows request first; repeat
     // requests share the job. Large old JSON files never block the MCP loop.
     const job=this.thumbnailQueue.then(async()=>{
-      const existing=await readJSON(filename,null);
+      const existing=await readDerivedCache(filename,validThumbnail);
       if(existing?.preview)return existing.preview;
       const current=path.join(dir,"current.json"),stamp=fileStamp(await fs.stat(current));
       const result=await new Promise((resolve,reject)=>{

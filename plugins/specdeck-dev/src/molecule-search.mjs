@@ -6,7 +6,8 @@ import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {readyRuntime} from './ready-runtime.mjs';
 import {scienceEnvironment, runtimeHome} from './science-runtime.mjs';
-import {atomic, readJSON} from './report-state.mjs';
+import {atomic} from './report-state.mjs';
+import {unavailableReport, withUnavailable} from './library-discovery.mjs';
 
 export const MOLECULE_METHOD = Object.freeze({version:1, rdkit_version:'2026.03.4', identity:'canonical isomeric CXSMILES', fingerprint:'Morgan', radius:2, bits:2048, chirality:true, metric:'Tanimoto'});
 const signature = text => crypto.createHash('sha256').update(text).digest('hex');
@@ -44,7 +45,8 @@ export async function calculateStructures(smiles) {
     child.stdin.end(JSON.stringify(smiles));
   });
   check(result.rdkit_version===MOLECULE_METHOD.rdkit_version,'Molecule search runtime version differs from the index definition');
-  check(result.records?.length===smiles.length,'Incomplete molecule search worker response');
+  check(Array.isArray(result.records) && result.records.length===smiles.length &&
+    result.records.every(r=>r && typeof r==='object' && !Array.isArray(r)), 'Invalid molecule search worker response');
   return result.records;
 }
 
@@ -52,48 +54,63 @@ async function scope(library,{report_id,folder}) {
   check(!(report_id!==undefined && folder!==undefined),'Supply report_id OR folder');
   const organization=await library.organization();
   if(report_id!==undefined)library.directory(report_id);
-  folder??='all';
-  check(['all','unfiled','trash'].includes(folder)||Object.hasOwn(organization.folders,folder),'Unknown folder; use list_reports to find folder IDs');
-  const rows=await library.catalogueRows(organization);
-  if(report_id!==undefined)check(rows.some(r=>r.report_id===report_id),'Unknown report; use list_reports to find report IDs');
-  return {organization,rows:rows.filter(r=>report_id!==undefined ? r.report_id===report_id :
-    folder==='trash'?Boolean(r.deleted_at):!r.deleted_at&&(folder==='all'||(folder==='unfiled'?!r.folder_id:r.folder_id===folder)))};
+  if(report_id===undefined) {
+    folder??='all';
+    check(['all','unfiled','trash'].includes(folder)||Object.hasOwn(organization.folders,folder),'Unknown folder; use list_reports to find folder IDs');
+  }
+  const {rows,unavailable_reports}=await library.catalogueRows(organization,{report_id,folder});
+  return {organization,rows,unavailable_reports};
 }
-
 async function indexedRecords(library,args) {
-  const {organization,rows}=await scope(library,args), snapshots=[];
+  const {organization,rows,unavailable_reports:discoveryFailures}=await scope(library,args), snapshots=[];
+  const unavailable_reports=[...discoveryFailures];
+  const lockOptions=args.report_id===undefined ? {timeoutMs:250} : undefined;
+  const unavailable=(report_id,error)=>{
+    if(args.report_id!==undefined)throw error;
+    unavailable_reports.push(unavailableReport(report_id,error));
+  };
   for(const row of rows) {
-    const snapshot=await library.locked(row.report_id,async dir=>{
-      const cached=library.catalogue.get(row.report_id)??await readJSON(path.join(dir,'catalogue.json'),null);
-      check(cached && sameMethod(cached.molecule_index),'Molecular catalogue changed; retry the search');
-      return {row:{...cached.row,folder_id:row.folder_id,deleted_at:row.deleted_at},cached};
-    });
-    snapshots.push(snapshot);
+    try {
+      const snapshot=await library.locked(row.report_id,async dir=>{
+        const cached=await library.readCatalogue(row.report_id);
+        check(cached && sameMethod(cached.molecule_index),'Molecular catalogue changed; retry the search');
+        check(Array.isArray(cached.molecule_index.records) && cached.molecule_index.records.every(r=>r &&
+          typeof r.molecule_id==='string' && typeof r.source_smiles==='string' && typeof r.structure_signature==='string'),
+          'Invalid molecular catalogue records');
+        return {row:{...cached.row,folder_id:row.folder_id,deleted_at:row.deleted_at},cached};
+      },lockOptions);
+      snapshots.push(snapshot);
+    } catch(error) {unavailable(row.report_id,error);}
   }
   const missing=new Map();
-  for(const {row,cached} of snapshots)for(const r of cached.molecule_index.records)if(!ready(r))missing.set(r.structure_signature,{...r,report_id:row.report_id});
+  for(const {cached} of snapshots)for(const r of cached.molecule_index.records)if(!ready(r))missing.set(r.structure_signature,r);
+  // Runtime setup, worker failures and malformed whole responses are global failures.
   const inputs=[...missing.values()], computed=await calculateStructures(inputs.map(r=>r.source_smiles));
   const completed=new Map();
-  computed.forEach((value,i)=>{
-    check(!value.error && ready(value),`Cannot index molecule ${inputs[i].molecule_id}: ${value.error??'Invalid search record'}`,
-      {code:'molecule_index_failed',report_id:inputs[i].report_id,molecule_id:inputs[i].molecule_id,recovery:'Inspect the molecule. Search was not completed; no report contents were changed.'});
-    completed.set(inputs[i].structure_signature,value);
-  });
+  computed.forEach((value,i)=>completed.set(inputs[i].structure_signature,value));
   const output=[];
   for(const {row,cached} of snapshots) {
-    const records=cached.molecule_index.records.map(r=>ready(r)?r:{...r,...derived(completed.get(r.structure_signature))});
-    await library.locked(row.report_id,async dir=>{
-      const stat=await fs.stat(path.join(dir,'current.json'));
-      check(cached.stamp===library.catalogueStamp(stat),'Report changed during molecule search; retry the search',{code:'revision_conflict',report_id:row.report_id});
-      if(cached.molecule_index.records.some(r=>!ready(r))) {
-        const next={...cached,molecule_index:{...cached.molecule_index,records}};
-        await atomic(path.join(dir,'catalogue.json'),next);library.rememberSummary(row.report_id,next);
-      }
-    });
-    for(const r of records)output.push({report_id:row.report_id,report_title:row.title,revision:row.revision,
-      folder_id:row.folder_id,folder_name:organization.folders[row.folder_id]??null,...r});
+    try {
+      const records=cached.molecule_index.records.map(r=>{
+        if(ready(r))return r;
+        const value=completed.get(r.structure_signature);
+        check(value && !value.error && ready(value),`Cannot index molecule ${r.molecule_id}: ${value?.error??'Invalid search record'}`,
+          {code:'molecule_index_failed',report_id:row.report_id,molecule_id:r.molecule_id,recovery:'Inspect the molecule. No report contents were changed.'});
+        return {...r,...derived(value)};
+      });
+      await library.locked(row.report_id,async dir=>{
+        const stat=await fs.stat(path.join(dir,'current.json'));
+        check(cached.stamp===library.catalogueStamp(stat),'Report changed during molecule search; retry the search',{code:'revision_conflict',report_id:row.report_id});
+        if(cached.molecule_index.records.some(r=>!ready(r))) {
+          const next={...cached,molecule_index:{...cached.molecule_index,records}};
+          await atomic(path.join(dir,'catalogue.json'),next);library.rememberSummary(row.report_id,next);
+        }
+      },lockOptions);
+      for(const r of records)output.push({report_id:row.report_id,report_title:row.title,revision:row.revision,
+        folder_id:row.folder_id,folder_name:organization.folders[row.folder_id]??null,...r});
+    } catch(error) {unavailable(row.report_id,error);}
   }
-  return output;
+  return {records:output,unavailable_reports};
 }
 
 function paging({offset=0,limit=20}) {
@@ -115,12 +132,13 @@ export async function listMolecules(library,args={}) {
     check(typeof args.export_path==='string'&&path.isAbsolute(args.export_path),'export_path must be an absolute path to a new JSON file');
     check(args.offset===undefined&&args.limit===undefined,'Export includes the full scope; omit offset and limit');
   }
-  const records=(await indexedRecords(library,args)).sort(order).map(publicRecord);
+  const indexed=await indexedRecords(library,args), records=indexed.records.sort(order).map(publicRecord);
+  const incomplete=withUnavailable(indexed.unavailable_reports);
   if(args.export_path!==undefined) {
-    await fs.writeFile(args.export_path,JSON.stringify({method:MOLECULE_METHOD,total:records.length,records}),{flag:'wx',mode:0o600});
-    return {export_path:args.export_path,total:records.length,method:MOLECULE_METHOD};
+    await fs.writeFile(args.export_path,JSON.stringify({method:MOLECULE_METHOD,total:records.length,records,...incomplete}),{flag:'wx',mode:0o600});
+    return {export_path:args.export_path,total:records.length,method:MOLECULE_METHOD,...incomplete};
   }
-  return {records:records.slice(offset,offset+limit),total:records.length,offset,limit,next_offset:offset+limit<records.length?offset+limit:null,method:MOLECULE_METHOD};
+  return {records:records.slice(offset,offset+limit),total:records.length,offset,limit,next_offset:offset+limit<records.length?offset+limit:null,method:MOLECULE_METHOD,...incomplete};
 }
 export async function searchMolecules(library,args) {
   const {query,mode,min_similarity=0}=args,{offset,limit}=paging(args);
@@ -135,12 +153,12 @@ export async function searchMolecules(library,args) {
     check(!r.error&&ready(r),r.error??'Invalid molecular query',{code:'invalid_structure_query'});source=r;
   } else {
     check(Object.keys(query).length===2 && typeof query.report_id==='string'&&typeof query.molecule_id==='string','Supply query.smiles OR query.report_id and query.molecule_id');
-    const records=await indexedRecords(library,{report_id:query.report_id});source=records.find(r=>r.molecule_id===query.molecule_id);
+    const {records}=await indexedRecords(library,{report_id:query.report_id});source=records.find(r=>r.molecule_id===query.molecule_id);
     check(source,'Unknown query molecule; use list_molecules with report_id to find molecule IDs');
   }
-  const records=await indexedRecords(library,{folder:args.folder});
+  const {records,unavailable_reports}=await indexedRecords(library,{folder:args.folder});
   const matches=mode==='exact'?records.filter(r=>r.canonical_structure===source.canonical_structure):records.map(r=>({...r,score:tanimoto(source.similarity_fingerprint,r.similarity_fingerprint)})).filter(r=>r.score>=min_similarity);
   matches.sort((a,b)=>(mode==='similarity'?b.score-a.score:0)||order(a,b));
   return {records:matches.slice(offset,offset+limit).map(publicRecord),total:matches.length,total_reports:new Set(matches.map(r=>r.report_id)).size,
-    offset,limit,next_offset:offset+limit<matches.length?offset+limit:null,mode,query_structure:source.canonical_structure,method:MOLECULE_METHOD};
+    offset,limit,next_offset:offset+limit<matches.length?offset+limit:null,mode,query_structure:source.canonical_structure,method:MOLECULE_METHOD,...withUnavailable(unavailable_reports)};
 }

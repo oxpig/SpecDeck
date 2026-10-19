@@ -334,21 +334,9 @@ const edit = (args, changes) =>
     base_revision: args.expected_revision,
     edit: changes,
   });
-tool(
-  "list_reports",
-  "List reports",
-  "Find saved SpecDeck reports to inspect or reopen. No viewer needs to be running.",
-  {
-    sort: z.enum(["updated", "oldest", "title"]).optional(),
-    folder: z.string().optional().describe("all (default), unfiled, trash, or a folder ID from this listing."),
-    query: z.string().max(256).optional().describe("Search report titles, view titles, group names and molecule labels."),
-    offset: z.number().int().nonnegative().optional(),
-    limit: z.number().int().min(1).max(100).optional(),
-  },
-  (a) => library.list(a),
-  {
-    read: true,
-    resultSchema: z.object({
+const unavailableReports = z.array(z.object({report_id:z.string(),reason:z.string()})).optional()
+  .describe("Unavailable reports; when present, results and counts cover available reports only.");
+const libraryResult = z.object({
       reports: z.array(
         z.object({
           report_id: z.string(),
@@ -367,7 +355,23 @@ tool(
       folders: z.array(z.object({id:z.string(),name:z.string(),count:z.number()})),
       trash_count: z.number(),
       statistics: z.object({reports: z.number(), datasets: z.number(), observations: z.number(), molecules: z.number()}),
-    }),
+      unavailable_reports: unavailableReports,
+    });
+tool(
+  "list_reports",
+  "List reports",
+  "Find saved SpecDeck reports to inspect or reopen. No viewer needs to be running.",
+  {
+    sort: z.enum(["updated", "oldest", "title"]).optional(),
+    folder: z.string().optional().describe("all (default), unfiled, trash, or a folder ID from this listing."),
+    query: z.string().max(256).optional().describe("Search report titles, view titles, group names and molecule labels."),
+    offset: z.number().int().nonnegative().optional(),
+    limit: z.number().int().min(1).max(100).optional(),
+  },
+  (a) => library.list(a),
+  {
+    read: true,
+    resultSchema: libraryResult,
   },
 );
 tool(
@@ -391,7 +395,7 @@ tool(
       counts:z.object({datasets:z.number(),observations:z.number(),molecules:z.number()}),
       matches:z.array(z.object({field:z.enum(["title","view","group","molecule","source","folder"]),text:z.string()})),
     })),
-    total:z.number(),offset:z.number(),limit:z.number(),next_offset:z.number().nullable(),
+    total:z.number(),offset:z.number(),limit:z.number(),next_offset:z.number().nullable(),unavailable_reports:unavailableReports,
   })},
 );
 const molecularRecordSchema=z.object({
@@ -407,7 +411,7 @@ tool(
   {query:z.union([z.object({smiles:z.string().trim().min(1).max(100000)}).strict(),z.object({report_id:session.report_id,molecule_id:id}).strict()]),
    mode:z.enum(["exact","similarity"]),min_similarity:z.number().min(0).max(1).optional().describe("Similarity mode only. Omit for nearest matches without a score cutoff."),folder:moleculeFolder,...moleculePaging},
   args=>library.searchMolecules(args),
-  {read:true,resultSchema:z.object({records:z.array(molecularRecordSchema),total:z.number(),total_reports:z.number(),offset:z.number(),limit:z.number(),next_offset:z.number().nullable(),mode:z.enum(["exact","similarity"]),query_structure:z.string(),method:molecularMethodSchema})},
+  {read:true,resultSchema:z.object({records:z.array(molecularRecordSchema),total:z.number(),total_reports:z.number(),offset:z.number(),limit:z.number(),next_offset:z.number().nullable(),mode:z.enum(["exact","similarity"]),query_structure:z.string(),method:molecularMethodSchema,unavailable_reports:unavailableReports})},
 );
 tool(
   "list_molecules", "List molecules",
@@ -415,8 +419,8 @@ tool(
   {report_id:session.report_id.optional(),folder:moleculeFolder,...moleculePaging,export_path:z.string().optional()},
   args=>library.listMolecules(args),
   {resultSchema:z.union([
-    z.object({records:z.array(molecularRecordSchema),total:z.number(),offset:z.number(),limit:z.number(),next_offset:z.number().nullable(),method:molecularMethodSchema}),
-    z.object({export_path:z.string(),total:z.number(),method:molecularMethodSchema}),
+    z.object({records:z.array(molecularRecordSchema),total:z.number(),offset:z.number(),limit:z.number(),next_offset:z.number().nullable(),method:molecularMethodSchema,unavailable_reports:unavailableReports}),
+    z.object({export_path:z.string(),total:z.number(),method:molecularMethodSchema,unavailable_reports:unavailableReports}),
   ])},
 );
 tool(
@@ -721,7 +725,7 @@ tool(
   (a) => edit(a, { remove: a.remove }),
   { destructive: true, resultSchema: mutationResult },
 );
-registerNativeUI(server, mutationResult);
+registerNativeUI(server, mutationResult, libraryResult);
 for (const [name, title] of Object.entries({
   contract: "Array and view contract",
   preparation: "Native preparation and external fallback",
