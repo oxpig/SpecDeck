@@ -426,7 +426,7 @@ tool(
 tool(
   "open_report",
   "SpecDeck",
-  "Display a report in the native SpecDeck panel. Supply report_id to reopen saved work, OR package_path / inline report to import. Reopening preserves accepted data. Returns a durable report_id for later tools; no browser URL is needed. In hosts without MCP Apps the report remains available through tools.",
+  "Display a report in the native SpecDeck panel. Use report_id to reopen saved work. Import with package_path or inline report; reuse is keyed by file path or inline document ID. A different path can create another report. Reopening never applies edits. Returns a durable report_id for later tools; no browser URL is needed. In hosts without MCP Apps the report remains available through tools.",
   { ...input, report_id: session.report_id.optional() },
   async (a) => {
     if (a.report_id) {
@@ -505,7 +505,7 @@ tool(
 tool(
   "inspect_report",
   "Inspect report contents",
-  "Inspect a saved report’s overview or records by section. For observations, select section annotations and narrow results using query, dataset_id, view_id, entity_ids or molecule_id as appropriate. For views displaying a dataset, use section views with dataset_id. Results include report identity, revision, counts and paginated records. Filters intersect before pagination and field selection, preserving report order. Use fields to select returned record fields and expected_revision for consistent reads. Spectral observation_count and integral_count cover whole datasets, not peak counts or completeness scores. Dataset sample arrays, asset data, molecule SVG and atom tables are excluded.",
+  "Inspect a saved report’s overview or records by section. For observations, select section annotations and narrow results using query, dataset_id, view_id, entity_ids or molecule_id as appropriate. For views displaying a dataset, use section views with dataset_id. Results include report identity, revision, counts and paginated records. Filters intersect before pagination and field selection, preserving report order. Use fields to select returned record fields and expected_revision for consistent reads. Spectral observation_count and integral_count cover whole datasets, not peak counts or completeness scores. Dataset sample arrays, asset data and molecular graph, geometry, SVG and atom tables are excluded. Use inspect_molecule for full molecular inspection.",
   {
     ...session,
     section: z
@@ -577,9 +577,9 @@ tool(
   },
 );
 tool(
-  "publish_report",
+  "replace_report",
   "Replace complete report",
-  "Atomically replace a report from package_path OR inline report. Preserve report ID and exact SMILES under existing molecule IDs. Prefer targeted tools for small edits.",
+  "Replace the complete report atomically from package_path OR inline report; omitted records are removed. Preserve document ID and retained molecules’ exact SMILES and saved graph/hydrogen_reference. Prefer targeted edits.",
   { ...input, ...mutation },
   async (a) =>
     library.mutate(
@@ -708,7 +708,7 @@ tool(
 tool(
   "remove_records",
   "Remove report records",
-  "Remove explicitly identified records in one transaction. Rejects dangling references. Use publish_report when replacing dependent records together.",
+  "Remove explicitly identified records in one transaction. Rejects dangling references. Use replace_report when replacing dependent records together.",
   {
     ...mutation,
     remove: z.object({

@@ -249,7 +249,7 @@ test('mutation receipts confirm saved observation selection through MCP without 
  assert.deepEqual(selection(await replace([{...fixture.views[0],observation_ids:['area']} ])),{trace:{mode:'selected',count:1}});
  assert.deepEqual(selection(await replace(fixture.views)),{trace:{mode:'all'}});
  const report=await read();report.views[0].observation_ids=[];
- const published=await call('publish_report',{report_id:ref.report_id,expected_revision:ref.revision,report});ref.revision=published.revision;
+ const published=await call('replace_report',{report_id:ref.report_id,expected_revision:ref.revision,report});ref.revision=published.revision;
  assert.deepEqual(selection(published),{trace:{mode:'selected',count:0}});
  assert.equal((await patch([update('annotations','point',{title:'Edited signal'})])).changes.views,undefined);
  // Bound selection receipts by the same IDs as the existing mutation receipt.

@@ -370,7 +370,7 @@ test(
       await fs.readFile(path.join(state, "current.json"), "utf8"),
     );
     doc.title = "Revised";
-    result = await call(c, "publish_report", { ...accepted(), report: doc });
+    result = await call(c, "replace_report", { ...accepted(), report: doc });
     current.revision = result.revision;
     assert.equal((await call(c, "inspect_report", { report_id: current.report_id })).title, "Revised");
     result = await call(c, "remove_records", {
@@ -572,7 +572,7 @@ test("tool annotations describe overwrites and a cold runtime fails promptly wit
   let opened;
   t.after(async () => {  await client.close(); await fs.rm(dir, { recursive: true, force: true }); });
   const list = (await client.listTools()).tools;
-  for (const name of ["publish_report", "update_molecules", "update_views", "write_annotations", "add_datasets", "remove_records"]) {
+  for (const name of ["replace_report", "update_molecules", "update_views", "write_annotations", "add_datasets", "remove_records"]) {
     assert.equal(list.find((x) => x.name === name).annotations.destructiveHint, true, name);
   }
   assert.equal(list.find((x) => x.name === "validate_report").annotations.readOnlyHint, true);
@@ -1049,13 +1049,13 @@ test('rename and publish receipts support follow-up writes; unchanged edits pres
     doc.title=file?'File publication':'Inline publication';doc.details={summary:'Metadata publication',file};
     const input=file?{package_path:path.join(home,'publish.json')}:{report:doc};
     if(file)await fs.writeFile(input.package_path,JSON.stringify(doc));
-    const published=await call(client,'publish_report',{report_id:opened.report_id,expected_revision:revision,...input});
+    const published=await call(client,'replace_report',{report_id:opened.report_id,expected_revision:revision,...input});
     assert.deepEqual(published.changes.report,reportAck);
     assert.equal(published.counts.datasets,1);assert.ok(JSON.stringify(published).length<2000);
     const saved=JSON.parse(await fs.readFile(filename,'utf8'));
     assert.equal(saved.title,doc.title);assert.deepEqual(saved.details,doc.details);
     assert.deepEqual(saved.datasets,JSON.parse(original).datasets);
-    const retry=await call(client,'publish_report',{report_id:opened.report_id,expected_revision:published.revision,...input});
+    const retry=await call(client,'replace_report',{report_id:opened.report_id,expected_revision:published.revision,...input});
     assert.equal(retry.revision,published.revision);assert.deepEqual(retry.changes.report,reportAck);
     revision=published.revision;
   }
@@ -1141,7 +1141,7 @@ test('invalid evidence in a complete report file leaves the saved revision uncha
   await fs.writeFile(package_path, JSON.stringify({
     ...fixture, entities:[{id:'broken', assignment:false}],
   }));
-  const response = await client.callTool({name:'publish_report', arguments:{
+  const response = await client.callTool({name:'replace_report', arguments:{
     report_id:current.report_id, expected_revision:current.revision, package_path,
   }});
   assert.equal(response.isError, true);
@@ -1487,7 +1487,7 @@ test('full reports require explicit views for inline and file inputs; invalid pu
     await fs.writeFile(filename,JSON.stringify(report));
     const input=fromFile?{package_path:filename}:{report};
     for(const name of ['validate_report','open_report']) await bad(client,name,input,/views|explicit view|Invalid input/i);
-    await bad(client,'publish_report',{...input,report_id:opened.report_id,expected_revision:opened.revision},/views|explicit view|Invalid input/i);
+    await bad(client,'replace_report',{...input,report_id:opened.report_id,expected_revision:opened.revision},/views|explicit view|Invalid input/i);
     assert.equal((await call(client,'inspect_report',{report_id:opened.report_id})).revision,opened.revision);
   }
   await fs.writeFile(filename,JSON.stringify({...moleculeReport,id:'file-molecule'}));
@@ -1975,7 +1975,7 @@ test('report validation rejects the same structural errors through inline and fi
     for (const input of [{report:doc}, {package_path:filename}]) {
       await bad(client, 'validate_report', input, pattern);
       await bad(client, 'open_report', input, pattern);
-      await bad(client, 'publish_report', {...input,report_id:opened.report_id,expected_revision:opened.revision}, pattern);
+      await bad(client, 'replace_report', {...input,report_id:opened.report_id,expected_revision:opened.revision}, pattern);
       const current = await call(client, 'inspect_report', {report_id:opened.report_id});
       assert.equal(current.revision, opened.revision);
     }
@@ -2076,7 +2076,7 @@ test('saved reports reopen and reimport retained images, molecular graphs and ev
   // Stored form is also a supported complete-report import through either route.
   for(const input of [{report:saved},{package_path:filename}]) {
     await call(client,'validate_report',input);
-    const receipt=await call(client,'publish_report',{report_id:opened.report_id,expected_revision:opened.revision,...input});
+    const receipt=await call(client,'replace_report',{report_id:opened.report_id,expected_revision:opened.revision,...input});
     assert.equal(receipt.revision,opened.revision);
   }
   assert.deepEqual(JSON.parse(await fs.readFile(filename,'utf8')),saved);

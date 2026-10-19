@@ -1,6 +1,6 @@
 # Viewer package v1
 
-Use this reference when authoring custom arrays, annotations or view settings. The package is UTF-8 JSON; opening and updates validate it automatically. Persistence and tool-call examples are in [MCP operations](mcp.md).
+Use this reference when authoring custom arrays, annotations or view settings. The package is UTF-8 JSON; opening and updates validate it automatically. See [report lifecycle and edit safeguards](mcp.md).
 
 ## Minimal signed trace
 

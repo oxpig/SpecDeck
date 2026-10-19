@@ -55,7 +55,7 @@ Consult details for the operation at hand:
 - [Molecules](references/molecules.md): SMILES/CXSMILES, schemes, atom IDs and 3D. Molecule-only requests need no spectra.
 - [Evidence](references/evidence.md): optional shared entities and exact/collective/ambiguous molecular assignments.
 - [Integrals](references/integrals.md): visible integration curves or scalar areas.
-- [MCP examples](references/mcp.md): update semantics, persistence and recovery.
+- [Report lifecycle](references/mcp.md): reopening, edit preservation and replacement.
 - [Runtime](references/science-runtime.md): setup, diagnostics and additional software.
 
 These same references are available as MCP resources at `specdeck://docs/<name>`.
