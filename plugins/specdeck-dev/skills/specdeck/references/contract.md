@@ -1,6 +1,6 @@
 # Viewer package v1
 
-Use this reference when authoring custom arrays, annotations or view settings. The package is UTF-8 JSON; opening and updates validate it automatically.
+Use this reference when authoring custom arrays or view settings. The package is UTF-8 JSON; opening and updates validate it automatically.
 
 ## Minimal signed trace
 
@@ -53,7 +53,7 @@ Views appear in package order with the supplied `label`. Labels may contain Unic
 
 Views optionally carry `group_path: ["Small molecules", "Compound 8"]`, outermost group first. Use up to 8 trimmed, nonblank labels of at most 120 characters each. Tabs appear only in their assigned group. Omit `group_path` or use `[]` to leave a tab ungrouped. In grouped reports, ungrouped tabs are accessible through Overview in the group menu. Groups apply equally to spectral, molecule and scheme views and affect navigation only. Names are free text, not IDs or scientific categories. Group order follows first appearance; tabs within each location retain the report's `views` order. Reorder tabs with `update_views` and `view_order`, listing every resulting view ID exactly once. Parent groups can contain their own views as well as subgroups. Regroup with `update_records`, setting or unsetting `group_path`; overview reads include paths.
 
-Each view has `series: [{dataset_id, label?, style?, display?}]`. Line/stick views can overlay multiple datasets with matching units. For unlike units use separate views or explicitly convert the values and document the transformation. For stacked line/stick views, optional `display: {y_scale, y_offset}` applies `display y = source y × y_scale + y_offset` (defaults 1, 0). Scale must be positive and finite, offset finite; use a linear y axis and each dataset once. This changes presentation only: reuse original datasets and annotations; coordinates, measurements and evidence remain in source units. No automatic normalization. Grid views currently take one dataset. `series.label` names the series in the plot legend; tab labels come from the view.
+Each spectrum view has `series: [{dataset_id, label?, style?, display?}]`. Line/stick views can overlay multiple datasets with matching units. For unlike units use separate views or explicitly convert the values and document the transformation. For stacked line/stick views, optional `display: {y_scale, y_offset}` applies `display y = source y × y_scale + y_offset` (defaults 1, 0). Scale must be positive and finite, offset finite; use a linear y axis and each dataset once. This changes presentation only: reuse original datasets and annotations; coordinates, measurements and evidence remain in source units. No automatic normalization. Grid views currently take one dataset. `series.label` names the series in the plot legend; tab labels come from the view.
 
 Spectrum and image views accept `observation_ids`: omit for all observations, use `[]` for none, or list a fixed subset, including integrals. IDs must belong to the view’s data. Evidence remains accessible; selecting an omitted observation temporarily reveals it. Set or unset this field with `update_records`.
 
@@ -105,50 +105,14 @@ The runtime resolves defaults once for MCP inspection and browser rendering (inc
 - **IR:** wavenumber descends; absorbance or transmittance increases upwards. Absorption bands may point up or down depending on the measured signal; do not invert intensities to make the trace resemble another convention. IR wavelength, UV/Vis and CD wavelength normally increase to the right.
 - **Mass spectra/chromatograms:** m/z or retention time increases to the right; intensity upwards. FID time increases to the right. CV sweep order stays intact; impedance uses the labelled imaginary-component sign without silently negating it again.
 
-Before choosing display direction, verify coordinate-to-sample correspondence: grid `z[j * nx + i]` belongs to `(x[i], y[j])`. Array order is independent of display order. If import requires a transpose or reversal, transform the matrix and coordinate vectors together. Check axis assignment, FFT sign/centering, quadrature decoding and frequency referencing against source metadata or an independently known feature. Record processing uncertainty. Never shift, mirror or re-reference raw-derived data merely to force a diagonal or agree with an expected structure.
-
-When host inspection is available, inspect labelled endpoints and a known feature in both contour and heatmap modes when used, and verify selected coordinates at that feature. A visually plausible diagonal does not establish phase-sensitive processing or absolute referencing.
-
-Conventions: [nmrglue's 2D plotting example](https://nmrglue.readthedocs.io/en/latest/examples/plot_2d_spectrum.html) uses descending x and y limits; [Oxford NMR processing guidance](https://nmr.chem.ox.ac.uk/files/2dacquisitionandprocessingpdf) describes F2/F1 layout and phase-sensitive processing.
-
-## Evidence and selection context
-
-Annotations require unique IDs, nonblank `title` and `text`, and an `anchor`. Optional `explanation` must be nonblank when supplied. These three display fields are plain text; line breaks are preserved, not parsed as formatting. Optional `details` accepts any non-null JSON value, including nested objects/arrays and existing text notes. Its keys are agent-chosen; nested null and empty values are valid.
-
-| Field | Content | Viewer |
-| --- | --- | --- |
-| `title` | Main finding | Teal headline |
-| `text` | Compact measurements or key evidence | Bold charcoal |
-| `explanation` | Interpretation or qualification when useful | Regular charcoal |
-| `details` | Freeform JSON for supporting context, methods or reasoning | Stored for inspection; not displayed |
-
-For example: `"details": {"summary": "Peak fitting suggests possible overlap.", "method": "Peak fitting", "unresolved": ["Possible overlap"], "confidence": 0.7}`. The same optional JSON field is supported on the report, sources, datasets, views, molecules, entities, assignment alternatives and assets.
-
-There are no experiment-specific text templates or length limits. Spectral coordinates are displayed from the anchor; avoid repeating them unless they add information, such as a fitted centre within a region. Image coordinates are not displayed. Arbitrary measurement metadata remains on the same observation and is returned by `inspect_report` with `section: "annotations"`, alongside all authored text fields. Full-record updates must retain metadata and evidence links that should remain.
-
-Illustrative presentation fields (IDs, anchors and evidence omitted here):
-
-| Case | `title` | `text` | Optional `explanation` |
-| --- | --- | --- | --- |
-| Proton NMR | Ring methylene | Triplet · J = 5.84 Hz · approximately 2H | Consistent with the ring N–CH₂ group. |
-| HSQC | Boc methyl H–C correlation | Positive phase | Connects the tert-butyl proton and carbon signals. |
-| Calculated PXRD | Calculated (001) reference | d = 5.628 Å | Literature structure; arbitrary intensity. |
-| Kinetics | Provisional binding estimate | Kᴅ = 1.29 µM | Correlated residuals; model uncertainty. |
-
-For spectral anchors, a point uses `coordinates: {x: [value]}`; a region uses `{x: [low, high]}`. Add a corresponding y point/range for grids; y is optional for traces. Coordinates must lie inside the dataset. These are data coordinates, never screen pixels. Points and regions display as solid diamonds; repeated clicks cycle coincident markers. Optional `marker: {placement: "above" | "below" | "at" | "auto"}` changes presentation only. Choose `above` for upward peaks and `below` for downward troughs, including positive-valued IR minima. This is a per-observation choice from the signal shape, not a visual-refinement step; do not decide from absolute intensity sign alone. Default `auto` offsets x-only trace markers toward the strongest signed signal; anchors with explicit y coordinates stay at those coordinates (or the centre of a region). `above`/`below` place a diamond outside the trace region or offset it from an explicit y anchor; `at` removes the offset. Use explicit point x/y coordinates when the marker should sit at a particular data location. Recorded bounds, evidence links and integral calculations are unchanged. Integral annotations use their curve instead of a diamond; values are available by hovering or selecting the curve. Annotation `classification` is `unclassified` (default: grey filled diamond with white centre dot), `analyte` (solid teal), or `non-analyte` (red with inset white slash, for solvent, impurity or artifact); explain the evidence in the text. Classification is authored, never inferred from prose or molecule links, and can be revised without changing IDs or assignments. It is independent of assignment certainty or analysis completion. Integrals use the same classification colours but never gain diamonds. Classification does not control visibility. `marker` controls placement only.
-
-Region annotations on continuous traces can optionally define an `integral`; see [integral overlays](integrals.md) for baseline, normalization, computed measurements and display behavior.
-
-Reports persist in the application-data library, outside the plugin cache; reopen with `report_id`. Viewer selections are temporary context and do not modify observations.
+For source-to-coordinate verification, see [preparation](preparation.md). For observation anchors and markers, see [observations](observations.md).
 
 The browser Print/PDF action prints the active view; automatic multi-page report export is not an MCP tool.
 
 ## Image views
 
-Image views use `kind: "image"`, `asset_id` and `alt`. Import PNG, WebP or static SVG; render PDF pages first. Annotate through `write_annotations` using normalized image coordinates, as defined in the MCP schema, and existing evidence links.
+Image views use `kind: "image"`, `asset_id` and `alt`. See [preparation](preparation.md) for image/PDF inputs and [observations](observations.md#anchors) for image annotations.
 
 ## Molecular views
 
-Optional `molecules` records and `kind: "molecules"` or `kind: "scheme"` views use
-the [SMILES molecule contract](molecules.md). Molecular-only reports may omit `datasets` and `sources`; supply at least one explicit `molecules` or `scheme` view.
-Spectral annotations may have optional explicit molecular `targets`.
+See [molecules](molecules.md) for molecule views, [schemes](schemes.md) for reaction schemes and [evidence](evidence.md) for molecular assignments.

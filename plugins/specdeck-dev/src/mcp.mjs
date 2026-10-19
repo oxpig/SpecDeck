@@ -728,6 +728,7 @@ tool(
 registerNativeUI(server, mutationResult, libraryResult);
 for (const [name, title] of Object.entries({
   contract: "Array and view contract",
+  observations: "Observation fields, anchors and markers",
   preparation: "Native preparation and external fallback",
   molecules: "SMILES/CXSMILES, groups and 3D",
   schemes: "Reaction scheme composition and artwork",

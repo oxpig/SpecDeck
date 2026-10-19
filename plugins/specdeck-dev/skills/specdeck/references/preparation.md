@@ -2,7 +2,7 @@
 
 Read this for reader coverage and preparation failures. Use prepare_spectra after selecting individual datasets. The agent unpacks archives and discovers files outside MCP. Inputs are explicit; this tool neither searches a sample tree nor selects a processing version.
 
-Prefer processed spectra for immediate display. For raw-only inputs, choose suitable processing and record its parameters and limitations; a labelled FID view is acceptable while processing continues. For image/PDF-only spectra, use an [image view](contract.md#image-views); numerical plotting requires arrays or explicitly labelled approximate digitization. Do not invent format semantics or undertake unbounded reverse-engineering.
+Prefer processed spectra for immediate display. For raw-only inputs, choose suitable processing and record its parameters and limitations; a labelled FID view is acceptable while processing continues. For image/PDF-only spectra, retain PNG, WebP or static SVG in an [image view](contract.md#image-views); render PDF pages first. Numerical plotting requires arrays or explicitly labelled approximate digitization. Do not invent format semantics or undertake unbounded reverse-engineering.
 
 For ZIP files, use host utilities or the supplied Python's standard library: `node <plugin-root>/scripts/science.mjs python -m zipfile -l archive.zip` lists contents; `-e archive.zip destination` extracts to a separate directory.
 
@@ -32,13 +32,13 @@ For `partial`, show the loaded spectra and report each omitted input's reason. F
 
 For unsupported formats or custom processing, write a document using the [array contract](contract.md) in a separate writable directory with the [scientific launcher](science-runtime.md), then enter the same sequence at `open_report`. Native decoding is an optional convenience. To extend an already open report, use `add_datasets` with the prepared path and current revision instead of opening another viewer.
 
+Verify coordinate–sample correspondence; transpose or reverse grids and coordinate vectors together. For processed NMR, check axis assignment, FFT sign/centering, quadrature and referencing against source metadata or an independent feature. Record derivation and uncertainty; never alter data to force an expected diagonal or structure. When host inspection is available, check labelled endpoints and a known feature’s coordinates in each rendering used. Successful decoding does not establish scientific correctness. Separate display settings from processing; preserve existing annotation coordinates when replacing data, or create a distinct derived dataset.
+
 ## Reader: bruker-pdata
 
 Select the exact processed directory containing 1r or 2rr, procs and (for 2D) proc2s. Acquisition parameters at the conventional ../../acqus and ../../acqu2s locations are optional and used for labels. The reader records checksums for every consumed file. It supports int32 and float64, both byte orders, and regular submatrix layouts reconstructed by nmrglue. It applies the recorded NC_proc scale, preserves signs, and derives ppm from OFFSET, SW_p, SF and SI with the endpoint excluded. It returns the real component only. Other components remain in the originals.
 
 Raw fid/ser, 3D, inconsistent sizes, ambiguous or unsupported partial/padded layouts, and missing calibration metadata receive explicit failures. They can be processed externally; native coverage does not restrict the common viewer contract. No phasing, baseline correction, normalization, referencing change or Fourier transform is performed. Pulse-program-based names are suggestions, not proof of experiment identity. Override labels as needed.
-
-When host inspection is available, check the visible plot against the source: successful decoding proves representation checks, not scientific correctness. Use view settings for presentation issues; correct decoding or processing separately and record the derivation. Preserve existing annotation coordinates when replacing data, or publish a distinct derived dataset.
 
 ## SpectralWorks LC–MS
 

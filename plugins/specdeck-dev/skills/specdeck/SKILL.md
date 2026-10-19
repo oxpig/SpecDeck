@@ -25,7 +25,7 @@ Retain `report_id`; use `add_datasets` for data and `update_records` for field e
 
 Make findings visible as you work: annotate signals when you first identify them, before detailed analysis. Treat these as working observations and refine them in place. Label uncertainty and correct or remove observations as evidence changes. Create or reuse entities for the underlying identities shared by observations. Link supporting observations to the same entity across experiments, and place any molecular assignment on that entity. Define entity kinds as needed. Use direct assignments when no meaningful shared identity is involved.
 
-Write annotations for quick reading: aim for a short `title` stating the finding, one compact `text` line of measurements or evidence, and optional `explanation` giving a brief interpretation or qualification. Use direct scientific language and conventional notation. Keep essential uncertainty visible; avoid repetition. Expand when needed for clarity. Retain supporting scientific context as freeform JSON in `details` on the record it describes; use report-level details for conclusions spanning records. Prefer an object with a `summary` string recording context for future analysis; other keys are unrestricted. Keep structured measurements in measurement metadata; see the [annotation contract and examples](references/contract.md#evidence-and-selection-context).
+Write annotations for quick reading: aim for a short `title` stating the finding, one compact `text` line of measurements or evidence, and optional `explanation` giving a brief interpretation or qualification. Use direct scientific language and conventional notation. Keep essential uncertainty visible; avoid repetition. Expand when needed for clarity. Retain supporting scientific context as freeform JSON in `details` on the record it describes; use report-level details for conclusions spanning records. Prefer an object with a `summary` string recording context for future analysis; other keys are unrestricted. Keep structured measurements in measurement metadata; see the [observation reference](references/observations.md).
 
 Explain findings in chat. Do not render narrative analysis as images or text-only scheme tabs.
 
@@ -53,6 +53,7 @@ Consult details for the operation at hand:
 - [Array/view contract](references/contract.md): custom arrays, axes and display settings.
 - [Reaction schemes](references/schemes.md): items, groups, arrows, 2D/3D, retained artwork and preview.
 - [Molecules](references/molecules.md): SMILES/CXSMILES, schemes, atom IDs and 3D. Molecule-only requests need no spectra.
+- [Observations](references/observations.md): annotation fields, anchors and marker placement.
 - [Evidence](references/evidence.md): optional shared entities and exact/collective/ambiguous molecular assignments.
 - [Integrals](references/integrals.md): visible integration curves or scalar areas.
 - [Runtime](references/science-runtime.md): setup, diagnostics and additional software.
