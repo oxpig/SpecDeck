@@ -591,7 +591,7 @@ tool(
 tool(
   "update_records",
   "Update report records",
-  "Update fields on existing report records without replacing other fields. Each set value replaces one complete top-level field; unset removes a field. Objects and arrays are not merged. Supply updates or data_path. Requires the current report revision; the batch is validated together.",
+  "Update fields on existing report records without replacing other fields. For spectrum/image views, set observation_ids to the IDs to display ([]: none), or unset it for all. Each set value replaces one complete top-level field; unset removes a field. Objects and arrays are not merged. Supply updates or data_path. Requires the current report revision; the batch is validated together.",
   {...mutation, data_path:dataPath, updates:recordUpdates.shape.updates.optional()},
   async a => edit(a, await readUpdate(a, recordUpdates)),
   {destructive:true, resultSchema:mutationResult},
