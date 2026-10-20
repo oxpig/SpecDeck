@@ -16,6 +16,10 @@ Illustrative presentation fields (IDs, anchors and evidence omitted here):
 | HSQC | Boc methyl H–C correlation | Positive phase | Connects the tert-butyl proton and carbon signals. |
 | Calculated PXRD | Calculated (001) reference | d = 5.628 Å | Literature structure; arbitrary intensity. |
 | Kinetics | Provisional binding estimate | Kᴅ = 1.29 µM | Correlated residuals; model uncertainty. |
+| HRMS | Protonated molecule · [M+H]⁺ | m/z 247.13350 · calc. 247.13287 · +2.56 ppm | Consistent with protonated C₁₅H₁₈O₃. |
+| LCMS | Sodium adduct of the hydroxy candidate | tᵣ 1.28 min · [M+Na]⁺ · extracted m/z 191.0423 | Coelutes with the candidate’s protonated ion. |
+| LCMS · unresolved component | Unresolved higher-mass component | tᵣ 2.75 min · extracted m/z 337.1159 | Elutes separately from the hydroxy candidate. |
+| MS · isotope peak | ³⁷Cl peak of the protonated molecule | [M+H]⁺ · M+2 · Δm/z 1.997 · 32% of M | Consistent with the ³⁷Cl counterpart of [M+H]⁺. |
 
 Keep structured measurements on the observation. Spectral coordinates are already displayed from the anchor; repeat only when informative, such as a fitted centre within a region. Image coordinates are not displayed. No experiment-specific text templates or length limits apply.
 

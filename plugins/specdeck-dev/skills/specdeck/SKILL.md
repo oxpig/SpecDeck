@@ -9,15 +9,15 @@ Use the installed SpecDeck MCP tools for viewer operations. Explicit user instru
 
 ## Open and prepare data
 
-For supplied experimental files or a data path, open a faithful interactive view before interpretation. Prefer processed spectra and prepare only what display needs before starting peak catalogues or assignments.
+For supplied experimental files or a data path, load all experiments within the requested scope before interpretation. Open a faithful interactive view as soon as prepared data is ready, without waiting for other inputs. Prepare only what display needs before starting peak catalogues or assignments; explain omissions.
 
-Discover all files within the requested scope and unpack archives with host tools; preserve originals and prepare output separately. Use `prepare_spectra` for supported datasets. Otherwise, inspect and extract the supplied measurements with external tools into the viewer’s array contract. Attempt this before asking for another format. Preserve signs, units, acquisition order and provenance; record transformations and limitations. Never substitute synthetic data for missing measurements.
+Discover all files within the requested scope and unpack archives with host tools; preserve originals and prepare output separately. Prefer processed spectra. Label tabs by measurement type from initial loading (e.g. ¹H NMR, COSY, IR), using the available experiment information. Use overview views for large measurement collections rather than a tab for every record.
+
+Use `prepare_spectra` for supported datasets. Otherwise, inspect and extract the supplied measurements with external tools into the viewer’s array contract. Attempt this before asking for another format. Preserve signs, units, acquisition order and provenance; record transformations and limitations. Never substitute synthetic data for missing measurements.
 
 Use image views for supplied scientific figures or specialised renderings, not agent-drawn substitutes for spectra or native views.
 
-Open the prepared `package_path` or authored report with `open_report` as soon as it is ready, without waiting for other inputs. Label tabs by measurement type from initial loading (e.g. ¹H NMR, COSY, IR), using the available experiment information. Use overview views for large measurement collections rather than a tab for every record. Add remaining experiments with `add_datasets` before interpreting the collection; explain omissions.
-
-Once opened in this chat, update the same report without reopening unless requested. Use `specdeck_home` when the user requests the library.
+Open the prepared `package_path` or authored report with `open_report`. Add remaining experiments with `add_datasets`. Once opened in this chat, update the same report without reopening unless requested. Use `specdeck_home` when the user requests the library.
 
 ## Update the report
 

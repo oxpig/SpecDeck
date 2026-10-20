@@ -20,7 +20,7 @@ Reuse entities for shared identities; use direct molecular targets when no share
 ```
 
 Use `atom_ids` or `group_id`, not both. Omit both for a whole-molecule link.
-Link evidence to the proposed structures it supports, stating which features it establishes and which remain unresolved. One observation may target multiple structures; a functional-group link does not establish stereochemistry. Related molecular records do not inherit links automatically.
+Direct links do not assert NMR equivalence or a resolved stereospecific assignment.
 
 ## Shared entities, including NMR resonances
 
