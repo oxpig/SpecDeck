@@ -37,7 +37,7 @@ Retain supporting scientific context as freeform JSON in `details` on the record
 
 ## Present findings
 
-Organise large reports with optional view `group_path` labels by sample, condition or another useful category.
+Present the initial analysis as an experimental workspace: clean, annotated spectrum views with clear experiment labels and simple grouping by sample, technique or condition. Present spectra as a whole rather than splitting them into focused regional views. Set initial display limits to show the main signal distribution clearly, retaining relevant weaker signals and annotations. For collections of measurements or derived traces, select views that help the chemist assess the sample rather than giving every record a tab. Reserve additional focused views and overlays for follow-up analysis.
 
 Write annotations for quick reading: aim for a short `title` stating the finding, one compact `text` line of measurements or evidence, and optional `explanation` giving a brief interpretation or qualification. Use direct scientific language and conventional notation. Keep essential uncertainty visible; avoid repetition. Expand when needed for clarity.
 
