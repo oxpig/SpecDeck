@@ -13,6 +13,8 @@ For supplied experimental files or a data path, open a faithful interactive view
 
 Discover all files within the requested scope and unpack archives with host tools; preserve originals and prepare output separately. Use `prepare_spectra` for supported datasets. Otherwise, inspect and extract the supplied measurements with external tools into the viewer’s array contract. Attempt this before asking for another format. Preserve signs, units, acquisition order and provenance; record transformations and limitations. Never substitute synthetic data for missing measurements.
 
+Use image views for supplied scientific figures or specialised renderings, not agent-drawn substitutes for spectra or native views.
+
 Open the prepared `package_path` or authored report with `open_report` as soon as it is ready, without waiting for other inputs. Use short experiment-led tab labels, retaining suitable prepared labels. Use overview views for large measurement collections rather than a tab for every record. Add remaining experiments with `add_datasets` before interpreting the collection; explain omissions.
 
 Once opened in this chat, update the same report without reopening unless requested. Use `specdeck_home` when the user requests the library.
@@ -27,9 +29,9 @@ Use native selection context for “this peak/atom/region”. Selected regions a
 
 ## Record and link evidence
 
-Label uncertainty and correct or remove observations as evidence changes. Create or reuse entities for the specific identities shared by observations across experiments. Link evidence to supported atoms or atom groups through those entities, or directly when no shared identity is needed. Use whole-molecule links when only the component is established. Define entity kinds as needed.
+Record findings as observations anchored to the relevant measurements. Reuse entities when observations refer to the same underlying identity, within or across experiments; entities may remain unassigned. Link observations directly or through entities to the most specific molecular targets supported by the evidence: atoms, atom groups, or whole molecules when only the component is established. Represent uncertainty and assignment ambiguity explicitly. Revise observations and their links as evidence changes. Define entity kinds as needed.
 
-Set `classification: "non-analyte"` (red) for recognised solvent and impurity observations, including their integrals, in every spectrum where they appear. An unidentified impurity is still non-analyte. Use `"analyte"` (teal) for signals attributed to the analyte, and `"unclassified"` (grey) for experimental artifacts or signals whose role is unresolved. Retain satellite and aliased signals; classify them by their attributed source. Update previously published observations consistently as interpretations change. Attach integrals to the region observations they measure.
+Set `classification: "non-analyte"` (red) for recognised solvent and impurity observations, including their integrals, in every spectrum where they appear. An unidentified impurity is still non-analyte. Use `"analyte"` (teal) for signals attributed to the analyte, and `"unclassified"` (grey) for experimental artifacts or signals whose role is unresolved. Retain satellite and aliased signals; classify them by their attributed source. Attach integrals to the region observations they measure.
 
 Retain supporting scientific context as freeform JSON in `details` on the record it describes; use report-level details for conclusions spanning records. Prefer an object with a `summary` string recording context for future analysis; other keys are unrestricted. Keep structured measurements in measurement metadata; see the [observation reference](references/observations.md).
 
@@ -40,8 +42,6 @@ Organise large reports with optional view `group_path` labels by sample, conditi
 Write annotations for quick reading: aim for a short `title` stating the finding, one compact `text` line of measurements or evidence, and optional `explanation` giving a brief interpretation or qualification. Use direct scientific language and conventional notation. Keep essential uncertainty visible; avoid repetition. Expand when needed for clarity.
 
 Use reaction schemes or molecule views to illustrate findings that help the chemist understand the analysis. Distinguish proposed explanations from established findings.
-
-Use image views for supplied scientific figures or specialised renderings, not agent-drawn substitutes for spectra or native views.
 
 Explain findings in chat. Do not render narrative analysis as images or text-only scheme tabs.
 
