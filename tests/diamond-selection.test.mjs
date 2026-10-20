@@ -1,4 +1,4 @@
-import {selectionEvidence} from '../plugins/specdeck-dev/web/selection-evidence.mjs';
+import {selectionEvidence, selectionMolecule} from '../plugins/specdeck-dev/web/selection-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -31,7 +31,7 @@ async function harness({native = true, regionMode = false} = {}) {
   const window = {x:[20,80],y:[20,80]};
   const nodes = new Map();
   const canvas = {focus(){},setPointerCapture(){},getBoundingClientRect:()=>({left:0,top:0})};
-  const h = {selectionEvidence,revealWindow,displayValue,displays:new Map(),visibleRegion:anchor=>anchor,fitImageWindow:(_asset,w)=>w,imageAsset:()=>({}),evidenceView,fail:error=>{throw error;},state,chatSelection,selectionKey,transport,canvas,window,contexts,annotations,inspected:null,
+  const h = {selectionEvidence,selectionMolecule,revealWindow,displayValue,displays:new Map(),visibleRegion:anchor=>anchor,fitImageWindow:(_asset,w)=>w,imageAsset:()=>({}),evidenceView,fail:error=>{throw error;},state,chatSelection,selectionKey,transport,canvas,window,contexts,annotations,inspected:null,
     pointer:e=>({x:e.clientX,y:e.clientY}),structuredClone,normalize,
     rect:()=>({left:0,top:0,width:100,height:100}),fullWindow:()=>({x:[0,100],y:[0,100]}),win:()=>state.windows.get(state.view.id) ?? window,
     navigationAxes:()=>['x','y'],cfg:()=>({direction:'ascending',scale:'linear'}),
@@ -116,7 +116,7 @@ test('Shift-click adds/removes only the clicked observation across views, sharin
   await h.flush();
   const attached=h.contexts.at(-1).content.map(b=>JSON.parse(b.text.split('\n')[1]));
   assert.deepEqual(attached.map(v=>v.selected_annotation_id),['a','b']);
-  assert.deepEqual(attached.map(v=>v.molecular_targets[0].atom_ids),[['a'],['b']]);
+  assert.deepEqual(attached.map(v=>v.evidence.observations[0].targets[0].atom_ids),[['a'],['b']]);
   assert.ok(attached.every(v=>v.report_id==='report'&&v.revision==='r'));
   h.click(20,50,true); assert.deepEqual(h.ids(),['b']); assert.equal(h.inspected,null);
   h.click(60,50,true); assert.deepEqual(h.ids(),[]);
@@ -293,8 +293,9 @@ test('diamond attachments include the authored finding and classification withou
   h.click(20);await h.flush();
   const block=h.contexts.at(-1).content[0], value=JSON.parse(block.text.split('\n')[1]);
   assert.equal(block._meta['openai/title'],h.annotations[0].title);
-  assert.equal(value.selected_annotation_title,h.annotations[0].title);
-  assert.equal(value.selected_annotation_classification,'analyte');
+  assert.equal(value.evidence.observations[0].title,h.annotations[0].title);
+  assert.equal(value.selected_annotation_title,undefined);
+  assert.equal(value.evidence.observations[0].classification,'analyte');
   assert.equal(value.selected_annotation_id,'a');
   assert.deepEqual(value.selected_anchor,h.annotations[0].anchor);
   assert.ok(!block.text.includes('Full provenance'));
@@ -319,7 +320,8 @@ test('Shift-clicking a diamond retains independently selected whole molecules',a
  const molecule={revision:'r',selected_anchor:{kind:'molecule',molecule_id:'m'},molecular_targets:[{molecule_id:'m'}]};
  h.chatSelection.select(molecule);h.click(20,50,true);await h.flush();
  const values=h.contexts.at(-1).content.map(b=>JSON.parse(b.text.split('\n')[1]));
- assert.equal(values.length,2);assert.deepEqual(values[0],{report_id:'report',...molecule});
+ assert.equal(values.length,2);
+ const {molecular_targets,...expected}=molecule;assert.deepEqual(values[0],{report_id:'report',...expected});
  assert.equal(values[1].selected_annotation_id,'a');
  h.click(20,50,true);assert.deepEqual(h.chatSelection.values(),[molecule]);
 });
@@ -361,7 +363,7 @@ test('Alt-drag adds independent region blocks without disturbing the selected ev
  assert.equal(blocks.length,3);assert.equal(blocks[0].selected_annotation_id,'a');
  assert.deepEqual(blocks.slice(1).map(b=>b.selected_anchor.coordinates),[{x:[30,45]},{x:[65,80]}]);
  for(const block of blocks.slice(1)) {
-  assert.equal(block.selected_annotation_id,undefined);assert.deepEqual(block.molecular_targets,[]);
+  assert.equal(block.selected_annotation_id,undefined);assert.equal(block.molecular_targets,undefined);
   assert.equal(block.report_id,'report');assert.equal(block.revision,'r');assert.equal(block.view_id,'one');
   assert.equal(block.dataset.id,'trace');
  }
@@ -616,3 +618,23 @@ test('hidden plot overlays do not suppress selected details or molecular evidenc
   h.clearSelection();assert.deepEqual(h.displayedRecords().map(a=>a.id),['a']);
   assert.deepEqual(h.state.view.observation_ids,['a']);
  });
+
+test('only successfully loaded current views update viewing context, without blocking navigation',async()=>{
+ const h=await harness();installViewSwitching(h);
+ h.state.session.views=[{id:'one',label:'¹H',kind:'line'},{id:'two',label:'¹³C',kind:'line'},{id:'m',label:'Components',kind:'molecules',details:{summary:'Supported products, with unresolved stereochemistry.'}},{id:'s',label:'Reaction',kind:'scheme'},{id:'i',label:'IR image',kind:'image'}];
+ const views=[];
+ h.transport.viewContext=value=>{views.push(structuredClone(value));return new Promise(()=>{});};
+ await h.select('one');assert.equal(views.at(-1).view_id,'one');
+ let finish;
+ h.dataLoader.load=()=>new Promise(resolve=>{finish=resolve;});
+ const pending=h.select('two');
+ await h.select('m');finish([{id:'trace'}]);await pending;
+ assert.equal(views.at(-1).view_id,'m');assert.equal(views.length,2);
+ assert.equal(views.at(-1).summary,'Supported products, with unresolved stereochemistry.');assert.equal(views.at(-1).revision,'r');
+ await h.select('s');assert.equal(views.at(-1).view_id,'s');
+ h.Image=class {async decode(){}};
+ await h.select('i');assert.equal(views.at(-1).view_id,'i');
+ h.dataLoader.load=async()=>{throw Error('bad data');};
+ await assert.rejects(h.select('two'),/bad data/);
+ assert.equal(views.at(-1).view_id,'i');
+});

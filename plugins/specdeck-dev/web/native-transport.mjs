@@ -1,10 +1,11 @@
+import {selectionPayload, summaryContext} from './selection-evidence.mjs';
 // Only this adapter knows about MCP Apps. No localhost, cross-origin fetches,
 // global OpenAI object or host-name branching is used by the viewer.
 export function createNativeTransport(app, {status, selectionChanged, icon} = {}) {
   let reportId, cached, contextJSON, contextWrite = Promise.resolve(), closed = false;
   let generation = 0, disposed = false;
   let contextItems = [], writesPending = 0, writeVersion = 0, sendingVersion = 0;
-  let deferredHostContext;
+  let deferredHostContext, viewingBlock = null;
   const ownContextUpdates = new Set();
   async function tool(name, args) {
     const result = await app.callServerTool({name, arguments: args});
@@ -23,7 +24,7 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
     if(!value.unchanged) cached = value;
     return cached;
   }
-  // Called only for deliberate selections, never from rendering or navigation.
+  // Selection snapshots and the current view share one replaceable host context.
   function context(value) {
     if (closed || !app.getHostCapabilities()?.updateModelContext) return;
     const values = value ? (Array.isArray(value) ? value : [value]) : [];
@@ -31,7 +32,7 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
       value,
       block: {
         type: 'text',
-        text: (value.selection_label || value.view_label || 'SpecDeck selection') + '\n' + JSON.stringify({report_id: reportId, ...value}),
+        text: (value.selection_label || value.view_label || 'SpecDeck selection') + '\n' + JSON.stringify({report_id: reportId, ...selectionPayload(value)}),
         _meta: {
           'openai/title': value.selected_annotation_title || ({point: 'Selected point', region: 'Selected region', regions: 'Selected regions'}[value.selected_anchor?.kind]) ||
             value.selection_label || value.view_label || 'SpecDeck selection',
@@ -39,7 +40,7 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
         },
       },
     }));
-    const content = items.map(item => item.block);
+    const content = [...(viewingBlock ? [viewingBlock] : []), ...items.map(item => item.block)];
     const json = JSON.stringify(content);
     if (json === contextJSON) return contextWrite;
     contextJSON = json;
@@ -47,6 +48,8 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
     writesPending++;
     const version = ++writeVersion;
     contextWrite = contextWrite.catch(() => {}).then(async () => {
+      // Skip snapshots superseded while a previous host write was pending.
+      if (version !== writeVersion) return;
       sendingVersion = version;
       const result = await app.updateModelContext({content});
       const updateId = result?._meta?.['openai/modelContext']?.updateId;
@@ -58,7 +61,7 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
       .then(() => status?.(''))
       .catch(error => {
         if (contextJSON === json) contextJSON = undefined;
-        status?.('Selection could not be shared: ' + error.message);
+        status?.('Viewer context could not be shared: ' + error.message);
         throw error;
       }).finally(() => {
         writesPending--;
@@ -75,6 +78,7 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
     get reportId() {return reportId;},
     get closed() {return closed;},
     async pause() {
+      viewingBlock = null;
       const clearing = context(null);
       closed = true;
       generation++;
@@ -93,14 +97,18 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
       }
       const texts = new Set((attached?.content || []).filter(b => b.type === 'text').map(b => b.text));
       const retained = contextItems.filter(item => texts.has(item.block.text));
-      if (retained.length === contextItems.length) return;
+      const selectionRemoved = retained.length !== contextItems.length;
+      const viewRemoved = viewingBlock && !texts.has(viewingBlock.text);
+      if (!selectionRemoved && !viewRemoved) return;
+      // Host consumption clears attachments, not our remembered current tab.
       contextItems = retained;
-      contextJSON = JSON.stringify(retained.map(item => item.block));
-      selectionChanged?.(retained.map(item => item.value));
+      contextJSON = JSON.stringify([...(viewingBlock && !viewRemoved ? [viewingBlock] : []), ...retained.map(item => item.block)]);
+      if (selectionRemoved) selectionChanged?.(retained.map(item => item.value));
     },
     async activate(id) {
       if (disposed) throw new Error('Viewer has closed');
       generation++;
+      viewingBlock = null;
       closed=false;reportId = id; cached = undefined; contextJSON = undefined;
       await context(null)?.catch(() => {});
     },
@@ -150,6 +158,19 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
       if (result?.isError) throw new Error('The report could not be added to the chat draft.');
     },
     context,
+    viewContext(value) {
+      if (closed || disposed || !app.getHostCapabilities()?.updateModelContext) return;
+      viewingBlock = value ? {
+        type: 'text',
+        text: 'Last active SpecDeck view\n' + JSON.stringify({
+          report_id: reportId, title: value.title, view_id: value.view_id,
+          view_label: value.view_label, group_path: value.group_path, revision: value.revision,
+          ...summaryContext(value.summary),
+        }),
+        _meta: {'openai/title': 'Viewing: ' + [value.title, ...(value.group_path || []), value.view_label].join(' → ')},
+      } : null;
+      return context(contextItems.map(item => item.value));
+    },
     session() { return {get closed() {return closed;}, async start() {}}; },
     async dispose() {
       disposed = true;

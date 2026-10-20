@@ -1,4 +1,4 @@
-import { selectionEvidence } from './selection-evidence.mjs';
+import { selectionEvidence, selectionMolecule } from './selection-evidence.mjs';
 import { observationText, bindObservationReturn, evidenceSummary } from './observation-display.mjs';
 import { fitImageWindow, drawImageView, imageRegion, imageContext } from './image-view.mjs';
 import { initialWindow, revealWindow } from './view-ranges.mjs';
@@ -263,7 +263,10 @@ async function select(id, {preserveInspectorHistory = false, selectedAnnotationI
   renderTabs();
   renderInspector();
   draw();
-  if (isMolecularView(state.view)) return;
+  if (isMolecularView(state.view)) {
+    transport.viewContext?.({title: state.session.title, view_id: state.view.id, view_label: state.view.label, group_path: state.view.group_path, revision: state.session.revision, summary: state.view.details?.summary});
+    return;
+  }
   if (isImage()) {
     const asset = imageAsset(), image = new Image();
     $("plotStatus").textContent = 'Loading image…';
@@ -279,6 +282,7 @@ async function select(id, {preserveInspectorHistory = false, selectedAnnotationI
     if (!win()) reset();
     $("plotStatus").textContent = '';
     renderInspector(); draw();
+    transport.viewContext?.({title: state.session.title, view_id: state.view.id, view_label: state.view.label, group_path: state.view.group_path, revision: state.session.revision, summary: state.view.details?.summary});
     return;
   }
   $("plotStatus").textContent = "Loading spectrum…";
@@ -303,6 +307,7 @@ async function select(id, {preserveInspectorHistory = false, selectedAnnotationI
   $("plotStatus").textContent = "";
   renderInspector();
   draw();
+  transport.viewContext?.({title: state.session.title, view_id: state.view.id, view_label: state.view.label, group_path: state.view.group_path, revision: state.session.revision, summary: state.view.details?.summary});
 }
 function records() {
   if (!state.view || isMolecularView(state.view)) return [];
@@ -1260,7 +1265,7 @@ function shareContext({toggle = true, collect = false, molecularTargets = null, 
       ...value,
       selected_anchor: {kind: 'molecule', ...target},
       molecular_targets: [target],
-      evidence: selectionEvidence(state.session, {selected_anchor: {kind: 'molecule', ...target}, molecular_targets: [target]}),
+      molecule: selectionMolecule(state.session, target),
       selection_label: viewTitle(state.view) + ' · ' + anchorText({kind: 'molecule', ...target}),
     }))]);
   } else {

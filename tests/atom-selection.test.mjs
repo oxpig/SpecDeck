@@ -1,4 +1,4 @@
-import {selectionEvidence} from '../plugins/specdeck-dev/web/selection-evidence.mjs';
+import {selectionEvidence, selectionMolecule} from '../plugins/specdeck-dev/web/selection-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -23,7 +23,7 @@ async function harness() {
  for(const root of roots) root.addEventListener=(type,fn)=>{root[type]=fn;};
  const transport=createNativeTransport({getHostCapabilities:()=>({updateModelContext:{}}),updateModelContext:async value=>contexts.push(value)},{selectionChanged:values=>h.setChatSelection(values)});
  await transport.activate('report');
- const h={selectionEvidence,observationHistory:[],compact:roots[0],overview:roots[1],roots,annotationsForView,selectMolecularAtom,molecularEvidenceTargets,chatSelection,selectionKey,transport,contexts,structuredClone,
+ const h={selectionEvidence,selectionMolecule,observationHistory:[],compact:roots[0],overview:roots[1],roots,annotationsForView,selectMolecularAtom,molecularEvidenceTargets,chatSelection,selectionKey,transport,contexts,structuredClone,
  state:{selected:null,view:{id:'v',label:'View'},session:{revision:'r',title:'Report',datasets:[],molecules:{m:{label:'M',atoms:[{id:'a1',element:'C'},{id:'a2',element:'C'},{id:'a3',element:'H',bonded_to:['a1']}]},n:{label:'N',atoms:[]}}}},
  highlight(){},renderInspector(){},draw(){},records:()=>[],viewTitle:v=>v.label,anchorText:()=>'',clearSelection(){h.selectTargets([]);},
  };
@@ -52,7 +52,8 @@ test('2D Shift-click toggles atoms across molecules and replaces native context 
  await h.flush();
  const values=h.contexts.at(-1).content.map(b=>JSON.parse(b.text.split('\n')[1]));
  assert.equal(values.length,2);
- assert.deepEqual(values.map(value=>value.molecular_targets),[[{molecule_id:'m',atom_ids:['a1','a2']}],[{molecule_id:'n',atom_ids:['a1']}]]);
+ assert.deepEqual(values.map(value=>value.molecule.id),['m','n']);
+ assert.deepEqual(values[0].molecule.selected_atoms,[{id:'a1',element:'C'},{id:'a2',element:'C'}]);
  assert.deepEqual(values.map(value=>value.selected_anchor),[{kind:'molecule',molecule_id:'m',atom_ids:['a1','a2']},{kind:'molecule',molecule_id:'n',atom_ids:['a1']}]);
  h.click('m','a1',true);assert.deepEqual(h.getTargets()[0].atom_ids,['a2']);
  h.click('n','a1');assert.deepEqual(h.getTargets(),[{molecule_id:'n',atom_ids:['a1']}]);
@@ -191,7 +192,7 @@ test('clicking blank evidence space clears only the site filter and restores con
  await h.flush();
  assert.deepEqual(h.getTargets(),[{molecule_id:'m',atom_ids:['a1']}]);
  const value=JSON.parse(h.contexts.at(-1).content[0].text.split('\n')[1]);
- assert.deepEqual(value.molecular_targets,[{molecule_id:'m',atom_ids:['a1']}]);
+ assert.deepEqual(value.selected_anchor,{kind:'molecule',molecule_id:'m',atom_ids:['a1']});
  const count=h.contexts.length;
  click({shiftKey:false,target:{matches:()=>true}});await h.flush();
  assert.equal(h.contexts.length,count);
@@ -228,7 +229,7 @@ test('double-click selects the whole molecule and publishes whole-molecule conte
  assert.deepEqual(structuredClone(h.getTargets()),[{molecule_id:'m'}]);
  const value=JSON.parse(h.contexts.at(-1).content[0].text.split('\n')[1]);
  assert.deepEqual(value.selected_anchor,{kind:'molecule',molecule_id:'m'});
- assert.deepEqual(value.molecular_targets,[{molecule_id:'m'}]);
+ assert.equal(value.molecular_targets,undefined);assert.equal(value.molecule.id,'m');
  h.click('m','a1');assert.deepEqual(h.getTargets(),[{molecule_id:'m',atom_ids:['a1']}]);
  h.doubleClick('n','a1',true);await h.flush();
  assert.deepEqual(h.getTargets(),[{molecule_id:'m',atom_ids:['a1']},{molecule_id:'n'}]);
@@ -245,7 +246,7 @@ test('molecule-only evidence scope returns with navigation and resets on a new s
  assert.deepEqual(structuredClone(h.getTargets()),[{molecule_id:'m'}]);
  assert.deepEqual(saved.targets,[{molecule_id:'m',atom_ids:['a1']}]);
  const context=JSON.parse(h.contexts.at(-1).content[0].text.split('\n')[1]);
- assert.deepEqual(context.molecular_targets,[{molecule_id:'m'}]);
+ assert.deepEqual(context.selected_anchor,{kind:'molecule',molecule_id:'m'});
  h.click('m','a2');assert.equal(h.navigationState.wholeEvidence,false);
  h.restoreNavigation(saved);h.clearEvidenceFilter();assert.equal(h.navigationState.wholeEvidence,false);
  assert.deepEqual(h.getTargets(),[{molecule_id:'m',atom_ids:['a1']}]);
@@ -264,7 +265,7 @@ test('atom picks keep combined evidence without replacing the selected site with
  h.click('m','a1');assert.equal(h.navigationState.evidenceAtoms,null);
  await h.flush();
  const value=JSON.parse(h.contexts.at(-1).content[0].text.split('\n')[1]);
- assert.deepEqual(value.molecular_targets,[{molecule_id:'m',atom_ids:['a1']}]);
+ assert.deepEqual(value.selected_anchor,{kind:'molecule',molecule_id:'m',atom_ids:['a1']});
  h.pick('m');assert.equal(h.navigationState.evidenceAtoms,null);
  assert.deepEqual(structuredClone(h.getTargets()),[{molecule_id:'m'}]);
 });
@@ -279,7 +280,7 @@ test('All evidence preserves single and multiple atom selections for return and 
  assert.deepEqual(h.navigationState.targets,original);
  const saved=h.navigationState;
  const context=JSON.parse(h.contexts.at(-1).content[0].text.split('\n')[1]);
- assert.deepEqual(context.molecular_targets,[{molecule_id:'m'}]);
+ assert.deepEqual(context.selected_anchor,{kind:'molecule',molecule_id:'m'});
  h.clearEvidenceFilter();assert.deepEqual(h.getTargets(),original);
  h.restoreNavigation(saved);assert.deepEqual(structuredClone(h.getTargets()),[{molecule_id:'m'}]);
  h.clearEvidenceFilter();assert.deepEqual(h.getTargets(),original);
@@ -306,4 +307,21 @@ test('pencil collects exact atoms and whole molecules alongside spectral context
  assert.deepEqual(structuredClone(h.chatSelection.values().map(v=>v.selected_anchor)),[region.selected_anchor,{kind:'molecule',molecule_id:'m'}]);
  h.state.regionMode=false;h.click('n','a1');
  assert.deepEqual(structuredClone(h.chatSelection.values().map(v=>v.selected_anchor)),[{kind:'molecule',molecule_id:'n',atom_ids:['a1']}]);
+});
+
+test('real publisher carries molecule summary for whole and atom selections without expanding linked evidence',async()=>{
+ const h=await harness();
+ h.state.session.molecules.m.details={summary:'Candidate identity supported; stereochemistry unresolved.',private:'Do not send'};
+ h.state.session.annotations=Array.from({length:40},(_,i)=>({id:'peak'+i,title:'Peak',targets:[{molecule_id:'m',atom_ids:['a1']}]}));
+ h.pick('m');await h.flush();
+ let value=JSON.parse(h.contexts.at(-1).content[0].text.split('\n')[1]);
+ assert.equal(value.molecule.details.summary,h.state.session.molecules.m.details.summary);
+ assert.equal(value.evidence,undefined);assert.equal(value.molecule.details.private,undefined);
+ assert.deepEqual(value.selected_anchor,{kind:'molecule',molecule_id:'m'});
+ h.click('m','a1');h.click('m','a2',true);await h.flush();
+ value=JSON.parse(h.contexts.at(-1).content[0].text.split('\n')[1]);
+ assert.deepEqual(value.selected_anchor,{kind:'molecule',molecule_id:'m',atom_ids:['a1','a2']});
+ assert.deepEqual(value.molecule.selected_atoms,[{id:'a1',element:'C'},{id:'a2',element:'C'}]);
+ assert.equal(value.molecule.details.summary,h.state.session.molecules.m.details.summary);
+ assert.equal(value.evidence,undefined);
 });

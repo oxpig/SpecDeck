@@ -198,7 +198,8 @@ test('human-friendly selection previews preserve agent data and host removal mat
   assert.deepEqual(blocks.map(b=>b._meta['openai/title']), ['Broad NH · site unresolved','Selected region']);
   for (const [i, selection] of [observation, region].entries()) {
     assert.equal(blocks[i].text.split('\n')[0], selection.selection_label);
-    assert.deepEqual(JSON.parse(blocks[i].text.split('\n')[1]), JSON.parse(JSON.stringify({report_id:'report',...selection})));
+    const {selection_label,molecular_targets,...expected}=selection;
+    assert.deepEqual(JSON.parse(blocks[i].text.split('\n')[1]), JSON.parse(JSON.stringify({report_id:'report',...expected})));
   }
   bridge.hostContext({'openai/modelContext':{content:[blocks[1]]}});
   assert.deepEqual(removals.at(-1), [region]);
@@ -255,4 +256,68 @@ test('report attachment requires draft support and surfaces host rejection witho
   });
   await assert.rejects(bridge.addReportToChat({report_id:'r',title:'Report'}),/could not be added/);
   assert.equal(sends,1);
+});
+
+test('active view stays compact, replaces on navigation and preserves independently removable selections', async()=>{
+ const calls=[],changes=[];
+ const bridge=createNativeTransport({getHostCapabilities:()=>({updateModelContext:{}}),updateModelContext:async v=>{calls.push(v);},sendMessage(){assert.fail('No messages');}}, {selectionChanged:v=>changes.push(v)});
+ await bridge.activate('report');
+ const view={title:'Sample',view_id:'h',view_label:'¹H',group_path:['NMR'],data:[1,2],annotations:['not shared']};
+ await bridge.viewContext(view);
+ const data=()=>JSON.parse(calls.at(-1).content[0].text.split('\n')[1]);
+ assert.deepEqual(data(),{report_id:'report',title:'Sample',view_id:'h',view_label:'¹H',group_path:['NMR']});
+ const count=calls.length;await bridge.viewContext(view);assert.equal(calls.length,count);
+ const region={selected_anchor:{kind:'region',dataset_id:'h',coordinates:{x:[1,2]}}};
+ await bridge.context(region);
+ const selected=calls.at(-1).content[1];
+ await bridge.viewContext({...view,view_id:'c',view_label:'¹³C'});
+ assert.equal(calls.at(-1).content.length,2);assert.deepEqual(calls.at(-1).content[1],selected);
+ assert.equal(data().view_id,'c');
+ bridge.hostContext({'openai/modelContext':{content:[selected]}});
+ assert.deepEqual(changes,[]); // Dismissing the view is not a selection change.
+ const beforeReselect=calls.length;
+ await bridge.context(region);assert.equal(calls.length,beforeReselect+1);
+ assert.equal(calls.at(-1).content.length,2);assert.equal(data().view_id,'c');
+ await bridge.viewContext(view);
+ const current=calls.at(-1).content[0];
+ bridge.hostContext({'openai/modelContext':{content:[current]}});
+ assert.deepEqual(changes,[[]]);
+ await bridge.context(null);assert.equal(calls.at(-1).content.length,2); // Dismissal already reconciled.
+ await bridge.pause();assert.deepEqual(calls.at(-1),{content:[]});
+ await bridge.viewContext(view);assert.deepEqual(calls.at(-1),{content:[]});
+ await bridge.activate('other');await bridge.viewContext(view);
+ assert.equal(data().report_id,'other');assert.equal(calls.at(-1).content.length,1);
+});
+
+test('rapid navigation skips superseded queued contexts and ends with the latest view',async()=>{
+ const gate=deferred(),calls=[];
+ const bridge=createNativeTransport({getHostCapabilities:()=>({updateModelContext:{}}),updateModelContext:async value=>{calls.push(value);if(calls.length===2)await gate.promise;}});
+ await bridge.activate('report');
+ const first=bridge.viewContext({title:'Sample',view_id:'first',view_label:'First'});
+ await new Promise(resolve=>setImmediate(resolve));
+ const skipped=bridge.viewContext({title:'Sample',view_id:'skipped',view_label:'Skipped'});
+ const last=bridge.viewContext({title:'Sample',view_id:'last',view_label:'Last'});
+ gate.resolve();await Promise.all([first,skipped,last]);
+ assert.equal(calls.length,3);
+ assert.equal(JSON.parse(calls.at(-1).content[0].text.split('\n')[1]).view_id,'last');
+});
+
+
+test('sending clears selections but the next click republishes the remembered tab in one update',async()=>{
+ const calls=[],changes=[];
+ const bridge=createNativeTransport({getHostCapabilities:()=>({updateModelContext:{}}),updateModelContext:async v=>{calls.push(v);}}, {selectionChanged:v=>changes.push(v)});
+ await bridge.activate('report');
+ await bridge.viewContext({title:'Sample',view_id:'carbon',view_label:'¹³C NMR'});
+ await bridge.context({selected_annotation_id:'first'});
+ const count=calls.length;
+ bridge.hostContext({'openai/modelContext':null});
+ assert.equal(calls.length,count);assert.deepEqual(changes,[[]]);
+ await bridge.context({selected_annotation_id:'second'});
+ assert.equal(calls.length,count+1);
+ const values=calls.at(-1).content.map(b=>JSON.parse(b.text.split('\n')[1]));
+ assert.equal(values.length,2);assert.equal(values[0].view_id,'carbon');
+ assert.equal(values[1].selected_annotation_id,'second');
+ await bridge.pause();assert.deepEqual(calls.at(-1),{content:[]});
+ await bridge.activate('other');await bridge.context({selected_annotation_id:'third'});
+ assert.equal(calls.at(-1).content.length,1);
 });
