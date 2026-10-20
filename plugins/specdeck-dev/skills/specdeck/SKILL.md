@@ -9,7 +9,7 @@ Use the installed SpecDeck MCP tools for viewer operations. Explicit user instru
 
 ## Display first
 
-When supplied experimental files or a data path, open a faithful interactive view before interpretation, including identification requests. Honour requests to skip viewing or use another viewer. Reuse an already visible unchanged report. Prepare only what display needs before starting peak catalogues or assignments.
+When supplied experimental files or a data path, open a faithful interactive view before interpretation, including identification requests. Honour requests to skip viewing or use another viewer. Reuse an already visible report. Prepare only what display needs before starting peak catalogues or assignments.
 
 Discover files and unpack archives with host tools; preserve originals and prepare output separately. Use `prepare_spectra` for supported datasets. Otherwise, inspect the supplied files and extract their data with external tools into the viewer’s array contract. Attempt this before asking the user for another format. Preserve signs, units, acquisition order and provenance; record transformations and limitations. Prefer processed spectra for immediate display. Never substitute synthetic data for missing measurements.
 
@@ -19,7 +19,7 @@ Call `open_report` with the prepared `package_path` or authored report. Choose s
 
 ## Continue in the same report
 
-Retain `report_id`; use `add_datasets` for data and `update_records` for field edits. Reopening does not publish changes. Use stable record IDs and the current `expected_revision`; inspect and reconcile conflicts. For generated batches pass `data_path` rather than reading JSON back into chat.
+Retain `report_id`; use `add_datasets` for data and `update_records` for field edits. The existing viewer updates automatically as the report changes. Use stable record IDs and the current `expected_revision`; inspect and reconcile conflicts. For generated batches pass `data_path` rather than reading JSON back into chat.
 
 Publish useful findings in coherent batches as analysis progresses. Label uncertainty and correct or remove observations as evidence changes. Create or reuse entities for the underlying identities shared by observations. Link supporting observations to the same entity across experiments, and place any molecular assignment on that entity. Define entity kinds as needed. Use direct assignments when no meaningful shared identity is involved.
 

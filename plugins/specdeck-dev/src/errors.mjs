@@ -111,9 +111,9 @@ export function errorDetails(error) {
     EACCES: "Check access to the indicated path. For output/state files, select a writable directory; request host permission if sandbox access is blocked.",
     EPERM: "Check access to the indicated path. For output/state files, select a writable directory; request host permission if sandbox access is blocked.",
     EROFS: "The destination is read-only. Select a writable output/state directory, separate from the original data.",
-    EADDRINUSE: "The localhost port is occupied. Reopen with the open_report tool, which selects an available port automatically.",
-    ECONNREFUSED: "Reopen the saved report with open_report and use its returned URL. Reuse the existing state_dir to retain accepted data.",
-    viewer_closing: "Wait for the viewer to finish closing, then reopen with open_report using the same state_dir.",
+    EADDRINUSE: "The localhost port is occupied. Stop the conflicting server or choose another port.",
+    ECONNREFUSED: "Check that the service at the refused address is running before retrying.",
+    viewer_closing: "Wait for the viewer to finish closing. To display the saved report, use open_report with its report_id.",
     viewer_startup_timeout: "Inspect the indicated server log for the startup cause before retrying.",
     viewer_exited: "Inspect the indicated server log for the startup cause before retrying.",
   }[code];
