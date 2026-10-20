@@ -4,8 +4,7 @@ export const LINE_PATTERNS = {
   'long-dash': [10, 4], 'dash-dot-dot': [6, 3, 1, 3, 1, 3],
 };
 export const TRACE_PALETTES = {
-  specdeck: ['#171717', '#0f766e', '#4477aa', '#aa7733', '#8866aa', '#667788'],
-  tol: ['#4477aa', '#ee6677', '#228833', '#ccbb44', '#66ccee', '#aa3377'],
+  specdeck: ['#171717', '#0f766e', '#315ba8', '#a65b18', '#784a94', '#b13f58', '#667638'],
   monochrome: ['#171717'],
   // Dark/mid Plasma samples remain visible as thin lines on white.
   plasma: ["#0d0887","#5901a5","#9511a1","#c43e7f","#e66c5c","#fba139"],
@@ -31,7 +30,7 @@ function validateStyle(style, label) {
 }
 export function validatePlotStyle(view) {
   const label = view.id, trace = ['line', 'sticks'].includes(view.kind);
-  if (view.palette !== undefined) check(trace && typeof view.palette === 'string' && Object.hasOwn(TRACE_PALETTES, view.palette), label + '.palette: use specdeck, tol, monochrome or plasma on line/stick views');
+  if (view.palette !== undefined) check(trace && typeof view.palette === 'string' && Object.hasOwn(TRACE_PALETTES, view.palette), label + '.palette: use specdeck, monochrome or plasma on line/stick views');
   if (view.color_scale !== undefined) {
     const value = view.color_scale;
     check(view.kind === 'heatmap', label + '.color_scale: requires a heatmap');

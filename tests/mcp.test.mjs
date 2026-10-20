@@ -1202,7 +1202,7 @@ test('view grouping roundtrips through MCP without changing evidence and validat
 test('plot styles survive inline/file MCP creation, updates and reopening; invalid edits are atomic',async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-style-mcp-'));
  const {client}=await clientAt();t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
- const styled={...view,palette:'tol',series:[{dataset_id:'proton',label:'Measured',style:{color:'#123456',line_style:'dash-dot',line_width:1.5}}]};
+ const styled={...view,palette:'specdeck',series:[{dataset_id:'proton',label:'Measured',style:{color:'#123456',line_style:'dash-dot',line_width:1.5}}]};
  const report={...fixture,views:[styled]};
  const package_path=path.join(dir,'report.json');await fs.writeFile(package_path,JSON.stringify(report));
  for(const input of [{report},{package_path}]){

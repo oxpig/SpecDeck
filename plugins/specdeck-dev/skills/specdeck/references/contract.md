@@ -68,7 +68,7 @@ Contour `contour_levels: [values...]` uses dataset z units: finite positive, neg
 
 View styling leaves measurements/evidence unchanged; omitted fields use defaults.
 
-- Line/stick `palette`: `specdeck` (default), `tol`, `monochrome`, `plasma`. SpecDeck starts black/teal; colours cycle with solid lines. Monochrome cycles patterns.
+- Line/stick `palette`: `specdeck` (default), `monochrome`, `plasma`. SpecDeck starts black/teal; colours cycle with solid lines. Monochrome cycles patterns.
 - Series `style: {color: "#RRGGBB", line_style, line_width}`. Patterns: `solid`, `dashed`, `dotted`, `dash-dot`, `long-dash`, `dash-dot-dot`; width >0 and ≤10 CSS pixels.
 - `contour_style: {positive: {color, line_style, line_width}, negative: {color, line_style, line_width}}` overrides each sign independently; defaults solid black positive/red negative.
 - Heatmap `color_scale`: `teal`, `rose-teal`, `purple-green`, `plasma`, or 2–32 `#RRGGBB` stops spanning the full scale. Defaults: teal for nonnegative data, rose–white–teal for signed data. Signed ranges are symmetric about zero at the midpoint; named diverging scales use their positive half for nonnegative data. Plasma has no neutral white zero.

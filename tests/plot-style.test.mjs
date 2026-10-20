@@ -12,6 +12,10 @@ test('palette and explicit overrides are deterministic; patterns distinguish mon
  const v={...view,series:Array.from({length:8},()=>({dataset_id:'a'}))};
  assert.deepEqual(traceStyle(v,0),{color:'#171717',dash:[],width:0.85});
  assert.equal(traceStyle(v,1).color,'#0f766e');
+ assert.equal(new Set(TRACE_PALETTES.specdeck).size,7);
+ assert.equal(traceStyle(v,6).color,'#667638');
+ assert.equal(traceStyle(v,7).color,'#171717');
+ assert.deepEqual(Object.keys(TRACE_PALETTES),['specdeck','monochrome','plasma']);
  for(const kind of ['line','sticks']) for(const palette of [undefined,...Object.keys(TRACE_PALETTES)]) for(let i=0;i<v.series.length;i++) {
   const style=traceStyle({...v,kind,palette},i);
   const colors=TRACE_PALETTES[palette??'specdeck'];
@@ -56,7 +60,7 @@ test('sequential, diverging and custom scales retain endpoints, zero and finite 
 });
 test('styles survive package loading without changing data, fingerprints or authored fields',async()=>{
  const plain=await loadDocument(doc());
- const styled={...view,palette:'tol',series:[{dataset_id:'a',style:{color:'#123456',line_style:'dotted',line_width:1.5}}]};
+ const styled={...view,palette:'specdeck',series:[{dataset_id:'a',style:{color:'#123456',line_style:'dotted',line_width:1.5}}]};
  const pkg=await loadDocument(doc(styled));
  assert.deepEqual(materializedDocument(pkg).views[0],styled);
  assert.equal(pkg.datasets.get('a').fingerprint,plain.datasets.get('a').fingerprint);
@@ -64,6 +68,7 @@ test('styles survive package loading without changing data, fingerprints or auth
  for(const v of [{...view,kind:'heatmap',series:[{dataset_id:'g'}],color_scale:['#123456','#abcdef']},{...view,kind:'contour',series:[{dataset_id:'g'}],contour_style:{negative:{line_style:'dash-dot'}}}]) await loadDocument(doc(v));
 });
 test('package validation rejects invalid styles and inappropriate plot types',async()=>{
+ await assert.rejects(loadDocument(doc({...view,palette:'tol'})),/palette/);
  for(const fields of [{palette:'rainbow'},{palette:['specdeck']},{color_scale:'teal'},{contour_style:{}},...['red','#fff','url(x)',null].map(color=>({series:[{dataset_id:'a',style:{color}}]})),...[0,-1,11,Infinity].map(line_width=>({series:[{dataset_id:'a',style:{line_width}}]})),{series:[{dataset_id:'a',style:{line_style:['solid']}}]},{series:[{dataset_id:'a',style:{colour:'#123456'}}]}]) await assert.rejects(loadDocument(doc({...view,...fields})));
  for(const color_scale of [[],['#000000'],['red','#ffffff'],'unknown',null]) await assert.rejects(loadDocument(doc({...view,kind:'heatmap',series:[{dataset_id:'g'}],color_scale})));
  await assert.rejects(loadDocument(doc({...view,kind:'contour',series:[{dataset_id:'g',style:{color:'#123456'}}]})),/requires a line/);
