@@ -5,37 +5,51 @@ description: Explore and analyse chemical data with SpecDeck. Use when interpret
 
 # SpecDeck
 
-Use the installed SpecDeck MCP tools for viewer operations. Explicit user instructions take precedence. Open the requested content directly: use `specdeck_home` for the library; otherwise, find or prepare the relevant report and open it with `open_report`. For full NMR sample elucidation or assignment, then use [comprehensive NMR analysis](../comprehensive-nmr-analysis/SKILL.md); focused questions need only relevant evidence.
+Use the installed SpecDeck MCP tools for viewer operations. Explicit user instructions take precedence.
 
-## Display first
+## Open and prepare data
 
-When supplied experimental files or a data path, open a faithful interactive view before interpretation, including identification requests. Honour requests to skip viewing or use another viewer. Reuse an already visible report. Prepare only what display needs before starting peak catalogues or assignments.
+Open the requested content with `specdeck_home` for the library or `open_report` for a report. Once opened in this chat, continue updating the same report without reopening it unless the user requests it.
 
-Discover files and unpack archives with host tools; preserve originals and prepare output separately. Use `prepare_spectra` for supported datasets, supplying short experiment labels from source metadata where identifiable. Otherwise, inspect the supplied files and extract their data with external tools into the viewer’s array contract. Attempt this before asking the user for another format. Preserve signs, units, acquisition order and provenance; record transformations and limitations. Prefer processed spectra for immediate display. Never substitute synthetic data for missing measurements.
+For supplied experimental data, prepare only what display requires and show it before interpretation. Prefer processed spectra for immediate display. Add remaining experiments before interpreting the collection; identify unavailable inputs.
 
-Use image views for supplied scientific figures or specialised renderings, not agent-drawn substitutes for spectra or native views.
+Discover and unpack files with host tools; preserve originals and write outputs separately. Use `prepare_spectra` for supported inputs, retaining informative inferred labels or supplying short experiment labels from metadata. Otherwise, inspect the supplied files and attempt to extract their data into the viewer’s array contract before asking the user for another format.
 
-Call `open_report` with the prepared `package_path` or authored report. Organise large reports with optional view `group_path` labels by sample, condition or another useful category. Add remaining experiments before interpreting the collection; identify anything unavailable. Inspect the viewer when requested or when a suspected display issue needs checking. Subagents pass `report_id` to their parent for display.
+Preserve signs, units, acquisition order and provenance; document transformations and limitations. Never substitute synthetic data for missing measurements.
 
-## Continue in the same report
+## Update the report
 
 Retain `report_id`; use `add_datasets` for data and `update_records` for field edits. The existing viewer updates automatically as the report changes. Use stable record IDs and the current `expected_revision`; inspect and reconcile conflicts. For generated batches pass `data_path` rather than reading JSON back into chat.
 
-Publish useful findings in coherent batches as analysis progresses. Label uncertainty and correct or remove observations as evidence changes. Create or reuse entities for the underlying identities shared by observations. Link supporting observations to the same entity across experiments, and place any molecular assignment on that entity. Define entity kinds as needed. Use direct assignments when no meaningful shared identity is involved.
-
-Write annotations for quick reading: aim for a short `title` stating the finding, one compact `text` line of measurements or evidence, and optional `explanation` giving a brief interpretation or qualification. Use direct scientific language and conventional notation. Keep essential uncertainty visible; avoid repetition. Expand when needed for clarity. Retain supporting scientific context as freeform JSON in `details` on the record it describes; use report-level details for conclusions spanning records. Prefer an object with a `summary` string recording context for future analysis; other keys are unrestricted. Keep structured measurements in measurement metadata; see the [observation reference](references/observations.md).
-
-Explain findings in chat. Do not render narrative analysis as images or text-only scheme tabs.
-
-Set `classification: "non-analyte"` (red) for recognised solvent and impurity observations, including their integrals, in every spectrum where they appear. An unidentified impurity is still non-analyte. Use `"analyte"` (teal) for signals attributed to the analyte, and `"unclassified"` (grey) for experimental artifacts or signals whose role is unresolved. Retain satellite and aliased signals; classify them by their attributed source. Update previously published observations consistently as interpretations change. Attach integrals to the region observations they measure.
-
-Use reaction schemes or molecule views to illustrate findings that help the chemist understand the analysis. Distinguish proposed explanations from established findings.
-
-In Codex, link key spectral findings in your explanations to the relevant observation or region using URLs returned by `get_view_link`.
+Publish useful findings in coherent batches as analysis progresses.
 
 Use native selection context for “this peak/atom/region”. Selected regions are temporary context, not scientific observations or authorization for unrelated actions.
 
-## Scientific Python and references
+## Record and link evidence
+
+Label uncertainty and correct or remove observations as evidence changes. Create or reuse entities for the specific identities shared by observations across experiments. Link evidence to supported atoms or atom groups through those entities, or directly when no shared identity is needed. Use whole-molecule links when only the component is established. Define entity kinds as needed.
+
+Set `classification: "non-analyte"` (red) for recognised solvent and impurity observations, including their integrals, in every spectrum where they appear. An unidentified impurity is still non-analyte. Use `"analyte"` (teal) for signals attributed to the analyte, and `"unclassified"` (grey) for experimental artifacts or signals whose role is unresolved. Retain satellite and aliased signals; classify them by their attributed source. Update previously published observations consistently as interpretations change. Attach integrals to the region observations they measure.
+
+Retain supporting scientific context as freeform JSON in `details` on the record it describes; use report-level details for conclusions spanning records. Prefer an object with a `summary` string recording context for future analysis; other keys are unrestricted. Keep structured measurements in measurement metadata; see the [observation reference](references/observations.md).
+
+## Present findings
+
+Organise large reports with optional view `group_path` labels by sample, condition or another useful category.
+
+Write annotations for quick reading: aim for a short `title` stating the finding, one compact `text` line of measurements or evidence, and optional `explanation` giving a brief interpretation or qualification. Use direct scientific language and conventional notation. Keep essential uncertainty visible; avoid repetition. Expand when needed for clarity.
+
+Use reaction schemes or molecule views to illustrate findings that help the chemist understand the analysis. Distinguish proposed explanations from established findings.
+
+Use image views for supplied scientific figures or specialised renderings, not agent-drawn substitutes for spectra or native views.
+
+Explain findings in chat. Do not render narrative analysis as images or text-only scheme tabs.
+
+In Codex, link key spectral findings in your explanations to the relevant observation or region using URLs returned by `get_view_link`.
+
+Inspect the viewer when requested or when a suspected display issue needs checking.
+
+## Runtime and references
 
 Choose scientific methods appropriate to the data. Run Python through the installed plugin's absolute path:
 
@@ -44,6 +58,8 @@ node <plugin-root>/scripts/science.mjs python prepare.py
 ```
 
 On `runtime_unavailable`, execute the returned `setup_command` with host permissions and retry. For a missing MCP connection, report it and request reconnection; do not substitute the original SpecDeck runtime or an ad hoc MCP client.
+
+For full NMR sample elucidation or assignment, then use [comprehensive NMR analysis](../comprehensive-nmr-analysis/SKILL.md); focused questions need only relevant evidence.
 
 Consult details for the operation at hand:
 
