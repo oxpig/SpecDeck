@@ -610,6 +610,7 @@ export function createMoleculeViewer({
   overview,
   onSelect,
   contextTargets,
+  collectionMode = () => false,
   onEvidence,
 }) {
   const conformers = new Set();
@@ -938,6 +939,7 @@ export function createMoleculeViewer({
     evidenceMoleculeId = null;
   }
   function clear() {
+    if (collectionMode()) return;
     targets = [];
     resetEvidenceScope();
     linkedSelection = false;
@@ -955,6 +957,7 @@ export function createMoleculeViewer({
     if (!event.shiftKey && !event.target.closest('button, select, input, textarea, a, [role="button"], .molecule-3d')) clear();
   });
   function pick(id, atom, additive = false) {
+    additive ||= collectionMode();
     current = id;
     targets = selectMolecularAtom(additive ? (contextTargets?.() ?? (linkedSelection ? [] : selectedTargets())) : [], id, atom, additive);
     linkedSelection = false;

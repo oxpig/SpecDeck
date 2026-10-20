@@ -78,6 +78,7 @@ const observationHistory = [];
 const molecules = createMoleculeViewer({
   compact: $("moleculePanel"),
   overview: $("molecularView"),
+  collectionMode: () => state.regionMode && !$("regionModeButton").disabled,
   contextTargets: () => chatSelection.values().filter(value => !value.selected_annotation_id && value.selected_anchor?.kind === 'molecule').flatMap(value => value.molecular_targets || []),
   onSelect: (targets, additive = false) => {
     observationHistory.length = 0;
@@ -950,7 +951,10 @@ function controls() {
     (isImage() ? 'Image: ' + state.view.alt + '. ' : 'Spectrum: ') + 'Click a diamond to select, double-click to focus, Shift-click to add or remove; Option/Alt-drag to add a region to chat; drag to zoom, Shift-drag to pan, Ctrl-wheel to zoom; ' +
     (wheelSignalFactor(state.view, {deltaY:-1,deltaX:0,deltaMode:0}, 1) !== null
       ? 'scroll vertically to scale signal, horizontally to pan' : 'scroll to pan'));
-  $("regionModeButton").hidden = molecular;
+  $("regionModeButton").hidden = false;
+  const selectionLabel = molecular ? "Add atoms or molecules to chat" : "Add regions to chat";
+  $("regionModeButton").setAttribute("aria-label", selectionLabel);
+  $("regionModeButton").title = selectionLabel;
   updateRegionCursor();
 }
 controls();

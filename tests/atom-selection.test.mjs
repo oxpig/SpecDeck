@@ -30,6 +30,7 @@ async function harness() {
  h.molecules={get targets(){return h.getTargets();},selectTargets:(...args)=>h.selectTargets(...args)};
  const api=runInNewContext(`let targets=[],evidenceAtoms=null,evidenceMoleculeId=null,linkedSelection=false,wholeEvidence=false,allEvidenceMolecule=null,current;
  const view=state.view; function render(){};
+ const collectionMode=()=>!!state.regionMode;
  const session=state.session;
  ${selectionFunctions}
  const onSelect=${callback};
@@ -285,4 +286,24 @@ test('All evidence preserves single and multiple atom selections for return and 
  h.showAllEvidence('m');h.click('m','a2');
  assert.equal(h.navigationState.allEvidenceMolecule,null);
  assert.deepEqual(h.getTargets(),[{molecule_id:'m',atom_ids:['a2']}]);
+});
+
+
+test('pencil collects exact atoms and whole molecules alongside spectral context across views',async()=>{
+ const h=await harness();h.state.regionMode=true;
+ const region={selected_anchor:{kind:'region',dataset_id:'trace',coordinates:{x:[1,2]}}};
+ h.chatSelection.select(region);
+ h.click('m','a1');h.click('m','a2');
+ h.blank();assert.equal(h.chatSelection.values().length,2);
+ // A view change clears local molecular highlights, not accumulated context.
+ h.selectTargets([]);h.state.view={id:'scheme',kind:'scheme',label:'Scheme'};
+ h.pick('n');await h.flush();
+ assert.deepEqual(structuredClone(h.chatSelection.values().map(v=>v.selected_anchor)),[
+  region.selected_anchor,{kind:'molecule',molecule_id:'m',atom_ids:['a1','a2']},{kind:'molecule',molecule_id:'n'}]);
+ h.click('m','a1');assert.deepEqual(h.getTargets()[0],{molecule_id:'m',atom_ids:['a2']});
+ h.pick('n');assert.equal(h.chatSelection.values().length,2);
+ h.doubleClick('m','a2');await h.flush();
+ assert.deepEqual(structuredClone(h.chatSelection.values().map(v=>v.selected_anchor)),[region.selected_anchor,{kind:'molecule',molecule_id:'m'}]);
+ h.state.regionMode=false;h.click('n','a1');
+ assert.deepEqual(structuredClone(h.chatSelection.values().map(v=>v.selected_anchor)),[{kind:'molecule',molecule_id:'n',atom_ids:['a1']}]);
 });
