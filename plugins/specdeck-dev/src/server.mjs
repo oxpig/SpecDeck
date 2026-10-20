@@ -38,6 +38,7 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
         "/view-group-model.mjs": "view-group-model.mjs",
         "/transport.mjs": "transport.mjs",
         "/chat-selection.mjs": "chat-selection.mjs",
+        "/selection-evidence.mjs": "selection-evidence.mjs",
         "/viewer-session.mjs": "viewer-session.mjs",
         "/geometry.mjs": "geometry.mjs",
         "/data-loader.mjs": "data-loader.mjs",

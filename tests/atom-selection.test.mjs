@@ -1,3 +1,4 @@
+import {selectionEvidence} from '../plugins/specdeck-dev/web/selection-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -22,7 +23,7 @@ async function harness() {
  for(const root of roots) root.addEventListener=(type,fn)=>{root[type]=fn;};
  const transport=createNativeTransport({getHostCapabilities:()=>({updateModelContext:{}}),updateModelContext:async value=>contexts.push(value)},{selectionChanged:values=>h.setChatSelection(values)});
  await transport.activate('report');
- const h={observationHistory:[],compact:roots[0],overview:roots[1],roots,annotationsForView,selectMolecularAtom,molecularEvidenceTargets,chatSelection,selectionKey,transport,contexts,structuredClone,
+ const h={selectionEvidence,observationHistory:[],compact:roots[0],overview:roots[1],roots,annotationsForView,selectMolecularAtom,molecularEvidenceTargets,chatSelection,selectionKey,transport,contexts,structuredClone,
  state:{selected:null,view:{id:'v',label:'View'},session:{revision:'r',title:'Report',datasets:[],molecules:{m:{label:'M',atoms:[{id:'a1',element:'C'},{id:'a2',element:'C'},{id:'a3',element:'H',bonded_to:['a1']}]},n:{label:'N',atoms:[]}}}},
  highlight(){},renderInspector(){},draw(){},records:()=>[],viewTitle:v=>v.label,anchorText:()=>'',clearSelection(){h.selectTargets([]);},
  };

@@ -2373,3 +2373,16 @@ test('mixed regex ID failures stay compact across inline/file validation and ato
   const inspected=await call(client,'inspect_report',{report_id:opened.report_id,section:'views',ids:['proton'],expected_revision:saved.revision});
   assert.deepEqual(inspected.records[0].observation_ids,['peak-0','peak-1']);
 });
+
+
+test('selection observation IDs retrieve full details without expanding the compact context', async t => {
+  const {selectionEvidence}=await import('../plugins/specdeck-dev/web/selection-evidence.mjs');
+  const {client}=await clientAt();t.after(()=>client.close());
+  const details={summary:'Tentative impurity',analysis:'Full reasoning '.repeat(1000),extra:{measurements:[1,2,3]}};
+  const doc={...fixture,annotations:[{id:'selected',title:'Signal',text:'Measured line',classification:'non-analyte',anchor:{kind:'region',dataset_id:'proton',coordinates:{x:[1,2]}},details}]};
+  const opened=await call(client,'open_report',{report:doc});
+  const evidence=selectionEvidence(doc,{selected_anchor:{kind:'region',dataset_id:'proton',coordinates:{x:[1.5,1.8]}}});
+  assert.deepEqual(evidence.observations[0].details,{summary:details.summary});
+  const read=await call(client,'inspect_report',{report_id:opened.report_id,section:'annotations',ids:[evidence.observations[0].id],fields:['id','details']});
+  assert.deepEqual(read.records,[{id:'selected',details}]);
+});

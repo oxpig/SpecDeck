@@ -1,3 +1,4 @@
+import { selectionEvidence } from './selection-evidence.mjs';
 import { observationText, bindObservationReturn, evidenceSummary } from './observation-display.mjs';
 import { fitImageWindow, drawImageView, imageRegion, imageContext } from './image-view.mjs';
 import { initialWindow, revealWindow } from './view-ranges.mjs';
@@ -1255,9 +1256,11 @@ function shareContext({toggle = true, collect = false, molecularTargets = null, 
       ...value,
       selected_anchor: {kind: 'molecule', ...target},
       molecular_targets: [target],
+      evidence: selectionEvidence(state.session, {selected_anchor: {kind: 'molecule', ...target}, molecular_targets: [target]}),
       selection_label: viewTitle(state.view) + ' · ' + anchorText({kind: 'molecule', ...target}),
     }))]);
   } else {
+    value.evidence = selectionEvidence(state.session, value);
     const included = chatSelection.select(value, {collect, toggle});
     if (!included) clearSelection();
   }

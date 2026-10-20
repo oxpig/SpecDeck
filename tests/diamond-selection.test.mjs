@@ -1,3 +1,4 @@
+import {selectionEvidence} from '../plugins/specdeck-dev/web/selection-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -25,12 +26,12 @@ async function harness({native = true, regionMode = false} = {}) {
   if (native) await transport.activate('report');
   const annotations = ['a','b'].map((id, i) => ({id, targets:[{molecule_id:'m',atom_ids:[id]}], anchor:{kind:'point',dataset_id:'trace',coordinates:{x:[20+i*40]}}}));
   const state = {windows:new Map(),generation:0,loaded:[{id:"trace",kind:"trace",bounds:{x:[0,100],y:[0,100]}}], regionMode, visible:true, selected:null,
-    view:{id:'one',label:'One'},session:{revision:'r',title:'Report',views:[{id:'one'},{id:'two'}],datasets:[{id:'trace',axes:{},source_ids:[]}]}};
+    view:{id:'one',label:'One'},session:{annotations,revision:'r',title:'Report',views:[{id:'one'},{id:'two'}],datasets:[{id:'trace',axes:{},source_ids:[]}]}};
   const chatSelection = createChatSelection();
   const window = {x:[20,80],y:[20,80]};
   const nodes = new Map();
   const canvas = {focus(){},setPointerCapture(){},getBoundingClientRect:()=>({left:0,top:0})};
-  const h = {revealWindow,displayValue,displays:new Map(),visibleRegion:anchor=>anchor,fitImageWindow:(_asset,w)=>w,imageAsset:()=>({}),evidenceView,fail:error=>{throw error;},state,chatSelection,selectionKey,transport,canvas,window,contexts,annotations,inspected:null,
+  const h = {selectionEvidence,revealWindow,displayValue,displays:new Map(),visibleRegion:anchor=>anchor,fitImageWindow:(_asset,w)=>w,imageAsset:()=>({}),evidenceView,fail:error=>{throw error;},state,chatSelection,selectionKey,transport,canvas,window,contexts,annotations,inspected:null,
     pointer:e=>({x:e.clientX,y:e.clientY}),structuredClone,normalize,
     rect:()=>({left:0,top:0,width:100,height:100}),fullWindow:()=>({x:[0,100],y:[0,100]}),win:()=>state.windows.get(state.view.id) ?? window,
     navigationAxes:()=>['x','y'],cfg:()=>({direction:'ascending',scale:'linear'}),
