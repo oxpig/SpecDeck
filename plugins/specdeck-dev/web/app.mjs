@@ -80,8 +80,9 @@ const state = {
 const tableView=createTableView({parent:canvas.parentElement,collecting:()=>state.regionMode,
   onSelection:(anchor,collect)=>{clearSelection();shareContext({anchor,collect,toggle:false});renderInspector();draw();},
   onObservations:(observations,anchor)=>{
-    if(observations.length===1){selectObservation(observations[0]);shareContext();}
-    else{clearSelection();observationHistory.length=0;state.tableObservationIds=observations.map(a=>a.id);shareContext({anchor});}
+    if(observations.length===1)selectObservation(observations[0]);
+    else{clearSelection();observationHistory.length=0;state.tableObservationIds=observations.map(a=>a.id);}
+    shareContext({anchor,toggle:false});
     renderInspector();draw();
   }
 });

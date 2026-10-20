@@ -634,7 +634,15 @@ test('only successfully loaded current views update viewing context, without blo
  await h.select('s');assert.equal(views.at(-1).view_id,'s');
  h.Image=class {async decode(){}};
  await h.select('i');assert.equal(views.at(-1).view_id,'i');
+ h.state.session.views.push({id:'t',kind:'table',label:'Measured results',dataset_id:'table',details:{summary:'Original readings'}});
+ h.state.session.datasets.push({id:'table',kind:'table',columns:[]});
+ h.isTable=()=>h.state.view?.kind==='table';
+ let tableRows;
+ h.tableView.show=d=>{tableRows=d.data.rows;};
+ h.transport.table=async(_id,_revision,offset)=>offset?{rows:[{id:'second'}],next_offset:null}:{rows:[{id:'first'}],next_offset:1};
+ await h.select('t');assert.equal(views.at(-1).view_id,'t');assert.equal(views.at(-1).summary,'Original readings');
+ assert.deepEqual(Array.from(tableRows,r=>r.id),['first','second']);
  h.dataLoader.load=async()=>{throw Error('bad data');};
  await assert.rejects(h.select('two'),/bad data/);
- assert.equal(views.at(-1).view_id,'i');
+ assert.equal(views.at(-1).view_id,'t');
 });
