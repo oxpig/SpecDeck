@@ -109,7 +109,7 @@ Image views use `kind: "image"`, `asset_id` and `alt`. See [preparation](prepara
 
 ## Tables
 
-Use tables for measurements supplied as discrete tabulated results. Annotate spectra and other plotted measurements directly; do not create tables summarising their features unless requested. Example fragment (illustrative values):
+Use tables for concise, discrete experimental results that a chemist can interpret directly. Keep raw record listings and processing diagnostics out of viewer tabs unless requested. Annotate spectra and other plotted measurements directly; do not create tables summarising their features unless requested. Example fragment (illustrative values):
 
 ```json
 {
