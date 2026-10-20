@@ -1,3 +1,4 @@
+import {tableQuery} from './report-schema-bundle.mjs';
 import {recordUpdates, datasetPayload, z, id, molecule, moleculeUpdate, entity, assignmentAlternative, annotation, view, report, assetInput} from './report-schema-bundle.mjs';
 import {resolveAssets} from './assets.mjs';
 import {renderSchemeSVG} from '../web/scheme-svg.mjs';
@@ -505,7 +506,7 @@ tool(
 tool(
   "inspect_report",
   "Inspect report contents",
-  "Inspect a saved report’s overview or records by section. For observations, select section annotations and narrow results using query, dataset_id, view_id, entity_ids or molecule_id as appropriate. For views displaying a dataset, use section views with dataset_id. Results include report identity, revision, counts and paginated records. Filters intersect before pagination and field selection, preserving report order. Use fields to select returned record fields and expected_revision for consistent reads. Spectral observation_count and integral_count cover whole datasets, not peak counts or completeness scores. Dataset sample arrays, asset data and molecular graph, geometry, SVG and atom tables are excluded. Use inspect_molecule for full molecular inspection. Inspection records may omit fields; do not use them as complete replacement payloads.",
+  "Inspect a saved report’s overview or records by section. For observations, select section annotations and narrow results using query, dataset_id, view_id, entity_ids or molecule_id as appropriate. For views displaying a dataset, use section views with dataset_id. Results include report identity, revision, counts and paginated records. Filters intersect before pagination and field selection, preserving report order. Use fields to select returned record fields and expected_revision for consistent reads. Spectral observation_count and integral_count cover whole datasets, not peak counts or completeness scores. Dataset sample arrays, asset data and molecular graph, geometry, SVG and atom tables are excluded. Use inspect_molecule for full molecular inspection. Inspection records may omit fields; do not use them as complete replacement payloads. Use inspect_table for table values.",
   {
     ...session,
     section: z
@@ -551,6 +552,10 @@ tool(
   ({ report_id, ...query }) => library.inspect(report_id, query),
   { read: true, resultSchema: inspectionResult },
 );
+tool('inspect_table','Inspect table values',
+ 'Read table values by dataset ID, optionally selecting exact row/column areas. Returns typed columns and paginated rows, without opening a viewer. Areas form a union; unselected cells are omitted. Use expected_revision from selection context for consistent reads.',
+ {...session,...tableQuery.shape}, ({report_id,...query})=>library.table(report_id,query),
+ {read:true,resultSchema:z.object({id:z.string(),dataset_id:z.string(),revision:z.string(),columns:z.array(z.object({id:z.string(),label:z.string(),type:z.enum(['number','text','boolean']),unit:z.string().nullable().optional()})),rows:z.array(z.object({id:z.string(),values:z.record(z.string(),z.union([z.number(),z.string(),z.boolean(),z.null()]))})),total:z.number().int(),offset:z.number().int(),limit:z.number().int(),next_offset:z.number().int().nullable()})});
 tool(
   "inspect_molecule",
   "Inspect molecule",
@@ -616,7 +621,7 @@ tool(
 tool(
   "update_views",
   "Add or update views",
-  "Upsert full view records by ID, preserving other tabs. Agent chooses labels, group_path navigation and presentation. Schemes use items, groups and connections with flow, cycle or manual layout; native 2D/3D molecules retain atom selection. Image views display standalone retained images, including rendered PDF pages, with point or region annotations. Optional assets import static SVG/PNG/WebP files into the report in the same transaction. Inline asset file paths must be absolute; data_path file references resolve beside that JSON. Optional view_order reorders all resulting tabs by ID without resending records. Without it, existing positions stay fixed and new views append. Supply views and/or view_order, optionally with assets, OR data_path containing those fields.",
+  "Upsert full view records by ID, preserving other tabs. Agent chooses labels, group_path navigation and presentation. Schemes use items, groups and connections with flow, cycle or manual layout; native 2D/3D molecules retain atom selection. Image views display standalone retained images, including rendered PDF pages, with point or region annotations. Optional assets import static SVG/PNG/WebP files into the report in the same transaction. Inline asset file paths must be absolute; data_path file references resolve beside that JSON. Optional view_order reorders all resulting tabs by ID without resending records. Without it, existing positions stay fixed and new views append. Supply views and/or view_order, optionally with assets, OR data_path containing those fields. Table views reference a table dataset_id.",
   { ...mutation, data_path: dataPath, ...viewPayload.shape },
   async (a) => {
     const payload = await readUpdate(a, viewPayload);
@@ -649,7 +654,7 @@ server.registerTool('render_view', {
 tool(
   "write_annotations",
   "Add or update observations",
-  "Upsert full annotation records by ID. Supply a spectral or image anchor, title, compact text and optional explanation, details, atom targets or integral metadata. Retain existing metadata and links when replacing a record. The agent chooses scientific methods; this tool checks representation. Supply annotations OR data_path containing an annotations array; prefer the file for large generated batches.",
+  "Upsert full annotation records by ID. Supply a spectral, image or table anchor, title, compact text and optional explanation, details, atom targets or integral metadata. Retain existing metadata and links when replacing a record. The agent chooses scientific methods; this tool checks representation. Supply annotations OR data_path containing an annotations array; prefer the file for large generated batches.",
   {
     ...mutation,
     data_path: dataPath,
@@ -679,7 +684,7 @@ tool(
 tool(
   "add_datasets",
   "Add or update datasets",
-  "Upsert full prepared dataset, source and optional view records together. Supply data_path (JSON fragment with datasets, sources and views) OR datasets. File descriptors resolve beside data_path, or beneath base_dir for inline inputs. No vendor decoder or scientific processing runs here.",
+  "Upsert full prepared dataset, source and optional view records together. Supply data_path (JSON fragment with datasets, sources and views) OR datasets. File descriptors resolve beside data_path, or beneath base_dir for inline inputs. No vendor decoder or scientific processing runs here. Table datasets use typed columns and stable row IDs; null means missing.",
   {
     ...mutation,
     data_path: z.string().optional().describe(dataPath.description),

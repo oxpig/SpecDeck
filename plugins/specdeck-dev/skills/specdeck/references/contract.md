@@ -54,7 +54,7 @@ Spectrum views use `series: [{dataset_id, label?, style?, display?}]`; `label` n
 
 Stack line/stick series with `display: {y_scale, y_offset}`: displayed y = source y × scale + offset; defaults 1, 0. Scale must be positive and finite, offset finite. Requires linear y and each dataset once. Reuse original datasets/annotations: coordinates, measurements and evidence stay in source units. No automatic normalization.
 
-Spectrum and image `observation_ids` may include integrals. IDs must belong to the view’s data. Evidence remains accessible; selecting an omitted observation temporarily reveals it.
+Spectrum, image and table views accept `observation_ids`; spectral observations may include integrals. IDs must belong to the view’s data. Evidence remains accessible; selecting an omitted observation temporarily reveals it.
 
 `x.range`/`y.range`: finite increasing `[low, high]` in displayed units before logarithms, independent of direction. Sets initial/Reset framing without changing datasets or annotations; overrides padding and `include_zero`. Omit for full-data scaling. Must overlap displayed data; log bounds must be positive. Panning and evidence navigation retain the full data extent.
 
@@ -106,3 +106,49 @@ Axis `quantity` sets default direction; explicit view `direction` overrides it. 
 ## Image views
 
 Image views use `kind: "image"`, `asset_id` and `alt`. See [preparation](preparation.md) for image/PDF inputs and [observations](observations.md#anchors) for image annotations.
+
+## Tables
+
+Use tables for measurements supplied as discrete tabulated results. Annotate spectra and other plotted measurements directly; do not create tables summarising their features unless requested. Example fragment (illustrative values):
+
+```json
+{
+  "datasets": [
+    {
+      "id": "results",
+      "kind": "table",
+      "source_ids": [],
+      "columns": [
+        {
+          "id": "found",
+          "label": "Found",
+          "type": "number",
+          "unit": "%"
+        }
+      ],
+      "data": {
+        "rows": [
+          {
+            "id": "C",
+            "values": {
+              "found": 36.49
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "views": [
+    {
+      "id": "composition",
+      "kind": "table",
+      "label": "Elemental analysis",
+      "dataset_id": "results"
+    }
+  ]
+}
+```
+
+Columns use `number`, `text` or `boolean`; supply every cell, using `null` for missing values. Put provenance/transformations in `details` and actual sources in `source_ids`. Tables have no axes or spectral processing fields. Retain row/column IDs when reordering. Replace data through `add_datasets`; retrieve values with `inspect_table`.
+
+Observation anchor: `{"kind":"table","dataset_id":"results","areas":[{"row_ids":["C"],"column_ids":["found"]}]}`. Each area selects the row/column intersection; separate areas preserve disjoint cells. `"all"` selects a whole dimension, including future additions. Existing entity/target links and observation cards apply; omit axis-specific links, marker placement and integrals.

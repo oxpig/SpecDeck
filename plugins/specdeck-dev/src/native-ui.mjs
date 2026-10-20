@@ -48,6 +48,8 @@ export function registerNativeUI(server, mutationResult, libraryResult) {
   }]}));
   for(const [name,uri] of [['report-state','specdeck://reports/{report_id}/state'],['report-changes','specdeck://reports/{report_id}/state/{known}']]) server.registerResource(name, new ResourceTemplate(uri, {list: undefined}),
     {mimeType: 'application/json'}, async (uri, v) => ({contents: [{uri: uri.href, mimeType: 'application/json', text: JSON.stringify(await library.state(v.report_id, v.known))}]}));
+  server.registerResource('report-table',new ResourceTemplate('specdeck://reports/{report_id}/tables/{dataset_id}/{revision}/{offset}',{list:undefined}),
+    {mimeType:'application/json'},async(uri,v)=>({contents:[{uri:uri.href,mimeType:'application/json',text:JSON.stringify(await library.table(v.report_id,{dataset_id:v.dataset_id,expected_revision:v.revision,offset:Number(v.offset),limit:100},{maxBytes:2097152}))}]}));
   server.registerResource('report-array', new ResourceTemplate('specdeck://reports/{report_id}/arrays/{dataset_id}/{axis}/{revision}/{offset}/{count}', {list: undefined}),
     {mimeType: 'application/octet-stream'}, async (uri, v) => ({contents: [{uri: uri.href, mimeType: 'application/octet-stream',
       blob: (await library.array(v.report_id, v.dataset_id, v.axis, v.revision, Number(v.offset), Number(v.count))).toString('base64')}]}));

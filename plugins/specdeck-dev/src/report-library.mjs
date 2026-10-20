@@ -1,3 +1,4 @@
+import {inspectTable} from './table-data.mjs';
 // Durable report access does not require a browser or detached server. Each
 // transaction holds a short cross-process lock; caches are checked against disk.
 import fs from "node:fs/promises";
@@ -498,6 +499,7 @@ export class ReportLibrary {
       return receipt;
     });
   }
+  async table(id, query, options) {return this.access(id,s=>inspectTable(s.pkg,query,options));}
   async array(id, datasetId, axis, revision, offset, count) {
     requireValue(
       Number.isSafeInteger(offset) &&

@@ -238,3 +238,29 @@ button:focus-visible {
 .observation-card:hover { background: #f5f5f4; }
 .observation-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .observation-card .observation-explanation { margin-top: 6px; }
+
+/* Tables share the spectrum frame, typography and evidence panel. */
+.table-view{position:absolute;inset:0 18px 44px;border:1px solid #c9c3ba;overflow:auto;display:flex;padding:40px 48px;box-sizing:border-box;background:var(--plot-bg);font:12px var(--ui-font-family);font-variant-numeric:tabular-nums;user-select:none}
+.table-view[hidden]{display:none}
+.table-content{margin:auto;flex:0 0 auto;width:max-content;min-width:min(480px,100%)}
+.table-view table{border-collapse:collapse;width:100%;text-align:right;white-space:nowrap}
+.table-view th,.table-view td{box-sizing:border-box;height:40px;padding:8px 12px;border-bottom:1px solid var(--border);font-weight:400;max-width:400px;overflow:hidden;text-overflow:ellipsis}
+.table-view thead{position:sticky;top:-40px;z-index:1;background:var(--plot-bg)}
+.table-view thead th{font-weight:600;color:var(--muted);font-size:11px}
+.table-view tbody th{text-align:left;color:var(--muted)}
+.table-view button{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}
+.table-view td:focus-visible{outline:2px solid var(--canonical-observation);outline-offset:-2px}
+.table-view td:hover{background:#f7f7f5}
+.table-view th{cursor:pointer}
+.table-view th:hover{background:#f7f7f5}
+.table-view .table-annotated{position:relative;cursor:pointer;padding-right:20px}
+.table-view .table-marker-group{position:absolute;top:0;right:0;display:flex;gap:2px;pointer-events:none}
+.table-view .table-corner-tag{display:block;width:12px;height:12px;clip-path:polygon(0 0,100% 0,100% 100%)}
+.observation-card + .observation-card{margin-top:8px}
+.observation-card[aria-pressed="true"]{border-color:var(--annotation-color)}
+.table-view .table-cell-evidence{background:#e9f3f0}
+.table-view .table-cell-selected{background:repeating-linear-gradient(135deg,#0f766e12,#0f766e12 1px,transparent 1px,transparent 7px),#f5fbf9;outline:1px dashed #0f766e80;outline-offset:-2px}
+.table-view.collecting td{cursor:crosshair}
+.table-view .table-spacer{padding:0;border:0}
+.table-view-active #increaseSignalButton,.table-view-active #decreaseSignalButton{display:none}
+.table-view-active .plot-nav-button,.table-view-active .plot-reset-button{z-index:3}

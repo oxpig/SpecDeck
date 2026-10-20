@@ -7,6 +7,7 @@ let active = {
     if (!response.ok) throw new Error(value.error || response.statusText);
     return value;
   },
+  async table(dataset_id,revision,offset=0) {return this.request('tables/'+encodeURIComponent(dataset_id)+'?revision='+revision+'&offset='+offset);},
   fetch: (...args) => fetch(...args),
   session: options => createViewerSession(options),
 };

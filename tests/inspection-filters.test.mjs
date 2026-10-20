@@ -91,7 +91,7 @@ test('annotation filters reject unknown identities, unsupported sections/views a
   }
   for(const dataset_id of ['missing','',null,42])assert.throws(()=>read(pkg,{dataset_id}),/Unknown dataset_id/);
   for(const view_id of ['missing','',null,42])assert.throws(()=>read(pkg,{view_id}),/Unknown view_id/);
-  for(const view_id of ['molecule-view','scheme-view'])assert.throws(()=>read(pkg,{view_id}),/spectrum or image/);
+  for(const view_id of ['molecule-view','scheme-view'])assert.throws(()=>read(pkg,{view_id}),/spectrum, image or table/);
   for(const query of ['', ' \n\t ',null,42,[]])assert.throws(()=>read(pkg,{query}),/query must be a nonblank string/);
   assert.throws(()=>read(pkg,{ids:['other'],dataset_id:'trace',view_id:'missing'}),/Unknown view_id/);
   assert.throws(()=>read(pkg,{ids:['other'],dataset_id:'trace',query:''}),/query must/);

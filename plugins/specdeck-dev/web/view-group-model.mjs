@@ -22,12 +22,13 @@ export function groupViews(views) {
 }
 // A view displays an anchor by source identity, never by label or zoom bounds.
 export function viewDisplaysAnchor(view, anchor) {
+  if (view?.kind === 'table') return anchor.kind === 'table' && anchor.dataset_id === view.dataset_id;
   if (view?.kind === 'image') return anchor.asset_id === view.asset_id;
   return !!view?.series?.some(series => series.dataset_id === anchor.dataset_id);
 }
 // Collection/scheme evidence remains report-wide; data views scope to their source.
 export function annotationsForView(session, view) {
-  if (view?.kind !== 'image' && !view?.series) return session.annotations || [];
+  if (view?.kind !== 'image' && view?.kind !== 'table' && !view?.series) return session.annotations || [];
   return (session.annotations || []).filter(annotation => viewDisplaysAnchor(view, annotation.anchor));
 }
 // Display selection never removes evidence. Explicit navigation reveals its target temporarily.
@@ -40,7 +41,7 @@ export function displayedAnnotationsForView(session, view, selectedId = null) {
 export function observationSelectionError(view, annotations) {
   const ids = view.observation_ids;
   if (ids === undefined) return null;
-  if (view.kind !== 'image' && !Array.isArray(view.series)) return 'observation_ids is only supported on spectrum and image views';
+  if (view.kind !== 'image' && view.kind !== 'table' && !Array.isArray(view.series)) return 'observation_ids is only supported on spectrum, image and table views';
   if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string') || new Set(ids).size !== ids.length)
     return 'observation_ids must be an array of distinct observation IDs';
   const records = new Map(annotations.map(row => [row.id, row]));

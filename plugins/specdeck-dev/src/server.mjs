@@ -1,3 +1,4 @@
+import {inspectTable} from './table-data.mjs';
 import { createViewerLifecycle } from "./viewer-lifecycle.mjs";
 import { errorDetails } from "./errors.mjs";
 import { acquireSessionLock } from "./session-lock.mjs";
@@ -39,6 +40,7 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
         "/transport.mjs": "transport.mjs",
         "/chat-selection.mjs": "chat-selection.mjs",
         "/selection-evidence.mjs": "selection-evidence.mjs",
+        "/table-model.mjs":"table-model.mjs", "/table-view.mjs":"table-view.mjs",
         "/viewer-session.mjs": "viewer-session.mjs",
         "/geometry.mjs": "geometry.mjs",
         "/data-loader.mjs": "data-loader.mjs",
@@ -167,6 +169,7 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
         const { svg, width, height, ...record } = molecule;
         return json(200, { revision: pkg.revision, molecule: record });
       }
+      if(req.method==='GET' && route.startsWith('/api/tables/')) return json(200,inspectTable(pkg,{dataset_id:decodeURIComponent(route.slice(12)),expected_revision:url.searchParams.get('revision'),offset:Number(url.searchParams.get('offset')??0),limit:100},{maxBytes:2097152}));
       if (req.method === "GET" && route.startsWith("/api/arrays/")) {
         const requestedRevision = url.searchParams.get("revision");
         requireValue(

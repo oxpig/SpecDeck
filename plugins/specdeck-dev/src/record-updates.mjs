@@ -6,7 +6,7 @@ const only = {report:['title','details'], assets:['details','provenance']};
 const protectedFields = {
   molecules:['smiles','graph','atoms','bonds','hydrogen_reference','svg','width','height','canonical_smiles','formula','fingerprint','stereo_notes','atom_count'],
   sources:['data','bounds','fingerprint','lengths','counts'],
-  datasets:['data','kind','bounds','fingerprint','lengths','counts'],
+  datasets:['columns','data','kind','bounds','fingerprint','lengths','counts'],
   views:['kind'],
 };
 export function applyRecordUpdates(doc, payload) {

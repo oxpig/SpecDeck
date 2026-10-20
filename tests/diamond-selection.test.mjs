@@ -31,7 +31,7 @@ async function harness({native = true, regionMode = false} = {}) {
   const window = {x:[20,80],y:[20,80]};
   const nodes = new Map();
   const canvas = {focus(){},setPointerCapture(){},getBoundingClientRect:()=>({left:0,top:0})};
-  const h = {selectionEvidence,selectionMolecule,revealWindow,displayValue,displays:new Map(),visibleRegion:anchor=>anchor,fitImageWindow:(_asset,w)=>w,imageAsset:()=>({}),evidenceView,fail:error=>{throw error;},state,chatSelection,selectionKey,transport,canvas,window,contexts,annotations,inspected:null,
+  const h = {isTable:()=>false,tableView:{hide(){},reveal(){}},selectionEvidence,selectionMolecule,revealWindow,displayValue,displays:new Map(),visibleRegion:anchor=>anchor,fitImageWindow:(_asset,w)=>w,imageAsset:()=>({}),evidenceView,fail:error=>{throw error;},state,chatSelection,selectionKey,transport,canvas,window,contexts,annotations,inspected:null,
     pointer:e=>({x:e.clientX,y:e.clientY}),structuredClone,normalize,
     rect:()=>({left:0,top:0,width:100,height:100}),fullWindow:()=>({x:[0,100],y:[0,100]}),win:()=>state.windows.get(state.view.id) ?? window,
     navigationAxes:()=>['x','y'],cfg:()=>({direction:'ascending',scale:'linear'}),
@@ -598,7 +598,7 @@ test('hidden plot overlays do not suppress selected details or molecular evidenc
  let evidence=0,summary=0;
  const h={document:{},state:{visible:false,selected:null,session:{},view:{kind:'line',label:'Spectrum'}},
  molecules:{targets:[{molecule_id:'m'}],resetEvidencePreview(){},update(){},selectTargets(){},renderEvidence(){evidence++;}},
- inspector:{content,setScrollable(){}},records:()=>[selected],isMolecularView:v=>['molecules','scheme'].includes(v.kind),ready:()=>true,
+ inspector:{content,setScrollable(){}},records:()=>[selected],isTable:()=>false,isMolecularView:v=>['molecules','scheme'].includes(v.kind),ready:()=>true,
  el:node,annotationAppearance:()=>({color:'teal'}),bindObservationReturn(){},canReturnFromObservation:()=>false,
  observationText:node,anchorText:()=>'',showAnnotations(){},evidenceSummary:()=>{summary++;return node();}};
  const render=runInNewContext(source.slice(source.indexOf('function renderInspector()'),source.indexOf('function viewAnchor('))+';renderInspector',h);

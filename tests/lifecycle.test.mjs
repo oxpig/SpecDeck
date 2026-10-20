@@ -60,7 +60,7 @@ test("running viewer retains its frontend after plugin cache replacement", async
   f.setRunning(running);
   const routes = [
     "",
-    "app.mjs",
+    "app.mjs", "table-view.mjs", "table-model.mjs",
     "image-view.mjs",
     "series-display.mjs",
     "spectral-selection.mjs",
@@ -71,7 +71,7 @@ test("running viewer retains its frontend after plugin cache replacement", async
     "view-groups.mjs",
     "view-group-model.mjs",
     "transport.mjs",
-    "chat-selection.mjs",
+    "chat-selection.mjs", "selection-evidence.mjs",
     "viewer-session.mjs",
     "geometry.mjs",
     "data-loader.mjs",

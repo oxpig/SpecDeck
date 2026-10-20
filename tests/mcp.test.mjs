@@ -2191,7 +2191,7 @@ test('mixed 250-record failures group complete alternatives across inline and fi
   assert.equal(inline.content[0].text,'Input validation error: Invalid arguments for tool write_annotations: '+message);
   assert.ok(message.length<23000); // Original mixed diagnostic was 61,259 characters.
   assert.equal((message.match(/details must be a non-null JSON value/g)||[]).length,1);
-  assert.equal((message.match(/Alternative \d:/g)||[]).length,2);
+  assert.equal((message.match(/Alternative \d:/g)||[]).length,3);
   const locations=[];
   for(let i=0;i<250;i++) {
     for(const field of ['details','explanation',['title','text','classification','marker.placement','anchor'][i%5]])

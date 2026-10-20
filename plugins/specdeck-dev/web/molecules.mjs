@@ -235,7 +235,7 @@ export function renderMolecularEvidenceIndex(parent, session, targets, currentVi
   const groups = molecularEvidenceGroups(session, targets, currentViewId, wholeOnly);
   const currentView = session.views.find(view => view.id === currentViewId);
   const showTabs = !spectrumView || currentView.series?.length > 1;
-  const sourceName = group => group.view?.kind === 'image' ? group.view.label : spectrumView && currentView.series?.length > 1
+  const sourceName = group => ['image','table'].includes(group.view?.kind) ? group.view.label : spectrumView && currentView.series?.length > 1
     ? currentView.series.find(series => series.dataset_id === group.dataset.id)?.label || group.dataset.label || group.dataset.id
     : group.view?.series?.length === 1
     ? group.view.label : group.dataset?.label || group.dataset?.id;
@@ -295,15 +295,15 @@ export function renderMolecularEvidenceIndex(parent, session, targets, currentVi
     tabs.append(heading);
     for (const row of group.rows) {
       const {annotation} = row;
-      const coords = annotation.anchor.asset_id ? '' : Object.entries(annotation.anchor.coordinates).map(([axis, values]) => {
-        const config = group.dataset?.axes[axis];
+      const coords = annotation.anchor.kind === 'table' ? 'Table measurements' : annotation.anchor.asset_id ? '' : Object.entries(annotation.anchor.coordinates).map(([axis, values]) => {
+        const config = group.dataset?.axes?.[axis];
         const label = Object.keys(annotation.anchor.coordinates).length > 1 ? (config?.label || axis) + " " : "";
         return label + values.map(format).join("–") + (config?.unit ? " " + config.unit : "");
       }).join(" · ");
       const button = element("button", "molecular-evidence-row");
       button.style.color = annotationAppearance(annotation.classification).color;
       button.type = "button";
-      button.title = [annotation.anchor.asset_id ? "Show in image" : "Show in spectrum", pathText(row)].filter(Boolean).join(" · ");
+      button.title = [annotation.anchor.kind === "table" ? "Show in table" : annotation.anchor.asset_id ? "Show in image" : "Show in spectrum", pathText(row)].filter(Boolean).join(" · ");
       if (coords) button.append(element("span", "evidence-row-coordinates", coords));
       button.append(element("span", "evidence-row-title", annotation.title));
       const uncertainty = [...new Set(row.evidence.map(e =>

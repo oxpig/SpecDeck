@@ -1,3 +1,5 @@
+import {createTableView} from './table-view.mjs';
+import {tableSelectionPreview} from './table-model.mjs';
 import { selectionEvidence, selectionMolecule } from './selection-evidence.mjs';
 import { observationText, bindObservationReturn, evidenceSummary } from './observation-display.mjs';
 import { fitImageWindow, drawImageView, imageRegion, imageContext } from './image-view.mjs';
@@ -68,12 +70,21 @@ const state = {
   regionMode: false,
   alt: false,
   selected: null,
+  tableObservationIds: [],
   drag: null,
   thresholds: new Map(),
   contours: new Map(),
   integrals: new Map(),
   integralHits: [],
 };
+const tableView=createTableView({parent:canvas.parentElement,collecting:()=>state.regionMode,
+  onSelection:(anchor,collect)=>{clearSelection();shareContext({anchor,collect,toggle:false});renderInspector();draw();},
+  onObservations:(observations,anchor)=>{
+    if(observations.length===1){selectObservation(observations[0]);shareContext();}
+    else{clearSelection();observationHistory.length=0;state.tableObservationIds=observations.map(a=>a.id);shareContext({anchor});}
+    renderInspector();draw();
+  }
+});
 const observationHistory = [];
 const molecules = createMoleculeViewer({
   compact: $("moleculePanel"),
@@ -111,7 +122,8 @@ async function showEvidence(annotation) {
   if (state.view !== view || !records().some(a => a.id === annotation.id) || !ready()) return;
   renderInspector();
   // Open a new view in context; preserve the current view when inspecting its evidence.
-  if (changingView) state.windows.set(state.view.id, fullWindow());
+  if(isTable())tableView.reveal(annotation.anchor);
+  else if (changingView) state.windows.set(state.view.id, fullWindow());
   else revealAnchor(annotation.anchor);
   shareContext();
   draw();
@@ -138,7 +150,8 @@ const api = (route, options = {}) => transport.request(route, options);
 const isGrid = () => ["contour", "heatmap"].includes(state.view?.kind);
 const isImage = () => state.view?.kind === 'image';
 const isPlane = () => isGrid() || isImage();
-const ready = () => isImage() ? !!state.image : state.loaded.length > 0;
+const isTable = () => state.view?.kind === 'table';
+const ready = () => isTable() ? !!tableView.dataset : isImage() ? !!state.image : state.loaded.length > 0;
 const imageAsset = () => state.session?.assets?.find(a => a.id === state.view?.asset_id);
 const navigatesY = () => navigationAxes(state.view).includes("y");
 const cfg = (a) => isImage() ? {direction:a === 'y' ? 'descending' : 'ascending'} : state.view?.[a] || {};
@@ -194,6 +207,7 @@ function fullWindow() {
   return out;
 }
 function reset() {
+  if(isTable()){tableView.reset();return;}
   if (isMolecularView(state.view)) {
     molecules.fit();
     return;
@@ -243,6 +257,7 @@ async function select(id, {preserveInspectorHistory = false, selectedAnnotationI
   displays = new Map((state.view?.series || []).map(s => [s.dataset_id, s.display]));
   seriesProjections.clear();
   state.loaded = [];
+  tableView.hide();
   state.image = null;
   markerLayout = null;
   spectrumFrameKey = null;
@@ -256,7 +271,8 @@ async function select(id, {preserveInspectorHistory = false, selectedAnnotationI
     "molecular-view-active",
     isMolecularView(state.view),
   );
-  canvas.hidden = isMolecularView(state.view);
+  canvas.hidden = isMolecularView(state.view) || isTable();
+  document.body.classList.toggle('table-view-active',isTable());
   $("plotStatus").textContent = "";
   controls();
   $("molecularView").hidden = !isMolecularView(state.view);
@@ -266,6 +282,14 @@ async function select(id, {preserveInspectorHistory = false, selectedAnnotationI
   if (isMolecularView(state.view)) {
     transport.viewContext?.({title: state.session.title, view_id: state.view.id, view_label: state.view.label, group_path: state.view.group_path, revision: state.session.revision, summary: state.view.details?.summary});
     return;
+  }
+  if(isTable()){
+    $('plotStatus').textContent='Loading table…';
+    const metadata=state.session.datasets.find(d=>d.id===state.view.dataset_id),revision=state.session.revision,rows=[];let offset=0;
+    try{do{const page=await transport.table(metadata.id,revision,offset);if(generation!==state.generation)return;rows.push(...page.rows);offset=page.next_offset;}while(offset!==null);}
+    catch(error){if(generation===state.generation)$('plotStatus').textContent='Could not load table';throw error;}
+    tableView.show({...metadata,data:{rows}},state.view.label);$('plotStatus').textContent='';renderInspector();draw();
+    transport.viewContext?.({title:state.session.title,view_id:state.view.id,view_label:state.view.label,group_path:state.view.group_path,revision,summary:state.view.details?.summary});return;
   }
   if (isImage()) {
     const asset = imageAsset(), image = new Image();
@@ -330,6 +354,7 @@ function coordinateRows(anchor) {
   }));
 }
 function anchorText(anchor, {compact = false} = {}) {
+  if(anchor.kind==='table')return anchor.areas.map(a=>(a.row_ids==='all'?'All rows':a.row_ids.join(', '))+' · '+(a.column_ids==='all'?'all columns':a.column_ids.join(', '))).join('; ');
   if (anchor.asset_id) return anchor.kind === 'region' ? 'Image region' : 'Image point';
   if (anchor.kind === 'regions') {
     const a = visibleRegion(anchor, new Set(anchor.anchors.map(a=>a.dataset_id)));
@@ -399,6 +424,7 @@ async function returnFromObservation() {
 }
 function clearSelection({ preserveMolecularSelection = false } = {}) {
   state.selected = null;
+  state.tableObservationIds = [];
   if (!preserveMolecularSelection || !molecules.evidenceTargets.length)
     molecules.selectTargets([]);
   $("annotationTooltip").hidden = true;
@@ -407,8 +433,9 @@ function renderInspector() {
   molecules.resetEvidencePreview();
   molecules.update(state.session, state.view);
   const rows = records(), selected = rows.find((r) => r.id === state.selected);
+  const group = isTable() ? rows.filter(r => state.tableObservationIds?.includes(r.id)) : [];
   if (selected) molecules.selectTargets(selected.targets || []);
-  inspector.setScrollable(isMolecularView(state.view) || !!selected || molecules.targets.length > 0);
+  inspector.setScrollable(isMolecularView(state.view) || !!selected || group.length > 0 || molecules.targets.length > 0);
   const target = inspector.content;
   target.replaceChildren();
   if (isMolecularView(state.view)) {
@@ -416,20 +443,34 @@ function renderInspector() {
     return;
   }
   if (!ready()) return;
-  if (selected) {
+  if (group.length || selected) {
+   for(const observation of group.length ? group : [selected]) {
     const detail = el(
         "section",
         "spectrum-detail-view spectrum-compact-inspector observation-card",
       ),
       header = el("header", "spectrum-compact-header");
-    detail.style.setProperty("--annotation-color", annotationAppearance(selected.classification).color);
-    header.append(el("span", "spectrum-compact-heading agent-observation-title", selected.title));
-    bindObservationReturn(detail, canReturnFromObservation() ? "Return to evidence" : "Clear selection",
+    detail.style.setProperty("--annotation-color", annotationAppearance(observation.classification).color);
+    header.append(el("span", "spectrum-compact-heading agent-observation-title", observation.title));
+    if(group.length){
+      detail.dataset.observationId=observation.id;
+      detail.setAttribute('aria-pressed',String(state.selected===observation.id));
+      detail.setAttribute('aria-label',(observation.classification||'unclassified')+': '+observation.title);
+      bindObservationReturn(detail,'Select observation',()=>{
+        state.selected=observation.id;molecules.selectTargets(observation.targets||[]);shareContext();draw();
+        for(const card of target.querySelectorAll('[data-observation-id]'))card.setAttribute('aria-pressed',String(card.dataset.observationId===observation.id));
+      });
+      detail.onpointerenter=()=>tableView.previewObservation(observation.id);
+      detail.onpointerleave=()=>tableView.previewObservation(null);
+      detail.onfocus=()=>tableView.previewObservation(observation.id);
+      detail.onblur=()=>tableView.previewObservation(null);
+    }else bindObservationReturn(detail, canReturnFromObservation() ? "Return to evidence" : "Clear selection",
       () => returnFromObservation().catch(fail));
-    detail.append(header, observationText(document, selected, "observation-body"));
-    if (!selected.anchor.asset_id)
-      detail.append(el("p", "observation-coordinates", anchorText(selected.anchor)));
+    detail.append(header, observationText(document, observation, "observation-body"));
+    if (!observation.anchor.asset_id)
+      detail.append(el("p", "observation-coordinates", anchorText(observation.anchor)));
     target.append(detail);
+   }
   } else if (molecules.targets.length) {
     molecules.renderEvidence(target);
   } else {
@@ -449,6 +490,7 @@ function viewAnchor(anchor) {
   return visibleRegion(anchor, new Set(state.loaded.map(d=>d.id)));
 }
 function revealAnchor(anchor) {
+  if(anchor.kind==='table'){tableView.reveal(anchor);return;}
   anchor = viewAnchor(anchor);
   if (!anchor) return;
   const coordinates = Object.fromEntries(Object.entries(anchor.coordinates).map(([axis, values]) =>
@@ -458,6 +500,7 @@ function revealAnchor(anchor) {
     state.windows.set(state.view.id, isImage() ? fitImageWindow(imageAsset(), next, rect()) : next);
 }
 function focusAnchor(anchor) {
+  if(anchor.kind==='table'){tableView.reveal(anchor);return;}
   anchor = viewAnchor(anchor);
   if (!anchor) return;
   const full = fullWindow(),
@@ -776,6 +819,7 @@ function drawNow() {
   if (drawFrame !== null) cancelAnimationFrame(drawFrame);
   drawFrame = null;
   if (!state.session || !state.view) return;
+  if(isTable()){tableView.update({observations:displayedRecords(),selected:state.selected,selections:chatSelection.values().filter(v=>v.revision===state.session.revision && !v.selected_annotation_id && v.selected_anchor?.dataset_id===state.view.dataset_id).map(v=>v.selected_anchor),visible:state.visible});return;}
   if (isMolecularView(state.view)) return;
   const dpr = devicePixelRatio || 1,
     w = canvas.parentElement.clientWidth,
@@ -957,7 +1001,7 @@ function controls() {
     (wheelSignalFactor(state.view, {deltaY:-1,deltaX:0,deltaMode:0}, 1) !== null
       ? 'scroll vertically to scale signal, horizontally to pan' : 'scroll to pan'));
   $("regionModeButton").hidden = false;
-  const selectionLabel = molecular ? "Add atoms or molecules to chat" : "Add regions to chat";
+  const selectionLabel = isTable() ? "Select table cells" : molecular ? "Add atoms or molecules to chat" : "Add regions to chat";
   $("regionModeButton").setAttribute("aria-label", selectionLabel);
   $("regionModeButton").title = selectionLabel;
   updateRegionCursor();
@@ -1251,6 +1295,7 @@ function shareContext({toggle = true, collect = false, molecularTargets = null, 
     selection_label: viewTitle(state.view) + ' · ' + selectionLabel,
     dataset: dataset ? {id: dataset.id, axes: dataset.axes, source_ids: dataset.source_ids} : undefined,
     datasets,
+    table: anchor?.kind === 'table' && tableView.dataset ? tableSelectionPreview(tableView.dataset,anchor) : undefined,
     image: anchor?.asset_id ? imageContext(state.session.assets.find(a => a.id === anchor.asset_id)) : undefined,
     selected_annotation_id: selected?.id,
     selected_annotation_title: selected?.title,

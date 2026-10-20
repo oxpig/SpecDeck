@@ -1,3 +1,4 @@
+import {tableLocationsOverlap} from './table-model.mjs';
 // Context is a bounded snapshot, not another copy of the report.
 const MAX_RECORDS = 8, MAX_CHARS = 12000, MAX_TEXT = 1000;
 function overlaps(selection, anchor) {
@@ -5,6 +6,7 @@ function overlaps(selection, anchor) {
   if (selection.kind === 'regions') return selection.anchors.some(a => overlaps(a, anchor));
   if (selection.asset_id ? selection.asset_id !== anchor.asset_id :
     !selection.dataset_id || selection.dataset_id !== anchor.dataset_id) return false;
+  if(selection.kind === 'table' || anchor.kind === 'table') return tableLocationsOverlap(selection,anchor);
   const axes = Object.entries(selection.coordinates || {});
   return axes.length > 0 && axes.every(([axis, range]) => {
     const other = anchor.coordinates?.[axis];
@@ -88,9 +90,9 @@ export function selectionPayload(value) {
     payload.selected_annotation_title = selected_annotation_title;
     payload.selected_annotation_classification = selected_annotation_classification;
   }
-  if (!value.selected_annotation_id && ['region', 'regions'].includes(value.selected_anchor?.kind) &&
+  if (!value.selected_annotation_id && ['region', 'regions', 'table'].includes(value.selected_anchor?.kind) &&
       value.evidence && value.evidence.matched_count > value.evidence.observations.length) {
-    payload.selection_note = `${value.evidence.observations.length} of ${value.evidence.matched_count} overlapping observations included. The question concerns the selected region, not just these observations; inspect further as needed.`;
+    payload.selection_note = `${value.evidence.observations.length} of ${value.evidence.matched_count} overlapping observations included. The question concerns the ${value.selected_anchor.kind === 'table' ? 'selected cells' : 'selected region'}, not just these observations; inspect further as needed.`;
   }
   return payload;
 }

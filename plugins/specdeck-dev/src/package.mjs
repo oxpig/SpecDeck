@@ -1,3 +1,5 @@
+import {tableDataset, tableAnchor} from './report-schema-bundle.mjs';
+import {validateTableLocation} from '../web/table-model.mjs';
 import {assertRecordDetails} from './details-value.mjs';
 import {resolveAssets} from './assets.mjs';
 import { validateViewRange } from '../web/view-ranges.mjs';
@@ -109,6 +111,7 @@ function withinBoundaryRoundoff(value, bound) {
 }
 export function validateAnchor(anchor, datasets, assets = [], context = "Anchor") {
   const need = (ok, message) => requireValue(ok, context + ": " + message);
+  if(anchor?.kind === 'table'){tableAnchor.parse(anchor);validateTableLocation(anchor,datasets.get(anchor.dataset_id));return;}
   const image = anchor?.asset_id !== undefined;
   need(image ? anchor.dataset_id === undefined : anchor?.dataset_id !== undefined,
     'Anchor must reference exactly one dataset_id or asset_id');
@@ -146,6 +149,11 @@ export function validateAnchor(anchor, datasets, assets = [], context = "Anchor"
   }
 }
 async function loadDataset(record, sources, doc, base) {
+  if(record.kind === 'table') {
+    tableDataset.parse(record);
+    requireValue(record.source_ids.every(id=>sources.has(id)),record.id+': unknown source_id');
+    return {...record,fingerprint:hash(JSON.stringify({record,sources:(doc.sources??[]).filter(s=>record.source_ids.includes(s.id))}))};
+  }
   requireValue(
     ["trace", "grid"].includes(record.kind),
     `${record.id}: kind must be trace or grid`,
@@ -223,6 +231,11 @@ async function loadDataset(record, sources, doc, base) {
 }
 
 function validateView(v, datasets) {
+  if(v.kind === 'table') {
+    requireValue(datasets.get(v.dataset_id)?.kind === 'table',v.id+': table view requires a table dataset');
+    requireValue(Object.keys(v).every(k=>['id','kind','label','dataset_id','details','group_path','observation_ids','molecule_ids'].includes(k)),v.id+': unknown table view field');
+    return;
+  }
   requireValue(
     typeof v.label === "string" && v.label.trim(),
     `${v.id}: a tab label is required`,
@@ -370,13 +383,14 @@ export async function loadDocument(
     }
   }
   const views = requestedViews.map((v) =>
-    isMolecularView(v) || v.kind === 'image' ? v : resolveView(v, datasets),
+    isMolecularView(v) || v.kind === 'image' || v.kind === 'table' ? v : resolveView(v, datasets),
   );
   for (const a of doc.annotations ?? []) {
     for (const field of ["title", "text", ...["explanation"].filter(field => a[field] !== undefined)]) {
       requireValue(typeof a[field] === "string" && a[field].trim(),
         a.id + ": Annotation " + field + " must be nonblank text");
     }
+    requireValue(a.anchor?.kind !== 'table' || a.integral === undefined && a.marker === undefined, 'Table observations do not support integrals or spectral marker placement');
     validateAnchor(a.anchor, datasets, assets, `Annotation ${a.id}.anchor`);
     requireValue(!a.anchor.asset_id || a.integral === undefined, 'Image observations cannot define numerical integrals');
     requireValue(a.classification === undefined || ["unclassified", "analyte", "non-analyte"].includes(a.classification),
@@ -417,9 +431,9 @@ export function summary(pkg) {
     revision: pkg.revision,
     datasets: [...pkg.datasets.values()].map(({ data, ...d }) => ({
       ...d,
-      lengths: Object.fromEntries(
+      ...(d.kind === 'table' ? {row_count:data.rows.length} : {lengths: Object.fromEntries(
         Object.entries(data).map(([k, a]) => [k, a.length]),
-      ),
+      )}),
     })),
   };
 }
@@ -428,7 +442,7 @@ export function summary(pkg) {
 export async function resolveDatasetFiles(records, base) {
   const directory = await fs.realpath(base);
   return Promise.all(
-    records.map(async (record) => ({
+    records.map(async (record) => record.kind === 'table' ? record : ({
       ...record,
       data: Object.fromEntries(
         await Promise.all(

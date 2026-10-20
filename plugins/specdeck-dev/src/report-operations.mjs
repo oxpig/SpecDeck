@@ -358,7 +358,7 @@ function filterInspectionAnnotations(pkg, records, {section, entity_ids, molecul
     if (view_id !== undefined) {
       const view = pkg.views.find(v => v.id === view_id);
       requireValue(view, "Unknown view_id");
-      requireValue(view.kind === "image" || Array.isArray(view.series), "view_id must name a spectrum or image view");
+      requireValue(view.kind === "image" || view.kind === "table" || Array.isArray(view.series), "view_id must name a spectrum, image or table view");
       records = records.filter(a => viewDisplaysAnchor(view, a.anchor));
     }
     if (query !== undefined) {
@@ -486,7 +486,7 @@ export function inspectPage(pkg, options = {}) {
     requireValue(section === "annotations" || section === "views", "dataset_id is only supported for annotations and views");
     requireValue(typeof dataset_id === "string" && pkg.datasets.has(dataset_id), "Unknown dataset_id");
     records = records.filter(record => section === "views"
-      ? record.series?.some(series => series.dataset_id === dataset_id)
+      ? record.kind === "table" ? record.dataset_id === dataset_id : record.series?.some(series => series.dataset_id === dataset_id)
       : record.anchor.dataset_id === dataset_id);
   }
   records = filterInspectionAnnotations(pkg, records, {section, entity_ids, molecule_id, view_id, query});
@@ -502,7 +502,7 @@ export function inspectPage(pkg, options = {}) {
       } else if (kind !== "molecules" && kind !== "scheme") {
         result.observation_count = 0;
         result.integral_count = 0;
-        for (const datasetId of new Set(record.series.map((s) => s.dataset_id))) {
+        for (const datasetId of new Set(record.kind === "table" ? [record.dataset_id] : record.series.map((s) => s.dataset_id))) {
           const count = datasetCounts.get(datasetId);
           result.observation_count += count.observation_count;
           result.integral_count += count.integral_count;
@@ -512,7 +512,7 @@ export function inspectPage(pkg, options = {}) {
     }
     if (section === "annotations" && entity_ids !== undefined) {
       const dataset = pkg.datasets.get(record.anchor.dataset_id);
-      return { ...record, ...(dataset ? {dataset_label: dataset.label ?? pkg.views.find(v => v.series?.some(s => s.dataset_id === dataset.id))?.label ?? dataset.id} :
+      return { ...record, ...(dataset ? {dataset_label: dataset.label ?? pkg.views.find(v => v.dataset_id === dataset.id || v.series?.some(s => s.dataset_id === dataset.id))?.label ?? dataset.id} :
         {image_label:pkg.views.find(v => v.kind === 'image' && v.asset_id === record.anchor.asset_id)?.label ?? record.anchor.asset_id}) };
     }
     if (section === "assets") {
@@ -523,9 +523,9 @@ export function inspectPage(pkg, options = {}) {
       return {
         ...metadata,
         ...datasetCounts.get(record.id),
-        lengths: Object.fromEntries(
+        ...(record.kind === "table" ? {row_count:data.rows.length} : {lengths: Object.fromEntries(
           Object.entries(data).map(([key, values]) => [key, values.length]),
-        ),
+        )}),
       };
     }
     if (section === "molecules") {

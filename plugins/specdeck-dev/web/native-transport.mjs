@@ -116,6 +116,9 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
       if(route === 'session') return state();
       throw new Error('Unsupported viewer operation: '+route);
     },
+    async table(dataset_id,revision,offset=0) {
+      return JSON.parse((await resource(`specdeck://reports/${reportId}/tables/${encodeURIComponent(dataset_id)}/${revision}/${offset}`)).text);
+    },
     async fetch(route, {signal} = {}) {
       const match = /^api\/arrays\/([^/]+)\/(x|y|z)\?revision=(.+)$/.exec(route);
       if(!match) throw new Error('Unknown array request');

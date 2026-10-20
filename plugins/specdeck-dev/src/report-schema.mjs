@@ -1,3 +1,5 @@
+import {tableDataset, tableAnchor, tableArea, tableQuery} from './table-schema.mjs';
+export {tableDataset, tableAnchor, tableArea, tableQuery};
 import {z, ZodError} from 'zod';
 import {details} from './details-schema.mjs';
 import {schemeFields} from './scheme-schema.mjs';
@@ -25,7 +27,7 @@ const array = z.union([
     sha256: z.string().optional(),
   }),
 ]);
-const dataset = z
+const spectralDataset = z
   .strictObject({
     id,
     details: details.optional(),
@@ -35,6 +37,7 @@ const dataset = z
     data: z.strictObject({ x: array, y: array, z: array.optional() }),
   })
   .passthrough();
+const dataset = z.discriminatedUnion('kind',[spectralDataset, tableDataset]);
 const molecule = z
   .strictObject({
     smiles: z
@@ -166,7 +169,7 @@ const annotation = z
       asset_id: id,
       kind: z.enum(['point', 'region']),
       coordinates: z.strictObject({x:z.array(z.number().min(0).max(1)).min(1).max(2),y:z.array(z.number().min(0).max(1)).min(1).max(2)}).strict(),
-    }).strict()]).describe('Spectral anchor: dataset coordinates. Image anchor: asset_id and normalized x/y in [0,1], origin top-left, y downward. Point uses one value per axis; region uses two bounds.'),
+    }).strict(), tableAnchor]).describe('Spectral anchor: dataset coordinates. Image anchor: asset_id and normalized x/y in [0,1], origin top-left, y downward. Point uses one value per axis; region uses two bounds. Table anchor: stable row/column areas.'),
     classification: z.enum(["unclassified", "analyte", "non-analyte"]).optional().describe(
       "`analyte`: signals attributed to the analyte (teal). `non-analyte`: recognised solvents or impurities, even if unidentified (red slash). `unclassified`: experimental artifacts or signals with unresolved roles (grey dot; default). Independent of atom-assignment certainty. Apply consistently across spectra; revise as evidence changes.",
     ),
@@ -212,8 +215,9 @@ const viewBase = {
     ),
 };
 const observationIds = z.array(id).refine(ids => new Set(ids).size === ids.length, 'observation_ids must be distinct').optional()
-  .describe('Observation IDs to display on this spectrum or image. Omitted: all; []: none; listed IDs: fixed subset, including integrals. Evidence remains accessible. Newly added observations are not included automatically in an explicit list.');
+  .describe('Observation IDs to display on this spectrum, image or table. Omitted: all; []: none; listed IDs: fixed subset, including integrals. Evidence remains accessible. Newly added observations are not included automatically in an explicit list.');
 const view = z.discriminatedUnion("kind", [
+  z.strictObject({...viewBase, kind:z.literal("table"),dataset_id:id,observation_ids:observationIds,molecule_ids:z.array(id).optional()}),
   z.strictObject({...viewBase, kind:z.literal('image'), asset_id:id, observation_ids:observationIds,
     alt:z.string().min(1).describe('Description of the displayed image.'),
     molecule_ids:z.array(id).optional().describe('Optional molecules beside the image; omitted means all, [] hides the panel.'),
