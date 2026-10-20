@@ -261,6 +261,5 @@ button:focus-visible {
 .table-view .table-cell-evidence{background:#e9f3f0}
 .table-view .table-cell-selected{background:repeating-linear-gradient(135deg,#0f766e12,#0f766e12 1px,transparent 1px,transparent 7px),#f5fbf9;outline:1px dashed #0f766e80;outline-offset:-2px}
 .table-view.collecting td{cursor:crosshair}
-.table-view .table-spacer{padding:0;border:0}
 .table-view-active #increaseSignalButton,.table-view-active #decreaseSignalButton{display:none}
 .table-view-active .plot-nav-button,.table-view-active .plot-reset-button{z-index:3}

@@ -11,16 +11,18 @@ import {createNativeTransport} from '../plugins/specdeck-dev/web/native-transpor
 const source=await fs.readFile(new URL('../plugins/specdeck-dev/web/table-view.mjs',import.meta.url),'utf8');
 const handlers=source.slice(source.indexOf(" frame.addEventListener('pointerdown'"),source.indexOf('\n return {'));
 function harness({pencil=false,annotated=true}={}){
- const events={},globalEvents={},opened=[],selections=[];
- const cell=(r,c)=>({dataset:{r:String(r),c:String(c)},focus(){},closest(selector){return selector==='[data-cell]'?this:null;}});
- const a=cell(0,0),b=cell(1,1);
+ const events={},globalEvents={},opened=[],selections=[],focused=[],scrolled=[];
+ const cell=(r,c)=>({dataset:{r:String(r),c:String(c)},focus(){focused.push(this);},scrollIntoView(options){scrolled.push({cell:this,options});},closest(selector){return selector==='[data-cell]'?this:null;}});
+ const cells=Array.from({length:100},(_,r)=>Array.from({length:20},(_,c)=>cell(r,c)));
+ const a=cells[0][0],b=cells[1][1];
  const ctx={frame:{addEventListener:(name,fn)=>events[name]=fn},window:{addEventListener:(name,fn)=>globalEvents[name]=fn},
+   dataset:{data:{rows:cells},columns:cells[0]},body:{querySelector:selector=>{const [r,c]=[...selector.matchAll(/="(\d+)"/g)].map(m=>+m[1]);return cells[r][c];}},
    drag:null,pivot:null,collecting:()=>pencil,selecting:e=>pencil||e.shiftKey||e.metaKey||e.ctrlKey||e.altKey,
    paint(){},range:(a,b)=>({start:a,end:b}),
    emit:(area,add)=>selections.push({area,add}),activate:(cell,e)=>{if(pencil||e.shiftKey||!annotated)return false;opened.push(cell);return true;}};
  runInNewContext(handlers,ctx);
  const event=(target,extra={})=>({target,button:0,preventDefault(){},...extra});
- return {a,b,opened,selections,down:(c=a,extra={})=>events.pointerdown(event(c,extra)),over:c=>events.pointerover(event(c)),up:()=>globalEvents.pointerup(event(a)),cancel:()=>globalEvents.pointercancel(),key:(key,extra={})=>events.keydown(event(a,{key,...extra}))};
+ return {a,b,cells,opened,selections,focused,scrolled,down:(c=a,extra={})=>events.pointerdown(event(c,extra)),over:c=>events.pointerover(event(c)),up:()=>globalEvents.pointerup(event(a)),cancel:()=>globalEvents.pointercancel(),key:(key,extra={},target=a)=>events.keydown(event(target,{key,...extra}))};
 }
 test('plain annotated cell click opens evidence without selecting cells',()=>{
  const h=harness();h.down();h.up();assert.equal(h.opened.length,1);assert.equal(h.selections.length,0);
@@ -35,6 +37,21 @@ test('dragging selects a region, including returning to the start; cancel select
 });
 test('Enter/Space open evidence normally and select in pencil mode',()=>{
  for(const key of ['Enter',' '])for(const pencil of [true,false]){const h=harness({pencil});h.key(key);assert.equal(h.opened.length,pencil?0:1);assert.equal(h.selections.length,pencil?1:0);}
+});
+test('arrow keys reveal the focused cell in both directions and respect table bounds',()=>{
+ const h=harness();
+ for(const [key,r,c,expectedR,expectedC] of [['ArrowDown',98,19,99,19],['ArrowRight',99,18,99,19],['ArrowUp',99,19,98,19],['ArrowLeft',99,19,99,18],['ArrowDown',99,19,99,19],['ArrowUp',0,0,0,0],['ArrowRight',99,19,99,19],['ArrowLeft',0,0,0,0]]){
+   h.key(key,{},h.cells[r][c]);assert.equal(h.focused.at(-1),h.cells[expectedR][expectedC]);
+   assert.equal(h.scrolled.at(-1).cell,h.focused.at(-1));
+   assert.equal(h.scrolled.at(-1).options.block,'nearest');assert.equal(h.scrolled.at(-1).options.inline,'nearest');
+ }
+ assert.equal(h.selections.length,0);assert.equal(h.opened.length,0);
+});
+test('shift-arrow extends the selection from its pivot while revealing the endpoint',()=>{
+ const h=harness();h.key('ArrowDown',{shiftKey:true},h.cells[97][18]);h.key('ArrowRight',{shiftKey:true},h.cells[98][18]);
+ const area=h.selections.at(-1).area[0];
+ assert.equal(area.start.r,97);assert.equal(area.start.c,18);assert.equal(area.end.r,98);assert.equal(area.end.c,19);
+ assert.equal(h.scrolled.at(-1).cell,h.cells[98][19]);assert.equal(h.opened.length,0);
 });
 
 test('shared-cell inspector renders every card and retains the list when selecting molecular evidence',async()=>{

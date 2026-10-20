@@ -3,9 +3,8 @@ import {annotationAppearance} from './geometry.mjs';
 // Native table content inside the existing plot frame. Text is never interpreted as HTML.
 export function createTableView({parent,onSelection,onObservations,collecting}) {
  const frame=document.createElement('div');frame.className='table-view';frame.hidden=true;frame.setAttribute('aria-label','Table values');parent.append(frame);
- let dataset=null,observations=[],selected=null,selections=[],visible=true,table,body,drag=null,pivot=null,windowStart=-1,hovered=null,focused=null;
+ let dataset=null,observations=[],selected=null,selections=[],visible=true,table,body,drag=null,pivot=null,hovered=null,focused=null;
  const cellObservations=new Map();
- const rowHeight=40, windowSize=100;
  const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const anchor=areas=>({kind:'table',dataset_id:dataset.id,areas:canonicalTableAreas(areas)});
  function range(a,b){return {row_ids:dataset.data.rows.slice(Math.min(a.r,b.r),Math.max(a.r,b.r)+1).map(r=>r.id),column_ids:dataset.columns.slice(Math.min(a.c,b.c),Math.max(a.c,b.c)+1).map(c=>c.id)};}
@@ -59,16 +58,9 @@ export function createTableView({parent,onSelection,onObservations,collecting}) 
      cell.onfocusin=()=>{hovered=null;focused=matches.length===1?matches[0].id:null;paint();};cell.onfocusout=()=>{focused=null;paint();};
    }
  }
- function renderRows(force=false){
-   if(!dataset)return;
-   const large=dataset.data.rows.length>windowSize;
-   const start=large?Math.max(0,Math.floor((frame.scrollTop-40)/rowHeight)-10):0;
-   if(!force&&start===windowStart){paint();return;}windowStart=start;
+ function renderRows(){
    body.replaceChildren();
-   const spacer=height=>{const tr=node('tr'),td=node('td');td.colSpan=dataset.columns.length+1;td.style.height=height+'px';td.className='table-spacer';tr.append(td);body.append(tr);};
-   if(start)spacer(start*rowHeight);
-   const end=large?Math.min(dataset.data.rows.length,start+windowSize):dataset.data.rows.length;
-   for(let r=start;r<end;r++){
+   for(let r=0;r<dataset.data.rows.length;r++){
      const row=dataset.data.rows[r],tr=node('tr'),head=node('th'),rowButton=node('button',row.id);head.scope='row';rowButton.title='Select row '+row.id;
      head.onclick=e=>{if(!activate(head,e))emit([{row_ids:[row.id],column_ids:'all'}],collecting()||e.metaKey||e.ctrlKey);};head.append(rowButton);tr.append(head);
      dataset.columns.forEach((column,c)=>{
@@ -77,11 +69,9 @@ export function createTableView({parent,onSelection,onObservations,collecting}) 
        tr.append(cell);
      });body.append(tr);
    }
-   if(end<dataset.data.rows.length)spacer((dataset.data.rows.length-end)*rowHeight);
    if(!dataset.data.rows.length){const tr=node('tr'),td=node('td','No rows');td.colSpan=dataset.columns.length+1;tr.append(td);body.append(tr);}
    renderMarkers();paint();
  }
- frame.addEventListener('scroll',()=>renderRows(),{passive:true});
  frame.addEventListener('pointerdown',e=>{if(e.button!==0||e.target.closest('button'))return;const cell=e.target.closest('[data-cell]');if(!cell)return;
    const p={r:+cell.dataset.r,c:+cell.dataset.c};pivot=e.shiftKey&&pivot?pivot:p;drag={start:pivot,end:p,add:collecting()||e.metaKey||e.ctrlKey,inspect:!selecting(e),cell};cell.focus();e.preventDefault();paint();});
  frame.addEventListener('pointerover',e=>{const cell=e.target.closest('[data-cell]');if(!cell||!drag)return;drag.end={r:+cell.dataset.r,c:+cell.dataset.c};if(cell!==drag.cell)drag.inspect=false;paint();});
@@ -94,8 +84,8 @@ export function createTableView({parent,onSelection,onObservations,collecting}) 
    r=Math.max(0,Math.min(dataset.data.rows.length-1,r+(e.key==='ArrowDown'?1:e.key==='ArrowUp'?-1:0)));
    c=Math.max(0,Math.min(dataset.columns.length-1,c+(e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0)));
    if(e.shiftKey){pivot??=old;emit([range(pivot,{r,c})],collecting());}else pivot={r,c};
-   if(r<windowStart||r>=windowStart+windowSize){frame.scrollTop=r*rowHeight;renderRows(true);}
-   body.querySelector('[data-r="'+r+'"][data-c="'+c+'"]').focus({preventScroll:true});
+   const next=body.querySelector('[data-r="'+r+'"][data-c="'+c+'"]');
+   next.focus({preventScroll:true});next.scrollIntoView({block:'nearest',inline:'nearest'});
  });
  return {
   get dataset(){return dataset;},
@@ -104,12 +94,12 @@ export function createTableView({parent,onSelection,onObservations,collecting}) 
   show(d,label){dataset=d;observations=[];selections=[];selected=null;drag=null;pivot=null;hovered=null;focused=null;frame.hidden=false;frame.scrollTop=0;frame.scrollLeft=0;frame.replaceChildren();
     const content=node('div');content.className='table-content';table=node('table');table.setAttribute('aria-label',label);const head=node('thead'),tr=node('tr'),corner=node('th'),all=node('button','#');all.title='Select entire table';corner.onclick=e=>{if(!activate(corner,e))emit([{row_ids:'all',column_ids:'all'}],collecting()||e.metaKey||e.ctrlKey);};corner.append(all);tr.append(corner);
     for(const column of d.columns){const th=node('th'),b=node('button',column.label+(column.unit?' / '+column.unit:''));th.scope='col';b.title='Select column '+column.label;th.onclick=e=>{if(!activate(th,e))emit([{row_ids:'all',column_ids:[column.id]}],collecting()||e.metaKey||e.ctrlKey);};th.append(b);tr.append(th);}
-    head.append(tr);body=node('tbody');table.append(head,body);content.append(table);frame.append(content);windowStart=-1;renderRows(true);
+    head.append(tr);body=node('tbody');table.append(head,body);content.append(table);frame.append(content);renderRows();
   },
-  update(options){if(!dataset)return;const markersChanged=observations.length!==options.observations.length||observations.some((a,i)=>a!==options.observations[i])||visible!==options.visible;({observations,selected,selections,visible}=options);frame.classList.toggle('collecting',collecting());renderRows(markersChanged);},
+  update(options){if(!dataset)return;const markersChanged=observations.length!==options.observations.length||observations.some((a,i)=>a!==options.observations[i])||visible!==options.visible;({observations,selected,selections,visible}=options);frame.classList.toggle('collecting',collecting());if(markersChanged)renderMarkers();paint();},
   reset(){frame.scrollTop=0;frame.scrollLeft=0;},
   reveal(location){if(!dataset)return;const a=location.areas[0],r=dataset.data.rows.findIndex(r=>a.row_ids==='all'||a.row_ids.includes(r.id));
-    if(r>=0){if(dataset.data.rows.length>windowSize){frame.scrollTop=r*rowHeight;renderRows(true);}const c=dataset.columns.findIndex(c=>a.column_ids==='all'||a.column_ids.includes(c.id));body.querySelector('[data-r="'+r+'"][data-c="'+c+'"]').scrollIntoView({block:'nearest',inline:'nearest'});}
+    if(r>=0){const c=dataset.columns.findIndex(c=>a.column_ids==='all'||a.column_ids.includes(c.id));body.querySelector('[data-r="'+r+'"][data-c="'+c+'"]').scrollIntoView({block:'nearest',inline:'nearest'});}
   }
  };
 }
