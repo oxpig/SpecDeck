@@ -47,8 +47,8 @@ function dom(t) {
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 function refreshHarness(t,count=125) {
   const h=dom(t);h.requests=[];h.errors=[];h.folders=[];
-  h.reports=Array.from({length:count},(_,i)=>({report_id:String(i),revision:'1',title:'Sample '+i,updated_at:'2026-10-01T12:00:00Z',contents:[],counts:{datasets:1,observations:2,molecules:1}}));
-  h.result=args=>({reports:structuredClone(h.reports.slice(args.offset||0,(args.offset||0)+args.limit)),total:h.reports.length,statistics:{reports:h.reports.length,datasets:count,observations:count*2,molecules:count},folders:h.folders,trash_count:0});
+  h.reports=Array.from({length:count},(_,i)=>({report_id:String(i),revision:'1',title:'Sample '+i,updated_at:'2026-10-01T12:00:00Z',contents:[],counts:{sources:1,datasets:623,observations:2,molecules:1}}));
+  h.result=args=>({reports:structuredClone(h.reports.slice(args.offset||0,(args.offset||0)+args.limit)),total:h.reports.length,statistics:{reports:h.reports.length,sources:count,datasets:count*623,observations:count*2,molecules:count},folders:h.folders,trash_count:0});
   h.fetch=async args=>h.result(args);
   h.library=createReportLibrary(h.root,{list:async args=>{h.requests.push(args);return h.fetch(args);},open:async()=>{},organize:async()=>{},onError:error=>h.errors.push(error)});
   t.after(()=>h.library.dispose());
@@ -58,8 +58,8 @@ function refreshHarness(t,count=125) {
 
 test('library refresh preserves unchanged rows and previews without hiding report updates', async t => {
   const {root,get}=dom(t);
-  const report={report_id:'a',revision:'1',title:'Sample',updated_at:'2026-10-01T12:00:00Z',contents:['NMR','Reaction scheme'],counts:{datasets:1,observations:2,molecules:1}};
-  let result={reports:[report],total:1,statistics:{reports:1,datasets:1,observations:2,molecules:1},folders:[],trash_count:0};
+  const report={report_id:'a',revision:'1',title:'Sample',updated_at:'2026-10-01T12:00:00Z',contents:['NMR','Reaction scheme'],counts:{sources:1,datasets:623,observations:2,molecules:1}};
+  let result={reports:[report],total:1,statistics:{reports:1,sources:1,datasets:623,observations:2,molecules:1},folders:[],trash_count:0};
   const requests=[], opens=[], errors=[], attached=[];
   let finishAttach, failAttach;
   let finishOpen, failOpen;
@@ -72,9 +72,9 @@ test('library refresh preserves unchanged rows and previews without hiding repor
   await library.show();
   const container=get('#reportList'), first=container.children[0];
   const text=first.children[0].children[1];
-  assert.equal(text.children[1].children[0].textContent,'1 dataset');
+  assert.equal(text.children[1].children[0].textContent,'1 source');
   assert.deepEqual(text.children[2].children[0].children.map(n=>n.textContent),['NMR','Reaction scheme']);
-  assert.equal(get('#libraryStatistics').querySelector('[data-stat-count="datasets"]').textContent,'1 datasets');
+  assert.equal(get('#libraryStatistics').querySelector('[data-stat-count="sources"]').textContent,'1 sources');
   assert.match(get('#libraryStatistics').title,/Observations include those with integral measurements\./);
   const menu=first.children[1], actions=menu.children[1].children;
   assert.deepEqual(actions.map(b=>b.textContent),['Add to chat','Rename','Move to folder','Move to Trash']);
@@ -214,7 +214,7 @@ test('partial discovery keeps available rows, warns without claiming an empty li
   assert.equal(h.get('#emptyLibrary').hidden,true);
   // If every report is unavailable, zero available counts do not establish
   // that the library is empty.
-  h.fetch=async()=>({reports:[],total:0,statistics:{reports:0,datasets:0,observations:0,molecules:0},
+  h.fetch=async()=>({reports:[],total:0,statistics:{reports:0,sources:0,datasets:0,observations:0,molecules:0},
     folders:[],trash_count:0,unavailable_reports});
   await h.tick();
   assert.equal(container.children.length,0);

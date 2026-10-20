@@ -1354,10 +1354,12 @@ test('geometry coordinates advertise numeric triples and preserve strict MCP val
   assert.deepEqual(unchanged.geometry, geometry);
 });
 
-test('list_reports exposes general library contents and searches groups and molecules', async t => {
+test('list_reports exposes source counts, library contents and searches groups and molecules', async t => {
   const {client} = await clientAt();
   t.after(() => client.close());
   const ref = await call(client,'open_report',{report:{...fixture,
+    sources:[{id:'original',path:'/original.csv'}],
+    datasets:[{...trace,source_ids:['original']}],
     molecules:{water:{smiles:'O',label:'Water reference'}},
     views:[{...view,group_path:['Measurements','S5']},
       {id:'structures',kind:'molecules',label:'Candidate structures',molecule_ids:['water']}],
@@ -1367,7 +1369,8 @@ test('list_reports exposes general library contents and searches groups and mole
     assert.equal(result.total,1);
     assert.equal(result.reports[0].report_id,ref.report_id);
     assert.deepEqual(result.reports[0].contents,['Measurements','Candidate structures']);
-    assert.deepEqual(result.reports[0].counts,{datasets:1,observations:0,molecules:1});
+    assert.deepEqual(result.reports[0].counts,{sources:1,datasets:1,observations:0,molecules:1});
+    assert.equal(result.statistics.sources,1);
     assert.equal(result.statistics.datasets,1);
     assert.equal('spectra' in result.statistics,false);
     assert.equal('search_text' in result.reports[0],false);
@@ -2373,7 +2376,6 @@ test('mixed regex ID failures stay compact across inline/file validation and ato
   const inspected=await call(client,'inspect_report',{report_id:opened.report_id,section:'views',ids:['proton'],expected_revision:saved.revision});
   assert.deepEqual(inspected.records[0].observation_ids,['peak-0','peak-1']);
 });
-
 
 test('selection observation IDs retrieve full details without expanding the compact context', async t => {
   const {selectionEvidence}=await import('../plugins/specdeck-dev/web/selection-evidence.mjs');

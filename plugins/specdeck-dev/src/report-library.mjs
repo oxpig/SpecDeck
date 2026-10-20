@@ -30,7 +30,7 @@ const validCatalogue = value => {
   return typeof value?.stamp === 'string' && row &&
     ['report_id','id','title','revision','updated_at','search_text'].every(key => typeof row[key] === 'string') &&
     Number.isFinite(Date.parse(row.updated_at)) &&
-    ['datasets','observations','molecules'].every(key => Number.isSafeInteger(row.counts?.[key]) && row.counts[key] >= 0) &&
+    ['sources','datasets','observations','molecules'].every(key => Number.isSafeInteger(row.counts?.[key]) && row.counts[key] >= 0) &&
     Array.isArray(row.contents) && row.contents.every(v => typeof v === 'string') &&
     Array.isArray(row.search_fields) && row.search_fields.every(v => v && Object.hasOwn(searchWeights,v.field) && typeof v.text === 'string') &&
     typeof row.has_thumbnail === 'boolean' && Array.isArray(value.molecule_index?.records) &&
@@ -41,7 +41,7 @@ const validThumbnail = value => typeof value?.key === 'string' && (value.preview
 
 export const MAX_ARRAY_CHUNK = 65536;
 // Bump the catalogue stamp when its derived metadata contract changes.
-const fileStamp = stat => `5:${stat.ino}:${stat.mtimeMs}:${stat.size}`;
+const fileStamp = stat => `6:${stat.ino}:${stat.mtimeMs}:${stat.size}`;
 const searchText = text => text.normalize("NFKC").toLocaleLowerCase();
 
 const searchWeights = {title:10, molecule:6, view:4, group:4, folder:4, source:2};
@@ -187,9 +187,9 @@ export class ReportLibrary {
       : sort === "oldest" ? a.updated_at.localeCompare(b.updated_at) : b.updated_at.localeCompare(a.updated_at)) || a.report_id.localeCompare(b.report_id));
     const active = rows.filter(row => !row.deleted_at);
     const statistics = active.reduce((sum, row) => {
-      for (const key of ["datasets", "observations", "molecules"]) sum[key] += row.counts[key];
+      for (const key of ["sources", "datasets", "observations", "molecules"]) sum[key] += row.counts[key];
       return sum;
-    }, {reports: active.length, datasets: 0, observations: 0, molecules: 0});
+    }, {reports: active.length, sources: 0, datasets: 0, observations: 0, molecules: 0});
     const search = searchText(query.trim());
     const matches = rows.filter(row => (folder === "trash" ? Boolean(row.deleted_at) : !row.deleted_at &&
       (folder === "all" || (folder === "unfiled" ? !row.folder_id : row.folder_id === folder))) &&
@@ -286,6 +286,7 @@ export class ReportLibrary {
     const row = {
       ...info, report_id:id, title:doc.title, updated_at:stat.mtime.toISOString(),
       counts: {
+        sources:(doc.sources ?? []).length,
         datasets:(doc.datasets ?? []).length,
         observations:(doc.annotations ?? []).length,
         molecules:Object.keys(doc.molecules ?? {}).length,

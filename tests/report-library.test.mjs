@@ -15,10 +15,10 @@ test('library totals count all saved observations, including integral measuremen
   const root = await fs.mkdtemp(path.join(os.tmpdir(),'sd-catalogue-'));
   t.after(() => fs.rm(root,{recursive:true,force:true}));
   const lib = new ReportLibrary(root), other = new ReportLibrary(root);
-  assert.deepEqual(await lib.list(), {reports:[],total:0,statistics:{reports:0,datasets:0,observations:0,molecules:0},folders:[],trash_count:0});
+  assert.deepEqual(await lib.list(), {reports:[],total:0,statistics:{reports:0,sources:0,datasets:0,observations:0,molecules:0},folders:[],trash_count:0});
   let ref = await lib.open({report:{...doc,views:[...doc.views,{...doc.views[0],id:'zoom'}]}});
   let listing = await lib.list();
-  assert.deepEqual(listing.statistics,{reports:1,datasets:1,observations:2,molecules:0});
+  assert.deepEqual(listing.statistics,{reports:1,sources:0,datasets:1,observations:2,molecules:0});
   assert.deepEqual(listing.reports[0].contents,['¹H NMR']);
   const time = listing.reports[0].updated_at;
   await lib.open({report:doc});
@@ -175,7 +175,7 @@ test('library contents follow authored groups and search includes nested views a
   ]}});
   const list = await lib.list();
   assert.deepEqual(list.reports[0].contents, ['Small molecules','Structures','ITC','Exchange model']);
-  assert.deepEqual(list.reports[0].counts, {datasets:1,observations:2,molecules:1});
+  assert.deepEqual(list.reports[0].counts, {sources:0,datasets:1,observations:2,molecules:1});
   assert.equal('search_text' in list.reports[0], false);
   assert.equal('experiments' in list.reports[0], false);
   for (const query of [' s5 ', 'left CELL', '1H NMR', 'carbon comparison', 'WATER REFERENCE', 'Exchange model']) {
@@ -205,8 +205,8 @@ test('catalogue format changes rebuild once; warm searches do not read reports o
   const original = await fs.readFile(filename,'utf8');
   const before = await fs.stat(filename);
   const saved = JSON.parse(await fs.readFile(catalogue,'utf8'));
-  saved.stamp = `4:${before.ino}:${before.mtimeMs}:${before.size}`;
-  saved.row.counts.observations = 1; // Previous catalogue excluded the integral-bearing observation.
+  saved.stamp = `5:${before.ino}:${before.mtimeMs}:${before.size}`;
+  delete saved.row.counts.sources; // Previous catalogue did not contain source counts.
   await fs.writeFile(catalogue,JSON.stringify(saved));
   let reads = 0;
   const readFile = fs.readFile.bind(fs);
@@ -217,6 +217,8 @@ test('catalogue format changes rebuild once; warm searches do not read reports o
   const fresh = new ReportLibrary(root);
   const listing=await fresh.list({query:'1H NMR'});
   assert.equal(listing.total,1);
+  assert.equal(listing.statistics.sources,0);
+  assert.equal(listing.reports[0].counts.sources,0);
   assert.equal(listing.statistics.observations,2);
   assert.equal(listing.reports[0].counts.observations,2);
   assert.equal(reads,1);
@@ -320,4 +322,30 @@ test('bulk organization is atomic, deduplicated and safe to retry across library
   assert.equal(results.reduce((sum,r)=>sum+r.unchanged,0),1);
   assert.equal((await lib.list({folder:'trash'})).total,3);
   assert.deepEqual(await Promise.all(ids.map(id=>fs.readFile(path.join(root,id,'current.json'),'utf8'))),contents);
+});
+
+test('source totals count provenance records independently of datasets, pagination and Trash', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(),'sd-source-counts-'));
+  t.after(() => fs.rm(root,{recursive:true,force:true}));
+  const lib = new ReportLibrary(root);
+  const report = {...doc,sources:[{id:'original',path:'/measurements.csv'}],
+    datasets:[{...dataset,source_ids:['original']},{...dataset,id:'derived',source_ids:['original']}]};
+  const first = await lib.open({report});
+  const second = await lib.open({report:{...report,id:'second',title:'Second sample',
+    sources:[...report.sources,{id:'metadata',path:'/metadata.txt'}]}});
+  await lib.open({report:{...doc,id:'generated',title:'Generated example'}});
+  const page = await lib.list({query:'First sample',limit:1});
+  assert.equal(page.reports.length,1);
+  assert.deepEqual(page.reports[0].counts,{sources:1,datasets:2,observations:2,molecules:0});
+  assert.deepEqual(page.statistics,{reports:3,sources:3,datasets:5,observations:6,molecules:0});
+  assert.equal((await lib.list({query:'Generated example'})).reports[0].counts.sources,0);
+  await lib.organize({action:'trash_reports',report_ids:[second.report_id]});
+  const trash = await lib.list({folder:'trash'});
+  assert.equal(trash.reports[0].counts.sources,2);
+  assert.equal(trash.statistics.sources,1);
+  await lib.organize({action:'restore_reports',report_ids:[second.report_id]});
+  assert.equal((await lib.list()).statistics.sources,3);
+  const other = new ReportLibrary(root);
+  await other.mutate(first.report_id,{base_revision:first.revision,edit:{sources:[{id:'extra',path:'/extra.csv'}]}});
+  assert.equal((await lib.list()).statistics.sources,4);
 });

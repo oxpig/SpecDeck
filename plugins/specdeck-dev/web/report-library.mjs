@@ -199,9 +199,9 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
     text.append(el('span','library-row-title',report.title));button.title=report.title;
     const c=report.counts;
     const counts=el('span','library-row-counts');
-    for (const [value,label] of [[c.datasets,c.datasets===1?'dataset':'datasets'],[c.observations,c.observations===1?'observation':'observations'],[c.molecules,c.molecules===1?'molecule':'molecules']]) {
+    for (const [value,label] of [[c.sources,c.sources===1?'source':'sources'],[c.observations,c.observations===1?'observation':'observations'],[c.molecules,c.molecules===1?'molecule':'molecules']]) {
       const count = el('span','',number(value)+' '+label);
-      if (label === 'dataset' || label === 'datasets') count.title = 'Saved datasets, including measured and derived data.';
+      if (label === 'source' || label === 'sources') count.title = 'Saved provenance records, not unique files or experiments.';
       counts.append(count);
     }
     text.append(counts);
@@ -226,9 +226,9 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
       renderedReports=append?[...renderedReports,...result.reports]:result.reports;
     }
     const stats=$('#libraryStatistics');
-    for(const [key,label] of [['reports','reports'],['datasets','datasets'],['observations','observations'],['molecules','molecules']])stats.querySelector(`[data-stat-count="${key}"]`).textContent=`${number(result.statistics[key])} ${label}`;
+    for(const [key,label] of [['reports','reports'],['sources','sources'],['observations','observations'],['molecules','molecules']])stats.querySelector(`[data-stat-count="${key}"]`).textContent=`${number(result.statistics[key])} ${label}`;
     const unavailable=result.unavailable_reports?.length ?? 0;
-    stats.title='Totals across available saved reports, excluding Trash. Datasets include measured and derived data, not independent experiments. Observations include those with integral measurements. Molecules are records, not unique structures.';
+    stats.title='Totals across available saved reports, excluding Trash. Sources are provenance records, not unique files or experiments. Observations include those with integral measurements. Molecules are records, not unique structures.';
     const diamond=$('#libraryDiamond');diamond.dataset.tier=diamondTier(result.statistics.observations);
     diamond.title=`${number(result.statistics.observations)} saved observations`;diamond.setAttribute('aria-label',diamond.title);
     folders=result.folders;

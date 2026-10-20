@@ -348,13 +348,13 @@ const libraryResult = z.object({
           deleted_at: z.string().nullable(),
           contents: z.array(z.string()).describe("Top-level groups and report-level view titles, in authored order."),
           has_thumbnail: z.boolean(),
-          counts: z.object({datasets: z.number(), observations: z.number(), molecules: z.number()}),
+          counts: z.object({sources: z.number(), datasets: z.number(), observations: z.number(), molecules: z.number()}),
         }),
       ),
       total: z.number(),
       folders: z.array(z.object({id:z.string(),name:z.string(),count:z.number()})),
       trash_count: z.number(),
-      statistics: z.object({reports: z.number(), datasets: z.number(), observations: z.number(), molecules: z.number()}),
+      statistics: z.object({reports: z.number(), sources: z.number(), datasets: z.number(), observations: z.number(), molecules: z.number()}),
       unavailable_reports: unavailableReports,
     });
 tool(
@@ -392,7 +392,7 @@ tool(
   {read:true,resultSchema:z.object({
     reports:z.array(z.object({
       report_id:z.string(),title:z.string(),updated_at:z.string(),folder_id:z.string().nullable(),folder_name:z.string().nullable(),
-      counts:z.object({datasets:z.number(),observations:z.number(),molecules:z.number()}),
+      counts:z.object({sources:z.number(),datasets:z.number(),observations:z.number(),molecules:z.number()}),
       matches:z.array(z.object({field:z.enum(["title","view","group","molecule","source","folder"]),text:z.string()})),
     })),
     total:z.number(),offset:z.number(),limit:z.number(),next_offset:z.number().nullable(),unavailable_reports:unavailableReports,

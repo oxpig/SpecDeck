@@ -49,7 +49,7 @@ test('discovery skips a busy report, counts available data and recovers after it
     assertUnavailable(result,[busy.report_id],root);
   }
   assert.deepEqual((await library.list()).statistics,
-    {reports:1,datasets:1,observations:1,molecules:0});
+    {reports:1,sources:0,datasets:1,observations:1,molecules:0});
   assert.deepEqual(await fs.readFile(filename(busy)),original);
   await release(); released = true;
   for (const result of [await library.list(),await library.search({query:'Sample'})]) {
