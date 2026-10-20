@@ -9,15 +9,13 @@ Use the installed SpecDeck MCP tools for viewer operations. Explicit user instru
 
 ## Open and prepare data
 
-Use `specdeck_home` for the library or `open_report` for a report. Once opened in this chat, update the same report without reopening unless requested.
+For supplied experimental files or a data path, open a faithful interactive view before interpretation. Prefer processed spectra and prepare only what display needs before starting peak catalogues or assignments.
 
-For supplied experimental data, show a faithful interactive view before interpretation. Prefer processed spectra and prepare only what display needs before starting peak catalogues or assignments.
+Discover all files within the requested scope and unpack archives with host tools; preserve originals and prepare output separately. Use `prepare_spectra` for supported datasets. Otherwise, inspect and extract the supplied measurements with external tools into the viewer’s array contract. Attempt this before asking for another format. Preserve signs, units, acquisition order and provenance; record transformations and limitations. Never substitute synthetic data for missing measurements.
 
-Discover files within the requested scope and unpack archives as needed. Use `prepare_spectra` for supported inputs and open its returned `package_path` promptly, without waiting for other inputs. Add remaining experiments to the same report with `add_datasets` before interpreting the collection; explain omissions.
+Open the prepared `package_path` or authored report with `open_report` as soon as it is ready, without waiting for other inputs. Use short experiment-led tab labels, retaining suitable prepared labels. Use overview views for large measurement collections rather than a tab for every record. Add remaining experiments with `add_datasets` before interpreting the collection; explain omissions.
 
-For other formats, inspect and extract measurements with external tools into the viewer’s array contract. Attempt extraction before asking for another format. Preserve originals, signs, units, acquisition order and provenance; write prepared outputs separately and document transformations and limitations. Never substitute synthetic measurements.
-
-Use short experiment-led tab labels; retain suitable labels supplied by preparation.
+Once opened in this chat, update the same report without reopening unless requested. Use `specdeck_home` when the user requests the library.
 
 ## Update the report
 
