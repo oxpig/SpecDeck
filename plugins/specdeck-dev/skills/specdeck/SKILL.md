@@ -11,9 +11,9 @@ Use the installed SpecDeck MCP tools for viewer operations. Explicit user instru
 
 Open the requested content with `specdeck_home` for the library or `open_report` for a report. Once opened in this chat, continue updating the same report without reopening it unless the user requests it.
 
-For supplied experimental data, prepare only what display requires and show it before interpretation. Prefer processed spectra for immediate display. Add remaining experiments before interpreting the collection; identify unavailable inputs.
+For supplied data, prefer processed spectra. Prepare only what display requires and show it as soon as it is ready, before interpretation. Add remaining experiments before interpreting the collection; identify unavailable inputs.
 
-Discover and unpack files with host tools; preserve originals and write outputs separately. Use `prepare_spectra` for supported inputs, retaining informative inferred labels or supplying short experiment labels from metadata. Otherwise, inspect the supplied files and attempt to extract their data into the viewer’s array contract before asking the user for another format.
+Discover and unpack files with host tools; preserve originals and write outputs separately. Use `prepare_spectra` for supported inputs. Use clear, concise experiment labels that identify the measurement. For other formats, use external tools to extract the supplied data into the viewer’s array contract and display it. If extraction fails, explain what was attempted and what prevented it.
 
 Preserve signs, units, acquisition order and provenance; document transformations and limitations. Never substitute synthetic data for missing measurements.
 
