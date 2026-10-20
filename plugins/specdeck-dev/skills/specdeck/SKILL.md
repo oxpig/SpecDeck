@@ -15,7 +15,7 @@ Discover files and unpack archives with host tools; preserve originals and prepa
 
 Use image views for supplied scientific figures or specialised renderings, not agent-drawn substitutes for spectra or native views.
 
-Call `open_report` with the prepared `package_path` or authored report. Choose short experiment-led tab labels; organise large reports with optional view `group_path` labels by sample, condition or another useful category. Add remaining experiments before interpreting the collection; identify anything unavailable. Inspect rendered axes, signed signals and source-to-display coordinates when the host permits it. Successful import is not proof of rendering or scientific correctness. Report unavailable rendering; subagents pass `report_id` to their parent for display.
+Call `open_report` with the prepared `package_path` or authored report. Choose short experiment-led tab labels; organise large reports with optional view `group_path` labels by sample, condition or another useful category. Add remaining experiments before interpreting the collection; identify anything unavailable. Inspect the viewer when requested or when a suspected display issue needs checking. Subagents pass `report_id` to their parent for display.
 
 ## Continue in the same report
 

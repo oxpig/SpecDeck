@@ -106,5 +106,4 @@ spectral view's `molecule_ids` restricts them, and `[]` hides the panel. Selecte
 linked evidence can bring its target molecule into an enabled selector.
 
 Molecular selections supply chat context without modifying observations.
-When host inspection is available, check rendering and selection, especially
-stereo labels and 3D hydrogen links. The report contract validates representation, not scientific truth.
+The report contract validates representation, not scientific truth.
