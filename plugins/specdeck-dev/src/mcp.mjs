@@ -730,6 +730,7 @@ for (const [name, title] of Object.entries({
   contract: "Array and view contract",
   observations: "Observation fields, anchors and markers",
   preparation: "Native preparation and external fallback",
+  lcms: "Initial chromatogram and mass-spectrum layout",
   molecules: "SMILES/CXSMILES, groups and 3D",
   schemes: "Reaction scheme composition and artwork",
   evidence: "Entities and molecular assignments",

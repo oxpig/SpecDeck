@@ -15,7 +15,7 @@ Discover all files within the requested scope and unpack archives with host tool
 
 Use image views for supplied scientific figures or specialised renderings, not agent-drawn substitutes for spectra or native views.
 
-Open the prepared `package_path` or authored report with `open_report` as soon as it is ready, without waiting for other inputs. Use short experiment-led tab labels, retaining suitable prepared labels. Use overview views for large measurement collections rather than a tab for every record. Add remaining experiments with `add_datasets` before interpreting the collection; explain omissions.
+Open the prepared `package_path` or authored report with `open_report` as soon as it is ready, without waiting for other inputs. Label tabs by measurement type from initial loading (e.g. ¹H NMR, COSY, IR), using the available experiment information. Use overview views for large measurement collections rather than a tab for every record. Add remaining experiments with `add_datasets` before interpreting the collection; explain omissions.
 
 Once opened in this chat, update the same report without reopening unless requested. Use `specdeck_home` when the user requests the library.
 
@@ -64,6 +64,7 @@ For full NMR sample elucidation or assignment, then use [comprehensive NMR analy
 Consult details for the operation at hand:
 
 - [Preparation](references/preparation.md): raw/image inputs and preparation failures.
+- [LCMS](references/lcms.md): initial chromatogram and mass-spectrum layout.
 - [Array/view contract](references/contract.md): authoring custom datasets or views.
 - [Reaction schemes](references/schemes.md): items, groups, arrows, 2D/3D, retained artwork and preview.
 - [Molecules](references/molecules.md): SMILES/CXSMILES, schemes, atom IDs and 3D. Molecule-only requests need no spectra.
