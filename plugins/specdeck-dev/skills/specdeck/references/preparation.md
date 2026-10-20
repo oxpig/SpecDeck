@@ -1,6 +1,6 @@
 # Native spectrum preparation
 
-Read this for reader coverage and preparation failures. Select the processing version explicitly.
+Read this for raw/image inputs or preparation failures. Select the processing version explicitly.
 
 For raw-only inputs, choose suitable processing and record its parameters and limitations; a labelled FID view is acceptable while processing continues. For image/PDF-only spectra, retain PNG, WebP or static SVG in an [image view](contract.md#image-views); render PDF pages first. Numerical plotting requires arrays or explicitly labelled approximate digitization. Do not invent format semantics or undertake unbounded reverse-engineering.
 
@@ -10,4 +10,4 @@ Runtime setup and repair are described in [scientific runtime](science-runtime.m
 
 Repeated preparation creates distinct dataset IDs without overwriting report state or original files.
 
-Verify coordinate–sample correspondence; transpose or reverse grids and coordinate vectors together. For processed NMR, check axis assignment, FFT sign/centering, quadrature and referencing against source metadata or an independent feature. Record derivation and uncertainty; never alter data to force an expected diagonal or structure. Separate display settings from processing; preserve existing annotation coordinates when replacing data, or create a distinct derived dataset.
+When processing or transforming data, verify coordinate–sample correspondence; transpose or reverse grids and coordinate vectors together. For NMR processing or suspected import errors, check axis assignment, FFT sign/centering, quadrature and referencing against source metadata or an independent feature. Record derivation and uncertainty; never alter data to force an expected diagonal or structure. Separate display settings from processing; preserve existing annotation coordinates when replacing data, or create a distinct derived dataset.

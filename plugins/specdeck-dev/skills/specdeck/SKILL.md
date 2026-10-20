@@ -9,13 +9,15 @@ Use the installed SpecDeck MCP tools for viewer operations. Explicit user instru
 
 ## Open and prepare data
 
-Open the requested content with `specdeck_home` for the library or `open_report` for a report. Once opened in this chat, continue updating the same report without reopening it unless the user requests it.
+Use `specdeck_home` for the library or `open_report` for a report. Once opened in this chat, update the same report without reopening unless requested.
 
-For supplied data, prefer processed spectra. Prepare only what display requires and show it as soon as it is ready, before interpretation. Add remaining experiments before interpreting the collection; identify unavailable inputs.
+For supplied experimental data, show a faithful interactive view before interpretation. Prefer processed spectra and prepare only what display needs before starting peak catalogues or assignments.
 
-Discover and unpack files with host tools; preserve originals and write outputs separately. Use `prepare_spectra` for supported inputs. Use clear, concise experiment labels that identify the measurement. For other formats, use external tools to extract the supplied data into the viewer’s array contract and display it. If extraction fails, explain what was attempted and what prevented it.
+Discover files within the requested scope and unpack archives as needed. Use `prepare_spectra` for supported inputs and open its returned `package_path` promptly, without waiting for other inputs. Add remaining experiments to the same report with `add_datasets` before interpreting the collection; explain omissions.
 
-Preserve signs, units, acquisition order and provenance; document transformations and limitations. Never substitute synthetic data for missing measurements.
+For other formats, inspect and extract measurements with external tools into the viewer’s array contract. Attempt extraction before asking for another format. Preserve originals, signs, units, acquisition order and provenance; write prepared outputs separately and document transformations and limitations. Never substitute synthetic measurements.
+
+Use short experiment-led tab labels; retain suitable labels supplied by preparation.
 
 ## Update the report
 
@@ -63,8 +65,8 @@ For full NMR sample elucidation or assignment, then use [comprehensive NMR analy
 
 Consult details for the operation at hand:
 
-- [Preparation](references/preparation.md): reader coverage, raw/image inputs and partial failures.
-- [Array/view contract](references/contract.md): custom arrays, axes and display settings.
+- [Preparation](references/preparation.md): raw/image inputs and preparation failures.
+- [Array/view contract](references/contract.md): authoring custom datasets or views.
 - [Reaction schemes](references/schemes.md): items, groups, arrows, 2D/3D, retained artwork and preview.
 - [Molecules](references/molecules.md): SMILES/CXSMILES, schemes, atom IDs and 3D. Molecule-only requests need no spectra.
 - [Observations](references/observations.md): annotation fields, anchors and marker placement.
