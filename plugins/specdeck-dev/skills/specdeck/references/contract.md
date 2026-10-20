@@ -75,7 +75,19 @@ View styling leaves measurements/evidence unchanged; omitted fields use defaults
 
 Apply Plasma through the view fields (for contours, explicit purple/orange sign colours). Annotation classification and molecular element colours are independent.
 
+Example series: `{"dataset_id":"measured","label":"Measured","style":{"color":"#0f766e","line_style":"solid"}}`.
+
 ### Axis conventions and verification
+
+Declare a known physical quantity in each dataset axis, for example:
+
+```json
+"axes": {
+  "x": {"label": "F2, 1H", "unit": "ppm", "quantity": "nmr_chemical_shift"},
+  "y": {"label": "F1, 1H", "unit": "ppm", "quantity": "nmr_chemical_shift"},
+  "z": {"label": "Intensity", "unit": null}
+}
+```
 
 Axis `quantity` sets default direction; explicit view `direction` overrides it. Tab names do not affect defaults.
 

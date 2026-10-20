@@ -6,6 +6,17 @@ Read this for annotation fields, anchors and marker placement. For shared identi
 
 Annotations require unique IDs, nonblank `title` and `text`, and an `anchor`. Optional `explanation` must be nonblank. These display fields are plain text; line breaks are preserved. `details` is inspectable but not displayed; it accepts any non-null JSON value, including nested nulls and empty values.
 
+`title`: main finding. `text`: compact measurements or key evidence. `explanation`: interpretation or qualification when useful.
+
+Illustrative presentation fields (IDs, anchors and evidence omitted here):
+
+| Case | `title` | `text` | Optional `explanation` |
+| --- | --- | --- | --- |
+| Proton NMR | Ring methylene | Triplet · J = 5.84 Hz · approximately 2H | Consistent with the ring N–CH₂ group. |
+| HSQC | Boc methyl H–C correlation | Positive phase | Connects the tert-butyl proton and carbon signals. |
+| Calculated PXRD | Calculated (001) reference | d = 5.628 Å | Literature structure; arbitrary intensity. |
+| Kinetics | Provisional binding estimate | Kᴅ = 1.29 µM | Correlated residuals; model uncertainty. |
+
 Keep structured measurements on the observation. Spectral coordinates are already displayed from the anchor; repeat only when informative, such as a fitted centre within a region. Image coordinates are not displayed. No experiment-specific text templates or length limits apply.
 
 Classification is authored, not inferred from prose or molecule links; it is independent of assignment certainty and visibility.

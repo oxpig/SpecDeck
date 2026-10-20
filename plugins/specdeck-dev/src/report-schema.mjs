@@ -168,7 +168,7 @@ const annotation = z
       coordinates: z.strictObject({x:z.array(z.number().min(0).max(1)).min(1).max(2),y:z.array(z.number().min(0).max(1)).min(1).max(2)}).strict(),
     }).strict()]).describe('Spectral anchor: dataset coordinates. Image anchor: asset_id and normalized x/y in [0,1], origin top-left, y downward. Point uses one value per axis; region uses two bounds.'),
     classification: z.enum(["unclassified", "analyte", "non-analyte"]).optional().describe(
-      "Classify recognised solvents, impurities and artifacts as non-analyte (red slash), even if their exact identity is unknown. Analyte is solid teal; omitted/unclassified is grey with a dot only while the signal role is unresolved. Apply consistently across spectra and integrals; revise earlier records as evidence changes. Independent of atom-assignment certainty.",
+      "`analyte`: signals attributed to the analyte (teal). `non-analyte`: recognised solvents or impurities, even if unidentified (red slash). `unclassified`: experimental artifacts or signals with unresolved roles (grey dot; default). Independent of atom-assignment certainty. Apply consistently across spectra; revise as evidence changes.",
     ),
     marker: z
       .strictObject({
