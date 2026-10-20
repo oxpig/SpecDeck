@@ -11,11 +11,11 @@ Use the installed SpecDeck MCP tools for viewer operations. Explicit user instru
 
 When supplied experimental files or a data path, open a faithful interactive view before interpretation, including identification requests. Honour requests to skip viewing or use another viewer. Reuse an already visible report. Prepare only what display needs before starting peak catalogues or assignments.
 
-Discover files and unpack archives with host tools; preserve originals and prepare output separately. Use `prepare_spectra` for supported datasets. Otherwise, inspect the supplied files and extract their data with external tools into the viewer’s array contract. Attempt this before asking the user for another format. Preserve signs, units, acquisition order and provenance; record transformations and limitations. Prefer processed spectra for immediate display. Never substitute synthetic data for missing measurements.
+Discover files and unpack archives with host tools; preserve originals and prepare output separately. Use `prepare_spectra` for supported datasets, supplying short experiment labels from source metadata where identifiable. Otherwise, inspect the supplied files and extract their data with external tools into the viewer’s array contract. Attempt this before asking the user for another format. Preserve signs, units, acquisition order and provenance; record transformations and limitations. Prefer processed spectra for immediate display. Never substitute synthetic data for missing measurements.
 
 Use image views for supplied scientific figures or specialised renderings, not agent-drawn substitutes for spectra or native views.
 
-Call `open_report` with the prepared `package_path` or authored report. Choose short experiment-led tab labels; organise large reports with optional view `group_path` labels by sample, condition or another useful category. Add remaining experiments before interpreting the collection; identify anything unavailable. Inspect the viewer when requested or when a suspected display issue needs checking. Subagents pass `report_id` to their parent for display.
+Call `open_report` with the prepared `package_path` or authored report. Organise large reports with optional view `group_path` labels by sample, condition or another useful category. Add remaining experiments before interpreting the collection; identify anything unavailable. Inspect the viewer when requested or when a suspected display issue needs checking. Subagents pass `report_id` to their parent for display.
 
 ## Continue in the same report
 
@@ -27,9 +27,9 @@ Write annotations for quick reading: aim for a short `title` stating the finding
 
 Explain findings in chat. Do not render narrative analysis as images or text-only scheme tabs.
 
-Set `classification: "non-analyte"` (red) for recognised solvent, impurity and artifact observations, including their integrals, in every spectrum where they appear. An unidentified impurity is still non-analyte. Use `"analyte"` (teal) for signals attributed to the analyte, and `"unclassified"` (grey) only while their role is unresolved. When that role becomes clear, update previously published observations consistently across spectra. Attach integrals to the region observations they measure.
+Set `classification: "non-analyte"` (red) for recognised solvent and impurity observations, including their integrals, in every spectrum where they appear. An unidentified impurity is still non-analyte. Use `"analyte"` (teal) for signals attributed to the analyte, and `"unclassified"` (grey) for experimental artifacts or signals whose role is unresolved. Retain satellite and aliased signals; classify them by their attributed source. Update previously published observations consistently as interpretations change. Attach integrals to the region observations they measure.
 
-When your explanation involves a possible equilibrium or reaction, draw the corresponding scheme in the viewer, including proposed tautomer equilibria. Use molecule views for other consequential interpretations, such as competing structures, stereoisomers or conformational relationships. Choose only visuals that help answer the chemist’s question; distinguish proposed explanations from established findings.
+Use reaction schemes or molecule views to illustrate findings that help the chemist understand the analysis. Distinguish proposed explanations from established findings.
 
 In Codex, link key spectral findings in your explanations to the relevant observation or region using URLs returned by `get_view_link`.
 
