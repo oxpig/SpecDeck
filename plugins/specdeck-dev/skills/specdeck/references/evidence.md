@@ -1,6 +1,15 @@
 # Evidence links and shared entities
 
-Link observations directly to molecular targets, or through shared entities when they refer to the same underlying identity across experiments. Entity kinds and properties are descriptive metadata, not processing rules. Evidence links are optional for display.
+Reuse entities for shared identities; use direct molecular targets when no shared identity is needed. These examples illustrate linking choices, not required entity kinds. Entity kinds and properties are descriptive metadata, not processing rules. Evidence links are optional for display.
+
+| Situation | Linking approach |
+| --- | --- |
+| Same resonance observed in several experiments | Reuse a resonance entity; assign supported atoms or atom groups. |
+| Same ion tracked across scans | Reuse an ion entity; leave its molecular assignment open until supported. |
+| Chromatographic peak attributed to a component | Link the peak observation to the supported molecule, directly or through a component entity. Reuse that entity across measurements when correspondence is supported; retain uncertainty and coelution qualifications. |
+| IR band attributed to a functional group | Link directly to the supported molecular atom group. |
+| Distinct signals supporting the same molecule | Keep identities distinct; link each to its supported molecular target. |
+| Repeated unidentified feature | Reuse an unassigned entity when correspondence is supported. |
 
 ## Direct molecular evidence
 
@@ -11,7 +20,7 @@ Link observations directly to molecular targets, or through shared entities when
 ```
 
 Use `atom_ids` or `group_id`, not both. Omit both for a whole-molecule link.
-Direct links do not assert NMR equivalence or a resolved stereospecific assignment.
+Link evidence to the proposed structures it supports, stating which features it establishes and which remain unresolved. One observation may target multiple structures; a functional-group link does not establish stereochemistry. Related molecular records do not inherit links automatically.
 
 ## Shared entities, including NMR resonances
 
@@ -24,6 +33,8 @@ Direct links do not assert NMR equivalence or a resolved stereospecific assignme
  "anchor":{"dataset_id":"proton","kind":"region","coordinates":{"x":[1.1,1.3]}},
  "entities":[{"entity_id":"r-methyl","axis":"x"}]}]}
 ```
+
+Omit `axis` when the entity describes the observation as a whole.
 
 A 2D observation can bind different resonances to x and y; multiple observations
 may bind the same resonance. The measured coordinates remain on observations,

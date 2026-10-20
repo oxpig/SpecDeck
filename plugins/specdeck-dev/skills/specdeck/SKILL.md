@@ -41,7 +41,7 @@ Present the initial analysis as an experimental workspace: clean, annotated spec
 
 Write annotations for quick reading: aim for a short `title` stating the finding, one compact `text` line of measurements or evidence, and optional `explanation` giving a brief interpretation or qualification. Use direct scientific language and conventional notation. Keep essential uncertainty visible; avoid repetition. Expand when needed for clarity.
 
-Use reaction schemes or molecule views to illustrate findings that help the chemist understand the analysis. Distinguish proposed explanations from established findings.
+When presenting identified or proposed components, include a molecule gallery showing them together. Use reaction schemes when they help explain the findings. Distinguish proposed explanations from established findings.
 
 Explain findings in chat. Do not render narrative analysis as images or text-only scheme tabs.
 
