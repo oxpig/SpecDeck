@@ -5,7 +5,7 @@ description: Explore and analyse chemical data with SpecDeck. Use when interpret
 
 # SpecDeck
 
-Use the installed SpecDeck MCP tools for viewer operations. Explicit user instructions take precedence.
+A SpecDeck report is an interactive report in the viewer. Use the installed SpecDeck MCP tools to create and update it. Explicit user instructions take precedence.
 
 ## Open and prepare data
 
@@ -51,13 +51,9 @@ Inspect the viewer when requested or when a suspected display issue needs checki
 
 ## Runtime and references
 
-Choose scientific methods appropriate to the data. Run Python through the installed plugin's absolute path:
+Choose scientific methods appropriate to the data. Run Python through the installed plugin's launcher: `sh "<plugin-root>/scripts/science" python prepare.py` on macOS/Linux, or `& "<plugin-root>\scripts\science.cmd" python prepare.py` in Windows PowerShell.
 
-```text
-node <plugin-root>/scripts/science.mjs python prepare.py
-```
-
-On `runtime_unavailable`, execute the returned `setup_command` with host permissions and retry. For a missing MCP connection, report it and request reconnection; do not substitute the original SpecDeck runtime or an ad hoc MCP client.
+On `runtime_unavailable`, execute the returned `setup_command` through the host execution tool and retry. For a missing MCP connection, report it and request reconnection; do not substitute the original SpecDeck runtime or an ad hoc MCP client.
 
 For full NMR sample elucidation or assignment, then use [comprehensive NMR analysis](../comprehensive-nmr-analysis/SKILL.md); focused questions need only relevant evidence.
 

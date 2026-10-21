@@ -101,7 +101,7 @@ def read(path):
         'kind': 'grid' if len(expected) == 2 else 'trace',
         'files': files,
         'processing': {
-            'reader': 'specdeck2.bruker-pdata', 'reader_version': 1, 'nmrglue_version': ng.__version__,
+            'reader': 'specdeck.bruker-pdata', 'reader_version': 1, 'nmrglue_version': ng.__version__,
             'component': component, 'parameters': {n: {k: p[k] for k in ('SI', 'SF', 'SW_p', 'OFFSET', 'NC_proc', 'BYTORDP', 'DTYPP', 'XDIM', 'AXNUC') if k in p} for n, p in pars.items()}, 'pulse_program': pulse,
             'description': 'Decoded existing real spectrum with nmrglue; NC_proc scaling applied. Coordinates = OFFSET - index * SW_p / SF / SI. No Fourier transform, phase, baseline, reference or intensity normalization changes.',
         },

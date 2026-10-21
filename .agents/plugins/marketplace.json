@@ -1,0 +1,20 @@
+{
+  "name": "specdeck",
+  "interface": {
+    "displayName": "SpecDeck"
+  },
+  "plugins": [
+    {
+      "name": "specdeck-dev",
+      "source": {
+        "source": "local",
+        "path": "./plugins/specdeck-dev"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

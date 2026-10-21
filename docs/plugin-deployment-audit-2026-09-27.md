@@ -1,4 +1,4 @@
-# SpecDeck2 plugin and MCP deployment audit — 27 September 2026
+# SpecDeck plugin and MCP deployment audit — 27 September 2026
 
 This second pass reviews the local Codex plugin against current OpenAI documentation, following the implementation audit in `code-review-2026-09-27.md`. It covers packaging, skills, protocol schemas and annotations, runtime boundaries, publication/persistence, viewer transport, native preparation, and the automated verification path. It does not claim scientific validation of arbitrary experiments or certification for every deployment environment.
 

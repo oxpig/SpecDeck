@@ -1,4 +1,4 @@
-# SpecDeck2 implementation audit — 27 September 2026
+# SpecDeck implementation audit — 27 September 2026
 
 This audit reviewed the current working tree, including the existing uncommitted MCP, molecule and native-reader work. It is an implementation review, not a public-release certification or a scientific validation of arbitrary inputs.
 

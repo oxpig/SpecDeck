@@ -9,7 +9,7 @@ The generated `.claude-plugin/marketplace.json` points to the shipped plugin.
 For local development:
 
 ```text
-/plugin marketplace add /absolute/path/to/SpecDeck2
+/plugin marketplace add /absolute/path/to/checkout
 /plugin install specdeck-dev@specdeck
 ```
 

@@ -39,5 +39,10 @@
     "brandColor": "#0F766E",
     "composerIcon": "./assets/specdeck-icon.png",
     "logo": "./assets/specdeck-icon.png"
+  },
+  "extensions": {
+    "com.openai": {
+      "onboardingSkill": "./skills/setup/SKILL.md"
+    }
   }
 }

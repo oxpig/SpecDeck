@@ -58,7 +58,7 @@ def text_field(data):
 
 
 def processing(format, layout, description):
-    return {'reader': 'specdeck2.' + format, 'reader_version': 1,
+    return {'reader': 'specdeck.' + format, 'reader_version': 1,
             'layout': layout, 'description': description}
 
 

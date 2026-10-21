@@ -29,8 +29,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check:package
-      - name: Provision and verify scientific runtime
-        run: node plugins/specdeck-dev/scripts/science.mjs runtime setup
+      - name: Provision and verify scientific runtime (POSIX)
+        if: runner.os != 'Windows'
+        run: sh plugins/specdeck-dev/scripts/science runtime setup
+      - name: Provision and verify scientific runtime (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: '& "plugins/specdeck-dev/scripts/science.cmd" runtime setup'
       - name: Run offline tests
         run: npm test
         env:

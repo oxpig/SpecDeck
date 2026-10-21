@@ -41,7 +41,8 @@
         "brandColor": "#0F766E",
         "composerIcon": "./assets/specdeck-icon.png",
         "logo": "./assets/specdeck-icon.png"
-      }
+      },
+      "onboardingSkill": "./skills/setup/SKILL.md"
     }
   }
 }

@@ -40,7 +40,7 @@ const template = () => ({
   annotations: [],
 });
 async function fixture(t, doc = template()) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "specdeck2-test-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "specdeck-test-"));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const filename = path.join(dir, "report.json");
   await fs.writeFile(filename, JSON.stringify(doc));

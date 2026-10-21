@@ -1,4 +1,4 @@
-# SpecDeck2 skill audit — 25 September 2026
+# SpecDeck skill audit — 25 September 2026
 
 This audit used OpenAI's [skill guidance](https://developers.openai.com/plugins/build/skills)
 and the current local skill-creator instructions: precise discovery, concise
@@ -61,8 +61,8 @@ restart preservation and focus zoom.
    mechanism on the first launch/serve or live-URL command. File-only commands
    remain separate. Both fresh execution reruns avoided these retries.
 2. **Product scope and display-first discovery.** Before reading the skill, Luna
-   confused SpecDeck2 with the original NMR-only canonical workflow. Explicitly
-   naming SpecDeck2 fixed the EPR ambiguity, but a first revision still lost the
+   confused this plugin with the original NMR-only canonical workflow. Explicitly
+   distinguishing the plugin fixed the EPR ambiguity, but a first revision still lost the
    NMR identification route to the old analysis skill. The final description
    names raw and processed data and places display before analysis skills or
    identification. Final Luna routing selected this skill for IR, NMR

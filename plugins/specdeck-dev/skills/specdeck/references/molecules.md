@@ -74,7 +74,7 @@ write_geometry(record, mol, "/work/geometry-update.json",
                method=f"{method}; MMFF94 optimisation status {status}")
 ```
 
-Run through `node <plugin-root>/scripts/science.mjs python script.py`, then pass
+Run through the [scientific launcher](science-runtime.md), then pass
 `geometry-update.json` to `update_records`. The helper exports only a geometry
 update, preserving labels, groups and assignments. Do not remove/recreate hydrogens
 or reorder the graph. The method is an example, not a mandated analysis method.

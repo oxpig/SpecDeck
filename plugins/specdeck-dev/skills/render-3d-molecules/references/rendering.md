@@ -9,8 +9,10 @@ For a SpecDeck record, use `inspect_molecule` with a new absolute `export_path`,
 Run preparation through the plugin's absolute scientific launcher:
 
 ```text
-node <plugin-root>/scripts/science.mjs python <absolute-preparation-script>
+sh "<plugin-root>/scripts/science" python <absolute-preparation-script>
 ```
+
+On Windows PowerShell, use `& "<plugin-root>\scripts\science.cmd" python <absolute-preparation-script>`.
 
 Resolve `<plugin-root>` from this installed skill's location. Angle-bracket paths in these examples are placeholders to replace, not literal commands. Follow [runtime guidance](../../specdeck/references/science-runtime.md) for setup and available dependencies; do not change the managed environment ad hoc. Blender runs its own Python: exchange plain scene data with the preparation process rather than assuming RDKit or the plugin's Python packages exist inside Blender.
 

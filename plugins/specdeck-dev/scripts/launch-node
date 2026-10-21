@@ -1,0 +1,38 @@
+#!/bin/sh
+# Resolve the host's Node without depending on an interactive shell profile.
+set -f
+select_node() {
+  case "$1" in /*) ;; *) return 1 ;; esac
+  [ -f "$1" ] && [ -x "$1" ] || return 1
+  "$1" -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 20 ? 0 : 1)' >/dev/null 2>&1 || return 1
+  specdeck_node=$1
+}
+specdeck_node=
+for candidate in "${CODEX_MCP_NODE_PATH:-}" "${CODEX_BROWSER_USE_NODE_PATH:-}"; do
+  select_node "$candidate" && break
+done
+if [ -z "$specdeck_node" ] && [ -n "${CODEX_ELECTRON_RESOURCES_PATH:-}" ]; then
+  select_node "$CODEX_ELECTRON_RESOURCES_PATH/cua_node/bin/node"
+fi
+if [ -z "$specdeck_node" ]; then
+  case "${CODEX_CLI_PATH:-}" in /*) select_node "${CODEX_CLI_PATH%/*}/cua_node/bin/node" ;; esac
+fi
+if [ -z "$specdeck_node" ] && [ -n "${XDG_CACHE_HOME:-}" ]; then
+  select_node "$XDG_CACHE_HOME/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node"
+fi
+if [ -z "$specdeck_node" ] && [ -n "${HOME:-}" ]; then
+  select_node "$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node"
+fi
+if [ -z "$specdeck_node" ]; then
+  saved_ifs=$IFS
+  IFS=:
+  for directory in ${PATH:-}; do
+    select_node "$directory/node" && break
+  done
+  IFS=$saved_ifs
+fi
+if [ -z "$specdeck_node" ]; then
+  echo 'SpecDeck requires Node 20+. Update Codex or install a supported Node on PATH.' >&2
+  exit 127
+fi
+exec "$specdeck_node" "$@"

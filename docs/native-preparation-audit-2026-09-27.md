@@ -1,6 +1,6 @@
 # Native preparation and plugin audit — 27 September 2026
 
-SpecDeck2 now has one native preparation entry point and one common viewer contract. The directly tested Bruker path works; external scientific preparation continues to support other formats. Seventeen GPT-6 Luna medium Docker trials were retained across an initial seven-case run, a corrected seven-case run and three focused skill retests. This is a small development audit, not a reliability estimate or a scientific-identification benchmark.
+SpecDeck now has one native preparation entry point and one common viewer contract. The directly tested Bruker path works; external scientific preparation continues to support other formats. Seventeen GPT-6 Luna medium Docker trials were retained across an initial seven-case run, a corrected seven-case run and three focused skill retests. This is a small development audit, not a reliability estimate or a scientific-identification benchmark.
 
 ## Architecture and scope
 

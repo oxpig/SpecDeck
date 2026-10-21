@@ -12,7 +12,10 @@ const plugin = process.env.SPECDECK_TEST_PLUGIN || fileURLToPath(new URL("../plu
 const cli = path.join(plugin, "scripts", "science.mjs");
 function call(args, env, input = "") {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [cli, ...args], { env, stdio: ["pipe", "pipe", "pipe"] });
+    // POSIX exercises bundled Node discovery; Windows cmd startup is covered by installation.test.mjs.
+    const command = process.platform === 'win32' ? process.execPath : '/bin/sh';
+    const argv = process.platform === 'win32' ? [cli, ...args] : [path.join(plugin, 'scripts/science'), ...args];
+    const child = spawn(command, argv, { env, stdio: ["pipe", "pipe", "pipe"] });
     let stdout = "", stderr = "";
     child.stdout.on("data", (chunk) => { stdout += chunk; });
     child.stderr.on("data", (chunk) => { stderr += chunk; });
@@ -25,7 +28,8 @@ function call(args, env, input = "") {
 test("cold plugin installation, real science checks, offline reuse and Python passthrough", { timeout: 300000 }, async (t) => {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), "specdeck-science-cold-"));
   t.after(() => fs.rm(home, { recursive: true, force: true }));
-  const env = { ...process.env, SPECDECK_SCIENCE_HOME: home, SPECDECK_SCIENCE_OFFLINE: "0",
+  const env = { ...process.env, CODEX_MCP_NODE_PATH: process.execPath,
+    PATH: process.platform === 'win32' ? process.env.PATH : '/usr/bin:/bin', SPECDECK_SCIENCE_HOME: home, SPECDECK_SCIENCE_OFFLINE: "0",
     PYTHONHOME: path.join(home, "must-not-use"), PYTHONPATH: path.join(home, "must-not-use"),
     UV_PROJECT_ENVIRONMENT: path.join(home, "must-not-use"), VIRTUAL_ENV: path.join(home, "must-not-use"),
   };
@@ -40,7 +44,7 @@ test("cold plugin installation, real science checks, offline reuse and Python pa
   const info = JSON.parse(diagnosis.stdout);
   assert.equal(info.python, interpreter);
   assert.equal(info.checks, "scientific");
-  assert.deepEqual(Object.keys(info.versions).sort(), ["matplotlib", "nmrespy", "nmrglue", "numpy", "rdkit", "scipy"]);
+  assert.deepEqual(Object.keys(info.versions).sort(), ["matplotlib", "msgpack", "nmrespy", "nmrglue", "numpy", "rdkit", "scipy"]);
   const literal = "spaces ; $(literal) ' argument";
   const output = await call(["python", "--", "-c", "import sys, os, json; print(json.dumps([sys.argv[1],sys.stdin.read(),os.getcwd()])); sys.exit(23)", literal], env, "input\n");
   assert.equal(output.code, 23, output.stderr);

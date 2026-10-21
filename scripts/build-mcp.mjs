@@ -84,7 +84,10 @@ for (const name of [...packages].sort()) {
 const { $schema, extensions, ...identity } = JSON.parse(
   await fs.readFile(path.join(rootPath, product, 'plugin.json'), 'utf8'),
 );
-const codexManifest = {...identity, skills: './skills/', ...extensions['com.openai']};
+const {onboardingSkill, ...codexPresentation} = extensions['com.openai'];
+const codexManifest = {...identity, skills: './skills/', ...codexPresentation,
+  extensions: {'com.openai': {onboardingSkill}},
+};
 const claudeManifest = {...identity, mcpServers: {specdeck: {
   command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/src/mcp-launch.mjs'],
 }}};
@@ -100,7 +103,12 @@ const desktopManifest = {
 const marketplace = {name:'specdeck',owner:identity.author,plugins:[{
   name:identity.name,source:'./plugins/specdeck-dev',description:identity.description,
 }]};
+const codexMarketplace = {name: 'specdeck', interface: {displayName: 'SpecDeck'}, plugins: [{
+  name: identity.name, source: {source: 'local', path: './plugins/specdeck-dev'},
+  policy: {installation: 'AVAILABLE', authentication: 'ON_INSTALL'}, category: 'Productivity',
+}]};
 const outputs = [
+  [path.join(rootPath,'.agents/plugins/marketplace.json'), Buffer.from(JSON.stringify(codexMarketplace,null,2)+'\n')],
   [path.join(rootPath,product,'LICENSE'), await fs.readFile(path.join(rootPath,'LICENSE'))],
   [path.join(rootPath,'.claude-plugin/marketplace.json'), Buffer.from(JSON.stringify(marketplace,null,2)+'\n')],
   [path.join(rootPath,product,'.claude-plugin/plugin.json'), Buffer.from(JSON.stringify(claudeManifest,null,2)+'\n')],

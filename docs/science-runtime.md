@@ -5,11 +5,13 @@ committing platform-specific Python installations into its plugin. The Node view
 remains independent. Scientific scripts run through the separate plugin-local scientific launcher:
 
 ```sh
-node plugins/specdeck-dev/scripts/science.mjs python prepare.py
-node plugins/specdeck-dev/scripts/science.mjs runtime setup
-node plugins/specdeck-dev/scripts/science.mjs runtime doctor
-node plugins/specdeck-dev/scripts/science.mjs runtime repair
+sh plugins/specdeck-dev/scripts/science python prepare.py
+sh plugins/specdeck-dev/scripts/science runtime setup
+sh plugins/specdeck-dev/scripts/science runtime doctor
+sh plugins/specdeck-dev/scripts/science runtime repair
 ```
+
+On Windows PowerShell, use `& "plugins/specdeck-dev/scripts/science.cmd"` with the same arguments. Both wrappers check known Codex Node locations before looking for Node 20+ on PATH. These locations are implementation conventions, not a documented stable host interface; native Windows validation is still required. No system Python is needed.
 
 Native `prepare_spectra` and molecule rendering use the prepared runtime through fixed packaged workers; MCP does not expose arbitrary Python execution.
 
@@ -24,8 +26,8 @@ progress goes to stderr.
 [OpenAI's plugin guidance](https://developers.openai.com/plugins/build/plugins)
 allows bundled scripts, skills and hooks, but installing a plugin does not
 implicitly trust its hooks. Accordingly, this implementation uses an ordinary
-packaged launcher, invoked by the focused
-[skill](../plugins/specdeck-dev/skills/specdeck/SKILL.md), and makes no
+packaged launcher, invoked by the declared
+[onboarding skill](../plugins/specdeck-dev/skills/setup/SKILL.md), and makes no
 claim that downloading the plugin executes an installer. There is no additional
 MCP server, mandatory SessionStart hook or unsupported dependency manifest field.
 The concise skill links conditional setup details, following
@@ -67,7 +69,7 @@ unused candidate, never an accepted runtime. Previous environments are retained
 for running processes; there is no automatic deletion or in-place upgrade.
 
 Ambient Python/uv environment settings and user uv configuration cannot redirect
-installation into another virtualenv. Invocation checks the six pinned versions;
+installation into another virtualenv. Invocation checks the pinned versions;
 setup, repair and doctor also exercise scientific operations. Checks are runtime
 health tests, not restrictions on the agent's analysis method.
 
@@ -92,6 +94,14 @@ The pinned scientific stack has wheels for these targets. An unsupported platfor
 fails clearly; installation does not silently substitute a system Python or compile
 unverified dependencies. Intel macOS and Windows ARM are not bootstrap targets in
 this version. The Node-only viewer does not depend on this target list.
+
+The installation launchers were verified on Apple Silicon macOS using Codex's bundled Node 24.21.0 with no Node on PATH: clean scientific setup, offline reuse, MCP startup from a copied plugin without node_modules, recovery, and report persistence across restart. Codex's CLI recognises the repository marketplace. Native Windows launcher execution and desktop onboarding invocation remain unverified; the manual platform workflow includes the launcher tests.
+
+## Native installation check
+
+Refresh through Codex's supported installation flow from the owning source; do not patch the installed cache. For local development, register this checkout with `codex plugin marketplace add /absolute/path/to/SpecDeck2` and install `specdeck-dev@specdeck`, matching the shipped app-link identity. Verify access to existing reports before disabling a duplicate personal installation.
+
+Check that Codex parses the packaged MCP configuration, discovers SpecDeck's tools, and successfully calls `list_reports`. Verify the onboarding skill and an app view in the desktop host. Direct SDK startup tests do not exercise Codex's configuration parser. Test native installation on each intended platform; a passing test on macOS does not establish Windows support.
 
 ## Verification and updates
 

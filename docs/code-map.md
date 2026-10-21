@@ -16,7 +16,8 @@ The product is in plugins/specdeck-dev. The official MCP SDK is bundled for agen
 | src/report-schema.mjs, report-schema-bundle.mjs | Shared report/input schemas and self-contained validation bundle |
 | src/viewer-client.mjs, viewer-process.mjs | Local transport client and detached viewer lifecycle |
 | src/report-operations.mjs, record-updates.mjs | Record replacement, field updates and mutation receipts |
-| scripts/science.mjs | External scientific Python and runtime management |
+| scripts/launch-node / launch-node.cmd | Resolve Codex’s Node for local MCP startup |
+| scripts/science / science.cmd / science.mjs | External scientific Python and runtime management |
 | src/ready-runtime.mjs | Offline runtime admission for MCP workers; actionable external setup command |
 | src/science-runtime.mjs | Isolated Python provisioning, verified activation, repair and process execution |
 | runtime/ | Exact dependency lock, bootstrap hashes and independent scientific checks |

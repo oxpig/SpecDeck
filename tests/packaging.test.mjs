@@ -67,7 +67,17 @@ test("portable plugin and Codex presentation metadata stay consistent", async ()
   assert.deepEqual(portable.extensions["com.openai"].interface,overlay.interface);
   const config=JSON.parse(await fs.readFile(path.join(base,"mcp.json"),"utf8"));
   assert.equal(config.mcpServers.specdeck.type,"stdio");
-  assert.equal(config.mcpServers.specdeck.command,"node");
+  // Codex rejects this legacy field in portable mcp.json, even though a direct SDK client ignores it.
+  assert.equal(Object.hasOwn(config.mcpServers.specdeck, "env_vars"), false);
+  assert.equal(config.mcpServers.specdeck.command,"./scripts/launch-node");
+  await fs.access(path.resolve(base, config.mcpServers.specdeck.command));
+  await fs.access(path.resolve(base, config.mcpServers.specdeck.command + ".cmd"));
+  const onboarding = portable.extensions["com.openai"].onboardingSkill;
+  assert.equal(overlay.extensions["com.openai"].onboardingSkill, onboarding);
+  await fs.access(path.resolve(base, onboarding));
+  const marketplace = JSON.parse(await fs.readFile(path.join(repo, ".agents/plugins/marketplace.json"), "utf8"));
+  assert.equal(marketplace.plugins[0].name, portable.name);
+  assert.equal(path.resolve(repo, marketplace.plugins[0].source.path), base);
   const entry=config.mcpServers.specdeck.args[0].replace("${PLUGIN_ROOT}",base);
   await fs.access(entry);
   for(const key of ["composerIcon","logo"]) await fs.access(path.resolve(base,overlay.interface[key]));

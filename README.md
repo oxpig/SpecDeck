@@ -8,10 +8,21 @@ Native preparation decodes explicitly selected processed Bruker datasets and the
 
 ## Use the plugin
 
-Install from the configured marketplace and enable its `specdeck` MCP server.
-Node 20+ is required. The official MCP SDK is bundled: installed users do not
-run npm. The portable entry points are `plugin.json` and `mcp.json`; Codex
-presentation metadata is also retained in `.codex-plugin/plugin.json`.
+Ask Codex:
+
+> Install SpecDeck from https://github.com/oxpig/SpecDeck2
+
+The supported installation route is the repository's Git-backed marketplace:
+
+1. Add it with `codex plugin marketplace add oxpig/SpecDeck2`.
+2. In the desktop Plugins Directory, choose **SpecDeck** and install **SpecDeck** (plugin ID `specdeck-dev`). Restart the app if the marketplace or tools have not appeared.
+3. Run the plugin's **setup** workflow to prepare and verify scientific Python. First setup needs network access and permission to write the user's runtime directory.
+
+The repository is private: installation requires a GitHub account with access. Installations use the version pushed to GitHub. The prompt starts this workflow; Codex may still require installation confirmation or a restart.
+
+The packaged launcher discovers Codex's bundled Node, falling back to Node 20+ on PATH. The MCP server is already bundled: installed users do not run npm or install Python themselves. macOS/Linux use `scripts/launch-node`; Windows uses `scripts/launch-node.cmd` without Bash or WSL. The portable entry points are `plugin.json` and `mcp.json`; Codex presentation metadata is also retained in `.codex-plugin/plugin.json`.
+
+Existing personal development installs can continue using their current configuration. When switching marketplace, disable the duplicate plugin entry; reports and scientific runtime are shared outside the plugin cache.
 For Claude Code and the Desktop MCPB bundle, see [Claude integration](docs/claude-integration.md).
 
 Use `prepare_spectra` for exact supported datasets, or prepare a report externally, then call `open_report` with its absolute `package_path`. A compatible host renders the embedded viewer. Inline molecular-only reports
@@ -39,15 +50,17 @@ and [integrals](plugins/specdeck-dev/skills/specdeck/references/integrals.md).
 
 ## Codex evidence links
 
-`get_view_link` returns native evidence-navigation URLs using `SPECDECK_APP_LINK_BASE` from the installation’s MCP environment. The development configuration targets `codex://plugins/specdeck-dev@personal/app/specdeck_home`; change that base when distributing under another plugin/marketplace identity. The viewer route is `/reports/{report_id}?view={view_id}` with optional observation and axis bounds. Reports must exist in the receiving installation’s library. Claude configurations leave this Codex-only setting unset. Navigation uses the documented `openai/deepLink` host context and opens the global app; targeting an existing conversation panel is not supported. The host URL wrapper is separate from the SpecDeck destination and navigation logic.
+`get_view_link` returns native evidence-navigation URLs using `SPECDECK_APP_LINK_BASE` from the installation’s MCP environment. The repository marketplace configuration targets `codex://plugins/specdeck-dev@specdeck/app/specdeck_home`; other marketplaces must set their own identity (for example `@personal` for a personal development install). The viewer route is `/reports/{report_id}?view={view_id}` with optional observation and axis bounds. Reports must exist in the receiving installation’s library. Claude configurations leave this Codex-only setting unset. Navigation uses the documented `openai/deepLink` host context and opens the global app; targeting an existing conversation panel is not supported. The host URL wrapper is separate from the SpecDeck destination and navigation logic.
 
 ## Scientific preparation outside MCP
 
 ```sh
-node plugins/specdeck-dev/scripts/science.mjs python prepare.py
-node plugins/specdeck-dev/scripts/science.mjs runtime setup
-node plugins/specdeck-dev/scripts/science.mjs runtime doctor
+sh plugins/specdeck-dev/scripts/science python prepare.py
+sh plugins/specdeck-dev/scripts/science runtime setup
+sh plugins/specdeck-dev/scripts/science runtime doctor
 ```
+
+On Windows PowerShell, replace `sh plugins/specdeck-dev/scripts/science` with `& "plugins/specdeck-dev/scripts/science.cmd"` in these commands.
 
 The isolated runtime pins Python, NumPy, SciPy, NMRGlue, NMR-ESPy, RDKit,
 Matplotlib and MessagePack. The external launcher provisions verified dependencies. MCP tools return an actionable setup command if that runtime is not ready, keeping first-use installation outside tool deadlines. This does
@@ -60,13 +73,13 @@ See [runtime distribution](docs/science-runtime.md).
 ```sh
 npm ci
 npm run build:mcp
-node plugins/specdeck-dev/scripts/science.mjs runtime setup
+sh plugins/specdeck-dev/scripts/science runtime setup
 npm test
 node --check plugins/specdeck-dev/web/app.mjs
 ```
 
 Edit plugin identity, version and presentation in `plugins/specdeck-dev/plugin.json`.
-The build derives the Codex and Claude plugin manifests, Claude marketplace entry
+The build derives the Codex and Claude plugin manifests, repository marketplace entries
 and Desktop MCPB manifest from that identity; do not edit generated metadata separately. `npm run check:package` detects stale metadata
 and bundles without rewriting files.
 
@@ -80,7 +93,7 @@ See the [code map](docs/code-map.md).
 The optional gallery builder runs through the science launcher:
 
 ```sh
-node plugins/specdeck-dev/scripts/science.mjs python scripts/build-development-gallery.py --out /tmp/specdeck-gallery
+sh plugins/specdeck-dev/scripts/science python scripts/build-development-gallery.py --out /tmp/specdeck-gallery
 ```
 
 Development inputs are non-blind and may be private. Do not commit those inputs,

@@ -14,7 +14,7 @@ import {
 } from "../plugins/specdeck-dev/web/geometry.mjs";
 
 async function load(t, datasets, views) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "specdeck2-axis-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "specdeck-axis-"));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const file = path.join(dir, "report.json");
   await fs.writeFile(
