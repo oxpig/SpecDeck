@@ -20,6 +20,7 @@ for name in ("numpy", "scipy", "nmrglue", "nmrespy", "rdkit", "matplotlib", "msg
         raise RuntimeError(f"{name}: expected {locked[name]}, got {versions[name]}")
 
 if "--versions" not in sys.argv:
+    print("SpecDeck: checking scientific libraries and preparing plotting fonts…", file=sys.stderr, flush=True)
     import msgpack
     assert msgpack.unpackb(msgpack.packb([1, 2.5, "spectrum"])) == [1, 2.5, "spectrum"]
     import numpy as np
@@ -31,6 +32,7 @@ if "--versions" not in sys.argv:
     from matplotlib.figure import Figure
     from matplotlib.backends.backend_agg import FigureCanvasAgg
 
+    print("SpecDeck: checking numerical operations and rendering…", file=sys.stderr, flush=True)
     np.testing.assert_allclose(np.fft.ifft(np.fft.fft([1., 2., 3., 4.])).real, [1, 2, 3, 4])
     np.testing.assert_allclose(scipy.linalg.solve([[2., 0.], [0., 3.]], [4., 9.]), [2, 3])
     molecule = Chem.AddHs(Chem.MolFromSmiles("C[C@H](O)C(=O)O"))

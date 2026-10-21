@@ -20,9 +20,17 @@ Check that SpecDeck's MCP tools are available. If the host has not loaded the pl
 
 After successful installation setup, show the message below. Keep diagnostic and repair responses brief. The paper link is pending; omit the citation paragraph until it is available.
 
-SpecDeck is installed. Give your agent some experimental data and tell it what you’d like to find out. For example:
+**SpecDeck is installed.**
 
-> Use @SpecDeck to assign my NMR spectra and investigate any impurities.
+Attach your experimental files or give the agent a folder path, then ask:
+
+> Use SpecDeck to analyse these data and assign my compound.
+
+Your data and annotations appear in the interactive viewer. Click the diamonds to read annotations, and click molecules or atoms to explore their linked evidence. Select a peak, region or atom to add it to the chat, then ask a follow-up question such as “What is this?” or “What evidence supports this assignment?”
+
+To try it without your own data:
+
+> Use SpecDeck to show me an NMR assignment demo using ethanol’s proton and carbon spectra.
 
 🔬 We’re excited to see how people use SpecDeck. Let us know what you try and what you discover along the way.
 

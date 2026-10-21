@@ -147,6 +147,7 @@ async function installRuntime(runtime, definition, home) {
   const version = await runProcess(uv, ["--version"], { env, capture: true });
   if (!version.startsWith(`uv ${config.uvVersion} `) && version.trim() !== `uv ${config.uvVersion}`)
     throw new Error("Downloaded uv does not match the pinned version.");
+  console.error("SpecDeck: downloading and installing scientific dependencies…");
   await runProcess(uv, [
     "sync", "--directory", project, "--locked", "--no-config", "--no-install-project",
     "--no-editable", "--no-build", "--link-mode", "copy", "--managed-python",
@@ -207,5 +208,6 @@ export async function scienceCommand(command, args) {
     if (!runtime) throw new Error("Scientific runtime is not installed. Run runtime setup (or the python command).");
   } else runtime = await ensureRuntime({ home, repair: args[0] === "repair" });
   const checks = await checkRuntime(runtime, home);
+  console.error("SpecDeck: runtime ready.");
   console.log(JSON.stringify({ status: "ready", home, ...runtime, ...checks }, null, 2));
 }
