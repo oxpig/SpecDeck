@@ -215,13 +215,14 @@ test('human-friendly selection previews preserve agent data and host removal mat
 
 test('report references append to the active draft without sending or replacing selection context', async () => {
   const messages=[], contexts=[];
+  const icon={src:"data:image/png;base64,dGVzdA==",mimeType:"image/png",sizes:["128x128"]};
   const bridge=createNativeTransport({
     getHostCapabilities:()=>({message:{text:{}},experimental:{'openai/message':{}},updateModelContext:{}}),
     sendMessage:async value=>{messages.push(value);return {};},
     updateModelContext:async value=>{contexts.push(value);},
     callServerTool:async()=>{throw Error('Attaching a reference must not read or write report data');},
     readServerResource:async()=>{throw Error('Attaching a reference must not load report data');},
-  });
+  }, {icon});
   await bridge.activate('viewed');
   await bridge.context({selection_label:'Selected peak'});
   const priorContexts=contexts.length;
@@ -233,6 +234,7 @@ test('report references append to the active draft without sending or replacing 
   assert.equal(messages[0].role,'user');
   assert.equal(messages[0].content.length,1);
   assert.equal(messages[0].content[0]._meta['openai/title'],'Ethanol');
+  assert.deepEqual(messages[0].content[0]._meta['openai/thumbnail'],icon);
   assert.deepEqual(JSON.parse(messages[0].content[0].text.split('\n')[1]),{report_id:report.report_id,title:'Ethanol'});
   await bridge.pause();
   await bridge.addReportToChat(report); // Library mode does not require an active report.
@@ -260,10 +262,12 @@ test('report attachment requires draft support and surfaces host rejection witho
 
 test('active view stays compact, replaces on navigation and preserves independently removable selections', async()=>{
  const calls=[],changes=[];
- const bridge=createNativeTransport({getHostCapabilities:()=>({updateModelContext:{}}),updateModelContext:async v=>{calls.push(v);},sendMessage(){assert.fail('No messages');}}, {selectionChanged:v=>changes.push(v)});
+ const icon={src:"data:image/png;base64,dGVzdA==",mimeType:"image/png",sizes:["128x128"]};
+ const bridge=createNativeTransport({getHostCapabilities:()=>({updateModelContext:{}}),updateModelContext:async v=>{calls.push(v);},sendMessage(){assert.fail('No messages');}}, {icon,selectionChanged:v=>changes.push(v)});
  await bridge.activate('report');
  const view={title:'Sample',view_id:'h',view_label:'¹H',group_path:['NMR'],data:[1,2],annotations:['not shared']};
  await bridge.viewContext(view);
+ assert.deepEqual(calls.at(-1).content[0]._meta['openai/thumbnail'],icon);
  const data=()=>JSON.parse(calls.at(-1).content[0].text.split('\n')[1]);
  assert.deepEqual(data(),{report_id:'report',title:'Sample',view_id:'h',view_label:'¹H',group_path:['NMR']});
  const count=calls.length;await bridge.viewContext(view);assert.equal(calls.length,count);

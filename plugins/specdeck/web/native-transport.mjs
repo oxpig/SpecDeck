@@ -154,7 +154,7 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
         role: 'user',
         content: [{type: 'text',
           text: 'Saved SpecDeck report\n' + JSON.stringify({report_id: report.report_id, title: report.title}),
-          _meta: {'openai/title': report.title},
+          _meta: {'openai/title': report.title, ...(icon ? {'openai/thumbnail': icon} : {})},
         }],
         _meta: {'openai/message': {target: 'active', send: false}},
       });
@@ -170,7 +170,8 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
           view_label: value.view_label, group_path: value.group_path, revision: value.revision,
           ...summaryContext(value.summary),
         }),
-        _meta: {'openai/title': 'Viewing: ' + [value.title, ...(value.group_path || []), value.view_label].join(' → ')},
+        _meta: {'openai/title': 'Viewing: ' + [value.title, ...(value.group_path || []), value.view_label].join(' → '),
+          ...(icon ? {'openai/thumbnail': icon} : {})},
       } : null;
       return context(contextItems.map(item => item.value));
     },
