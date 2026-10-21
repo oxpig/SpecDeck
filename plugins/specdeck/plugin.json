@@ -34,9 +34,9 @@
         ],
         "websiteURL": "https://github.com/oxpig/SpecDeck2",
         "defaultPrompt": [
-          "Show me an NMR assignment demo in [@SpecDeck](plugin://specdeck@specdeck) using ethanol’s proton and carbon spectra.",
-          "Show me a mass spectrometry fragmentation demo in [@SpecDeck](plugin://specdeck@specdeck) using aspirin.",
-          "Show me a demo in [@SpecDeck](plugin://specdeck@specdeck) explaining bromothymol blue’s colour change using UV–Vis spectra."
+          "Show me an NMR assignment demo using ethanol’s proton and carbon spectra.",
+          "Show me a mass spectrometry fragmentation demo with aspirin.",
+          "Show me a demo explaining bromothymol blue’s colour change using UV–Vis spectra."
         ],
         "brandColor": "#0F766E",
         "composerIcon": "./assets/specdeck-icon.png",
