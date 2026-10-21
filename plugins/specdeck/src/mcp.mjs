@@ -17,6 +17,7 @@ import {
   resolveDatasetFiles,
   requireValue,
 } from "./package.mjs";
+import {depictionWarnings} from './depiction-warnings.mjs';
 import { inspectionSections, validationReceipt } from "./report-operations.mjs";
 
 const input = {
@@ -436,7 +437,7 @@ tool(
         "Supply report_id OR new report input",
       );
       const state = await library.access(a.report_id, (s) =>
-        library.reference(a.report_id, s),
+        ({...library.reference(a.report_id, s), warnings: depictionWarnings(s.pkg)}),
       );
       return { ...state, reused: true };
     }
@@ -450,6 +451,7 @@ tool(
       title: z.string(),
       revision: z.string(),
       reused: z.boolean(),
+      warnings: z.array(z.string()),
     }),
   },
 );
@@ -489,7 +491,7 @@ tool(
 tool(
   "validate_report",
   "Validate report",
-  "Check arrays, axes, references and SMILES without opening a viewer. Returns validity, report identity, revision and record counts only; no report records or arrays. Molecule depiction requires the prepared scientific runtime; missing runtime returns an external setup command.",
+  "Check arrays, axes, references and SMILES without opening a viewer. Returns validity, report identity, revision, record counts and drawing warnings; no report records or arrays. Molecule depiction requires the prepared scientific runtime; missing runtime returns an external setup command.",
   input,
   async (a) => validationReceipt(await readReportInput(a)),
   {
@@ -500,6 +502,7 @@ tool(
       title: z.string(),
       revision: z.string(),
       counts,
+      warnings: z.array(z.string()),
     }),
   },
 );
@@ -644,7 +647,8 @@ server.registerTool('render_view', {
       const view=pkg.views.find(v=>v.id===args.view_id);
       requireValue(view?.kind==='scheme','render_view requires an existing scheme view');
       const {svg,...result}=renderSchemeSVG(view,Object.fromEntries(pkg.molecules),pkg.assets);
-      const metadata={report_id:args.report_id,view_id:args.view_id,revision:pkg.revision,...result};
+      const metadata={report_id:args.report_id,view_id:args.view_id,revision:pkg.revision,...result,
+        warnings:[...result.warnings,...depictionWarnings(pkg,[view])]};
       const content=[{type:'text',text:JSON.stringify(metadata)}];
       if(!args.diagnostics_only)content.push({type:'resource',resource:{uri:`specdeck://reports/${args.report_id}/schemes/${args.view_id}/${pkg.revision}.svg`,mimeType:'image/svg+xml',text:svg}});
       return {structuredContent:metadata,content};

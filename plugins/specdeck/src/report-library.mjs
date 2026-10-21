@@ -1,3 +1,4 @@
+import {depictionWarnings} from './depiction-warnings.mjs';
 import {inspectTable} from './table-data.mjs';
 // Durable report access does not require a browser or detached server. Each
 // transaction holds a short cross-process lock; caches are checked against disk.
@@ -159,7 +160,7 @@ export class ReportLibrary {
       const state = await this.load(id);
       const result = this.reference(id, state);
       await atomic(path.join(dir, "info.json"), result);
-      return { ...result, reused: Boolean(saved) };
+      return { ...result, reused: Boolean(saved), warnings: depictionWarnings(state.pkg) };
     });
   }
   reference(id, { pkg }) {

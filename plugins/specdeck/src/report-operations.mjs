@@ -1,3 +1,4 @@
+import {depictionWarnings} from './depiction-warnings.mjs';
 import {detailsSearchValues} from './details-value.mjs';
 import {applyRecordUpdates} from './record-updates.mjs';
 import {schemeMoleculeIDs} from '../web/scheme-contract.mjs';
@@ -230,6 +231,7 @@ export function validationReceipt(pkg) {
     title: pkg.doc.title,
     revision: pkg.revision,
     counts: { ...countsFor(pkg), integrals: pkg.integrals.size },
+    warnings: depictionWarnings(pkg),
   };
 }
 
@@ -320,6 +322,8 @@ export function mutationReceipt(before, after, edit) {
         id +
           ": geometry added. Preserve hydrogen correspondence and review individual-H assignments; coordinates do not resolve assignment ambiguity.",
       );
+  const previousWarnings = new Set(depictionWarnings(before));
+  warnings.push(...depictionWarnings(after).filter(warning => !previousWarnings.has(warning)));
   return {
     id: after.doc.id,
     revision: after.revision,

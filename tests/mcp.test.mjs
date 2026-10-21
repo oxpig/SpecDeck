@@ -419,7 +419,7 @@ test("validation receipts stay compact for inline and file reports without skipp
     const response = await client.callTool({name: "validate_report", arguments: args});
     assert.ok(!response.isError, JSON.stringify(response));
     const receipt = response.structuredContent.result;
-    assert.deepEqual(Object.keys(receipt).sort(), ["counts", "id", "revision", "title", "valid"]);
+    assert.deepEqual(Object.keys(receipt).sort(), ["counts", "id", "revision", "title", "valid", "warnings"]);
     assert.equal(receipt.valid, true);
     assert.equal(receipt.id, report.id);
     assert.equal(receipt.title, report.title);
@@ -2411,4 +2411,38 @@ test('custom depictions pass through MCP schemas, edits, inspection and scheme e
   ({revision}=await call(client,'update_records',{report_id,expected_revision:revision,updates:[{target:{section:'molecules',id:'m'},unset:['depiction']}]}));
   const {molecule:restored}=await call(client,'inspect_molecule',{report_id,molecule_id:'m'});
   assert.deepEqual(restored.graph,original.graph);assert.equal(restored.depiction,undefined);
+});
+
+
+test('drawing overlap warnings reach open, validate, mutations and scheme diagnostics', async t => {
+  const {client} = await clientAt();
+  t.after(() => client.close());
+  const examples = JSON.parse(await fs.readFile(new URL('./fixtures/coordination-depictions.json', import.meta.url)));
+  const ru = examples['ru-bpy3'];
+  const scheme = {id:'scheme',kind:'scheme',label:'Ru',items:[{id:'structure',kind:'molecule',molecule_id:'ru'}]};
+  const report = {...fixture,id:'overlapping-ru',molecules:{ru:{smiles:ru.smiles}},views:[scheme]};
+  const validated = await call(client,'validate_report',{report});
+  assert.equal(validated.valid,true);
+  assert.equal(validated.warnings.length,1);
+  assert.match(validated.warnings[0],/ru:.*4 overlapping atom pair.*Supply depiction/);
+  let ref = await call(client,'open_report',{report});
+  assert.deepEqual(ref.warnings,validated.warnings);
+  assert.deepEqual((await call(client,'open_report',{report_id:ref.report_id})).warnings,ref.warnings);
+  const preview = await client.callTool({name:'render_view',arguments:{report_id:ref.report_id,view_id:'scheme',diagnostics_only:true}});
+  assert.ok(!preview.isError,JSON.stringify(preview));
+  assert.ok(preview.structuredContent.warnings.includes(ref.warnings[0]));
+  // Unrelated edits do not repeat the warning; fixing and reintroducing it does.
+  ref = {...ref,...await call(client,'update_records',{report_id:ref.report_id,expected_revision:ref.revision,
+    updates:[{target:{section:'report'},set:{title:'Renamed'}}]})};
+  assert.deepEqual(ref.warnings,[]);
+  ref = {...ref,...await call(client,'update_records',{report_id:ref.report_id,expected_revision:ref.revision,
+    updates:[{target:{section:'molecules',id:'ru'},set:{depiction:ru.depiction}}]})};
+  assert.deepEqual(ref.warnings,[]);
+  assert.deepEqual((await call(client,'open_report',{report_id:ref.report_id})).warnings,[]);
+  ref = {...ref,...await call(client,'update_records',{report_id:ref.report_id,expected_revision:ref.revision,
+    updates:[{target:{section:'molecules',id:'ru'},unset:['depiction']}]})};
+  assert.deepEqual(ref.warnings,validated.warnings);
+  ref = {...ref,...await call(client,'update_views',{report_id:ref.report_id,expected_revision:ref.revision,
+    views:[{...scheme,items:[{...scheme.items[0],depiction:ru.depiction}]}]})};
+  assert.deepEqual((await call(client,'open_report',{report_id:ref.report_id})).warnings,[]);
 });
