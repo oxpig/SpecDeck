@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createMoleculeChooser} from '../plugins/specdeck-dev/web/molecules.mjs';
+import {createMoleculeChooser} from '../plugins/specdeck/web/molecules.mjs';
 
 function harness() {
   const previous = {document: globalThis.document, ResizeObserver: globalThis.ResizeObserver};

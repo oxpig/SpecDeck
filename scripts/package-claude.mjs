@@ -5,8 +5,8 @@ import os from 'node:os';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('../',import.meta.url));
-const source=path.join(root,'plugins/specdeck-dev');
-const output=path.resolve(process.argv[2] || path.join(root,'artifacts/specdeck-dev.mcpb'));
+const source=path.join(root,'plugins/specdeck');
+const output=path.resolve(process.argv[2] || path.join(root,'artifacts/specdeck.mcpb'));
 execFileSync(process.execPath,[path.join(root,'scripts/build-mcp.mjs'),'--check'],{stdio:'inherit'});
 const staging=await fs.mkdtemp(path.join(os.tmpdir(),'specdeck-mcpb-'));
 try {

@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 
-const plugin = process.env.SPECDECK_TEST_PLUGIN || fileURLToPath(new URL("../plugins/specdeck-dev/", import.meta.url));
+const plugin = process.env.SPECDECK_TEST_PLUGIN || fileURLToPath(new URL("../plugins/specdeck/", import.meta.url));
 const cli = path.join(plugin, "scripts", "science.mjs");
 function call(args, env, input = "") {
   return new Promise((resolve, reject) => {

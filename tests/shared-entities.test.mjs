@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loadDocument, summary} from '../plugins/specdeck-dev/src/package.mjs';
-import {inspectPage, mutationReceipt} from '../plugins/specdeck-dev/src/report-operations.mjs';
+import {loadDocument, summary} from '../plugins/specdeck/src/package.mjs';
+import {inspectPage, mutationReceipt} from '../plugins/specdeck/src/report-operations.mjs';
 import {convertResonances} from '../scripts/convert-resonances.mjs';
 const dataset = id => ({id,kind:'trace',source_ids:[],axes:{x:{label:'Position',unit:null},y:{label:'Signal',unit:null}},data:{x:[1,2,3],y:[0,2,0]}});
 const annotation = (id, d, e) => ({id,title: "Test observation", text:id,anchor:{dataset_id:d,kind:'point',coordinates:{x:[2]}},entities:[{entity_id:e,axis:'x'}]});

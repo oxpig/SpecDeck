@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
-import {moleculeHighlightPath, createMoleculeHighlight} from '../plugins/specdeck-dev/web/molecule-highlight.mjs';
+import {moleculeHighlightPath, createMoleculeHighlight} from '../plugins/specdeck/web/molecule-highlight.mjs';
 
 test('silhouette joins visible atoms only, including isolated atoms and coincident projections', () => {
  const atoms=[{id:'a',x:0,y:0},{id:'b',x:30,y:0},{id:'c',x:30,y:0},{id:'d',x:70,y:20}];
@@ -38,7 +38,7 @@ test('one translucent fill covers the union; its opaque outline masks internal e
 });
 
 test('continuous highlight follows target scope for direct selection, evidence and hover', async () => {
- const source=await fs.readFile(new URL('../plugins/specdeck-dev/web/molecules.mjs',import.meta.url),'utf8');
+ const source=await fs.readFile(new URL('../plugins/specdeck/web/molecules.mjs',import.meta.url),'utf8');
  const card=id=>{const classes=new Set();return {dataset:{moleculeId:id},classes,classList:{toggle(name,on){on?classes.add(name):classes.delete(name);}}};};
  const m=card('m'),n=card('n');
  const root={querySelectorAll:s=>s==='.molecule-card'?[m,n]:[]};

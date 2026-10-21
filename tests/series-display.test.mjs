@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loadDocument, summary} from '../plugins/specdeck-dev/src/package.mjs';
-import {displayValue, sourceValue, seriesProjection} from '../plugins/specdeck-dev/web/series-display.mjs';
-import {createPlotProjection, createAnnotationSampleCache, createAnnotationMarkerLayout, hitAnnotation, annotationSelectionShape} from '../plugins/specdeck-dev/web/geometry.mjs';
+import {loadDocument, summary} from '../plugins/specdeck/src/package.mjs';
+import {displayValue, sourceValue, seriesProjection} from '../plugins/specdeck/web/series-display.mjs';
+import {createPlotProjection, createAnnotationSampleCache, createAnnotationMarkerLayout, hitAnnotation, annotationSelectionShape} from '../plugins/specdeck/web/geometry.mjs';
 const trace = id => ({id,kind:'trace',source_ids:[],axes:{x:{label:'Position',unit:'s'},y:{label:'Signal',unit:'A'}},data:{x:[0,1,2],y:[0,2,0]}});
 const anchor = (id, coordinates) => ({dataset_id:id,kind:coordinates.x.length === 1 ? 'point' : 'region',coordinates});
 const fixture = () => ({format:'specdeck-viewer-v1',id:'stack',title:'Stack',datasets:[trace('a'),trace('b')],views:[{id:'stack',label:'Stack',kind:'line',series:[{dataset_id:'a',display:{y_scale:.5,y_offset:3}},{dataset_id:'b'}]}],entities:[{id:'shared',kind:'signal'}],annotations:[{id:'peak',title: "Test observation", text:'Peak',anchor:anchor('a',{x:[1],y:[2]}),entities:[{entity_id:'shared',axis:'x'}]},{id:'other',title: "Test observation", text:'Same entity',anchor:anchor('b',{x:[1]}),entities:[{entity_id:'shared',axis:'x'}]},{id:'area',title: "Test observation", text:'Area',anchor:anchor('a',{x:[0,2]}),integral:{baseline:{kind:'none'}}}]});

@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {comparisonRegion, selectedRegion, regionModifier, visibleRegion} from '../plugins/specdeck-dev/web/spectral-selection.mjs';
-import {createPlotProjection} from '../plugins/specdeck-dev/web/geometry.mjs';
-import {createChatSelection} from '../plugins/specdeck-dev/web/chat-selection.mjs';
-import {ReportLibrary} from '../plugins/specdeck-dev/src/report-library.mjs';
+import {comparisonRegion, selectedRegion, regionModifier, visibleRegion} from '../plugins/specdeck/web/spectral-selection.mjs';
+import {createPlotProjection} from '../plugins/specdeck/web/geometry.mjs';
+import {createChatSelection} from '../plugins/specdeck/web/chat-selection.mjs';
+import {ReportLibrary} from '../plugins/specdeck/src/report-library.mjs';
 const dataset=(id,x=[0,1,2])=>({id,kind:'trace',source_ids:[],axes:{x:{label:'Position',unit:'s'},y:{label:'Signal',unit:'A'}},data:{x,y:[0,2,0]},bounds:{x:[Math.min(...x),Math.max(...x)],y:[0,2]}});
 const doc=()=>({format:'specdeck-viewer-v1',id:'selection',title:'Selection',datasets:[dataset('a'),dataset('b',[1,2,3])],views:[{id:'v',label:'Compare',kind:'line',series:[{dataset_id:'a'},{dataset_id:'b',display:{y_offset:5}}]}]});
 const group=()=>comparisonRegion(doc().datasets,[.5,2.5]);
@@ -63,7 +63,7 @@ test('legacy comment and draft files are ignored, preserved byte-for-byte, and c
  for(const name of ['comments.json','drafts.json'])assert.equal(await fs.readFile(path.join(dir,name),'utf8'),'old data, deliberately invalid');
 });
 test('standalone server no longer exposes comment/draft routes or includes them in session state',async t=>{
- const {startServer}=await import('../plugins/specdeck-dev/src/server.mjs');
+ const {startServer}=await import('../plugins/specdeck/src/server.mjs');
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-regions-http-')),file=path.join(root,'report.json');
  await fs.writeFile(file,JSON.stringify(doc()));
  const server=await startServer({packagePath:file,stateDir:path.join(root,'session')});

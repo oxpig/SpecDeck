@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { prepareSpectra } from "../plugins/specdeck-dev/src/preparation.mjs";
-import { loadPackage, loadDocument } from "../plugins/specdeck-dev/src/package.mjs";
-import { inspectPage } from "../plugins/specdeck-dev/src/report-operations.mjs";
+import { prepareSpectra } from "../plugins/specdeck/src/preparation.mjs";
+import { loadPackage, loadDocument } from "../plugins/specdeck/src/package.mjs";
+import { inspectPage } from "../plugins/specdeck/src/report-operations.mjs";
 import { brukerFixture } from "./fixtures/bruker.mjs";
 
 test("native preparation preserves calibrated coordinates, blocked layout, signs and both encodings", async (t) => {

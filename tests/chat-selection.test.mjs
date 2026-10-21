@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createChatSelection} from '../plugins/specdeck-dev/web/chat-selection.mjs';
+import {createChatSelection} from '../plugins/specdeck/web/chat-selection.mjs';
 const point={kind:'point',dataset_id:'h',coordinates:{x:[2.3]}};
 test('additive selection accumulates across views and toggles, ordinary selection replaces',()=>{
  const s=createChatSelection(), a={selected_annotation_id:'a',view_id:'h'}, b={selected_annotation_id:'b',view_id:'c'};

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {TRACE_PALETTES, LINE_PATTERNS, traceStyle, contourStyle, heatmapScale} from '../plugins/specdeck-dev/web/plot-style.mjs';
-import {loadDocument, materializedDocument} from '../plugins/specdeck-dev/src/package.mjs';
+import {TRACE_PALETTES, LINE_PATTERNS, traceStyle, contourStyle, heatmapScale} from '../plugins/specdeck/web/plot-style.mjs';
+import {loadDocument, materializedDocument} from '../plugins/specdeck/src/package.mjs';
 const axes={x:{label:'x',unit:null},y:{label:'y',unit:null},z:{label:'z',unit:'a.u.'}};
 const trace={id:'a',kind:'trace',source_ids:[],axes,data:{x:[0,1,2],y:[0,2,-1]}};
 const grid={id:'g',kind:'grid',source_ids:[],axes,data:{x:[0,1],y:[0,1],z:[-2,0,1,2]}};

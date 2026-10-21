@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createEvidenceChooser} from '../plugins/specdeck-dev/web/molecules.mjs';
+import {createEvidenceChooser} from '../plugins/specdeck/web/molecules.mjs';
 
 function harness() {
  const previous={document:globalThis.document,window:globalThis.window};

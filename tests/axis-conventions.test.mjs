@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { loadPackage, summary } from "../plugins/specdeck-dev/src/package.mjs";
+import { loadPackage, summary } from "../plugins/specdeck/src/package.mjs";
 import {
   axisFraction,
   axisValue,
@@ -11,7 +11,7 @@ import {
   gridBins,
   contourLevels,
   navigationAxes,
-} from "../plugins/specdeck-dev/web/geometry.mjs";
+} from "../plugins/specdeck/web/geometry.mjs";
 
 async function load(t, datasets, views) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "specdeck-axis-"));

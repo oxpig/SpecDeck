@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {observationText} from '../plugins/specdeck-dev/web/observation-display.mjs';
+import {observationText} from '../plugins/specdeck/web/observation-display.mjs';
 // Minimal DOM surface: text is deliberately never parsed as markup.
 const document={createElement(tag){return {tag,ownerDocument:document,children:[],append(...items){this.children.push(...items);}};}};
 test('display fields preserve multiline content and do not interpret HTML or Markdown',()=>{
@@ -28,7 +28,7 @@ test('full details remain on the observation without being rendered',()=>{
 });
 
 test('the annotation card returns on click or keyboard, while text selection and drags do not navigate', async()=>{
- const {bindObservationReturn}=await import('../plugins/specdeck-dev/web/observation-display.mjs');
+ const {bindObservationReturn}=await import('../plugins/specdeck/web/observation-display.mjs');
  let returns=0,selection=null;
  const text={},card={attributes:{},setAttribute(k,v){this.attributes[k]=v;},ownerDocument:{getSelection:()=>selection},contains:node=>node===text};
  bindObservationReturn(card,'Return to evidence',()=>returns++);

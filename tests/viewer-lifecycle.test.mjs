@@ -6,8 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { randomUUID } from 'node:crypto';
-import { createViewerLifecycle } from '../plugins/specdeck-dev/src/viewer-lifecycle.mjs';
-import { startServer } from '../plugins/specdeck-dev/src/server.mjs';
+import { createViewerLifecycle } from '../plugins/specdeck/src/viewer-lifecycle.mjs';
+import { startServer } from '../plugins/specdeck/src/server.mjs';
 
 function clock() {
   let time = 0, stopped = 0;

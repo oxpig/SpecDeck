@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseDestination,destinationPath,viewLink,validateDestination} from '../plugins/specdeck-dev/web/view-links.mjs';
-const report_id='a'.repeat(24), base='codex://plugins/specdeck-dev@personal/app/specdeck_home';
+import {parseDestination,destinationPath,viewLink,validateDestination} from '../plugins/specdeck/web/view-links.mjs';
+const report_id='a'.repeat(24), base='codex://plugins/specdeck@personal/app/specdeck_home';
 const destination={report_id,view_id:'pxrd',annotation_id:'peak-1',bounds:{x:[1,2],y:[-2,3]}};
 const report={views:[{id:'pxrd',series:[{dataset_id:'a',display:{y_scale:2,y_offset:5}}]},{id:'other',series:[{dataset_id:'b'}]},{id:'molecule',kind:'molecule'}],annotations:[{id:'peak-1',anchor:{dataset_id:'a'}}],datasets:[{id:'a',bounds:{x:[0,3],y:[-4,4]}},{id:'b',bounds:{x:[0,3],y:[-4,4]}}]};
 test('view links encode the whole destination once and roundtrip 1D/2D bounds',()=>{

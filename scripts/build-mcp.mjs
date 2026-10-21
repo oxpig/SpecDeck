@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 const root = new URL("../", import.meta.url);
 const rootPath = fileURLToPath(root);
-const product = "plugins/specdeck-dev/";
+const product = "plugins/specdeck/";
 const check = process.argv.includes("--check");
 // Shared schemas are also used by external runtime modules. Bundle their Zod
 // dependency so installed plugins still need no node_modules.
@@ -101,10 +101,10 @@ const desktopManifest = {
   compatibility: {platforms: ['darwin', 'win32'], runtimes: {node: '>=20'}},
 };
 const marketplace = {name:'specdeck',owner:identity.author,plugins:[{
-  name:identity.name,source:'./plugins/specdeck-dev',description:identity.description,
+  name:identity.name,source:'./plugins/specdeck',description:identity.description,
 }]};
 const codexMarketplace = {name: 'specdeck', interface: {displayName: 'SpecDeck'}, plugins: [{
-  name: identity.name, source: {source: 'local', path: './plugins/specdeck-dev'},
+  name: identity.name, source: {source: 'local', path: './plugins/specdeck'},
   policy: {installation: 'AVAILABLE', authentication: 'ON_INSTALL'}, category: 'Productivity',
 }]};
 const outputs = [

@@ -12,7 +12,7 @@ async function connect(t) {
   const client = new Client({name: 'integral-schema-test', version: '1'});
   t.after(async () => {await client.close(); await fs.rm(root, {recursive: true, force: true});});
   await client.connect(new StdioClientTransport({command: process.execPath,
-    args: [fileURLToPath(new URL('../plugins/specdeck-dev/src/mcp-server.mjs', import.meta.url))],
+    args: [fileURLToPath(new URL('../plugins/specdeck/src/mcp-server.mjs', import.meta.url))],
     env: {...process.env, SPECDECK_LIBRARY_HOME: root, SPECDECK_SCIENCE_OFFLINE: '1'}, stderr: 'pipe'}));
   const call = async (name, args) => {
     const result = await client.callTool({name, arguments: args});
@@ -186,7 +186,7 @@ test('compact MCP reads support explicit curve retrieval and lossless inline/fil
   const reopened=new Client({name:'curve-reopen-test',version:'1'});
   t.after(()=>reopened.close());
   await reopened.connect(new StdioClientTransport({command:process.execPath,
-    args:[fileURLToPath(new URL('../plugins/specdeck-dev/src/mcp-server.mjs',import.meta.url))],
+    args:[fileURLToPath(new URL('../plugins/specdeck/src/mcp-server.mjs',import.meta.url))],
     env:{...process.env,SPECDECK_LIBRARY_HOME:root,SPECDECK_SCIENCE_OFFLINE:'1'},stderr:'pipe'}));
   const result=await reopened.callTool({name:'inspect_report',arguments:fullArgs});
   assert.ok(!result.isError,JSON.stringify(result));

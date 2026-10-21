@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createViewerSession} from '../plugins/specdeck-dev/web/viewer-session.mjs';
+import {createViewerSession} from '../plugins/specdeck/web/viewer-session.mjs';
 function harness() {
  const streams=[],listeners=new Map(),messages=[];
  class Stream {

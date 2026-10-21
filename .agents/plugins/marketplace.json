@@ -5,10 +5,10 @@
   },
   "plugins": [
     {
-      "name": "specdeck-dev",
+      "name": "specdeck",
       "source": {
         "source": "local",
-        "path": "./plugins/specdeck-dev"
+        "path": "./plugins/specdeck"
       },
       "policy": {
         "installation": "AVAILABLE",

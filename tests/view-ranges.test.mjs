@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loadDocument} from '../plugins/specdeck-dev/src/package.mjs';
-import {initialWindow, validateViewRange, revealWindow} from '../plugins/specdeck-dev/web/view-ranges.mjs';
-import {validateDestination} from '../plugins/specdeck-dev/web/view-links.mjs';
-import {normalize} from '../plugins/specdeck-dev/web/geometry.mjs';
-import {measureIntegrals} from '../plugins/specdeck-dev/web/integration.mjs';
+import {loadDocument} from '../plugins/specdeck/src/package.mjs';
+import {initialWindow, validateViewRange, revealWindow} from '../plugins/specdeck/web/view-ranges.mjs';
+import {validateDestination} from '../plugins/specdeck/web/view-links.mjs';
+import {normalize} from '../plugins/specdeck/web/geometry.mjs';
+import {measureIntegrals} from '../plugins/specdeck/web/integration.mjs';
 const dataset={id:'trace',kind:'trace',source_ids:[],axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Intensity',unit:null}},data:{x:[0,1,2,3,4],y:[0,2,4,2,0]}};
 const full={id:'full',label:'Full',kind:'line',series:[{dataset_id:'trace'}]};
 const focused={...full,id:'focus',label:'Focus',x:{range:[1,2],direction:'descending'}};

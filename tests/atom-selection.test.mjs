@@ -1,16 +1,16 @@
-import {selectionEvidence, selectionMolecule} from '../plugins/specdeck-dev/web/selection-evidence.mjs';
+import {selectionEvidence, selectionMolecule} from '../plugins/specdeck/web/selection-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
-import {selectMolecularAtom, molecularEvidenceTargets} from '../plugins/specdeck-dev/web/molecules.mjs';
-import {annotationsForView} from '../plugins/specdeck-dev/web/view-group-model.mjs';
-import {createChatSelection, selectionKey} from '../plugins/specdeck-dev/web/chat-selection.mjs';
-import {createNativeTransport} from '../plugins/specdeck-dev/web/native-transport.mjs';
-import {createMoleculeStage} from '../plugins/specdeck-dev/web/molecule-stage.mjs';
-import {createConformerDrawing} from '../plugins/specdeck-dev/web/conformer.mjs';
-const source=await fs.readFile(new URL('../plugins/specdeck-dev/web/molecules.mjs',import.meta.url),'utf8');
-const app=await fs.readFile(new URL('../plugins/specdeck-dev/web/app.mjs',import.meta.url),'utf8');
+import {selectMolecularAtom, molecularEvidenceTargets} from '../plugins/specdeck/web/molecules.mjs';
+import {annotationsForView} from '../plugins/specdeck/web/view-group-model.mjs';
+import {createChatSelection, selectionKey} from '../plugins/specdeck/web/chat-selection.mjs';
+import {createNativeTransport} from '../plugins/specdeck/web/native-transport.mjs';
+import {createMoleculeStage} from '../plugins/specdeck/web/molecule-stage.mjs';
+import {createConformerDrawing} from '../plugins/specdeck/web/conformer.mjs';
+const source=await fs.readFile(new URL('../plugins/specdeck/web/molecules.mjs',import.meta.url),'utf8');
+const app=await fs.readFile(new URL('../plugins/specdeck/web/app.mjs',import.meta.url),'utf8');
 const pick=source.slice(source.indexOf('  function showMoleculeEvidence()'),source.indexOf('  return {\n    update(next'));
 const selectionFunctions=source.slice(source.indexOf('  function evidenceTargets()'),source.indexOf('  function renderEvidence(details)'));
 const navigation=source.slice(source.indexOf('    get navigationState()'),source.indexOf('    resetEvidencePreview()'));
@@ -167,7 +167,7 @@ test('whole-molecule title and scheme captions forward Shift to selection',async
  const title={};
  runInNewContext(source.slice(source.indexOf('    if (!small) title.onclick ='),source.indexOf('    const representation =')), {title,small:false,id:'m',pick:(...args)=>picks.push(args)});
  title.onclick({shiftKey:true});assert.deepEqual(picks,[['m',undefined,true]]);
- const scheme=await fs.readFile(new URL('../plugins/specdeck-dev/web/scheme-view.mjs',import.meta.url),'utf8');
+ const scheme=await fs.readFile(new URL('../plugins/specdeck/web/scheme-view.mjs',import.meta.url),'utf8');
  for (const name of ['body','caption']) {
   const target={},start=scheme.indexOf(name+'.onclick=');
   const handler=scheme.slice(start,scheme.indexOf(';',start));

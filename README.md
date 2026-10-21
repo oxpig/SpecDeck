@@ -2,7 +2,7 @@
 
 SpecDeck is a local, vendor-independent experimental-data viewer.
 
-The plugin in `plugins/specdeck-dev` bundles a local MCP server, embedded MCP Apps viewer
+The plugin in `plugins/specdeck` bundles a local MCP server, embedded MCP Apps viewer
 and `specdeck` skill. All agent-facing viewer operations use MCP.
 Native preparation decodes explicitly selected processed Bruker datasets and the supported SpectralWorks SWX/SWRX layouts. One input may produce multiple datasets and editable suggested views. Other formats and custom scientific processing use a separate managed Python launcher. There is no chemistry-checker admission step or viewer CLI.
 
@@ -15,7 +15,7 @@ Ask Codex:
 The supported installation route is the repository's Git-backed marketplace:
 
 1. Add it with `codex plugin marketplace add oxpig/SpecDeck2`.
-2. In the desktop Plugins Directory, choose **SpecDeck** and install **SpecDeck** (plugin ID `specdeck-dev`). Restart the app if the marketplace or tools have not appeared.
+2. In the desktop Plugins Directory, choose **SpecDeck** and install **SpecDeck** (plugin ID `specdeck`). Restart the app if the marketplace or tools have not appeared.
 3. Run the plugin's **setup** workflow to prepare and verify scientific Python. First setup needs network access and permission to write the user's runtime directory.
 
 The repository is private: installation requires a GitHub account with access. Installations use the version pushed to GitHub. The prompt starts this workflow; Codex may still require installation confirmation or a restart.
@@ -32,7 +32,7 @@ and `replace_report` for complete replacement. Use the returned persistent `repo
 
 The skill displays supplied experimental data before interpretation unless the
 user asks otherwise. Skill selection is model-driven, not an upload interceptor.
-The agent discovers files and chooses readers and scientific methods; native and external readers both supply the same arrays and provenance. See [native preparation](plugins/specdeck-dev/skills/specdeck/references/preparation.md). Original experimental files are not modified.
+The agent discovers files and chooses readers and scientific methods; native and external readers both supply the same arrays and provenance. See [native preparation](plugins/specdeck/skills/specdeck/references/preparation.md). Original experimental files are not modified.
 
 Saved reports live in the user's application-data library (stored under `SpecDeck2`), outside the plugin cache. Use `list_reports` to find them and `open_report({report_id})` to reopen accepted data. Panel closure does not remove reports. The native path has no detached localhost viewer process. MCP startup retains a content-addressed runtime snapshot so installed-cache updates do not break an active connection.
 
@@ -44,23 +44,23 @@ and order define tabs. SMILES records are reused across collections, reactions,
 multistep schemes, tautomerism and equilibrium diagrams. Optional links connect
 spectral annotations to atoms or molecules. The eye controls authored annotations. Option/Alt-drag or the Select regions button adds temporary spectrum regions to chat context, one block per drag; questions are written in chat.
 
-See the [array contract](plugins/specdeck-dev/skills/specdeck/references/contract.md),
-[molecular API](plugins/specdeck-dev/skills/specdeck/references/molecules.md)
-and [integrals](plugins/specdeck-dev/skills/specdeck/references/integrals.md).
+See the [array contract](plugins/specdeck/skills/specdeck/references/contract.md),
+[molecular API](plugins/specdeck/skills/specdeck/references/molecules.md)
+and [integrals](plugins/specdeck/skills/specdeck/references/integrals.md).
 
 ## Codex evidence links
 
-`get_view_link` returns native evidence-navigation URLs using `SPECDECK_APP_LINK_BASE` from the installation’s MCP environment. The repository marketplace configuration targets `codex://plugins/specdeck-dev@specdeck/app/specdeck_home`; other marketplaces must set their own identity (for example `@personal` for a personal development install). The viewer route is `/reports/{report_id}?view={view_id}` with optional observation and axis bounds. Reports must exist in the receiving installation’s library. Claude configurations leave this Codex-only setting unset. Navigation uses the documented `openai/deepLink` host context and opens the global app; targeting an existing conversation panel is not supported. The host URL wrapper is separate from the SpecDeck destination and navigation logic.
+`get_view_link` returns native evidence-navigation URLs using `SPECDECK_APP_LINK_BASE` from the installation’s MCP environment. The repository marketplace configuration targets `codex://plugins/specdeck@specdeck/app/specdeck_home`; other marketplaces must set their own identity (for example `@personal` for a personal development install). The viewer route is `/reports/{report_id}?view={view_id}` with optional observation and axis bounds. Reports must exist in the receiving installation’s library. Claude configurations leave this Codex-only setting unset. Navigation uses the documented `openai/deepLink` host context and opens the global app; targeting an existing conversation panel is not supported. The host URL wrapper is separate from the SpecDeck destination and navigation logic.
 
 ## Scientific preparation outside MCP
 
 ```sh
-sh plugins/specdeck-dev/scripts/science python prepare.py
-sh plugins/specdeck-dev/scripts/science runtime setup
-sh plugins/specdeck-dev/scripts/science runtime doctor
+sh plugins/specdeck/scripts/science python prepare.py
+sh plugins/specdeck/scripts/science runtime setup
+sh plugins/specdeck/scripts/science runtime doctor
 ```
 
-On Windows PowerShell, replace `sh plugins/specdeck-dev/scripts/science` with `& "plugins/specdeck-dev/scripts/science.cmd"` in these commands.
+On Windows PowerShell, replace `sh plugins/specdeck/scripts/science` with `& "plugins/specdeck/scripts/science.cmd"` in these commands.
 
 The isolated runtime pins Python, NumPy, SciPy, NMRGlue, NMR-ESPy, RDKit,
 Matplotlib and MessagePack. The external launcher provisions verified dependencies. MCP tools return an actionable setup command if that runtime is not ready, keeping first-use installation outside tool deadlines. This does
@@ -73,12 +73,12 @@ See [runtime distribution](docs/science-runtime.md).
 ```sh
 npm ci
 npm run build:mcp
-sh plugins/specdeck-dev/scripts/science runtime setup
+sh plugins/specdeck/scripts/science runtime setup
 npm test
-node --check plugins/specdeck-dev/web/app.mjs
+node --check plugins/specdeck/web/app.mjs
 ```
 
-Edit plugin identity, version and presentation in `plugins/specdeck-dev/plugin.json`.
+Edit plugin identity, version and presentation in `plugins/specdeck/plugin.json`.
 The build derives the Codex and Claude plugin manifests, repository marketplace entries
 and Desktop MCPB manifest from that identity; do not edit generated metadata separately. `npm run check:package` detects stale metadata
 and bundles without rewriting files.
@@ -93,7 +93,7 @@ See the [code map](docs/code-map.md).
 The optional gallery builder runs through the science launcher:
 
 ```sh
-sh plugins/specdeck-dev/scripts/science python scripts/build-development-gallery.py --out /tmp/specdeck-gallery
+sh plugins/specdeck/scripts/science python scripts/build-development-gallery.py --out /tmp/specdeck-gallery
 ```
 
 Development inputs are non-blind and may be private. Do not commit those inputs,
@@ -102,8 +102,7 @@ generated arrays, browser captures or session directories.
 ## Current boundaries
 
 - Native MCP Apps resources and OpenAI sidebar/conversation entrypoints are implemented. Claude Desktop inline/fullscreen rendering has been tested with synthetic data; direct selection-to-chat delivery remains unresolved (see the Claude integration notes). Hosted uploads and accounts are not implemented.
-- MolJSON, richer resonance/environment relationships, 3D and the iPhone client
-  remain future work. SMILES atom links do not establish chemical correctness.
+- Molecules support one supplied 3D conformer. MolJSON, richer resonance/environment relationships and the iPhone client remain future work. SMILES atom links do not establish chemical correctness.
 - Browser Print/PDF exports the current view. Automated multi-page reports are
   not an MCP tool yet.
 - Large grids load into memory. Tool calls can reference binary files and return

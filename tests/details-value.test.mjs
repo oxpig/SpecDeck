@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {details} from '../plugins/specdeck-dev/src/details-schema.mjs';
-import {isDetails} from '../plugins/specdeck-dev/src/details-value.mjs';
-import {loadDocument, loadPackage, materializedDocument} from '../plugins/specdeck-dev/src/package.mjs';
-import {inspectPage} from '../plugins/specdeck-dev/src/report-operations.mjs';
-import {report} from '../plugins/specdeck-dev/src/report-schema.mjs';
+import {details} from '../plugins/specdeck/src/details-schema.mjs';
+import {isDetails} from '../plugins/specdeck/src/details-value.mjs';
+import {loadDocument, loadPackage, materializedDocument} from '../plugins/specdeck/src/package.mjs';
+import {inspectPage} from '../plugins/specdeck/src/report-operations.mjs';
+import {report} from '../plugins/specdeck/src/report-schema.mjs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';

@@ -3,15 +3,15 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { loadPackage, hash } from "../plugins/specdeck-dev/src/package.mjs";
-import { startServer } from "../plugins/specdeck-dev/src/server.mjs";
+import { loadPackage, hash } from "../plugins/specdeck/src/package.mjs";
+import { startServer } from "../plugins/specdeck/src/server.mjs";
 import {
   contours,
   axisFraction,
   reduceTrace,
   normalize,
   visibleTrace,
-} from "../plugins/specdeck-dev/web/geometry.mjs";
+} from "../plugins/specdeck/web/geometry.mjs";
 const template = () => ({
   format: "specdeck-viewer-v1",
   id: "test",
@@ -189,7 +189,7 @@ test("zoom uses original local samples and never joins separated curve visits", 
   assert.ok(r[1].includes(null));
 });
 test("annotation selection uses diamonds, never invisible region interiors", async () => {
-  const { hitAnnotation } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  const { hitAnnotation } = await import("../plugins/specdeck/web/geometry.mjs");
   const region = { id: "region", anchor: { kind: "region", marker: { x: 50, y: 50 } } };
   const point = { id: "point", anchor: { kind: "point", marker: { x: 55, y: 50 } } };
   const locate = anchor => anchor.marker;
@@ -198,7 +198,7 @@ test("annotation selection uses diamonds, never invisible region interiors", asy
 });
 
 test("integral-bearing observations retain selectable diamonds, including scalar results", async () => {
-  const { hitAnnotation } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  const { hitAnnotation } = await import("../plugins/specdeck/web/geometry.mjs");
   const signal = { id: "signal", anchor: { marker: { x: 50, y: 50 } } };
   const integral = { ...signal, id: "integral", integral: { mode: "computed" } };
   const locate = anchor => anchor.marker;
@@ -211,7 +211,7 @@ test("integral-bearing observations retain selectable diamonds, including scalar
 });
 
 test("region markers preserve coordinates on reversed axes, signed traces and gaps", async () => {
-  const { annotationMarker } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  const { annotationMarker } = await import("../plugins/specdeck/web/geometry.mjs");
   const rect = { top: 0, height: 200 };
   const project = (v, axis) => axis === "x" ? 100 - 10 * v : 100 - v;
   const dataset = { data: { x: [1, 2, 3, 4], y: [1, -30, 20, null] } };
@@ -228,7 +228,7 @@ test("region markers preserve coordinates on reversed axes, signed traces and ga
 });
 test("signal scaling retains the log lower bound and scales signed traces about zero", async () => {
   const { scaleSignalWindow } = await import(
-    "../plugins/specdeck-dev/web/geometry.mjs"
+    "../plugins/specdeck/web/geometry.mjs"
   );
   assert.deepEqual(scaleSignalWindow([2, 6], 2, "log"), [2, 4]);
   assert.deepEqual(scaleSignalWindow([-2, 2], 2, "log"), [-2, 0]);
@@ -273,7 +273,7 @@ test("malformed package and view objects produce actionable validation errors", 
 });
 
 test("repeated clicks reach coincident point, region and overlapping diamonds", async () => {
-  const { hitAnnotation } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  const { hitAnnotation } = await import("../plugins/specdeck/web/geometry.mjs");
   const rows = ["observation", "region", "overlap"].map(id => ({
     id, anchor: { kind: id === "region" ? "region" : "point" },
   }));
@@ -294,14 +294,14 @@ test("URL dot-segment IDs are rejected while ordinary dotted IDs remain valid", 
     if (id === "sample.v1") assert.ok((await loadPackage(f.filename)).datasets.has(id));
     else await assert.rejects(loadPackage(f.filename), /id/i);
   }
-  const { loadMolecules } = await import("../plugins/specdeck-dev/src/molecules.mjs");
+  const { loadMolecules } = await import("../plugins/specdeck/src/molecules.mjs");
   for (const id of [".", ".."]) {
     await assert.rejects(loadMolecules({ [id]: { smiles: "CCO" } }), /Invalid molecule ID/);
   }
 });
 
  test("marker placement is presentation-only and hit testing follows it", async (t) => {
-  const { annotationMarker, hitAnnotation } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  const { annotationMarker, hitAnnotation } = await import("../plugins/specdeck/web/geometry.mjs");
   const project = (v, axis) => axis === "x" ? v * 10 : 100 - v;
   const rect = { top: 0, height: 200 }, data = { data: { x: [1, 2, 3], y: [-30, 20, 0] } };
   const anchor = { kind: "region", coordinates: { x: [1, 3] } };
@@ -329,7 +329,7 @@ test("URL dot-segment IDs are rejected while ordinary dotted IDs remain valid", 
 });
 
 test("explicit diamond sides handle positive-baseline troughs independently of axis direction", async () => {
-  const { annotationMarker } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  const { annotationMarker } = await import("../plugins/specdeck/web/geometry.mjs");
   const data = { data: { x: [1, 2, 3], y: [95, 40, 90] } };
   const rect = { top: 0, height: 300 };
   const point = { kind: "point", coordinates: { x: [2] } };
@@ -345,7 +345,7 @@ test("explicit diamond sides handle positive-baseline troughs independently of a
 });
 
  test("tooltips stay inside the plot without covering the hovered diamond", async () => {
-  const { tooltipLayout } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  const { tooltipLayout } = await import("../plugins/specdeck/web/geometry.mjs");
   for (const bounds of [{ left: 18, top: 40, width: 460, height: 500 }, { left: 18, top: 40, width: 900, height: 600 }]) {
     for (const rx of [.02, .25, .5, .75, .98]) for (const ry of [.02, .5, .98]) {
       const point = { x: bounds.left + bounds.width * rx, y: bounds.top + bounds.height * ry };
@@ -362,7 +362,7 @@ test("explicit diamond sides handle positive-baseline troughs independently of a
 });
 
 test("hover reuses rendered marker geometry; a new frame refreshes zoom and data", async () => {
-  const { createAnnotationMarkerLayout } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  const { createAnnotationMarkerLayout } = await import("../plugins/specdeck/web/geometry.mjs");
   const dataset = { id: "d", data: { x: [0, 1, 2], y: [0, 10, -20] } };
   const anchor = { dataset_id: "d", kind: "region", coordinates: { x: [0, 2] } };
   const rect = { top: 0, height: 200 }; let calls = 0;
@@ -381,7 +381,7 @@ test("hover reuses rendered marker geometry; a new frame refreshes zoom and data
 
 
 test("plot projection snapshots geometry and roundtrips both directions and log scales", async () => {
-  const { createPlotProjection } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  const { createPlotProjection } = await import("../plugins/specdeck/web/geometry.mjs");
   for(const direction of ["ascending","descending"]) for(const scale of ["linear","log"]) {
     const r={left:18,top:5,width:800,height:400}, w={x:[0,3],y:[0,3]}, settings={x:{direction,scale},y:{direction,scale}};
     const p=createPlotProjection(r,w,settings);
@@ -393,7 +393,7 @@ test("plot projection snapshots geometry and roundtrips both directions and log 
 });
 
 test("integral hit index agrees with all-segment distance without changing the curve", async () => {
-  const { createIntegralHitTest, integralDistance } = await import("../plugins/specdeck-dev/web/integration.mjs");
+  const { createIntegralHitTest, integralDistance } = await import("../plugins/specdeck/web/integration.mjs");
   for(const points of [[],[{x:0,y:0}],Array.from({length:300},(_,i)=>({x:i,y:20*Math.sin(i/20)})),
     Array.from({length:300},(_,i)=>({x:(i*71)%300,y:(i*43)%100})),Array.from({length:40},()=>({x:0,y:0}))]) {
     const before=structuredClone(points), hit=createIntegralHitTest(points);
@@ -407,7 +407,7 @@ test("integral hit index agrees with all-segment distance without changing the c
 
 
 test("warning markers retain SpecDeck1 colour and dimensions without changing evidence", async t => {
-  const { annotationAppearance } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  const { annotationAppearance } = await import("../plugins/specdeck/web/geometry.mjs");
   assert.deepEqual(annotationAppearance(), {color:"#72777b",radius:5.5,opacity:1});
   assert.deepEqual(annotationAppearance("non-analyte"), {color:"#dc2626",radius:5.5,opacity:1});
   assert.deepEqual(annotationAppearance("non-analyte",true), {color:"#dc2626",radius:7,opacity:1});
@@ -423,7 +423,7 @@ test("warning markers retain SpecDeck1 colour and dimensions without changing ev
 });
 
 test("red warning diamonds reproduce the opaque SpecDeck1 core and inset white slash", async () => {
-  const { drawDiamondMarker } = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  const { drawDiamondMarker } = await import("../plugins/specdeck/web/geometry.mjs");
   for (const warning of [false,true]) for (const selected of [false,true]) {
     const calls=[],ctx={};
     for(const name of ["save","restore","translate","beginPath","moveTo","lineTo","closePath","fill","rotate","fillRect"])
@@ -443,7 +443,7 @@ test("red warning diamonds reproduce the opaque SpecDeck1 core and inset white s
 
 
 test("selected annotations use source regions, reversed axes and localized 2D targets", async () => {
-  const {annotationSelectionShape, drawAnnotationSelection} = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  const {annotationSelectionShape, drawAnnotationSelection} = await import("../plugins/specdeck/web/geometry.mjs");
   const project=(v,a)=>a==="x"?100-v*10:v*20, rect={left:0,top:3,width:100,height:200};
   const anchor={kind:"region",coordinates:{x:[2,5],y:[3,1]}};
   assert.deepEqual(annotationSelectionShape(anchor,false,project,rect),{kind:"rect",left:50,top:3,width:30,height:200});
@@ -465,7 +465,7 @@ test("selected annotations use source regions, reversed axes and localized 2D ta
 });
 
 test('trace resize cache reuses source samples but invalidates on zoom and dataset replacement', async () => {
-  const {createTraceRenderCache} = await import('../plugins/specdeck-dev/web/geometry.mjs');
+  const {createTraceRenderCache} = await import('../plugins/specdeck/web/geometry.mjs');
   let reads = 0;
   const values = [0, -4, 6, 2, null];
   const data = {x:[0, 1, 2, 1, 0], get y() {reads++; return values;}};
@@ -483,7 +483,7 @@ test('trace resize cache reuses source samples but invalidates on zoom and datas
 
 test('resized marker layouts reuse source selection and match direct geometry for signed and log axes', async () => {
   const {createAnnotationSampleCache,createAnnotationMarkerLayout,annotationMarker,createPlotProjection} =
-    await import('../plugins/specdeck-dev/web/geometry.mjs');
+    await import('../plugins/specdeck/web/geometry.mjs');
   for (const scale of ['linear','log']) for (const direction of ['ascending','descending']) {
     let reads=0;
     const values=[-7,null,3,12,2];
@@ -504,7 +504,7 @@ test('resized marker layouts reuse source selection and match direct geometry fo
 });
 
 test('vertical wheel scales 1D line and stick views, preserving all other navigation', async () => {
- const {wheelSignalFactor,scaleSignalWindow}=await import('../plugins/specdeck-dev/web/geometry.mjs');
+ const {wheelSignalFactor,scaleSignalWindow}=await import('../plugins/specdeck/web/geometry.mjs');
  const increase={deltaY:40,deltaX:0,deltaMode:0};
  for(const kind of ['line','sticks']) {
   const view={kind};
@@ -542,7 +542,7 @@ test('vertical wheel scales 1D line and stick views, preserving all other naviga
 
 
 test("unclassified diamonds have a white dot; explicit analytes and temporary selections do not", async () => {
-  const {drawDiamondMarker, annotationAppearance} = await import("../plugins/specdeck-dev/web/geometry.mjs");
+  const {drawDiamondMarker, annotationAppearance} = await import("../plugins/specdeck/web/geometry.mjs");
   for (const classification of [undefined, "unclassified", "analyte", "non-analyte"]) for (const selected of [false,true]) {
     const calls=[],ctx={};
     for(const name of ["save","restore","translate","beginPath","moveTo","lineTo","closePath","fill","rotate","fillRect","arc"])
@@ -561,7 +561,7 @@ test("unclassified diamonds have a white dot; explicit analytes and temporary se
 });
 
 test('2D selection ticks preserve diamond classifications and leave a clear fixed-size gap', async () => {
-  const {drawDiamondMarker, drawMarkerSelectionTicks, annotationAppearance} = await import('../plugins/specdeck-dev/web/geometry.mjs');
+  const {drawDiamondMarker, drawMarkerSelectionTicks, annotationAppearance} = await import('../plugins/specdeck/web/geometry.mjs');
   for (const classification of ['analyte', 'non-analyte', 'unclassified']) {
     const calls=[],ctx={};
     for (const name of ['save','restore','translate','beginPath','moveTo','lineTo','closePath','fill','rotate','fillRect','arc','setLineDash','stroke'])

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateAnchor, loadDocument } from '../plugins/specdeck-dev/src/package.mjs';
+import { validateAnchor, loadDocument } from '../plugins/specdeck/src/package.mjs';
 
 const datasets = (bounds, kind = 'trace') => new Map([['data', {kind, bounds}]]);
 const point = x => ({dataset_id: 'data', kind: 'point', coordinates: {x: [x]}});

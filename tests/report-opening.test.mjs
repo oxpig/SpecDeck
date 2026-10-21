@@ -22,7 +22,7 @@ const stubs = {
   './app.mjs': 'export const initialLoad=fixture.initialLoad.promise; export const reloadReport=()=>fixture.reloadReport(); export const focusDestination=(value,current)=>fixture.focusDestination(value,current);',
 };
 const compiled = await build({
-  entryPoints: ['plugins/specdeck-dev/web/native-entry.mjs'],
+  entryPoints: ['plugins/specdeck/web/native-entry.mjs'],
   bundle: true, write: false, format: 'esm', platform: 'node',
   plugins: [{
     name: 'test-host',

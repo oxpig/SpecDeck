@@ -9,7 +9,7 @@
       ],
       "cwd": "${PLUGIN_ROOT}",
       "env": {
-        "SPECDECK_APP_LINK_BASE": "codex://plugins/specdeck-dev@specdeck/app/specdeck_home"
+        "SPECDECK_APP_LINK_BASE": "codex://plugins/specdeck@specdeck/app/specdeck_home"
       }
     }
   }

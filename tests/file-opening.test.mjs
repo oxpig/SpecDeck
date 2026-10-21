@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import {createFileOpener,fileFormats} from '../plugins/specdeck-dev/src/file-opening.mjs';
+import {createFileOpener,fileFormats} from '../plugins/specdeck/src/file-opening.mjs';
 test('file opening requires host local access and never decodes opaque URIs as paths',async()=>{
  const open=createFileOpener({},()=>assert.fail('Must not prepare'));
  await assert.rejects(open({name:'x.swx',resourceUri:'file:///secret.swx'},{}),{code:'file_access_unavailable'});

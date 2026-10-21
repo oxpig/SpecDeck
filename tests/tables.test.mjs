@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';import os from 'node:os';import path from 'node:path';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
-import {loadDocument,summary} from '../plugins/specdeck-dev/src/package.mjs';
-import {applyRecordUpdates} from '../plugins/specdeck-dev/src/record-updates.mjs';
-import {inspectTable} from '../plugins/specdeck-dev/src/table-data.mjs';
-import {tableCellSelected,tableLocationsOverlap,tableSelectionPreview,tableMarkerLocation} from '../plugins/specdeck-dev/web/table-model.mjs';
-import {selectionKey} from '../plugins/specdeck-dev/web/chat-selection.mjs';
-import {selectionEvidence} from '../plugins/specdeck-dev/web/selection-evidence.mjs';
-import {evidenceView,displayedAnnotationsForView} from '../plugins/specdeck-dev/web/view-group-model.mjs';
-import {createNativeTransport} from '../plugins/specdeck-dev/web/native-transport.mjs';
+import {loadDocument,summary} from '../plugins/specdeck/src/package.mjs';
+import {applyRecordUpdates} from '../plugins/specdeck/src/record-updates.mjs';
+import {inspectTable} from '../plugins/specdeck/src/table-data.mjs';
+import {tableCellSelected,tableLocationsOverlap,tableSelectionPreview,tableMarkerLocation} from '../plugins/specdeck/web/table-model.mjs';
+import {selectionKey} from '../plugins/specdeck/web/chat-selection.mjs';
+import {selectionEvidence} from '../plugins/specdeck/web/selection-evidence.mjs';
+import {evidenceView,displayedAnnotationsForView} from '../plugins/specdeck/web/view-group-model.mjs';
+import {createNativeTransport} from '../plugins/specdeck/web/native-transport.mjs';
 const area=(r,c)=>({row_ids:r,column_ids:c});
 const anchor=areas=>({kind:'table',dataset_id:'t',areas});
 const table={id:'t',kind:'table',source_ids:[],columns:[{id:'element',label:'Element',type:'text'},{id:'found',label:'Found',type:'number',unit:'%'},{id:'accepted',label:'Accepted',type:'boolean'}],data:{rows:[{id:'C',values:{element:'C',found:36.49,accepted:true}},{id:'H',values:{element:'H',found:null,accepted:false}}]}};
@@ -40,7 +40,7 @@ test('tables accept 100 rows by 20 columns and reject either dimension exceeding
  const last=anchor([area(['r99'],['c19'])]);
  assert.equal(tableSelectionPreview(d.datasets[0],last).cells[0].value,99);
  assert.equal(selectionEvidence(summary(p),{selected_anchor:last}).observations[0].id,'last');
- const {inspectPage}=await import('../plugins/specdeck-dev/src/report-operations.mjs');
+ const {inspectPage}=await import('../plugins/specdeck/src/report-operations.mjs');
  assert.equal(inspectPage(p,{section:'annotations',molecule_id:'ethanol',dataset_id:'t'}).records[0].id,'last');
  const reordered=structuredClone(d);reordered.datasets[0].data.rows.reverse();reordered.datasets[0].columns.reverse();
  const changed=await loadDocument(reordered);assert.deepEqual(summary(changed).annotations[0].anchor,d.annotations[0].anchor);
@@ -82,7 +82,7 @@ test('evidence scoping and bounded context preserve summaries, hidden evidence a
  const payload=JSON.parse(contexts.at(-1).content[0].text.split('\n').slice(1).join('\n'));assert.deepEqual(payload.selected_anchor,a);assert.equal(payload.table.selected_cell_count,6);
 });
 test('MCP create, inspect, edit, references, atomic failure and native resource read',async t=>{
- const home=await fs.mkdtemp(path.join(os.tmpdir(),'sd-tables-'));const client=new Client({name:'tables',version:'1'});await client.connect(new StdioClientTransport({command:process.execPath,args:[path.resolve('plugins/specdeck-dev/src/mcp-server.mjs')],env:{...process.env,SPECDECK_LIBRARY_HOME:home},stderr:'pipe'}));t.after(async()=>{await client.close();await fs.rm(home,{recursive:true,force:true});});
+ const home=await fs.mkdtemp(path.join(os.tmpdir(),'sd-tables-'));const client=new Client({name:'tables',version:'1'});await client.connect(new StdioClientTransport({command:process.execPath,args:[path.resolve('plugins/specdeck/src/mcp-server.mjs')],env:{...process.env,SPECDECK_LIBRARY_HOME:home},stderr:'pipe'}));t.after(async()=>{await client.close();await fs.rm(home,{recursive:true,force:true});});
  const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent.result;};
  const ref=await call('open_report',{report:fresh()}),base={report_id:ref.report_id};let revision=ref.revision;
  assert.equal((await call('inspect_report',base)).records[0].observation_count,1);
@@ -108,7 +108,7 @@ test('table evidence supports molecular targets, shared entities and assignment 
  d.entities=[{id:'component',kind:'component',assignment:{mode:'exact',targets:[{molecule_id:'ethanol'}]}},{id:'possible-carbon',kind:'site',assignment:{mode:'ambiguous',targets:[{molecule_id:'ethanol',atom_ids:['a1']},{molecule_id:'ethanol',atom_ids:['a2']}]}}];
  d.annotations[0].entities.push({entity_id:'possible-carbon'});d.annotations[0].targets=[{molecule_id:'ethanol',atom_ids:['a3']}];
  const p=await loadDocument(d),a=summary(p).annotations[0];assert.equal(a.targets[0].atom_ids[0],'a3');assert.equal(a.entities.length,2);
- const {inspectPage}=await import('../plugins/specdeck-dev/src/report-operations.mjs');
+ const {inspectPage}=await import('../plugins/specdeck/src/report-operations.mjs');
  assert.equal(inspectPage(p,{section:'annotations',molecule_id:'ethanol',dataset_id:'t'}).total,1);
  const bad=structuredClone(d);bad.annotations[0].targets[0].atom_ids=['absent'];await assert.rejects(loadDocument(bad));
 });
@@ -121,7 +121,7 @@ test('bounded tables page faithfully and previews stay bounded; UI resources acc
  const preview=tableSelectionPreview(d.datasets[0],anchor([area('all','all')]));assert.equal(preview.selected_cell_count,30);assert.equal(preview.cells.length,8);assert.equal(preview.truncated,true);
  const wide=fresh();wide.annotations=[];wide.datasets[0].columns=Array.from({length:8},(_,i)=>({id:'c'+i,label:'Column '+i,type:'text'}));wide.datasets[0].data.rows=[{id:'wide',values:Object.fromEntries(wide.datasets[0].columns.map(c=>[c.id,'x'.repeat(10000)]))}];
  const w=await loadDocument(wide);assert.throws(()=>inspectTable(w,{dataset_id:'t'}),/select fewer columns/);assert.equal(inspectTable(w,{dataset_id:'t',areas:[area('all',['c0'])]}).rows[0].values.c0.length,10000);
- const home=await fs.mkdtemp(path.join(os.tmpdir(),'sd-wide-table-'));const client=new Client({name:'wide-table',version:'1'});await client.connect(new StdioClientTransport({command:process.execPath,args:[path.resolve('plugins/specdeck-dev/src/mcp-server.mjs')],env:{...process.env,SPECDECK_LIBRARY_HOME:home},stderr:'pipe'}));t.after(async()=>{await client.close();await fs.rm(home,{recursive:true,force:true});});
+ const home=await fs.mkdtemp(path.join(os.tmpdir(),'sd-wide-table-'));const client=new Client({name:'wide-table',version:'1'});await client.connect(new StdioClientTransport({command:process.execPath,args:[path.resolve('plugins/specdeck/src/mcp-server.mjs')],env:{...process.env,SPECDECK_LIBRARY_HOME:home},stderr:'pipe'}));t.after(async()=>{await client.close();await fs.rm(home,{recursive:true,force:true});});
  const created=await client.callTool({name:'open_report',arguments:{report:wide}});assert.ok(!created.isError);const ref=created.structuredContent.result;
  const resource=await client.readResource({uri:'specdeck://reports/'+ref.report_id+'/tables/t/'+ref.revision+'/0'});assert.equal(Object.keys(JSON.parse(resource.contents[0].text).rows[0].values).length,8);
  const advertised=await client.listTools();assert.match(JSON.stringify(advertised.tools.find(t=>t.name==='add_datasets').inputSchema),/"table"/);

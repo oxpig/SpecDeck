@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {matchesTargets} from '../plugins/specdeck-dev/web/molecules.mjs';
+import {matchesTargets} from '../plugins/specdeck/web/molecules.mjs';
 
 const atom = (id, molecule_id = 'sample') => ({molecule_id, atom_ids:[id]});
 const linked = (...targets) => ({targets});

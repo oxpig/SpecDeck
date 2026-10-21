@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createReportLibrary} from '../plugins/specdeck-dev/web/report-library.mjs';
+import {createReportLibrary} from '../plugins/specdeck/web/report-library.mjs';
 
 class Node extends EventTarget {
   constructor(document,tag='div') {super();this.ownerDocument=document;this.tagName=tag.toUpperCase();this.children=[];this.style={};this.dataset={};this.value='';this.textContent='';this.nodes=new Map();this.attributes=new Map();this.scrollTop=0;}

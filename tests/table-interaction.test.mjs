@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
-import {createChatSelection} from '../plugins/specdeck-dev/web/chat-selection.mjs';
-import {selectionEvidence} from '../plugins/specdeck-dev/web/selection-evidence.mjs';
-import {tableSelectionPreview} from '../plugins/specdeck-dev/web/table-model.mjs';
-import {createNativeTransport} from '../plugins/specdeck-dev/web/native-transport.mjs';
+import {createChatSelection} from '../plugins/specdeck/web/chat-selection.mjs';
+import {selectionEvidence} from '../plugins/specdeck/web/selection-evidence.mjs';
+import {tableSelectionPreview} from '../plugins/specdeck/web/table-model.mjs';
+import {createNativeTransport} from '../plugins/specdeck/web/native-transport.mjs';
 
 // Exercise actual input handlers; browser smoke tests cover DOM layout/cards.
-const source=await fs.readFile(new URL('../plugins/specdeck-dev/web/table-view.mjs',import.meta.url),'utf8');
+const source=await fs.readFile(new URL('../plugins/specdeck/web/table-view.mjs',import.meta.url),'utf8');
 const handlers=source.slice(source.indexOf(" frame.addEventListener('pointerdown'"),source.indexOf('\n return {'));
 function harness({pencil=false,annotated=true}={}){
  const events={},globalEvents={},opened=[],selections=[],focused=[],scrolled=[];
@@ -55,7 +55,7 @@ test('shift-arrow extends the selection from its pivot while revealing the endpo
 });
 
 test('shared-cell inspector renders every card and retains the list when selecting molecular evidence',async()=>{
- const app=await fs.readFile(new URL('../plugins/specdeck-dev/web/app.mjs',import.meta.url),'utf8');
+ const app=await fs.readFile(new URL('../plugins/specdeck/web/app.mjs',import.meta.url),'utf8');
  const node=()=>({children:[],dataset:{},attributes:{},style:{setProperty(){}},append(...children){this.children.push(...children);},replaceChildren(){this.children=[];},setAttribute(k,v){this.attributes[k]=v;},querySelectorAll(){return this.children;}});
  const content=node(),observations=['a','b','c'].map(id=>({id,title:id,text:'Measurement '+id,explanation:'Explanation '+id,anchor:{kind:'table'},targets:[{molecule_id:id}]}));
  const previews=[],contexts=[];let scrollable=false;
@@ -77,7 +77,7 @@ test('shared-cell inspector renders every card and retains the list when selecti
 });
 
 test('table callbacks publish exact cells, ranges and headers with bounded evidence through native context',async()=>{
- const app=await fs.readFile(new URL('../plugins/specdeck-dev/web/app.mjs',import.meta.url),'utf8');
+ const app=await fs.readFile(new URL('../plugins/specdeck/web/app.mjs',import.meta.url),'utf8');
  const dataset={id:'table',kind:'table',source_ids:['source'],columns:Array.from({length:20},(_,i)=>({id:'c'+i,label:'Column '+i,type:'number',unit:'%'}))};
  dataset.data={rows:Array.from({length:100},(_,i)=>({id:'r'+i,values:Object.fromEntries(dataset.columns.map(c=>[c.id,i]))}))};
  const anchor=(row_ids,column_ids)=>({kind:'table',dataset_id:'table',areas:[{row_ids,column_ids}]});

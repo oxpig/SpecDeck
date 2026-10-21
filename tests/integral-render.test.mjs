@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
-import {measureIntegrals, displayedIntegral, createIntegralHitTest} from '../plugins/specdeck-dev/web/integration.mjs';
-import {annotationSelectionShape, annotationAppearance, hitAnnotation} from '../plugins/specdeck-dev/web/geometry.mjs';
+import {measureIntegrals, displayedIntegral, createIntegralHitTest} from '../plugins/specdeck/web/integration.mjs';
+import {annotationSelectionShape, annotationAppearance, hitAnnotation} from '../plugins/specdeck/web/geometry.mjs';
 
-const source = await fs.readFile(new URL('../plugins/specdeck-dev/web/app.mjs', import.meta.url), 'utf8');
+const source = await fs.readFile(new URL('../plugins/specdeck/web/app.mjs', import.meta.url), 'utf8');
 const curves = source.slice(source.indexOf('const integralScaleKey'), source.indexOf('let spectrumFrameKey'));
 const overlayStart = source.indexOf('  state.integralHits = [];', source.indexOf('function drawNow('));
 const overlays = source.slice(overlayStart, source.indexOf('  for (const item of contextRegions())', overlayStart));

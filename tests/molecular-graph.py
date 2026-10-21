@@ -5,8 +5,8 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'plugins/specdeck-dev/src'))
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'plugins/specdeck-dev/scripts'))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'plugins/specdeck/src'))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'plugins/specdeck/scripts'))
 from molecule_model import graph_from_smiles,from_graph,to_graph,set_geometry,inspect_record
 from molecule_io import load_molecule,write_geometry
 from draw_molecules import depict

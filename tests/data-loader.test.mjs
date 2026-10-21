@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   createDatasetLoader,
   decodeArray,
-} from "../plugins/specdeck-dev/web/data-loader.mjs";
+} from "../plugins/specdeck/web/data-loader.mjs";
 
 const meta = { id: "trace", kind: "trace", lengths: { x: 2, y: 2 } };
 const view = { series: [{ dataset_id: "trace" }] };

@@ -1,6 +1,6 @@
 # Reaction layout backend
 
-`plugins/specdeck-dev/web/scheme-model.mjs` is the stable facade used by package
+`plugins/specdeck/web/scheme-model.mjs` is the stable facade used by package
 validation, the interactive viewer and static SVG export. The modules live under
 `web` because the same pure JavaScript implementation runs in Node and the browser.
 

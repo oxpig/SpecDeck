@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {thumbnailSpec} from '../plugins/specdeck-dev/src/report-thumbnail.mjs';
+import {thumbnailSpec} from '../plugins/specdeck/src/report-thumbnail.mjs';
 const pkg=(dataset,view)=>({molecules:new Map(),datasets:new Map([[dataset.id,dataset]]),views:[view]});
 test('large traces retain narrow extrema in a bounded preview and respect direction',()=>{
  const x=Array.from({length:100000},(_,i)=>i),y=x.map(()=>0);y[12345]=10;y[80001]=-4;

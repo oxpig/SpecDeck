@@ -6,8 +6,8 @@
   },
   "plugins": [
     {
-      "name": "specdeck-dev",
-      "source": "./plugins/specdeck-dev",
+      "name": "specdeck",
+      "source": "./plugins/specdeck",
       "description": "Explore analytical chemistry data with your AI assistant. Connect spectra, molecular structures and experimental evidence in one interactive workspace."
     }
   ]

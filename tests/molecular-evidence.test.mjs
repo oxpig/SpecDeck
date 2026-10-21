@@ -9,9 +9,9 @@ import {
   loadDocument,
   materializedDocument,
   summary,
-} from "../plugins/specdeck-dev/src/package.mjs";
-import { ReportLibrary } from "../plugins/specdeck-dev/src/report-library.mjs";
-import { projectConformer } from "../plugins/specdeck-dev/web/conformer.mjs";
+} from "../plugins/specdeck/src/package.mjs";
+import { ReportLibrary } from "../plugins/specdeck/src/report-library.mjs";
+import { projectConformer } from "../plugins/specdeck/web/conformer.mjs";
 const exec = promisify(execFile);
 const fixture = {
   format: "specdeck-viewer-v1",
@@ -48,7 +48,7 @@ const annotation = (id, r) => ({
 
 test("scientific graph and stereo round trips, hydrogen identity and conformer export", async () => {
   const { stdout, stderr } = await exec(process.execPath, [
-    "plugins/specdeck-dev/scripts/science.mjs",
+    "plugins/specdeck/scripts/science.mjs",
     "python",
     "tests/molecular-graph.py",
   ]);
@@ -130,10 +130,10 @@ test("persisted molecule identities, file export and coordinate updates preserve
     output = path.join(dir, "coordinates.json");
   await fs.writeFile(
     script,
-    `import sys\nsys.path.insert(0,${JSON.stringify(path.resolve("plugins/specdeck-dev/scripts"))})\nfrom molecule_io import load_molecule,write_geometry\nfrom rdkit.Chem import AllChem\nr,m=load_molecule(${JSON.stringify(export_path)})\nassert AllChem.EmbedMolecule(m,randomSeed=9)==0\nAllChem.MMFFOptimizeMolecule(m)\nwrite_geometry(r,m,${JSON.stringify(output)},method='ETKDG / MMFF94')\n`,
+    `import sys\nsys.path.insert(0,${JSON.stringify(path.resolve("plugins/specdeck/scripts"))})\nfrom molecule_io import load_molecule,write_geometry\nfrom rdkit.Chem import AllChem\nr,m=load_molecule(${JSON.stringify(export_path)})\nassert AllChem.EmbedMolecule(m,randomSeed=9)==0\nAllChem.MMFFOptimizeMolecule(m)\nwrite_geometry(r,m,${JSON.stringify(output)},method='ETKDG / MMFF94')\n`,
   );
   await exec(process.execPath, [
-    "plugins/specdeck-dev/scripts/science.mjs",
+    "plugins/specdeck/scripts/science.mjs",
     "python",
     script,
   ]);

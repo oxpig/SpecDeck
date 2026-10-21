@@ -3,15 +3,15 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { loadPackage, summary } from "../plugins/specdeck-dev/src/package.mjs";
+import { loadPackage, summary } from "../plugins/specdeck/src/package.mjs";
 import {
   loadMolecules,
   validateMolecularView,
   validateTargets,
   checkMoleculeIdentity,
-} from "../plugins/specdeck-dev/src/molecules.mjs";
-import { matchesTargets } from "../plugins/specdeck-dev/web/molecules.mjs";
-import { startServer } from "../plugins/specdeck-dev/src/server.mjs";
+} from "../plugins/specdeck/src/molecules.mjs";
+import { matchesTargets } from "../plugins/specdeck/web/molecules.mjs";
+import { startServer } from "../plugins/specdeck/src/server.mjs";
 const structures = {
   alcohol: { smiles: "CCO", label: "Ethanol" },
   carbonyl: { smiles: "CC=O" },

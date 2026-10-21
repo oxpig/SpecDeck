@@ -1,5 +1,7 @@
 # First viewer milestone — 25 September 2026
 
+Historical verification notes; installation and runtime instructions are in [README](../README.md).
+
 ## Real-data fixtures
 
 `scripts/build-development-gallery.py` creates 28 datasets in 23 views. Numerical
@@ -82,8 +84,7 @@ after visual testing. Heatmaps retain the strongest signed sample per display
 cell; line overviews retain extrema and acquisition order, with original local
 samples used on zoom. Large grid arrays use binary HTTP transport.
 
-The local development plugin is installed as `specdeck-dev@personal`; use a
-new Codex task to load its skill into the agent context. No MCP is configured.
+At this milestone the development installation used the personal marketplace without MCP. The current plugin uses `specdeck@specdeck` with a bundled MCP server.
 
 ## Axis convention correction
 

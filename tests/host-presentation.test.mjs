@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHostPresentation} from '../plugins/specdeck-dev/web/host-presentation.mjs';
+import {createHostPresentation} from '../plugins/specdeck/web/host-presentation.mjs';
 function fixture(requestDisplayMode) {
   const buttons=[],properties=new Map(),errors=[];
   const root={dataset:{},style:{setProperty:(k,v)=>properties.set(k,v),removeProperty:k=>properties.delete(k)}};

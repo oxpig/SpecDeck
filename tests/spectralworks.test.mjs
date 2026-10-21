@@ -5,11 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
-import { prepareSpectra } from "../plugins/specdeck-dev/src/preparation.mjs";
-import { loadPackage } from "../plugins/specdeck-dev/src/package.mjs";
+import { prepareSpectra } from "../plugins/specdeck/src/preparation.mjs";
+import { loadPackage } from "../plugins/specdeck/src/package.mjs";
 
 const execute = promisify(execFile);
-const science = "plugins/specdeck-dev/scripts/science.mjs";
+const science = "plugins/specdeck/scripts/science.mjs";
 async function fixtures(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "sd-swx-"));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {selectionEvidence, selectionMolecule} from '../plugins/specdeck-dev/web/selection-evidence.mjs';
-import {createNativeTransport} from '../plugins/specdeck-dev/web/native-transport.mjs';
+import {selectionEvidence, selectionMolecule} from '../plugins/specdeck/web/selection-evidence.mjs';
+import {createNativeTransport} from '../plugins/specdeck/web/native-transport.mjs';
 const region = (id, x, y) => ({kind:'region', dataset_id:id, coordinates:{x,...(y?{y}:{})}});
 const observation = {id:'a', title:'Minor component', text:'Weak line', explanation:'Tentative identity',
   classification:'non-analyte', anchor:region('d',[1,2]), entities:[{entity_id:'e',axis:'x'}],

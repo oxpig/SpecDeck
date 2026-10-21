@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loadDocument} from '../plugins/specdeck-dev/src/package.mjs';
-import {inspectPage, inspectionSections} from '../plugins/specdeck-dev/src/report-operations.mjs';
+import {loadDocument} from '../plugins/specdeck/src/package.mjs';
+import {inspectPage, inspectionSections} from '../plugins/specdeck/src/report-operations.mjs';
 
 async function fixture() {
   return loadDocument({format:'specdeck-viewer-v1',id:'fields',title:'Fields',

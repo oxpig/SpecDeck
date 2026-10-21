@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createEvidencePreview} from '../plugins/specdeck-dev/web/molecules.mjs';
+import {createEvidencePreview} from '../plugins/specdeck/web/molecules.mjs';
 
 test('card preview waits for intent, bridges gaps, and restores the original drawing', t => {
   t.mock.timers.enable({apis: ['setTimeout']});

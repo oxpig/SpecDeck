@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loadDocument, summary} from '../plugins/specdeck-dev/src/package.mjs';
-import {inspectPage, inspectionSections} from '../plugins/specdeck-dev/src/report-operations.mjs';
+import {loadDocument, summary} from '../plugins/specdeck/src/package.mjs';
+import {inspectPage, inspectionSections} from '../plugins/specdeck/src/report-operations.mjs';
 
 async function fixture() {
   const anchor = {dataset_id:'trace',kind:'region',coordinates:{x:[0,2]}};

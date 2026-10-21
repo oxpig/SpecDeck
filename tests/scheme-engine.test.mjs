@@ -4,12 +4,12 @@ import { build } from "esbuild";
 import {
   prepareSchemeScene,
   layoutScheme,
-} from "../plugins/specdeck-dev/web/scheme-model.mjs";
-import { layoutReactionScene } from "../plugins/specdeck-dev/web/scheme-layout.mjs";
+} from "../plugins/specdeck/web/scheme-model.mjs";
+import { layoutReactionScene } from "../plugins/specdeck/web/scheme-layout.mjs";
 import {
   layoutQuality,
   hasRouteCrossings,
-} from "../plugins/specdeck-dev/web/scheme-diagnostics.mjs";
+} from "../plugins/specdeck/web/scheme-diagnostics.mjs";
 import { reactionSchemes } from "./fixtures/reaction-schemes.mjs";
 
 function freeze(value) {
@@ -68,7 +68,7 @@ test("candidate selection uses diagnostic codes, not user-facing warning prose",
 
 test("engine bundles for a browser using only scheme modules and no plugin infrastructure", async () => {
   const { metafile } = await build({
-    entryPoints: ["plugins/specdeck-dev/web/scheme-layout.mjs"],
+    entryPoints: ["plugins/specdeck/web/scheme-layout.mjs"],
     bundle: true,
     write: false,
     platform: "browser",
@@ -76,5 +76,5 @@ test("engine bundles for a browser using only scheme modules and no plugin infra
     logLevel: "silent",
   });
   for (const name of Object.keys(metafile.inputs))
-    assert.match(name, /^plugins\/specdeck-dev\/web\/scheme-[\w-]+\.mjs$/);
+    assert.match(name, /^plugins\/specdeck\/web\/scheme-[\w-]+\.mjs$/);
 });

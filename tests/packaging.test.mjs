@@ -6,8 +6,8 @@ import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { applicationDataRoot } from "../plugins/specdeck-dev/src/paths.mjs";
-import { runtimeHome } from "../plugins/specdeck-dev/src/science-runtime.mjs";
+import { applicationDataRoot } from "../plugins/specdeck/src/paths.mjs";
+import { runtimeHome } from "../plugins/specdeck/src/science-runtime.mjs";
 const exec = promisify(execFile);
 const repo = fileURLToPath(new URL("../", import.meta.url));
 
@@ -34,7 +34,7 @@ test("self-contained MCP build works from a checkout with spaces and percent cha
   const result = await exec(process.execPath, [path.join(dir, "scripts/build-mcp.mjs")], { cwd: os.tmpdir() });
   assert.match(result.stdout, /Built self-contained MCP server/);
   await exec(process.execPath, [path.join(dir, "scripts/build-mcp.mjs"), "--check"]);
-  const output = path.join(dir, "plugins/specdeck-dev");
+  const output = path.join(dir, "plugins/specdeck");
   const licensePath = path.join(output, 'LICENSE');
   assert.equal(await fs.readFile(licensePath, 'utf8'), await fs.readFile(path.join(repo, 'LICENSE'), 'utf8'));
   await fs.appendFile(licensePath, '\nStale license fixture\n');
@@ -59,14 +59,17 @@ test("self-contained MCP build works from a checkout with spaces and percent cha
 
 
 test("portable plugin and Codex presentation metadata stay consistent", async () => {
-  const base = path.join(repo,"plugins/specdeck-dev");
+  const base = path.join(repo,"plugins/specdeck");
   const portable = JSON.parse(await fs.readFile(path.join(base,"plugin.json"),"utf8"));
   const overlay = JSON.parse(await fs.readFile(path.join(base,".codex-plugin/plugin.json"),"utf8"));
   assert.equal(portable.version,overlay.version);
   assert.equal(portable.name,overlay.name);
+  assert.equal(portable.name,"specdeck");
+  assert.equal(portable.extensions["com.openai"].interface.displayName,"SpecDeck");
   assert.deepEqual(portable.extensions["com.openai"].interface,overlay.interface);
   const config=JSON.parse(await fs.readFile(path.join(base,"mcp.json"),"utf8"));
   assert.equal(config.mcpServers.specdeck.type,"stdio");
+  assert.equal(config.mcpServers.specdeck.env.SPECDECK_APP_LINK_BASE,"codex://plugins/specdeck@specdeck/app/specdeck_home");
   // Codex rejects this legacy field in portable mcp.json, even though a direct SDK client ignores it.
   assert.equal(Object.hasOwn(config.mcpServers.specdeck, "env_vars"), false);
   assert.equal(config.mcpServers.specdeck.command,"./scripts/launch-node");
@@ -85,7 +88,7 @@ test("portable plugin and Codex presentation metadata stay consistent", async ()
 
 
 test('Claude installers resolve the same shipped entrypoint and keep portable metadata', async () => {
-  const base=path.join(repo,'plugins/specdeck-dev');
+  const base=path.join(repo,'plugins/specdeck');
   const identity=JSON.parse(await fs.readFile(path.join(base,'plugin.json'),'utf8'));
   const plugin=JSON.parse(await fs.readFile(path.join(base,'.claude-plugin/plugin.json'),'utf8'));
   const desktop=JSON.parse(await fs.readFile(path.join(base,'manifest.json'),'utf8'));

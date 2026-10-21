@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loadDocument, materializedDocument, summary} from '../plugins/specdeck-dev/src/package.mjs';
-import {acceptReport} from '../plugins/specdeck-dev/src/report-state.mjs';
-import {inspectPage, mutationReceipt} from '../plugins/specdeck-dev/src/report-operations.mjs';
-import {fitImageWindow, drawImageView, imageRegion, imageContext} from '../plugins/specdeck-dev/web/image-view.mjs';
-import {createPlotProjection, navigationAxes, normalize} from '../plugins/specdeck-dev/web/geometry.mjs';
-import {annotationsForView, evidenceView} from '../plugins/specdeck-dev/web/view-group-model.mjs';
-import {createChatSelection} from '../plugins/specdeck-dev/web/chat-selection.mjs';
-import {validateDestination} from '../plugins/specdeck-dev/web/view-links.mjs';
-import {resolveAssets} from '../plugins/specdeck-dev/src/assets.mjs';
+import {loadDocument, materializedDocument, summary} from '../plugins/specdeck/src/package.mjs';
+import {acceptReport} from '../plugins/specdeck/src/report-state.mjs';
+import {inspectPage, mutationReceipt} from '../plugins/specdeck/src/report-operations.mjs';
+import {fitImageWindow, drawImageView, imageRegion, imageContext} from '../plugins/specdeck/web/image-view.mjs';
+import {createPlotProjection, navigationAxes, normalize} from '../plugins/specdeck/web/geometry.mjs';
+import {annotationsForView, evidenceView} from '../plugins/specdeck/web/view-group-model.mjs';
+import {createChatSelection} from '../plugins/specdeck/web/chat-selection.mjs';
+import {validateDestination} from '../plugins/specdeck/web/view-links.mjs';
+import {resolveAssets} from '../plugins/specdeck/src/assets.mjs';
 
 const asset = (id = 'photo', color = 'white') => ({id,
   data:Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400"><rect width="800" height="400" fill="${color}"/></svg>`).toString('base64'),

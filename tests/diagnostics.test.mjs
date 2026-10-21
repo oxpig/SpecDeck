@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { errorDetails, withCompactValidation } from "../plugins/specdeck-dev/src/errors.mjs";
-import { loadDocument } from "../plugins/specdeck-dev/src/package.mjs";
-import { inspectReport } from "../plugins/specdeck-dev/src/report-operations.mjs";
+import { errorDetails, withCompactValidation } from "../plugins/specdeck/src/errors.mjs";
+import { loadDocument } from "../plugins/specdeck/src/package.mjs";
+import { inspectReport } from "../plugins/specdeck/src/report-operations.mjs";
 
 test("errors distinguish host socket permission from filesystem access and preserve unknown causes", () => {
   const denied = errorDetails(Object.assign(new Error("listen denied"), {code: "EPERM", syscall: "listen"}));
@@ -32,7 +32,7 @@ test("inspection describes external grids without arrays or duplicate shape fiel
 });
 
 test("selective inspection pages tab catalogues and filters integral metadata by annotation ID", async () => {
-  const { inspectPage } = await import("../plugins/specdeck-dev/src/report-operations.mjs");
+  const { inspectPage } = await import("../plugins/specdeck/src/report-operations.mjs");
   const report = await loadDocument({
     format: "specdeck-viewer-v1", id: "integral-inspection", title: "Metadata",
     sources: [{ id: "source", description: "Fixture provenance" }],

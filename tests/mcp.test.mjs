@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 const plugin = fileURLToPath(
-  new URL("../plugins/specdeck-dev/", import.meta.url),
+  new URL("../plugins/specdeck/", import.meta.url),
 );
 const trace = {
   id: "proton",
@@ -1272,7 +1272,7 @@ test('series display round-trips through inline and file MCP edits without movin
 });
 
 test('evidence link tool is read-only, validates targets and returns a prose-ready encoded URL', async t => {
- const {client:c}=await clientAt(plugin,{SPECDECK_APP_LINK_BASE:'codex://plugins/specdeck-dev@personal/app/specdeck_home'});t.after(()=>c.close());
+ const {client:c}=await clientAt(plugin,{SPECDECK_APP_LINK_BASE:'codex://plugins/specdeck@personal/app/specdeck_home'});t.after(()=>c.close());
  const tools=(await c.listTools()).tools, tool=tools.find(t=>t.name==='get_view_link');
  assert.equal(tool.annotations.readOnlyHint,true);assert.equal(tool._meta?.ui?.resourceUri,undefined);
  assert.equal(tool.annotations.destructiveHint,false);assert.equal(tool.annotations.openWorldHint,false);
@@ -1935,7 +1935,7 @@ test('annotation search filters are exposed over MCP with matching, pagination a
 });
 
 test('view dataset lookup returns actual view IDs through MCP and preserves error semantics', async t => {
-  const {client}=await clientAt(plugin,{SPECDECK_APP_LINK_BASE:'codex://plugins/specdeck-dev@personal/app/specdeck_home'});
+  const {client}=await clientAt(plugin,{SPECDECK_APP_LINK_BASE:'codex://plugins/specdeck@personal/app/specdeck_home'});
   t.after(()=>client.close());
   const opened=await call(client,'open_report',{report:{...fixture,
     datasets:[{...trace,id:'h1'},{...trace,id:'unused'}],
@@ -2212,8 +2212,8 @@ test('mixed 250-record failures group complete alternatives across inline and fi
 
 test('details are optional and consistent across all primary record schemas', async () => {
   const {report, dataset, molecule, annotation, entity, assignmentAlternative, view: viewSchema, assetInput, record} =
-    await import('../plugins/specdeck-dev/src/report-schema.mjs');
-  const {reportAsset} = await import('../plugins/specdeck-dev/src/asset-schema.mjs');
+    await import('../plugins/specdeck/src/report-schema.mjs');
+  const {reportAsset} = await import('../plugins/specdeck/src/asset-schema.mjs');
   const cases = [
     [report, fixture], [dataset, trace], [record, {id:'source'}],
     [molecule, {smiles:'O'}], [entity, {id:'identity'}],
@@ -2378,7 +2378,7 @@ test('mixed regex ID failures stay compact across inline/file validation and ato
 });
 
 test('selection observation IDs retrieve full details without expanding the compact context', async t => {
-  const {selectionEvidence}=await import('../plugins/specdeck-dev/web/selection-evidence.mjs');
+  const {selectionEvidence}=await import('../plugins/specdeck/web/selection-evidence.mjs');
   const {client}=await clientAt();t.after(()=>client.close());
   const details={summary:'Tentative impurity',analysis:'Full reasoning '.repeat(1000),extra:{measurements:[1,2,3]}};
   const doc={...fixture,annotations:[{id:'selected',title:'Signal',text:'Measured line',classification:'non-analyte',anchor:{kind:'region',dataset_id:'proton',coordinates:{x:[1,2]}},details}]};

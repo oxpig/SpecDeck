@@ -7,11 +7,11 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { ensureRuntime, scienceEnvironment, runtimeHome, verifyArchive, runtimeDefinition, runProcess } from "../plugins/specdeck-dev/src/science-runtime.mjs";
+import { ensureRuntime, scienceEnvironment, runtimeHome, verifyArchive, runtimeDefinition, runProcess } from "../plugins/specdeck/src/science-runtime.mjs";
 
 const exec = promisify(execFile);
-const definition = fileURLToPath(new URL("../plugins/specdeck-dev/runtime/", import.meta.url));
-const cli = fileURLToPath(new URL("../plugins/specdeck-dev/scripts/science.mjs", import.meta.url));
+const definition = fileURLToPath(new URL("../plugins/specdeck/runtime/", import.meta.url));
+const cli = fileURLToPath(new URL("../plugins/specdeck/scripts/science.mjs", import.meta.url));
 async function temporary(t) {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), "specdeck-runtime-test-"));
   t.after(() => fs.rm(home, { recursive: true, force: true }));
@@ -58,7 +58,7 @@ test("unusable default plot cache falls back to a private directory shared by pr
   t.after(() => fs.rm(cache, {recursive: true, force: true}));
   assert.notEqual(cache, path.join(home, "matplotlib"));
   await fs.writeFile(path.join(cache, "font-list"), "reusable");
-  const moduleUrl = new URL("../plugins/specdeck-dev/src/science-runtime.mjs", import.meta.url).href;
+  const moduleUrl = new URL("../plugins/specdeck/src/science-runtime.mjs", import.meta.url).href;
   const script = 'import {scienceEnvironment} from ' + JSON.stringify(moduleUrl) + '; console.log((await scienceEnvironment(process.argv[1], {})).MPLCONFIGDIR)';
   const child = await exec(process.execPath, ["--input-type=module", "-e", script, home]);
   assert.equal(child.stdout.trim(), cache);

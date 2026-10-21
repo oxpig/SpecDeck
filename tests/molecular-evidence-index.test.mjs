@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {molecularEvidenceScopes,renderMolecularEvidenceSummary,molecularEvidenceGroups,renderMolecularEvidenceIndex,renderMoleculeInformation,molecularEvidenceTargets,molecularSiteChoices,evidenceSiteChoices} from '../plugins/specdeck-dev/web/molecules.mjs';
+import {molecularEvidenceScopes,renderMolecularEvidenceSummary,molecularEvidenceGroups,renderMolecularEvidenceIndex,renderMoleculeInformation,molecularEvidenceTargets,molecularSiteChoices,evidenceSiteChoices} from '../plugins/specdeck/web/molecules.mjs';
 const target=(atom,entity_id)=>({molecule_id:'m',atom_ids:[atom],...(entity_id?{entity_id}:{})});
 const observation=(id,dataset_id,targets,evidence=[])=>({id,title:'Finding '+id,text:'Full evidence',details:'Detailed methods',anchor:{dataset_id,kind:'point',coordinates:{x:[2]}},targets,evidence});
 function fixture(){return {
@@ -299,7 +299,7 @@ test('site tabs scope filtering and active state to the molecule when atom IDs r
 });
 
 test('spectrum evidence shows local cards without experiment tabs and preserves exact source records',async()=>{
- const {annotationsForView}=await import('../plugins/specdeck-dev/web/view-group-model.mjs');
+ const {annotationsForView}=await import('../plugins/specdeck/web/view-group-model.mjs');
  globalThis.document=document;
  try {
   const session=fixture(),before=structuredClone(session),view=session.views[1];
@@ -320,7 +320,7 @@ test('spectrum evidence shows local cards without experiment tabs and preserves 
 });
 
 test('overlay navigation retains all displayed sources and authored trace labels',async()=>{
- const {annotationsForView}=await import('../plugins/specdeck-dev/web/view-group-model.mjs');
+ const {annotationsForView}=await import('../plugins/specdeck/web/view-group-model.mjs');
  globalThis.document=document;
  try {
   const session=fixture(),view={id:'overlay',series:[{dataset_id:'h',label:'Measured'},{dataset_id:'c',label:'Reference'}]};
@@ -438,7 +438,7 @@ test('identical options merge their exact atom IDs when another distinct choice 
 });
 
 test('Components and schemes suppress empty and identical filters but retain distinct evidence', async()=>{
- const {annotationsForView}=await import('../plugins/specdeck-dev/web/view-group-model.mjs');
+ const {annotationsForView}=await import('../plugins/specdeck/web/view-group-model.mjs');
  globalThis.document=document;
  try {
   for (const kind of ['molecules','scheme']) {
@@ -625,7 +625,7 @@ test('atom and experiment controls share navigation while retaining separate acc
 
 
 test('named groups retain their identity through projection and exclude overlapping atom or other-group evidence',async()=>{
- const {projectedAnnotations}=await import('../plugins/specdeck-dev/src/evidence.mjs');
+ const {projectedAnnotations}=await import('../plugins/specdeck/src/evidence.mjs');
  const molecule={label:'M',atoms:[{id:'a1',element:'C'},{id:'a2',element:'O'},{id:'a3',element:'H',bonded_to:['a1']}],groups:{
   carbonyl:{label:'Carbonyl',atom_ids:['a1','a2']},overlap:{label:'Other group',atom_ids:['a1','a2']},unused:{label:'Unused',atom_ids:['a3']}
  }};

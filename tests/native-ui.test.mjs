@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { ReportLibrary } from '../plugins/specdeck-dev/src/report-library.mjs';
-import { createNativeTransport } from '../plugins/specdeck-dev/web/native-transport.mjs';
+import { ReportLibrary } from '../plugins/specdeck/src/report-library.mjs';
+import { createNativeTransport } from '../plugins/specdeck/web/native-transport.mjs';
 const report={format:'specdeck-viewer-v1',id:'native',title:'Native test',datasets:[{id:'nmr',kind:'trace',source_ids:[],axes:{x:{label:'δ',unit:'ppm',quantity:'nmr_chemical_shift'},y:{label:'Signal',unit:null}},data:{x:[3,2,1],y:[0,-2,4]}}],views:[{id:'v',label:'¹H',kind:'line',series:[{dataset_id:'nmr'}]}]};
 test('two MCP owners share persistent state, revisions and exact array resources without a viewer',async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-native-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));

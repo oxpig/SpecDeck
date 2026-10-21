@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {groupViews,groupChoices,groupBreadcrumbs,groupDestination,submenuPosition,groupKey,viewTitle,validGroupPath,evidenceView} from '../plugins/specdeck-dev/web/view-group-model.mjs';
-import {createViewGroups} from '../plugins/specdeck-dev/web/view-groups.mjs';
+import {groupViews,groupChoices,groupBreadcrumbs,groupDestination,submenuPosition,groupKey,viewTitle,validGroupPath,evidenceView} from '../plugins/specdeck/web/view-group-model.mjs';
+import {createViewGroups} from '../plugins/specdeck/web/view-groups.mjs';
 const v=(id,group_path,kind='line')=>({id,label:'¹H',group_path,kind,series:[{dataset_id:id}]});
 function navigationHarness(t, select=async()=>{}) {
   const oldDocument=globalThis.document,oldWindow=globalThis.window;
@@ -173,7 +173,7 @@ test('evidence navigation crosses groups by dataset identity, retaining the curr
 });
 
 test('observation selection filters display only, including explicit temporary evidence targets', async () => {
-  const {annotationsForView, displayedAnnotationsForView, observationSelectionError} = await import('../plugins/specdeck-dev/web/view-group-model.mjs');
+  const {annotationsForView, displayedAnnotationsForView, observationSelectionError} = await import('../plugins/specdeck/web/view-group-model.mjs');
   const rows = [
     {id:'peak',anchor:{dataset_id:'a'}},
     {id:'integral',anchor:{dataset_id:'b'},integral:{mode:'provided'}},

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {ReportLibrary} from '../plugins/specdeck-dev/src/report-library.mjs';
-import {acquireSessionLock} from '../plugins/specdeck-dev/src/session-lock.mjs';
+import {ReportLibrary} from '../plugins/specdeck/src/report-library.mjs';
+import {acquireSessionLock} from '../plugins/specdeck/src/session-lock.mjs';
 
 const fixture = id => ({
   format:'specdeck-viewer-v1', id, title:`Sample ${id}`,

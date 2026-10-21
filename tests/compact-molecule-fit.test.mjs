@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {compactMoleculeViewBox} from '../plugins/specdeck-dev/web/molecules.mjs';
+import {compactMoleculeViewBox} from '../plugins/specdeck/web/molecules.mjs';
 const small={x:150,y:90,width:60,height:40};
 
 test('small molecules respect the bond-size cap even in a large panel', () => {

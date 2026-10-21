@@ -5,13 +5,13 @@ committing platform-specific Python installations into its plugin. The Node view
 remains independent. Scientific scripts run through the separate plugin-local scientific launcher:
 
 ```sh
-sh plugins/specdeck-dev/scripts/science python prepare.py
-sh plugins/specdeck-dev/scripts/science runtime setup
-sh plugins/specdeck-dev/scripts/science runtime doctor
-sh plugins/specdeck-dev/scripts/science runtime repair
+sh plugins/specdeck/scripts/science python prepare.py
+sh plugins/specdeck/scripts/science runtime setup
+sh plugins/specdeck/scripts/science runtime doctor
+sh plugins/specdeck/scripts/science runtime repair
 ```
 
-On Windows PowerShell, use `& "plugins/specdeck-dev/scripts/science.cmd"` with the same arguments. Both wrappers check known Codex Node locations before looking for Node 20+ on PATH. These locations are implementation conventions, not a documented stable host interface; native Windows validation is still required. No system Python is needed.
+On Windows PowerShell, use `& "plugins/specdeck/scripts/science.cmd"` with the same arguments. Both wrappers check known Codex Node locations before looking for Node 20+ on PATH. These locations are implementation conventions, not a documented stable host interface; native Windows validation is still required. No system Python is needed.
 
 Native `prepare_spectra` and molecule rendering use the prepared runtime through fixed packaged workers; MCP does not expose arbitrary Python execution.
 
@@ -27,7 +27,7 @@ progress goes to stderr.
 allows bundled scripts, skills and hooks, but installing a plugin does not
 implicitly trust its hooks. Accordingly, this implementation uses an ordinary
 packaged launcher, invoked by the declared
-[onboarding skill](../plugins/specdeck-dev/skills/setup/SKILL.md), and makes no
+[onboarding skill](../plugins/specdeck/skills/setup/SKILL.md), and makes no
 claim that downloading the plugin executes an installer. There is no additional
 MCP server, mandatory SessionStart hook or unsupported dependency manifest field.
 The concise skill links conditional setup details, following
@@ -73,7 +73,7 @@ installation into another virtualenv. Invocation checks the pinned versions;
 setup, repair and doctor also exercise scientific operations. Checks are runtime
 health tests, not restrictions on the agent's analysis method.
 
-See the [agent runtime reference](../plugins/specdeck-dev/skills/specdeck/references/science-runtime.md)
+See the [agent runtime reference](../plugins/specdeck/skills/specdeck/references/science-runtime.md)
 for storage, custom location, offline operation and additional specialist software.
 Libraries and downloaded tools retain their own upstream licenses and notices.
 
@@ -99,7 +99,7 @@ The installation launchers were verified on Apple Silicon macOS using Codex's bu
 
 ## Native installation check
 
-Refresh through Codex's supported installation flow from the owning source; do not patch the installed cache. For local development, register this checkout with `codex plugin marketplace add /absolute/path/to/SpecDeck2` and install `specdeck-dev@specdeck`, matching the shipped app-link identity. Verify access to existing reports before disabling a duplicate personal installation.
+Refresh through Codex's supported installation flow from the owning source; do not patch the installed cache. For local development, register this checkout with `codex plugin marketplace add /absolute/path/to/SpecDeck2` and install `specdeck@specdeck`, matching the shipped app-link identity. Verify access to existing reports before disabling a duplicate personal installation.
 
 Check that Codex parses the packaged MCP configuration, discovers SpecDeck's tools, and successfully calls `list_reports`. Verify the onboarding skill and an app view in the desktop host. Direct SDK startup tests do not exercise Codex's configuration parser. Test native installation on each intended platform; a passing test on macOS does not establish Windows support.
 
@@ -131,7 +131,7 @@ for arbitrary experiments.
 
 To change dependencies deliberately, edit the pins, regenerate the lock with the
 pinned uv version, review the diff, run the regular suite and cold integration test
-on each intended release platform. `uv lock --directory plugins/specdeck-dev/runtime
+on each intended release platform. `uv lock --directory plugins/specdeck/runtime
 --no-config --python 3.12.13` regenerates this definition. Never resolve or upgrade
 packages during ordinary viewer use. A changed definition gets a separate runtime;
 the existing environment remains available to older plugin versions.

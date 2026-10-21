@@ -4,11 +4,11 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
-import { startServer } from "../plugins/specdeck-dev/src/server.mjs";
+import { startServer } from "../plugins/specdeck/src/server.mjs";
 const plugin = fileURLToPath(
-  new URL("../plugins/specdeck-dev/", import.meta.url),
+  new URL("../plugins/specdeck/", import.meta.url),
 );
-import { openReport } from "../plugins/specdeck-dev/src/viewer-client.mjs";
+import { openReport } from "../plugins/specdeck/src/viewer-client.mjs";
 async function setup(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "specdeck-lifecycle-"));
   const doc = {

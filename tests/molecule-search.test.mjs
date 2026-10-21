@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import {unavailableReport} from '../plugins/specdeck-dev/src/library-discovery.mjs';
-import {ReportLibrary} from '../plugins/specdeck-dev/src/report-library.mjs';
-import {calculateStructures, MOLECULE_METHOD, tanimoto} from '../plugins/specdeck-dev/src/molecule-search.mjs';
+import {unavailableReport} from '../plugins/specdeck/src/library-discovery.mjs';
+import {ReportLibrary} from '../plugins/specdeck/src/report-library.mjs';
+import {calculateStructures, MOLECULE_METHOD, tanimoto} from '../plugins/specdeck/src/molecule-search.mjs';
 
 const a='CC(C)(C)OC(=O)N1CCc2[nH]ncc2C1',b='CC(C)(C)OC(=O)N1CCc2n[nH]cc2C1';
 test('exact identity ignores notation and maps but preserves chemical distinctions',async()=>{

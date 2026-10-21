@@ -1,6 +1,6 @@
 {
-  "name": "specdeck-dev",
-  "version": "0.1.0+codex.20261013232603",
+  "name": "specdeck",
+  "version": "0.1.0",
   "description": "Explore analytical chemistry data with your AI assistant. Connect spectra, molecular structures and experimental evidence in one interactive workspace.",
   "author": {
     "name": "Nicholas Runcie",

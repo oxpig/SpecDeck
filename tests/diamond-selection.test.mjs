@@ -1,20 +1,20 @@
-import {selectionEvidence, selectionMolecule} from '../plugins/specdeck-dev/web/selection-evidence.mjs';
+import {selectionEvidence, selectionMolecule} from '../plugins/specdeck/web/selection-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
-import {createChatSelection, selectionKey} from '../plugins/specdeck-dev/web/chat-selection.mjs';
-import {createNativeTransport} from '../plugins/specdeck-dev/web/native-transport.mjs';
-import {regionModifier, selectedRegion, spectralAnchors} from '../plugins/specdeck-dev/web/spectral-selection.mjs';
-import {evidenceView,displayedAnnotationsForView} from '../plugins/specdeck-dev/web/view-group-model.mjs';
-import {normalize, hitAnnotation, forward as transformValue} from '../plugins/specdeck-dev/web/geometry.mjs';
-import {revealWindow} from '../plugins/specdeck-dev/web/view-ranges.mjs';
-import {displayValue} from '../plugins/specdeck-dev/web/series-display.mjs';
-import {imageRegion, imageContext} from '../plugins/specdeck-dev/web/image-view.mjs';
+import {createChatSelection, selectionKey} from '../plugins/specdeck/web/chat-selection.mjs';
+import {createNativeTransport} from '../plugins/specdeck/web/native-transport.mjs';
+import {regionModifier, selectedRegion, spectralAnchors} from '../plugins/specdeck/web/spectral-selection.mjs';
+import {evidenceView,displayedAnnotationsForView} from '../plugins/specdeck/web/view-group-model.mjs';
+import {normalize, hitAnnotation, forward as transformValue} from '../plugins/specdeck/web/geometry.mjs';
+import {revealWindow} from '../plugins/specdeck/web/view-ranges.mjs';
+import {displayValue} from '../plugins/specdeck/web/series-display.mjs';
+import {imageRegion, imageContext} from '../plugins/specdeck/web/image-view.mjs';
 
 // Exercise the actual canvas handlers and context publisher with deterministic
 // hit targets. Canvas drawing/DOM layout are covered by the browser smoke test.
-const source = await fs.readFile(new URL('../plugins/specdeck-dev/web/app.mjs', import.meta.url), 'utf8');
+const source = await fs.readFile(new URL('../plugins/specdeck/web/app.mjs', import.meta.url), 'utf8');
 const handlers = source.slice(source.indexOf('canvas.onpointerdown ='), source.indexOf('canvas.addEventListener(\n  "wheel"'));
 const publisher = source.slice(source.indexOf('function shareContext('), source.indexOf('function contextRegions('));
 async function harness({native = true, regionMode = false} = {}) {
@@ -237,7 +237,7 @@ test('browser-only diamond selection works',async()=>{
 
 test('hover shows finding and measurements without coordinates; selecting retains the full observation',async()=>{
   const h=await harness({native:false});
-  const {observationText}=await import('../plugins/specdeck-dev/web/observation-display.mjs');
+  const {observationText}=await import('../plugins/specdeck/web/observation-display.mjs');
   const document={createElement:tag=>({tag,children:[],append(...children){this.children.push(...children);}})};
   const tip={style:{setProperty(){}},replaceChildren(...children){this.children=children;},offsetWidth:80,offsetHeight:30};
   const lookup=h.$;

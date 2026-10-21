@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {spawn} from 'node:child_process';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
-const plugin = fileURLToPath(new URL('../plugins/specdeck-dev/', import.meta.url));
+const plugin = fileURLToPath(new URL('../plugins/specdeck/', import.meta.url));
 const windows = process.platform === 'win32';
 function isolatedEnv(dir, overrides = {}) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) =>

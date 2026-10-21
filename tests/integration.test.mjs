@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { integrateTrace, measureIntegrals, displayedIntegral, integralDistance } from '../plugins/specdeck-dev/web/integration.mjs';
-import { loadPackage, summary } from '../plugins/specdeck-dev/src/package.mjs';
+import { integrateTrace, measureIntegrals, displayedIntegral, integralDistance } from '../plugins/specdeck/web/integration.mjs';
+import { loadPackage, summary } from '../plugins/specdeck/src/package.mjs';
 const none={kind:'none'};
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-12, `${a} != ${b}`);
 test('trapezoids use irregular physical coordinates and interpolated boundaries, independent of storage direction',()=>{

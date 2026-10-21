@@ -6,7 +6,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
-import {ReportLibrary} from '../plugins/specdeck-dev/src/report-library.mjs';
+import {ReportLibrary} from '../plugins/specdeck/src/report-library.mjs';
 
 const curve={x:Array.from({length:1001},(_,i)=>i/500),cumulative:Array.from({length:1001},(_,i)=>i/500)};
 const fixture={format:'specdeck-viewer-v1',id:'field-updates',title:'Field updates',details:{summary:'Preserve report'},
@@ -21,7 +21,7 @@ const update=(section,id,set,unset)=>({target:{section,...(id?{id}:{})},...(set?
 async function setup(t, report=fixture) {
  const home=await fs.mkdtemp(path.join(os.tmpdir(),'sd-record-updates-'));
  const client=new Client({name:'record-updates-test',version:'1'});
- await client.connect(new StdioClientTransport({command:process.execPath,args:[fileURLToPath(new URL('../plugins/specdeck-dev/src/mcp-server.mjs',import.meta.url))],env:{...process.env,SPECDECK_LIBRARY_HOME:home,SPECDECK_SCIENCE_OFFLINE:'1'},stderr:'pipe'}));
+ await client.connect(new StdioClientTransport({command:process.execPath,args:[fileURLToPath(new URL('../plugins/specdeck/src/mcp-server.mjs',import.meta.url))],env:{...process.env,SPECDECK_LIBRARY_HOME:home,SPECDECK_SCIENCE_OFFLINE:'1'},stderr:'pipe'}));
  t.after(async()=>{await client.close();await fs.rm(home,{recursive:true,force:true});});
  const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent.result;};
  const ref=await call('open_report',{report});

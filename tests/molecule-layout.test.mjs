@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   collectionLayout,
   fittedCamera,
-} from "../plugins/specdeck-dev/web/molecule-stage.mjs";
+} from "../plugins/specdeck/web/molecule-stage.mjs";
 test("molecule collections fit within both narrow and wide fixed stages", () => {
   for (const count of [1, 2, 4, 7, 25])
     for (const [width, height] of [

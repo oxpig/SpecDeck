@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { ReportLibrary } from '../plugins/specdeck-dev/src/report-library.mjs';
-import { diamondTier } from '../plugins/specdeck-dev/web/report-library.mjs';
+import { ReportLibrary } from '../plugins/specdeck/src/report-library.mjs';
+import { diamondTier } from '../plugins/specdeck/web/report-library.mjs';
 
 const dataset = {id:'a',kind:'trace',source_ids:[],axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Intensity',unit:null}},data:{x:[1,2,3],y:[0,2,0]}};
 const point = {id:'peak',title:"Test observation",text:'Visible signal',anchor:{dataset_id:'a',kind:'point',coordinates:{x:[2]}}};

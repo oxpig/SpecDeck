@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {layoutScheme,validateScheme} from '../plugins/specdeck-dev/web/scheme-model.mjs';
-import {renderSchemeSVG,arrowSVG} from '../plugins/specdeck-dev/web/scheme-svg.mjs';
-import {pathsCross,pathAt} from '../plugins/specdeck-dev/web/scheme-geometry.mjs';
+import {layoutScheme,validateScheme} from '../plugins/specdeck/web/scheme-model.mjs';
+import {renderSchemeSVG,arrowSVG} from '../plugins/specdeck/web/scheme-svg.mjs';
+import {pathsCross,pathAt} from '../plugins/specdeck/web/scheme-geometry.mjs';
 import {reactionSchemes} from './fixtures/reaction-schemes.mjs';
 const item=(id,x,y)=>({id,kind:'text',text:id,size:[50,30],position:[x,y]});
 const edge=(id,a,b,via)=>({id,from:{item:a},to:{item:b},...(via?{via}:{})});

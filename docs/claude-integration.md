@@ -10,7 +10,7 @@ For local development:
 
 ```text
 /plugin marketplace add /absolute/path/to/checkout
-/plugin install specdeck-dev@specdeck
+/plugin install specdeck@specdeck
 ```
 
 After these changes are pushed, users with repository access can instead add
@@ -21,7 +21,7 @@ no shell-execution MCP tool has been added. A terminal does not render the viewe
 Start a fresh Claude Code session after installation. If the original SpecDeck
 plugin is enabled, disable it when testing this plugin to avoid competing scientific
 instructions. For local development updates, use `claude plugin update
-specdeck-dev@specdeck`; then start a new session.
+specdeck@specdeck`; then start a new session.
 
 ## Ordinary Claude Desktop chat
 
@@ -33,7 +33,7 @@ npm run build:mcp
 npm run package:claude
 ```
 
-This generates `artifacts/specdeck-dev.mcpb` with the pinned official MCPB packer.
+This generates `artifacts/specdeck.mcpb` with the pinned official MCPB packer.
 Install that file using Claude Desktop's extension installer. The bundle includes
 only shipped plugin files and license notices, not repository data or reports.
 Claude Desktop supplies Node; the manifest requires Node 20+.
@@ -92,7 +92,7 @@ loss occurred in the host or our integration. Saved comments were retrieved by
 `read_comments`, which is a separate path and does not prove silent context
 delivery. Do not claim selection-context parity with Codex yet.
 
-The same day, `specdeck-dev@specdeck` was installed at user scope in Claude Code
+The same day, `specdeck@specdeck` was installed at user scope in Claude Code
 from the local marketplace. A fresh read-only Code session successfully called
 `inspect_report` on the synthetic report and discovered both shipped skills.
 The installed launcher, MCP/UI bundles, runtime lock and skills matched the local
