@@ -46,6 +46,7 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
         "/data-loader.mjs": "data-loader.mjs",
         "/integration.mjs": "integration.mjs",
         "/molecules.mjs": "molecules.mjs",
+        "/molecule-drawing.mjs": "molecule-drawing.mjs",
         "/scheme-model.mjs": "scheme-model.mjs",
         "/scheme-geometry.mjs": "scheme-geometry.mjs",
         "/scheme-contract.mjs": "scheme-contract.mjs",

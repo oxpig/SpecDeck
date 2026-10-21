@@ -24,7 +24,7 @@ not accepted. Reaction SMILES must be split into molecule records and scheme ste
 
 SpecDeck expands hydrogen atoms once and stores an explicit graph. Call
 `inspect_molecule({report_id,molecule_id})` to retrieve its atom table, graph,
-stereo notes, groups and any geometry. All atom IDs, including hydrogens, are
+stereo notes, groups and any depiction or geometry. All atom IDs, including hydrogens, are
 scoped to the molecule. The table includes `bonded_to` and 2D drawing positions;
 those drawing coordinates are not physical 3D coordinates. Hidden 2D hydrogens
 remain separately selectable through the atom inspector and 3D view.
@@ -39,7 +39,7 @@ Export the stored molecule with `inspect_molecule(export_path: …)` for the Pyt
 
 ## Updating a molecule
 
-Edit metadata, groups or geometry with `update_records`. Setting `geometry:null` removes the conformer but retains hydrogen correspondence; switch affected 3D views to 2D in the same batch.
+Edit metadata, groups, depiction or geometry with `update_records`. Setting `geometry:null` removes the conformer but retains hydrogen correspondence; switch affected 3D views to 2D in the same batch.
 
 ```json
 {"report_id":"<report_id>","expected_revision":"<revision>",
@@ -51,6 +51,23 @@ Edit metadata, groups or geometry with `update_records`. Setting `geometry:null`
 The example IDs are illustrative: inspect the actual molecule first. Groups are
 named atom selections, not automatic symmetry/equivalence claims. Resonances can
 reference individual atoms or groups; see [evidence](evidence.md).
+
+## Custom 2D depiction
+
+Prefer automatic molecular drawings. Use `depiction` only when they cannot
+communicate the required structure or conformation. Preserve stored stereochemistry
+and visibly qualify representative or proposed spatial arrangements.
+
+`depiction:{coordinates:{atom_id:[x,y]},bonds?:[{from,to,style:"wedge"|"hashed"}]}`
+requires coordinates for every `visible:true` atom from `inspect_molecule`.
+Coordinates are arbitrary drawing units, x right and y up. Bond overrides reference
+existing single or coordination bonds: `from` is the narrow end, wedge towards the
+viewer and hashed away. Other bonds render automatically. Metal depth cues illustrate
+geometry; they do not establish coordination stereochemistry.
+
+Set the molecule's `depiction` with `update_records`; remove it with `unset:["depiction"]`.
+A scheme occurrence may override the complete depiction without changing its molecule
+or evidence links. Occurrence overrides require 2D. Depictions do not alter 3D geometry.
 
 ## One 3D conformer
 

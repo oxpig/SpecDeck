@@ -1,5 +1,6 @@
 // Public scheme facade. Keep these exports stable for package validation,
 // interactive viewing and static SVG export; replace the engine behind it.
+import { resolveMoleculeDrawing } from "./molecule-drawing.mjs";
 import { normalizeScheme } from "./scheme-contract.mjs";
 import { drawingBounds, wrapText, textWidth } from "./scheme-measure.mjs";
 import { layoutReactionScene } from "./scheme-layout.mjs";
@@ -18,7 +19,7 @@ export function prepareSchemeScene(view, molecules, assets = []) {
   const v = normalizeScheme(view),
     items = [];
   for (const item of v.items) {
-    const m = molecules[item.molecule_id];
+    const m = resolveMoleculeDrawing(molecules[item.molecule_id], item);
     const caption =
       item.caption ?? (item.kind === "molecule" ? m?.label : "") ?? "";
     let w, h, bounds;

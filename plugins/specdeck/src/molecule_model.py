@@ -202,12 +202,15 @@ def set_geometry(mol, geometry, reference=None):
     return signs
 
 
-def inspect_record(record):
+def inspect_record(record, *, validate_depiction=True):
     parsed = graph_from_smiles(record['smiles'])
     graph = record.get('graph', parsed)
     if graph != parsed:
         raise ValueError('Stored graph does not match its source SMILES/CXSMILES; do not author or reorder the graph')
     mol=from_graph(graph)
+    if validate_depiction and record.get('depiction') is not None:
+        from molecule_depiction import prepare_depiction
+        prepare_depiction(mol, record['depiction'])
     reference=record.get('hydrogen_reference')
     if record.get('geometry') is not None:
         reference=set_geometry(mol,record['geometry'],reference)
@@ -240,4 +243,5 @@ def inspect_record(record):
                           **({'cip':a.GetProp('_CIPCode')} if a.HasProp('_CIPCode') else {})))
     return mol,dict(graph=graph,atoms=atoms,bonds=graph['bonds'],canonical_smiles=smiles,formula=formula,
                     fingerprint=graph_fingerprint(graph),stereo_notes=notes,
-                    **({'hydrogen_reference':reference} if reference is not None else {}))
+                    **({'hydrogen_reference':reference} if reference is not None else {}),
+                    **({'depiction':record['depiction']} if record.get('depiction') is not None else {}))

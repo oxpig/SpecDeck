@@ -123,6 +123,7 @@ export function validateScheme(view, molecules, assets = []) {
         molecules.has(i.molecule_id),
         "Unknown scheme molecule " + i.molecule_id,
       );
+    check(i.depiction === undefined || (i.kind === "molecule" && i.representation !== "3d"), "Occurrence depiction requires a 2D molecule item");
     if (i.kind === "molecule") {
       check(molecules.has(i.molecule_id), "Molecule item needs molecule_id");
       check(

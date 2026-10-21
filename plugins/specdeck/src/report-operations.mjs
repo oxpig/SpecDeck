@@ -152,6 +152,11 @@ export function applyEdits(pkg, edit) {
   return doc;
 }
 
+function inspectedView(view) {
+  return view.kind === 'scheme' && view.items
+    ? {...view, items:view.items.map(({_drawing, ...item}) => item)} : view;
+}
+
 // Model-facing metadata excludes drawing payloads and numerical samples.
 export function inspectReport(pkg) {
   return compactSummary(summary(pkg));
@@ -159,6 +164,7 @@ export function inspectReport(pkg) {
 export function compactSummary(session) {
   return {
     ...session,
+    ...(session.views ? {views:session.views.map(inspectedView)} : {}),
     molecules: Object.fromEntries(
       Object.entries(session.molecules ?? {}).map(([id, m]) => {
         const {
@@ -167,6 +173,7 @@ export function compactSummary(session) {
           bonds,
           graph,
           geometry,
+          depiction,
           hydrogen_reference,
           width,
           height,
@@ -535,6 +542,7 @@ export function inspectPage(pkg, options = {}) {
         bonds,
         graph,
         geometry,
+        depiction,
         hydrogen_reference,
         width,
         height,
@@ -546,6 +554,7 @@ export function inspectPage(pkg, options = {}) {
       const { x, cumulative, absoluteArea, ...metadata } = record;
       return metadata;
     }
+    if (section === "views") return inspectedView(record);
     return record;
   });
   const selected = selectInspectionFields(records, fields);

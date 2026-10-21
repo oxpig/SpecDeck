@@ -14,6 +14,7 @@ import crypto from "node:crypto";
 import { measureIntegrals } from "../web/integration.mjs";
 import {
   loadMolecules,
+  resolveMolecularDepictions,
   isMolecularView,
   moleculeIDs,
   validateMolecularView,
@@ -382,9 +383,9 @@ export async function loadDocument(
         moleculeIDs(view.molecule_ids, molecules, view.id, true);
     }
   }
-  const views = requestedViews.map((v) =>
+  const views = await resolveMolecularDepictions(requestedViews.map((v) =>
     isMolecularView(v) || v.kind === 'image' || v.kind === 'table' ? v : resolveView(v, datasets),
-  );
+  ), molecules);
   for (const a of doc.annotations ?? []) {
     for (const field of ["title", "text", ...["explanation"].filter(field => a[field] !== undefined)]) {
       requireValue(typeof a[field] === "string" && a[field].trim(),

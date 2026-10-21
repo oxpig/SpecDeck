@@ -506,7 +506,7 @@ tool(
 tool(
   "inspect_report",
   "Inspect report contents",
-  "Inspect a saved report’s overview or records by section. For observations, select section annotations and narrow results using query, dataset_id, view_id, entity_ids or molecule_id as appropriate. For views displaying a dataset, use section views with dataset_id. Results include report identity, revision, counts and paginated records. Filters intersect before pagination and field selection, preserving report order. Use fields to select returned record fields and expected_revision for consistent reads. Spectral observation_count and integral_count cover whole datasets, not peak counts or completeness scores. Dataset sample arrays, asset data and molecular graph, geometry, SVG and atom tables are excluded. Use inspect_molecule for full molecular inspection. Inspection records may omit fields; do not use them as complete replacement payloads. Use inspect_table for table values.",
+  "Inspect a saved report’s overview or records by section. For observations, select section annotations and narrow results using query, dataset_id, view_id, entity_ids or molecule_id as appropriate. For views displaying a dataset, use section views with dataset_id. Results include report identity, revision, counts and paginated records. Filters intersect before pagination and field selection, preserving report order. Use fields to select returned record fields and expected_revision for consistent reads. Spectral observation_count and integral_count cover whole datasets, not peak counts or completeness scores. Dataset sample arrays, asset data and molecular graph, depiction, geometry, SVG and atom tables are excluded. Use inspect_molecule for full molecular inspection. Inspection records may omit fields; do not use them as complete replacement payloads. Use inspect_table for table values.",
   {
     ...session,
     section: z
@@ -559,7 +559,7 @@ tool('inspect_table','Inspect table values',
 tool(
   "inspect_molecule",
   "Inspect molecule",
-  "Retrieve the stored explicit-atom graph with stable atom IDs, groups, stereochemistry and optional geometry. For computation set export_path to a new absolute JSON file; the response stays compact. Atom IDs are scoped to this molecule and are not SMILES indices. Structural input is SMILES/CXSMILES, not an authored graph.",
+  "Retrieve the stored explicit-atom graph with stable atom IDs, groups, stereochemistry and optional depiction/geometry. For computation set export_path to a new absolute JSON file; the response stays compact. Atom IDs are scoped to this molecule and are not SMILES indices. Structural input is SMILES/CXSMILES, not an authored graph.",
   {
     ...session,
     molecule_id: id,

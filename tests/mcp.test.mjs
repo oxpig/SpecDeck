@@ -2388,3 +2388,27 @@ test('selection observation IDs retrieve full details without expanding the comp
   const read=await call(client,'inspect_report',{report_id:opened.report_id,section:'annotations',ids:[evidence.observations[0].id],fields:['id','details']});
   assert.deepEqual(read.records,[{id:'selected',details}]);
 });
+
+test('custom depictions pass through MCP schemas, edits, inspection and scheme export without changing evidence identity', async t => {
+  const {client}=await clientAt();t.after(()=>client.close());
+  const opened=await call(client,'open_report',{report:{...fixture,molecules:{m:{smiles:'CCO'}}}});
+  const report_id=opened.report_id;let revision=opened.revision;
+  const {molecule:original}=await call(client,'inspect_molecule',{report_id,molecule_id:'m'});
+  const depiction={coordinates:{a1:[0,0],a2:[1,1],a3:[2,0]},bonds:[{from:'a1',to:'a2',style:'wedge'}]};
+  ({revision}=await call(client,'update_records',{report_id,expected_revision:revision,updates:[{target:{section:'molecules',id:'m'},set:{depiction}}]}));
+  const {molecule:custom}=await call(client,'inspect_molecule',{report_id,molecule_id:'m'});
+  assert.deepEqual(custom.graph,original.graph);assert.deepEqual(custom.depiction,depiction);
+  const overview=await call(client,'inspect_report',{report_id,section:'molecules'});
+  assert.equal(overview.records[0].depiction,undefined);
+  const scheme={id:'s',kind:'scheme',label:'Rotamers',items:[{id:'a',kind:'molecule',molecule_id:'m'},{id:'b',kind:'molecule',molecule_id:'m',depiction:{coordinates:{a1:[0,0],a2:[0,1],a3:[1,2]}}}]};
+  ({revision}=await call(client,'update_views',{report_id,expected_revision:revision,views:[scheme]}));
+  const views=await call(client,'inspect_report',{report_id,section:'views',ids:['s']});
+  assert.deepEqual(views.records[0],scheme);assert.ok(!JSON.stringify(views).includes('_drawing'));
+  const rendered=await client.callTool({name:'render_view',arguments:{report_id,view_id:'s'}});
+  assert.equal(rendered.isError,undefined);assert.match(JSON.stringify(rendered),/data-depiction-style/);
+  await bad(client,'update_records',{report_id,expected_revision:revision,updates:[{target:{section:'molecules',id:'m'},set:{depiction:{coordinates:{a1:[0,0]}}}}]},/invalid_depiction/);
+  assert.equal((await call(client,'inspect_report',{report_id})).revision,revision);
+  ({revision}=await call(client,'update_records',{report_id,expected_revision:revision,updates:[{target:{section:'molecules',id:'m'},unset:['depiction']}]}));
+  const {molecule:restored}=await call(client,'inspect_molecule',{report_id,molecule_id:'m'});
+  assert.deepEqual(restored.graph,original.graph);assert.equal(restored.depiction,undefined);
+});

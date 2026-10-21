@@ -1,4 +1,5 @@
 import { evidenceSummary } from './observation-display.mjs';
+import {resolveMoleculeDrawing} from "./molecule-drawing.mjs";
 import {createMoleculeHighlight} from "./molecule-highlight.mjs";
 import {createSchemeScene} from './scheme-view.mjs';
 import {schemeMoleculeIDs} from './scheme-model.mjs';
@@ -719,8 +720,9 @@ export function createMoleculeViewer({
       if (small) box.append(header);
       return box;
     }
+    const drawing = resolveMoleculeDrawing(molecule, occurrence, representation);
     const graphic = new DOMParser().parseFromString(
-      molecule.svg,
+      drawing.svg,
       "image/svg+xml",
     ).documentElement;
     const svg = document.importNode(graphic, true);
@@ -730,7 +732,7 @@ export function createMoleculeViewer({
     svg.setAttribute("role", "group");
     svg.setAttribute("aria-label", molecule.label + ": select an atom; double-click for the whole molecule; Shift-click to add or remove");
     const layer = svgElement("g", { class: "atom-targets" });
-    for (const atom of molecule.atoms.filter((a) => a.visible !== false)) {
+    for (const atom of drawing.atoms.filter((a) => a.visible !== false)) {
       const hit = svgElement("circle", {
         cx: atom.x,
         cy: atom.y,
@@ -742,7 +744,7 @@ export function createMoleculeViewer({
         "data-atom-id": atom.id,
         "data-projected-atoms": JSON.stringify([
           atom.id,
-          ...molecule.atoms
+          ...drawing.atoms
             .filter(
               (a) => a.visible === false && a.bonded_to?.includes(atom.id),
             )
@@ -766,13 +768,13 @@ export function createMoleculeViewer({
       };
       layer.append(hit);
     }
-    svg.prepend(createMoleculeHighlight(molecule.atoms.filter(atom => atom.visible !== false), molecule.bonds));
+    svg.prepend(createMoleculeHighlight(drawing.atoms.filter(atom => atom.visible !== false), drawing.bonds));
     svg.append(layer);
     if (small) {
       const group = svgElement("g", {class: "compact-molecule-artwork"});
       group.append(...svg.childNodes);
       svg.append(group);
-      compactArtwork.set(svg, {group, bondLength: drawingBondLength(molecule)});
+      compactArtwork.set(svg, {group, bondLength: drawingBondLength(drawing)});
     }
     box.append(svg);
     if (small) box.append(header);

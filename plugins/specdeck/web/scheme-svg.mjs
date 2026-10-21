@@ -1,3 +1,4 @@
+import { resolveMoleculeDrawing } from "./molecule-drawing.mjs";
 import { layoutScheme, arcPoint } from "./scheme-model.mjs";
 import { pathLength, samplePath } from "./scheme-geometry.mjs";
 import { projectConformer } from "./conformer.mjs";
@@ -210,7 +211,7 @@ export function renderSchemeSVG(view, molecules, assets = []) {
   for (const b of layout.items) {
     const i = b.item;
     if (i.kind === "molecule")
-      contents += molecularSVG(b, molecules[i.molecule_id]);
+      contents += molecularSVG(b, resolveMoleculeDrawing(molecules[i.molecule_id], i));
     else if (i.kind === "text")
       contents += textSVG(
         i.text.split("\n"),

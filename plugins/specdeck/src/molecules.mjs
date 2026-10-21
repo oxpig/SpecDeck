@@ -1,3 +1,4 @@
+import {depiction as depictionSchema} from './report-schema-bundle.mjs';
 import {isDeepStrictEqual} from 'node:util';
 import {assertRecordDetails} from './details-value.mjs';
 import {validateScheme} from '../web/scheme-contract.mjs';
@@ -77,6 +78,13 @@ export async function loadMolecules(records = {}) {
       r.label === undefined || (typeof r.label === "string" && r.label.trim()),
       `${id}: label must be nonempty text`,
     );
+    if (r.depiction !== undefined) {
+      const validated = depictionSchema.safeParse(r.depiction);
+      check(validated.success, id + ": invalid depiction: " + validated.error?.message, {
+        code: "invalid_depiction",
+        molecule_id: id,
+      });
+    }
     assertRecordDetails(r, "molecules." + id);
     for (const field of ["explanation"])
       check(r[field] === undefined || typeof r[field] === "string", id + ": " + field + " must be text");
@@ -86,6 +94,7 @@ export async function loadMolecules(records = {}) {
       r.smiles,
       r.graph,
       r.geometry,
+      r.depiction,
       r.hydrogen_reference,
       r.groups,
     ]),
@@ -106,15 +115,49 @@ export async function loadMolecules(records = {}) {
     entries.map(([id, r], i) => {
       const drawing = batch.get(keys[i]);
       check(drawing && !drawing.error, id + ": " + drawing?.error, {
-        code: r.geometry ? "invalid_geometry" : "invalid_smiles",
+        code: drawing?.code ?? (r.depiction !== undefined ? "invalid_depiction" : r.geometry ? "invalid_geometry" : "invalid_smiles"),
         molecule_id: id,
-        recovery: r.geometry
+        recovery: r.depiction !== undefined
+          ? "Use inspect_molecule atom IDs and complete visible-atom coordinates; preserve stored stereochemistry. No changes were saved."
+          : r.geometry
           ? "Use the inspected molecule and preserve its atom IDs and stereochemical correspondence. No changes were saved."
           : "Correct the SMILES/CXSMILES or molecular group references; no records in this update were saved.",
       });
       return [id, { ...r, id, label: r.label ?? id, ...drawing }];
     }),
   );
+}
+
+// Derived occurrence drawings stay outside the authored document and its revision.
+export async function resolveMolecularDepictions(views, molecules) {
+  const overrides = [];
+  for (const view of views) {
+    for (const item of view.kind === 'scheme' ? view.items ?? [] : []) {
+      check(!Object.hasOwn(item, '_drawing'), 'Scheme drawings are generated; supply depiction instead');
+      if (item.depiction === undefined) continue;
+      check(item.kind === 'molecule' && item.representation !== '3d', 'Occurrence depiction requires a 2D molecule item');
+      overrides.push({view, item});
+    }
+  }
+  if (!overrides.length) return views;
+  let drawings;
+  try {
+    drawings = await loadMolecules(Object.fromEntries(overrides.map(({item}, index) => [
+      'drawing-' + index, {...storedMolecule(molecules.get(item.molecule_id)), depiction: item.depiction},
+    ])));
+  } catch (error) {
+    const index = /^drawing-(\d+)$/.exec(error.molecule_id ?? '')?.[1];
+    if (index !== undefined) {
+      const {view, item} = overrides[Number(index)];
+      error.message = view.id + '/' + item.id + ': ' + error.message.replace(/^drawing-\d+: /, '');
+      Object.assign(error, {molecule_id:item.molecule_id, view_id:view.id, item_id:item.id});
+    }
+    throw error;
+  }
+  const byItem = new Map(overrides.map(({item}, index) => [item, {...drawings.get('drawing-' + index), id: item.molecule_id}]));
+  return views.map(view => view.kind !== 'scheme' || !view.items ? view : {
+    ...view, items: view.items.map(item => byItem.has(item) ? {...item, _drawing: byItem.get(item)} : item),
+  });
 }
 
 export function moleculeIDs(ids, molecules, context, allowEmpty = false) {

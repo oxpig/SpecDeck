@@ -55,6 +55,15 @@ test("scientific graph and stereo round trips, hydrogen identity and conformer e
   assert.match(stderr + stdout, /OK/);
 });
 
+test("custom depictions preserve stereochemistry and coordination bond direction", async () => {
+  const { stdout, stderr } = await exec(process.execPath, [
+    "plugins/specdeck/scripts/science.mjs",
+    "python",
+    "tests/molecule-depiction.py",
+  ]);
+  assert.match(stderr + stdout, /OK/);
+});
+
 test("persisted molecule identities, file export and coordinate updates preserve evidence", async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "sd-evidence-"));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));

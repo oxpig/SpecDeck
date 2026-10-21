@@ -27,6 +27,7 @@ payload in `data_path`. Full view upserts replace that view, retaining other tab
   geometry. Optional `orientation:[yaw,pitch,zoom]`
   sets the initial orientation in radians and zoom (0.3–4). Native drawings retain
   atom selection; 3D drag rotates and wheel zooms within its fixed box.
+  Optional `depiction` overrides this occurrence’s 2D layout; see [Molecules](molecules.md).
 - `text`: `text`, optionally `molecule_id`. Use for authored formulae/abbreviations.
   The viewer does not derive formula units from disconnected structures.
 - `image`: `asset_id`, required descriptive `alt`, optionally `molecule_id`.

@@ -2,6 +2,8 @@ import {tableDataset, tableAnchor, tableArea, tableQuery} from './table-schema.m
 export {tableDataset, tableAnchor, tableArea, tableQuery};
 import {z, ZodError} from 'zod';
 import {details} from './details-schema.mjs';
+import {depiction} from './depiction-schema.mjs';
+export {depiction};
 import {schemeFields} from './scheme-schema.mjs';
 import {assetInput, reportAsset} from './asset-schema.mjs';
 import {LINE_PATTERNS, TRACE_PALETTES, COLOR_SCALES, HEX_COLOR} from '../web/plot-style.mjs';
@@ -45,7 +47,7 @@ const molecule = z
       .min(1)
       .optional()
       .describe(
-        "SMILES/CXSMILES defining molecular identity. Use update_records for metadata, group or geometry edits.",
+        "SMILES/CXSMILES defining molecular identity. Use update_records for metadata, group, depiction or geometry edits.",
       ),
     label: z.string().optional().describe("Short molecule name or identifier for display."),
     explanation: z.string().optional().describe("Optional concise molecule-level interpretation or qualification. Stored and queryable; not displayed in the viewer."),
@@ -59,6 +61,7 @@ const molecule = z
         }),
       )
       .optional(),
+    depiction: depiction.optional().describe("Optional custom 2D depiction. Use only when automatic depiction cannot clearly communicate the intended structure or conformation. Preserves molecular identity and evidence links; does not alter 3D geometry."),
     geometry: z
       .strictObject({
         unit: z.literal("angstrom"),
@@ -74,7 +77,7 @@ const moleculeUpdate = molecule.extend({smiles: z.string().min(1)}).refine(
     !["graph", "atoms", "bonds", "hydrogen_reference"].some((k) =>
       Object.hasOwn(m, k),
     ),
-  "Structural input is SMILES/CXSMILES; use inspected IDs only for groups and geometry",
+  "Structural input is SMILES/CXSMILES; use inspected IDs only for groups, depiction and geometry",
 );
 const target = z.strictObject({
   molecule_id: id,
@@ -290,7 +293,7 @@ const recordTarget = z.union([
 ]);
 const fieldName = z.string().min(1).refine(k => !/[.\[\]*]/.test(k) && !['__proto__', 'constructor', 'prototype'].includes(k), 'Use a direct top-level field name');
 const recordUpdate = z.strictObject({
-  target: recordTarget.describe('Existing record. Report: title/details only. Molecules: metadata/groups/geometry, not structure. Datasets/sources: metadata, not numerical data. Assets: details/provenance only. IDs and view/dataset kinds cannot change.'),
+  target: recordTarget.describe('Existing record. Report: title/details only. Molecules: metadata/groups/depiction/geometry, not structure. Datasets/sources: metadata, not numerical data. Assets: details/provenance only. IDs and view/dataset kinds cannot change.'),
   set: z.record(fieldName, z.unknown()).optional().describe('Complete values for named top-level fields. Omitted fields are preserved; objects and arrays are replaced, not merged.'),
   unset: z.array(fieldName).optional().describe('Top-level optional fields to remove. Use ["details"] to clear context.'),
 }).superRefine((v, ctx) => {
