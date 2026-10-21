@@ -47,7 +47,7 @@ test('scheme atom hits and whole-molecule highlight follow occurrence geometry a
  const source=await fs.readFile(new URL('../plugins/specdeck/web/molecules.mjs',import.meta.url),'utf8');
  const cardSource=source.slice(source.indexOf('  function card('),source.indexOf('  function highlight()'));
  const highlights=[];let selection=[];
- const context={session:{molecules:{m:molecule}},view:{kind:'scheme'},resolveMoleculeDrawing,
+ const context={session:{molecules:{m:molecule}},view:{kind:'scheme'},resolveMoleculeDrawing,themeDrawing:()=>{},
  element:(tag)=>new Node(tag),svgElement:(tag,attrs)=>new Node(tag,attrs),
  DOMParser:class {parseFromString(svg){return {documentElement:new Node('svg',{source:svg})};}},
  document:{importNode:node=>node},createMoleculeHighlight:(atoms,bonds)=>{highlights.push({atoms,bonds});return new Node('highlight',{d:moleculeHighlightPath(atoms,bonds)});},

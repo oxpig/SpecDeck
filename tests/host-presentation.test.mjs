@@ -25,10 +25,10 @@ test('a refused fullscreen request recovers and repeated clicks do not duplicate
   reject(new Error('Host declined'));await first;
   assert.equal(f.errors[0].message,'Host declined');assert.ok(f.buttons.every(b=>!b.disabled));
 });
-test('partial host updates preserve sizing, theme and safe areas; fullscreen releases inline cap',()=>{
+test('partial host updates preserve sizing and safe areas; fullscreen releases inline cap',()=>{
   const f=fixture();f.presentation.update({displayMode:'inline',theme:'dark',containerDimensions:{maxHeight:420},safeAreaInsets:{bottom:24}});
   assert.equal(f.properties.get('--native-height'),'420px');assert.equal(f.properties.get('--native-inset-bottom'),'24px');
-  f.presentation.update({availableDisplayModes:['inline','fullscreen']});assert.equal(f.root.dataset.theme,'dark');assert.equal(f.properties.get('--native-height'),'420px');
+  f.presentation.update({availableDisplayModes:['inline','fullscreen']});assert.equal(f.properties.get('--native-height'),'420px');
   f.presentation.update({displayMode:'fullscreen'});assert.equal(f.properties.has('--native-height'),false);
   f.presentation.update({containerDimensions:{height:900},safeAreaInsets:{bottom:0}});assert.equal(f.properties.get('--native-height'),'900px');assert.equal(f.properties.get('--native-inset-bottom'),'0px');
 });

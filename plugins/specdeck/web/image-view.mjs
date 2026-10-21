@@ -1,3 +1,4 @@
+import {getTheme} from './theme.mjs';
 // Image anchors use normalized coordinates: top-left (0,0), bottom-right (1,1).
 // The camera covers the fixed viewing box, including any space around the image.
 // Expand one axis to preserve aspect ratio; camera bounds may extend beyond [0,1].
@@ -21,6 +22,10 @@ export function drawImageView(context, image, window, rect) {
   // This also avoids assuming decoded and file pixel dimensions are identical.
   context.save();
   context.beginPath(); context.rect(rect.left, rect.top, rect.width, rect.height); context.clip();
+  if (getTheme().mode === 'dark') {
+    context.fillStyle = '#ffffff';
+    context.fillRect(rect.left - window.x[0] * width, rect.top - window.y[0] * height, width, height);
+  }
   context.drawImage(image, rect.left - window.x[0] * width,
     rect.top - window.y[0] * height, width, height);
   context.restore();

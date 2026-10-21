@@ -1,3 +1,4 @@
+import {themeDrawing} from './theme.mjs';
 import { evidenceSummary } from './observation-display.mjs';
 import {resolveMoleculeDrawing} from "./molecule-drawing.mjs";
 import {createMoleculeHighlight} from "./molecule-highlight.mjs";
@@ -302,7 +303,7 @@ export function renderMolecularEvidenceIndex(parent, session, targets, currentVi
         return label + values.map(format).join("–") + (config?.unit ? " " + config.unit : "");
       }).join(" · ");
       const button = element("button", "molecular-evidence-row");
-      button.style.color = annotationAppearance(annotation.classification).color;
+      button.style.color = annotationAppearance(annotation.classification).textColor;
       button.type = "button";
       button.title = [annotation.anchor.kind === "table" ? "Show in table" : annotation.anchor.asset_id ? "Show in image" : "Show in spectrum", pathText(row)].filter(Boolean).join(" · ");
       if (coords) button.append(element("span", "evidence-row-coordinates", coords));
@@ -726,6 +727,7 @@ export function createMoleculeViewer({
       "image/svg+xml",
     ).documentElement;
     const svg = document.importNode(graphic, true);
+    themeDrawing(svg);
     svg.removeAttribute("width");
     svg.removeAttribute("height");
     svg.classList.add("molecule-drawing");

@@ -1,25 +1,5 @@
-/* Visual primitives extracted from the original SpecDeck viewer. */
+/* Layout and typography; shared colour tokens live in theme.css. */
 :root {
-  color-scheme: light;
-  --app-bg: #f7f7f5;
-  --panel: #ffffff;
-  --panel-muted: #fbfbfa;
-  --border: #e7e5e1;
-  --border-strong: #d9d6d0;
-  --text: #171717;
-  --muted: #6b6b6b;
-  --muted-2: #8b8b8b;
-  --plot-bg: #ffffff;
-  --plot-grid: #ece9e4;
-  --accent: #0f766e;
-  --tab-highlight: #e9e8e5;
-  --tab-highlight-border: #dad8d3;
-  --canonical-observation: #0f766e;
-  --region-selection: #0f766e;
-  --positive-signal: #171717;
-  --negative-signal: #be123c;
-  --tooltip-border: rgba(15, 118, 110, 0.28);
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
   --detail-text-size: 0.7rem;
   --evidence-text-size: 11px;
   --ui-font-family:
@@ -108,7 +88,7 @@ button {
   width: min(310px, calc(100vw - 14px));
   border: 1px solid var(--border-strong);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.98);
+  background: var(--panel);
   box-shadow: 0 14px 36px rgba(17, 24, 39, 0.16);
   overflow: hidden;
 }
@@ -201,7 +181,7 @@ button {
   height: 26px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.9);
+  background: var(--panel);
   color: var(--muted);
   padding: 0;
   cursor: pointer;
@@ -266,14 +246,14 @@ button {
 
 .plot-region-button.active {
   border-color: #99f6e4;
-  background: #f0fdfa;
+  background: var(--selection-bg);
   color: var(--accent);
 }
 
 .plot-nav-button:hover,
 .plot-reset-button:hover {
   border-color: var(--border-strong);
-  background: #ffffff;
+  background:var(--panel);
   color: var(--text);
 }
 
@@ -286,9 +266,9 @@ button {
   z-index: 5;
   width: fit-content;
   max-width: min(270px, calc(100% - 16px));
-  border: 1px solid var(--tooltip-border);
+  border: 1px solid var(--annotation-color, var(--border));
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.96);
+  background: var(--panel);
   box-shadow: 0 14px 34px rgba(17, 24, 39, 0.14);
   color: var(--text);
   padding: 7px 8px;
@@ -352,7 +332,7 @@ button {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  background: #fcfcfb;
+  background: var(--panel-muted);
   padding: 10px;
 }
 
@@ -366,8 +346,8 @@ button {
 .annotation-tooltip {
   position: absolute;
   z-index: 20;
-  background: white;
-  border: 1px solid var(--tooltip-border);
+  background:var(--panel);
+  border: 1px solid var(--annotation-color, var(--border));
   border-radius: 8px;
   box-shadow: var(--shadow);
 }

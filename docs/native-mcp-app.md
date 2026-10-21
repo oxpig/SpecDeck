@@ -12,6 +12,10 @@ The scientific document contract and rendering geometry are unchanged. This migr
 - Report navigation is serialized. Returning to the library pauses polling and clears selection context. Resource responses carry a panel-generation guard, so a response from an earlier opening cannot replace current state, even when reopening the same report. Teardown stops polling before awaiting pending context delivery.
 - Application data lives outside installed caches. The UI's ephemeral selections can disappear when the host discards a panel. Saved reports survive. Legacy comment/draft files are ignored and left untouched. There is no background process per native panel.
 
+## Appearance
+
+The shared `web/theme.css` tokens and `web/theme.mjs` controller own light and dark presentation. The native adapter supplies the standard MCP Apps host theme and style variables, including live updates; browser previews fall back to the operating-system preference. Renderers consume resolved tokens without changing report data, axis ranges, selection or molecular geometry. Brand annotation fills and explicit plot colours are preserved; dark mode adds contrasting annotation edges and text. Supplied images retain their original colours.
+
 ## Verification and boundaries
 
 The regression suite covers report persistence across MCP restarts, concurrent edits, resource precision and revision rejection, region gestures, and context/message separation. A temporary browser harness using the official AppBridge renders the real NMR/IR/molecule report and exercises interactions against the actual stdio server. That proves the standard bridge, not installation-specific Codex or Claude UI availability.

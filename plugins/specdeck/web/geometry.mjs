@@ -1,3 +1,4 @@
+import {getTheme} from './theme.mjs';
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 export const forward = (v, scale) => (scale === "log" ? Math.log10(v) : v);
 export const inverse = (v, scale) => (scale === "log" ? 10 ** v : v);
@@ -344,9 +345,11 @@ export function createPlotProjection(rect, windows, settings) {
 }
 
 // SpecDeck1 palette, CSS-pixel radii and opacity, shared by all spectral markers.
-export function annotationAppearance(classification, selected = false) {
-  return { color: classification === "non-analyte" ? "#dc2626" : classification === "analyte" ? "#0f766e" : "#72777b",
-    radius: selected ? 7 : 5.5, opacity: 1 };
+export function annotationAppearance(classification, selected = false, theme = getTheme()) {
+  const color = classification === "non-analyte" ? "#dc2626" : classification === "analyte" ? "#0f766e" : "#72777b";
+  const textColor = classification === "non-analyte" ? theme.nonAnalyteText : classification === "analyte" ? theme.analyteText : theme.unclassifiedText;
+  return {color, textColor, edgeColor: theme.mode === 'dark' ? textColor : null,
+    radius: selected ? 7 : 5.5, opacity: 1};
 }
 
 // Match the installed SpecDeck1 marker, including its non-colour warning cue.
@@ -359,6 +362,7 @@ export function drawDiamondMarker(ctx, point, classification, selected = false, 
   ctx.beginPath();
   ctx.moveTo(0, -r); ctx.lineTo(r, 0); ctx.lineTo(0, r); ctx.lineTo(-r, 0);
   ctx.closePath(); ctx.fill();
+  if (style.edgeColor && !color) {ctx.strokeStyle = style.edgeColor; ctx.lineWidth = 1; ctx.stroke();}
   if (!color && classification === "non-analyte") {
     ctx.rotate(-Math.PI / 4);
     ctx.fillStyle = "#ffffff";
@@ -385,7 +389,7 @@ export function drawMarkerSelectionTicks(ctx, point) {
   for (const [x1, y1, x2, y2] of [[-12, 0, -8, 0], [8, 0, 12, 0], [0, -12, 0, -8], [0, 8, 0, 12]]) {
     ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
   }
-  ctx.strokeStyle = "#45413c";
+  ctx.strokeStyle = getTheme().selectionTicks;
   ctx.lineWidth = 1.5;
   ctx.stroke();
   ctx.restore();

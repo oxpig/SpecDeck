@@ -1,3 +1,4 @@
+import {getTheme} from './theme.mjs';
 // Presentation only: no dataset transformations or experiment-name inference.
 export const LINE_PATTERNS = {
   solid: [], dashed: [6, 3], dotted: [1, 3], 'dash-dot': [6, 3, 1, 3],
@@ -47,8 +48,11 @@ export function validatePlotStyle(view) {
     validateStyle(series.style, label + '.series.style');
   }
 }
-export function traceStyle(view, index) {
-  const palette = TRACE_PALETTES[view.palette ?? 'specdeck'];
+export function traceStyle(view, index, theme = getTheme()) {
+  const name = view.palette ?? 'specdeck';
+  const palette = theme.mode === 'dark' && name !== 'plasma'
+    ? (name === 'monochrome' ? [theme.ink] : [theme.ink,'#50b8a8','#7b9fdf','#d8a05e','#b38dcc','#df8197','#a5b56e'])
+    : TRACE_PALETTES[name];
   const explicit = view.series[index].style ?? {};
   const patterns = view.palette === 'monochrome' ? Object.keys(LINE_PATTERNS) : ['solid'];
   return {
@@ -57,9 +61,9 @@ export function traceStyle(view, index) {
     width: explicit.line_width ?? 0.85,
   };
 }
-export function contourStyle(view, level) {
+export function contourStyle(view, level, theme = getTheme()) {
   const explicit = view.contour_style?.[level < 0 ? 'negative' : 'positive'] ?? {};
-  return {color: explicit.color ?? (level < 0 ? '#be123c' : '#171717'), dash: LINE_PATTERNS[explicit.line_style ?? 'solid'], width: explicit.line_width ?? 0.8};
+  return {color: explicit.color ?? (level < 0 ? theme.negative : theme.ink), dash: LINE_PATTERNS[explicit.line_style ?? 'solid'], width: explicit.line_width ?? 0.8};
 }
 const clamp = value => Math.max(0, Math.min(1, value));
 function rgb(hex) {return [1,3,5].map(i => parseInt(hex.slice(i,i+2),16));}
@@ -68,10 +72,13 @@ function interpolate(stops, fraction) {
   return stops[i].map((v,c) => v+(stops[i+1][c]-v)*t);
 }
 // Display-only square-root mapping, including gain and clipping.
-export function heatmapScale(view, bounds, gain = 1) {
+export function heatmapScale(view, bounds, gain = 1, theme = getTheme()) {
   const signed = bounds[0] < 0;
   const name = view.color_scale ?? (signed ? 'rose-teal' : 'teal');
-  const stops = (Array.isArray(name) ? name : COLOR_SCALES[name]).map(rgb);
+  const darkScales = {'rose-teal':['#ed7895',theme.background,'#50b8a8'],
+    teal:[theme.background,'#2c615a','#50b8a8','#b1e9d7'],
+    'purple-green':['#b5a0ef',theme.background,'#68cba7']};
+  const stops = (Array.isArray(name) ? name : (theme.mode === 'dark' && darkScales[name]) || COLOR_SCALES[name]).map(rgb);
   const diverging = ['rose-teal', 'purple-green'].includes(name);
   const limit = Math.max(Math.abs(bounds[0]),Math.abs(bounds[1])) / gain;
   const domain = [signed ? -limit : 0, limit];

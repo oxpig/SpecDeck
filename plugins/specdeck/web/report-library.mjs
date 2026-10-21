@@ -1,3 +1,4 @@
+import {subscribeTheme, thumbnailImage} from './theme.mjs';
 const number = value => value.toLocaleString();
 export function diamondTier(count) { return count >= 10000 ? 3 : count >= 100 ? 2 : 1; }
 
@@ -99,7 +100,13 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
   }
   // Decorative previews are fetched only for visible rows, two at a time.
   // A failed preview never prevents opening or organising a report.
-  const previews = new WeakMap(), queue = [], previewCache = new Map();
+  const previews = new WeakMap(), previewSVG = new WeakMap(), queue = [], previewCache = new Map();
+  const stopTheme = subscribeTheme(() => {
+    for (const img of root.querySelectorAll('.library-thumbnail')) {
+      const svg = previewSVG.get(img);
+      if (svg) img.src = thumbnailImage(svg, document);
+    }
+  });
   let loadingPreviews = 0;
   const observer = new IntersectionObserver(entries => {
     for (const entry of entries) if (entry.isIntersecting) {
@@ -126,7 +133,8 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
       }).then(value => {
         if (!img.isConnected) return;
         if (!value) return;
-        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(value.svg);
+        previewSVG.set(img, value.svg);
+        img.src = thumbnailImage(value.svg, document);
         img.title = 'Preview: ' + value.label;
         img.style.visibility = 'visible';
       }).catch(() => {}).finally(() => {loadingPreviews--;loadPreviews();});
@@ -312,7 +320,7 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
   document.defaultView?.addEventListener('focus',resume);
   function hide() {if(active) returnScroll=root.scrollTop;active=false;generation++;clearTimeout(refreshTimer);}
   function dispose() {
-    hide();clearTimeout(timer);observer.disconnect();titleObserver.disconnect();
+    hide();clearTimeout(timer);observer.disconnect();titleObserver.disconnect();stopTheme();
     document.removeEventListener('visibilitychange',resume);
     document.defaultView?.removeEventListener('focus',resume);
   }

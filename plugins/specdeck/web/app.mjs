@@ -1,3 +1,4 @@
+import {getTheme, initializeTheme, subscribeTheme} from './theme.mjs';
 import {createTableView} from './table-view.mjs';
 import {tableSelectionPreview} from './table-model.mjs';
 import { selectionEvidence, selectionMolecule } from './selection-evidence.mjs';
@@ -451,7 +452,7 @@ function renderInspector() {
         "spectrum-detail-view spectrum-compact-inspector observation-card",
       ),
       header = el("header", "spectrum-compact-header");
-    detail.style.setProperty("--annotation-color", annotationAppearance(observation.classification).color);
+    detail.style.setProperty("--annotation-color", annotationAppearance(observation.classification).textColor);
     header.append(el("span", "spectrum-compact-heading agent-observation-title", observation.title));
     if(group.length){
       detail.dataset.observationId=observation.id;
@@ -536,7 +537,7 @@ function axes() {
     for (const transformed of values) {
       const v = inverse(transformed, cfg(a).scale),
         p = project(v, a);
-      ctx.strokeStyle = "#eeeae5";
+      ctx.strokeStyle = getTheme().grid;
       ctx.beginPath();
       if (a === "x") {
         ctx.moveTo(p, r.top);
@@ -547,7 +548,7 @@ function axes() {
       }
       ctx.stroke();
       const label = format(v);
-      ctx.fillStyle = "#8d877f";
+      ctx.fillStyle = getTheme().label;
       if (a === "x") {
         ctx.textAlign = "center";
         ctx.fillText(
@@ -561,15 +562,15 @@ function axes() {
         );
       } else {
         ctx.textAlign = "left";
-        ctx.fillStyle = "rgba(255,255,255,.9)";
+        ctx.fillStyle = getTheme().overlay;
         ctx.fillRect(r.left + 3, p - 7, ctx.measureText(label).width + 6, 14);
-        ctx.fillStyle = "#8d877f";
+        ctx.fillStyle = getTheme().label;
         ctx.fillText(label, r.left + 6, p);
       }
     }
   }
   ctx.textAlign = "center";
-  ctx.fillStyle = "#8d877f";
+  ctx.fillStyle = getTheme().label;
   ctx.fillText(axisLabel("x"), r.left + r.width / 2, r.height + 34);
   ctx.textAlign = "right";
   ctx.fillText(axisLabel("y"), r.left + r.width - 6, 14);
@@ -577,7 +578,7 @@ function axes() {
 }
 function frame(r) {
   ctx.lineWidth = 1;
-  ctx.strokeStyle = "#c9c3ba";
+  ctx.strokeStyle = getTheme().frame;
   ctx.strokeRect(r.left + 0.5, r.top + 0.5, r.width - 1, r.height - 1);
 }
 const traceRender = createTraceRenderCache();
@@ -693,9 +694,9 @@ function legend() {
   const x = r.left + r.width - 6 - width;
   state.view.series.forEach((series, i) => {
     const y = 34 + i * 17;
-    ctx.fillStyle = "rgba(255,255,255,.9)";
+    ctx.fillStyle = getTheme().overlay;
     ctx.fillRect(x - 35, y - 8, width + 40, 16);
-    ctx.fillStyle = "#6b6b6b";
+    ctx.fillStyle = getTheme().muted;
     ctx.fillText(labels[i], x, y, width);
     const style = traceStyle(state.view, i);
     ctx.strokeStyle = style.color;
@@ -776,7 +777,7 @@ function drawIntegrals(emphasized) {
   for (const item of state.integralHits) {
     const { row, path } = item;
     const selected = emphasized(row);
-    const color = annotationAppearance(row.classification, selected).color;
+    const color = annotationAppearance(row.classification, selected).textColor;
     ctx.strokeStyle = color;
     ctx.lineWidth = selected ? 1.8 : 1.25;
     ctx.lineCap = "round";
@@ -835,7 +836,7 @@ function drawNow() {
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = "white";
+  ctx.fillStyle = getTheme().background;
   ctx.fillRect(0, 0, w, h);
   if (!ready() || !win()) return;
   const r = rect();
@@ -861,7 +862,7 @@ function drawNow() {
       if (isGrid()) grid(state.loaded[0]);
       else {
         if (cfg("y").scale !== "log" && win().y[0] < 0) {
-          ctx.strokeStyle = "#e7e5e1"; ctx.beginPath();
+          ctx.strokeStyle = getTheme().grid; ctx.beginPath();
           ctx.moveTo(r.left, project(0, "y")); ctx.lineTo(r.left + r.width, project(0, "y")); ctx.stroke();
         }
         state.loaded.forEach(line);
@@ -1100,7 +1101,7 @@ canvas.onpointermove = (e) => {
       observationText(document, {text: found.text}, "tooltip-note", "div"),
     );
     tip.style.setProperty("--annotation-color",
-      annotationAppearance(found.classification).color);
+      annotationAppearance(found.classification).textColor);
     tip.className = "annotation-tooltip source-observation";
     const bounds = rect();
     tip.style.maxWidth = Math.max(1, Math.min(270, bounds.width - 12)) + "px";
@@ -1258,6 +1259,14 @@ async function refresh() {
 viewerSession = transport.session({status: message => {$("plotStatus").textContent = message;}});
 // Report opening awaits readiness; a failed load must leave this module usable
 // so the next opening can retry through reloadReport().
+initializeTheme();
+subscribeTheme(() => {
+  spectrumFrameKey = null;
+  // Hover text/colours will be rebuilt on the next pointer movement.
+  $("annotationTooltip").hidden = true;
+  renderInspector();
+  draw();
+});
 export const initialLoad = refresh();
 await initialLoad.catch(fail);
 void viewerSession.start().catch(fail);

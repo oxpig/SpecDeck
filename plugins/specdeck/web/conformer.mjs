@@ -8,7 +8,7 @@ const node = (tag, attrs = {}) => {
 };
 const colors = {
   H: "#f5f5f4",
-  C: "#57534e",
+  C: "var(--molecule-carbon, #57534e)",
   N: "#2563eb",
   O: "#dc2626",
   F: "#16a34a",
@@ -85,7 +85,7 @@ export function createConformerDrawing(molecule, { onPick, onSelectMolecule, onR
             x2: b.x + dx * offset,
             y2: b.y + dy * offset,
             "pointer-events": "none",
-            stroke: "#78716c",
+            stroke: "var(--molecule-muted, #78716c)",
             "stroke-width": count === 1 ? 3 : 1.8,
             "stroke-linecap": "round",
             ...(bond.order === "aromatic" ? { "stroke-dasharray": "5 3" } : {}),
@@ -105,7 +105,7 @@ export function createConformerDrawing(molecule, { onPick, onSelectMolecule, onR
           r,
           "pointer-events": "none",
           fill: colors[atom.element] || "#0f766e",
-          stroke: "#57534e",
+          stroke: "var(--molecule-muted, #57534e)",
           "stroke-width": 0.6,
         }),
       );

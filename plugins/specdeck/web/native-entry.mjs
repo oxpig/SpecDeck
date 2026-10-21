@@ -1,3 +1,4 @@
+import {initializeTheme, updateHostTheme} from './theme.mjs';
 import { parseDestination } from './view-links.mjs';
 import { createHostPresentation } from './host-presentation.mjs';
 import { createReportLibrary } from './report-library.mjs';
@@ -23,10 +24,12 @@ const transport=createNativeTransport(app, {
   selectionChanged:values => viewer?.setChatSelection(values),
 });
 configureTransport(transport);
+initializeTheme();
 const presentation = createHostPresentation(app, document, fail);
 function hostContext(context) {
   presentation.update(context);
   if(context?.styles?.variables) applyHostStyleVariables(context.styles.variables);
+  updateHostTheme(context);
   transport.hostContext(context);
   if (Object.hasOwn(context || {}, 'openai/deepLink') && context['openai/deepLink']?.url !== undefined) {
     pendingLink = {path: context['openai/deepLink'].url};

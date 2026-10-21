@@ -1,3 +1,4 @@
+import {themeDrawing} from './theme.mjs';
 import {layoutScheme} from './scheme-model.mjs';
 import {schemeDecorationSVG} from './scheme-svg.mjs';
 // Reuse native molecule cards so atom selection and evidence stay on the existing path.
@@ -12,6 +13,7 @@ export function createSchemeScene(view, session, card, pick) {
     decorations.setAttribute('viewBox',`${layout.x} ${layout.y} ${layout.width} ${layout.height}`);
     decorations.setAttribute('width',layout.width);decorations.setAttribute('height',layout.height);
     decorations.innerHTML=schemeDecorationSVG(layout);
+    themeDrawing(decorations);
     for(const b of layout.items){const host=hosts.get(b.id);host.style.left=`${b.x-layout.x}px`;host.style.top=`${b.y-layout.y}px`;}
     scene.dataset.layoutWarnings=JSON.stringify(layout.warnings);
     return {width:layout.width,height:layout.height};

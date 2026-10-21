@@ -13,6 +13,7 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 // Run the real entry point against a controllable host and viewer. Each case
 // gets an isolated module instance and DOM; no report files or network needed.
 const stubs = {
+  './theme.mjs': 'export const initializeTheme=()=>{}; export const updateHostTheme=()=>{}; export const getTheme=()=>({mode:"light"});',
   './host-presentation.mjs': 'export const createHostPresentation=()=>({update(){}});',
   './report-library.mjs': 'export const createReportLibrary=(root,options)=>{fixture.library=options;return {show:async()=>{},hide(){},dispose(){}};};',
   '../assets/specdeck-icon.png': 'export default "icon";',

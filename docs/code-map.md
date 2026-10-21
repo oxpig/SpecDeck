@@ -9,6 +9,7 @@ The product is in plugins/specdeck. The official MCP SDK is bundled for agent tr
 | src/assets.mjs, asset-schema.mjs | Shared retained-image ingestion, inert SVG validation, provenance and anchored-asset identity |
 | src/native-ui.mjs | MCP App resource, OpenAI entrypoints and human-interface tools |
 | web/native-entry.mjs, native-transport.mjs | Host bridge, report library, selection context |
+| web/theme.css, theme.mjs | Shared presentation tokens, host/system theme resolution and live renderer updates |
 | web/transport.mjs | Host-independent renderer transport boundary |
 | src/mcp-launch.mjs | Snapshot the running implementation before loading the MCP server; survive cache removal |
 | src/preparation.mjs, readers/ | Explicit dataset decoding, per-source outcomes, common document assembly |

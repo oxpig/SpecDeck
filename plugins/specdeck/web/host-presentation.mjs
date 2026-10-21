@@ -27,7 +27,6 @@ export function createHostPresentation(app, document, onError) {
     context = {...context, ...next};
     const root = document.documentElement;
     root.dataset.native = '';
-    root.dataset.theme = context.theme === 'dark' ? 'dark' : 'light';
     const dimension = context.containerDimensions;
     const height = dimension?.height ?? (context.displayMode === 'inline' ? Math.min(dimension?.maxHeight ?? 650,650) : null);
     if (Number.isFinite(height) && height > 0) root.style.setProperty('--native-height', height+'px');

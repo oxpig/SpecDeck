@@ -1,0 +1,70 @@
+/* Presentation tokens shared by every host and renderer. Host values override
+   neutral fallbacks; scientific colours remain separate from interface colours. */
+:root {
+  color-scheme: light;
+  --app-bg: var(--color-background-primary, #f7f7f5);
+  --panel: var(--color-background-primary, #ffffff);
+  --panel-muted: var(--color-background-secondary, #fbfbfa);
+  --border: var(--color-border-secondary, #e7e5e1);
+  --border-strong: var(--color-border-primary, #d9d6d0);
+  --text: var(--color-text-primary, #171717);
+  --muted: var(--color-text-secondary, #6b6b6b);
+  --muted-2: var(--color-text-tertiary, #8b8b8b);
+  --plot-bg: var(--panel);
+  --plot-grid: #eeeae5;
+  --plot-frame: #c9c3ba;
+  --plot-label: #8d877f;
+  --plot-ink: #171717;
+  --negative-signal: #be123c;
+  --plot-overlay: rgba(255,255,255,.9);
+  --accent: #0f766e;
+  --tab-highlight: #e9e8e5;
+  --tab-highlight-border: #dad8d3;
+  --canonical-observation: #0f766e;
+  --region-selection: #0f766e;
+  --positive-signal: var(--plot-ink);
+  --analyte-text: #0f766e;
+  --non-analyte-text: #dc2626;
+  --unclassified-text: #72777b;
+  --selection-ticks: #45413c;
+  --selection-bg: #e9f3f0;
+  --warning-bg: #fff1f2;
+  --danger-text: #b42318;
+  --shadow: 0 1px 2px rgba(0,0,0,.03);
+  --molecule-ink: #000000;
+  --molecule-muted: #78716c;
+  --molecule-nitrogen: #0000ff;
+  --molecule-carbon: #57534e;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --app-bg: var(--color-background-primary, #212121);
+  --panel: var(--color-background-primary, #212121);
+  --panel-muted: var(--color-background-secondary, #262626);
+  --border: var(--color-border-secondary, #383838);
+  --border-strong: var(--color-border-primary, #555555);
+  --text: var(--color-text-primary, #ececec);
+  --muted: var(--color-text-secondary, #b4b4b4);
+  --muted-2: var(--color-text-tertiary, #999999);
+  --plot-grid: var(--border);
+  --plot-frame: var(--border-strong);
+  --plot-label: var(--muted);
+  --plot-ink: var(--text);
+  --negative-signal: #ef819b;
+  --plot-overlay: var(--panel);
+  --tab-highlight: var(--panel-muted);
+  --tab-highlight-border: var(--border-strong);
+  --analyte-text: #79c7bb;
+  --non-analyte-text: #ff9ba2;
+  --unclassified-text: #c0c0c0;
+  --selection-ticks: #d4d4d4;
+  --selection-bg: #23413d;
+  --warning-bg: #47272e;
+  --danger-text: #ff9ba2;
+  --molecule-ink: var(--text);
+  --molecule-muted: var(--muted);
+  --molecule-nitrogen: #7b9fdf;
+  --molecule-carbon: #b4b4b4;
+}
+/* Supplied image artwork retains its original colours. */
+.scheme-item-drawing img {background:white;}

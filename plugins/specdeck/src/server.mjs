@@ -64,6 +64,8 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
         "/paged-panel.mjs": "paged-panel.mjs",
         "/molecules.css": "molecules.css",
         "/styles.css": "styles.css",
+        "/theme.css": "theme.css",
+        "/theme.mjs": "theme.mjs",
         "/viewer.css": "viewer.css",
       }).map(async ([route, filename]) => [
         route,

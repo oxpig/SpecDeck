@@ -408,9 +408,9 @@ test("integral hit index agrees with all-segment distance without changing the c
 
 test("warning markers retain SpecDeck1 colour and dimensions without changing evidence", async t => {
   const { annotationAppearance } = await import("../plugins/specdeck/web/geometry.mjs");
-  assert.deepEqual(annotationAppearance(), {color:"#72777b",radius:5.5,opacity:1});
-  assert.deepEqual(annotationAppearance("non-analyte"), {color:"#dc2626",radius:5.5,opacity:1});
-  assert.deepEqual(annotationAppearance("non-analyte",true), {color:"#dc2626",radius:7,opacity:1});
+  assert.deepEqual(annotationAppearance(), {color:"#72777b",textColor:"#72777b",edgeColor:null,radius:5.5,opacity:1});
+  assert.deepEqual(annotationAppearance("non-analyte"), {color:"#dc2626",textColor:"#dc2626",edgeColor:null,radius:5.5,opacity:1});
+  assert.deepEqual(annotationAppearance("non-analyte",true), {color:"#dc2626",textColor:"#dc2626",edgeColor:null,radius:7,opacity:1});
   const doc=template();
   const anchor={dataset_id:"trace",kind:"point",coordinates:{x:[1]}};
   doc.annotations=[{id:"warning",title: "Test observation", text:"Solvent contribution",anchor,classification:"non-analyte",marker:{placement:"below"}}];
