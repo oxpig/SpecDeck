@@ -1,6 +1,6 @@
 ---
 name: specdeck
-description: Explore and analyse chemical data with SpecDeck. Use when interpreting spectra or experimental measurements, working with molecular structures or reaction schemes, or creating, opening, searching or updating SpecDeck reports.
+description: Use for spectra, experimental measurements, molecular structures, reaction schemes and SpecDeck reports. An interactive chemistry workspace for viewing, analysis, assignment, drawing and explanation. Also use to create, open, search and update interactive reports.
 ---
 
 # SpecDeck
