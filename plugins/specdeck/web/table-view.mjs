@@ -64,7 +64,7 @@ export function createTableView({parent,onSelection,onObservations,collecting}) 
      const row=dataset.data.rows[r],tr=node('tr'),head=node('th'),rowButton=node('button',row.id);head.scope='row';rowButton.title='Select row '+row.id;
      head.onclick=e=>{if(!activate(head,e))emit([{row_ids:[row.id],column_ids:'all'}],collecting()||e.metaKey||e.ctrlKey);};head.append(rowButton);tr.append(head);
      dataset.columns.forEach((column,c)=>{
-       const cell=node('td');cell.dataset.cell='';cell.dataset.r=r;cell.dataset.c=c;cell.tabIndex=0;
+       const cell=node('td');cell.dataset.cell='';cell.dataset.r=r;cell.dataset.c=c;cell.tabIndex=0;if(column.type==='text')cell.classList.add('table-text-cell');
        const v=row.values[column.id];cell.append(node('span',v===null?'—':String(v)));if(v===null)cell.setAttribute('aria-label',column.label+': missing');
        tr.append(cell);
      });body.append(tr);

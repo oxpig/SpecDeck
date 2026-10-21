@@ -7,7 +7,7 @@ export const tableAnchor=z.strictObject({kind:z.literal('table'),dataset_id:id,a
 .describe('Exact union of table areas. Each area selects row_ids × column_ids; use "all" for a whole dimension. Separate areas preserve disjoint cells. IDs refer to the dataset, never display positions.');
 export const tableDataset=z.strictObject({id,kind:z.literal('table'),source_ids:z.array(id),details:details.optional(),
  columns:z.array(z.strictObject({id,label:z.string().trim().min(1),type:z.enum(['number','text','boolean']),unit:z.string().nullable().optional()})).min(1).max(20),
- data:z.strictObject({rows:z.array(z.strictObject({id,values:z.record(id,z.union([z.number(),z.string().max(10000),z.boolean(),z.null()]))})).max(100)})
+ data:z.strictObject({rows:z.array(z.strictObject({id,values:z.record(id,z.union([z.number(),z.string().max(500),z.boolean(),z.null()]))})).max(100)})
 }).superRefine((d,ctx)=>{
  const issue=message=>ctx.addIssue({code:'custom',message});
  if(new Set(d.columns.map(c=>c.id)).size!==d.columns.length)issue('Duplicate column IDs');

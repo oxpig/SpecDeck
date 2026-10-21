@@ -245,6 +245,9 @@ button:focus-visible {
 .table-content{margin:auto;flex:0 0 auto;width:max-content;min-width:min(480px,100%)}
 .table-view table{border-collapse:collapse;width:100%;text-align:right;white-space:nowrap}
 .table-view th,.table-view td{box-sizing:border-box;height:40px;padding:8px 12px;border-bottom:1px solid var(--border);font-weight:400;max-width:400px;overflow:hidden;text-overflow:ellipsis}
+.table-view .table-text-cell{white-space:normal;vertical-align:top;text-overflow:clip}
+.table-view .table-text-cell > span:not(.table-marker-group){display:block;max-width:376px;overflow-wrap:anywhere}
+.table-view .table-text-cell.table-annotated > span:not(.table-marker-group){max-width:368px}
 .table-view thead{position:sticky;top:-40px;z-index:1;background:var(--plot-bg)}
 .table-view thead th{font-weight:600;color:var(--muted);font-size:11px}
 .table-view tbody th{text-align:left;color:var(--muted)}

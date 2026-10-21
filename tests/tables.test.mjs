@@ -49,6 +49,14 @@ test('tables accept 100 rows by 20 columns and reject either dimension exceeding
  const wide=structuredClone(d);wide.datasets[0].columns.push({id:'c20',label:'Extra',type:'number'});for(const row of wide.datasets[0].data.rows)row.values.c20=0;
  await assert.rejects(loadDocument(wide),/20/);
 });
+test('text cells accept 500 characters and reject 501 without truncating data',async()=>{
+ const d=fresh();d.datasets[0].data.rows[0].values.element='x'.repeat(500);
+ const p=await loadDocument(d);assert.equal(inspectTable(p,{dataset_id:'t'}).rows[0].values.element.length,500);
+ const preview=tableSelectionPreview(d.datasets[0],anchor([area(['C'],['element'])]));
+ assert.equal(preview.cells[0].truncated,true);assert.equal(preview.truncated,true);
+ assert.equal(preview.cells[0].value.length,301);
+ d.datasets[0].data.rows[0].values.element+='x';await assert.rejects(loadDocument(d),/500/);
+});
 test('typed tables validate and summaries exclude values; partial metadata updates preserve content',async()=>{
  const p=await loadDocument(fresh());assert.equal(summary(p).datasets[0].data,undefined);assert.equal(summary(p).datasets[0].row_count,2);
  const next=applyRecordUpdates(fresh(),{updates:[{target:{section:'datasets',id:'t'},set:{details:{summary:'CHN'}}}]});assert.deepEqual(next.datasets[0].data,table.data);
@@ -98,6 +106,9 @@ test('MCP create, inspect, edit, references, atomic failure and native resource 
  const oversized=structuredClone(table);oversized.data.rows.push(...Array.from({length:99},(_,i)=>({id:'extra'+i,values:{element:'Extra',found:0,accepted:false}})));
  assert.ok((await client.callTool({name:'add_datasets',arguments:{...base,expected_revision:revision,datasets:[oversized]}})).isError);
  assert.equal(await fs.readFile(path.join(home,ref.report_id,'current.json'),'utf8'),before);
+ const longText=structuredClone(table);longText.data.rows[0].values.element='x'.repeat(501);
+ assert.ok((await client.callTool({name:'add_datasets',arguments:{...base,expected_revision:revision,datasets:[longText]}})).isError);
+ assert.equal(await fs.readFile(path.join(home,ref.report_id,'current.json'),'utf8'),before);
  revision=(await call('update_records',{...base,expected_revision:revision,updates:[{target:{section:'annotations',id:'a'},set:{title:'Updated'}}]})).revision;
  assert.equal((await call('inspect_report',{...base,section:'annotations'})).records[0].explanation,'Measured value');
  const reopened=await call('open_report',base);assert.equal(reopened.revision,revision);
@@ -119,8 +130,8 @@ test('bounded tables page faithfully and previews stay bounded; UI resources acc
  do{const page=inspectTable(p,{dataset_id:'t',offset,limit:3});rows.push(...page.rows);offset=page.next_offset;}while(offset!==null);
  assert.equal(rows.length,10);assert.deepEqual(rows.at(-1),d.datasets[0].data.rows.at(-1));
  const preview=tableSelectionPreview(d.datasets[0],anchor([area('all','all')]));assert.equal(preview.selected_cell_count,30);assert.equal(preview.cells.length,8);assert.equal(preview.truncated,true);
- const wide=fresh();wide.annotations=[];wide.datasets[0].columns=Array.from({length:8},(_,i)=>({id:'c'+i,label:'Column '+i,type:'text'}));wide.datasets[0].data.rows=[{id:'wide',values:Object.fromEntries(wide.datasets[0].columns.map(c=>[c.id,'x'.repeat(10000)]))}];
- const w=await loadDocument(wide);assert.throws(()=>inspectTable(w,{dataset_id:'t'}),/select fewer columns/);assert.equal(inspectTable(w,{dataset_id:'t',areas:[area('all',['c0'])]}).rows[0].values.c0.length,10000);
+ const wide=fresh();wide.annotations=[];wide.datasets[0].columns=Array.from({length:8},(_,i)=>({id:'c'+i,label:'Column '+i,type:'text'}));wide.datasets[0].data.rows=[{id:'wide',values:Object.fromEntries(wide.datasets[0].columns.map(c=>[c.id,'x'.repeat(500)]))}];
+ const w=await loadDocument(wide);assert.throws(()=>inspectTable(w,{dataset_id:'t'},{maxBytes:1000}),/select fewer columns/);assert.equal(inspectTable(w,{dataset_id:'t',areas:[area('all',['c0'])]}).rows[0].values.c0.length,500);
  const home=await fs.mkdtemp(path.join(os.tmpdir(),'sd-wide-table-'));const client=new Client({name:'wide-table',version:'1'});await client.connect(new StdioClientTransport({command:process.execPath,args:[path.resolve('plugins/specdeck/src/mcp-server.mjs')],env:{...process.env,SPECDECK_LIBRARY_HOME:home},stderr:'pipe'}));t.after(async()=>{await client.close();await fs.rm(home,{recursive:true,force:true});});
  const created=await client.callTool({name:'open_report',arguments:{report:wide}});assert.ok(!created.isError);const ref=created.structuredContent.result;
  const resource=await client.readResource({uri:'specdeck://reports/'+ref.report_id+'/tables/t/'+ref.revision+'/0'});assert.equal(Object.keys(JSON.parse(resource.contents[0].text).rows[0].values).length,8);
