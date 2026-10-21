@@ -36,7 +36,7 @@
         "defaultPrompt": [
           "Show me an NMR assignment demo using ethanol’s proton and carbon spectra.",
           "Show me a mass spectrometry fragmentation demo with aspirin.",
-          "Explain bromothymol blue’s colour change using UV–Vis spectra."
+          "Use SpecDeck to explain bromothymol blue’s colour change using UV–Vis spectra."
         ],
         "brandColor": "#0F766E",
         "composerIcon": "./assets/specdeck-icon.png",
