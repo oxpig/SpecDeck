@@ -109,7 +109,11 @@ Image views use `kind: "image"`, `asset_id` and `alt`. See [preparation](prepara
 
 ## Tables
 
-Use tables for concise, discrete experimental results that a chemist can interpret directly. Keep raw record listings and processing diagnostics out of viewer tabs unless requested. Annotate spectra and other plotted measurements directly; do not create tables summarising their features unless requested. Example fragment (illustrative values):
+Use tables for concise, discrete experimental results that a chemist can interpret directly.
+
+Never dump raw records, exhaustive feature catalogues or processing diagnostics into the viewer. Do not work around table limits by splitting a collection across multiple tables or tabs, or create tabulated copies of plotted measurements solely for evidence linking. This applies regardless of the requested depth of analysis. Keep the underlying data available for inspection and present findings that a chemist can meaningfully review.
+
+Annotate spectra and other plotted measurements directly; do not create tables summarising their features unless the user explicitly requests a table. Example fragment (illustrative values):
 
 ```json
 {
