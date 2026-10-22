@@ -64,7 +64,6 @@ For experimental interpretation or analysis, use [experimental analysis](../expe
 Consult details for the operation at hand:
 
 - [Preparation](references/preparation.md): raw/image inputs and preparation failures.
-- [LCMS](references/lcms.md): initial chromatogram and mass-spectrum layout.
 - [Array/view contract](references/contract.md): authoring custom datasets or views.
 - [Reaction schemes](references/schemes.md): items, groups, arrows, 2D/3D, retained artwork and preview.
 - [Molecules](references/molecules.md): SMILES/CXSMILES, schemes, atom IDs and 3D. Molecule-only requests need no spectra.

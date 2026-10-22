@@ -201,6 +201,10 @@ test(
         .text,
       /SMILES/,
     );
+    assert.equal(
+      (await c.readResource({ uri: "specdeck://docs/lcms" })).contents[0].text,
+      await fs.readFile(path.join(copy, "skills/experimental-analysis/references/lcms.md"), "utf8"),
+    );
     let state;
     current = await call(c, "open_report", {
       report: fixture,

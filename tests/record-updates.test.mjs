@@ -153,18 +153,43 @@ test('post-commit metadata failure returns committed revision with a warning',as
 });
 
 
-test('bounded batches edit 100 distinct records; larger batches reject without mutation',async t=>{
- const annotations=Array.from({length:101},(_,i)=>({...fixture.annotations[1],id:'point-'+i}));
- const {patch,client,ref,filename,home,read}=await setup(t,{...fixture,annotations});
- const updates=annotations.map(({id})=>update('annotations',id,{details:{reviewed:true}}));
- await patch(updates.slice(0,100));
- assert.equal((await read()).annotations.filter(a=>a.details?.reviewed).length,100);
- const before=await fs.readFile(filename,'utf8');
- const data_path=path.join(home,'oversize.json');await fs.writeFile(data_path,JSON.stringify({updates}));
- for(const payload of [{updates},{data_path}]){
-  const result=await client.callTool({name:'update_records',arguments:{report_id:ref.report_id,expected_revision:ref.revision,...payload}});
-  assert.equal(result.isError,true);assert.ok(result.content[0].text.length<1000);
-  assert.equal(await fs.readFile(filename,'utf8'),before);
+test('bounded batches edit 1000 records through inline and file inputs; invalid batches remain atomic',async t=>{
+ const datasets=Array.from({length:1001},(_,i)=>({...fixture.datasets[0],id:i===0?'trace':'scan-'+i}));
+ const {call,client,ref,filename,home,read}=await setup(t,{...fixture,datasets});
+ const {tools}=await client.listTools();
+ assert.equal(tools.find(t=>t.name==='update_records').inputSchema.properties.updates.maxItems,1000);
+ const data_path=path.join(home,'updates.json');
+ const submit=async(updates,file)=>{
+  if(file)await fs.writeFile(data_path,JSON.stringify({updates}));
+  return client.callTool({name:'update_records',arguments:{report_id:ref.report_id,expected_revision:ref.revision,...(file?{data_path}:{updates})}});
+ };
+ for(const file of [false,true]){
+  const before=await read();
+  const updates=datasets.slice(0,1000).map(({id},i)=>update('datasets',id,{details:{scan_index:i,retention_time_min:i/10,channel:0,summary:file?'File update':'Inline update'}}));
+  const started=performance.now();
+  const response=await submit(updates,file);
+  assert.ok(!response.isError,JSON.stringify(response));
+  const result=response.structuredContent.result;ref.revision=result.revision;
+  t.diagnostic((file?'File':'Inline')+' 1000-record batch: '+Math.round(performance.now()-started)+' ms');
+  assert.equal(result.changes.datasets.upserted_count,1000);
+  assert.equal(result.changes.datasets.upserted_ids.length,100);
+  assert.equal(result.changes.datasets.ids_truncated,true);
+  assert.ok(response.content[0].text.length<10000);
+  assert.deepEqual(await read(),{...before,datasets:before.datasets.map((d,i)=>i<1000?{...d,details:updates[i].set.details}:d)});
+  const saved=await fs.readFile(filename,'utf8');
+  const reject=async batch=>{
+   const failed=await submit(batch,file);
+   assert.equal(failed.isError,true);
+   assert.ok(failed.content[0].text.length<5000);
+   assert.equal(await fs.readFile(filename,'utf8'),saved);
+   assert.equal((await call('inspect_report',{report_id:ref.report_id,section:'report'})).revision,ref.revision);
+  };
+  const pending=updates.map(u=>({...u,set:{details:{summary:'Must not commit'}}}));
+  await reject([...pending,update('datasets','scan-1000',{details:{summary:'Too many'}})]);
+  await reject([...pending.slice(0,-1),update('datasets','missing',{details:{summary:'Missing'}})]);
+  await reject([...pending.slice(0,-1),pending[0]]);
+  await reject([...pending.slice(0,-1),update('datasets','scan-999',{data:{x:[0],y:[0]}})]);
+  await reject([...pending.slice(0,-1),update('datasets','scan-999',{source_ids:['missing']})]);
  }
 });
 

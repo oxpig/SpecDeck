@@ -302,7 +302,7 @@ const recordUpdate = z.strictObject({
   if (new Set(unset).size !== unset.length) ctx.addIssue({code:'custom', path:['unset'], message:'Duplicate unset fields'});
   if (unset.some(k => keys.includes(k))) ctx.addIssue({code:'custom', message:'A field cannot occur in both set and unset'});
 });
-const recordUpdates = z.strictObject({updates: z.array(recordUpdate).min(1).max(100)}).superRefine(({updates}, ctx) => {
+const recordUpdates = z.strictObject({updates: z.array(recordUpdate).min(1).max(1000)}).superRefine(({updates}, ctx) => {
   const seen = new Set();
   updates.forEach(({target}, i) => {
     const key = JSON.stringify([target.section, target.id]);

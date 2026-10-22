@@ -742,7 +742,7 @@ for (const [name, title] of Object.entries({
   contract: "Array and view contract",
   observations: "Observation fields, anchors and markers",
   preparation: "Native preparation and external fallback",
-  lcms: "Initial chromatogram and mass-spectrum layout",
+  lcms: "LC–MS analysis and presentation",
   molecules: "SMILES/CXSMILES, groups and 3D",
   schemes: "Reaction scheme composition and artwork",
   evidence: "Entities and molecular assignments",
@@ -760,7 +760,9 @@ for (const [name, title] of Object.entries({
           mimeType: "text/markdown",
           text: await fs.readFile(
             new URL(
-              "../skills/specdeck/references/" + name + ".md",
+              name === "lcms"
+                ? "../skills/experimental-analysis/references/lcms.md"
+                : "../skills/specdeck/references/" + name + ".md",
               import.meta.url,
             ),
             "utf8",

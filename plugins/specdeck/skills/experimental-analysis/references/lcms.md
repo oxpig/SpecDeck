@@ -1,9 +1,19 @@
 # LC–MS analysis
 
-Assess chromatographic features together with their mass spectra and ion elution profiles. Distinguish components from their isotopes, adducts and fragments, and assess coelution rather than assuming one chromatographic peak represents one compound.
+Use chromatographic peaks, mass spectra and ion elution profiles to identify components and establish which ions belong together. Assess coelution and distinguish separate compounds from related isotopes, adducts and fragments. Prioritise the main components and secondary findings that affect the sample’s interpretation.
 
-Annotate relevant chromatographic peaks and informative ion peaks, including isotope and adduct signals. Link supporting chromatographic and mass-spectral observations to the proposed components, retaining distinct ion identities and assignment uncertainty. Annotate peaks on displayed extracted-ion traces as well as the mass spectra.
+Apply the [MS and HRMS guidance](ms.md) to ion interpretation and annotation coverage. Annotate relevant chromatographic peaks, including those on displayed extracted-ion traces. Title extracted-ion peaks by the corresponding ion’s chemical interpretation, following the MS annotation guidance. Keep retention time and extraction window in the supporting text. Explain what the elution behaviour contributes to the assignment, including coelution or separation from other ions. Preserve tentative assignments and unidentified components.
 
-For comprehensive analysis, investigate minor components, unresolved elution regions and fragmentation evidence across the acquisition. Repeated detections of an ion through a chromatographic peak describe its elution profile, not a new finding in every scan. Retain meaningful changes across a peak or acquisition condition and preserve access to all scans without publishing a catalogue of detections.
+Connect corresponding chromatographic peaks, extracted-ion peaks and mass-spectral observations through shared component or ion identities, including unidentified components. Keep distinct ions separate and link supporting observations to the most specific molecular targets justified by the evidence. Before completing the report, check that the relationships described in annotations are represented by evidence links.
 
-Use the [MS and HRMS guidance](ms.md) for ion interpretation and the [LCMS presentation reference](../../specdeck/references/lcms.md) for chromatograms, selected mass spectra and extracted-ion overlays.
+## Comprehensive analysis
+
+Investigate minor components, unresolved elution regions and changes in ion patterns across the acquisition. Extend ion interpretation using the comprehensive MS guidance. Account for unresolved findings and limits of coverage. Repeated detections across scans describe an elution profile; record meaningful patterns and changes rather than an observation for every detection.
+
+## Presentation
+
+Group views by sample. Show the chromatographic overview promptly. Select representative mass spectra and extracted-ion comparisons that support the main findings or distinguish meaningful alternatives. Summarise repetitive background and acquisition-reference signals without giving each a separate view; retain the underlying data for inspection. Label spectra by retention time and known acquisition mode.
+
+After assessing the data, add an extracted-ion overlay when it helps distinguish components or explain related ions. Place it after the chromatographic overview. Label traces by m/z and annotate their peaks with the supported chemical interpretations.
+
+Retain all scans for inspection without creating a tab for each scan.

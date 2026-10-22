@@ -5,7 +5,7 @@ description: Analyse experimental chemical data in SpecDeck to identify componen
 
 # Experimental analysis
 
-Establish what the supplied experimental evidence supports, within the user’s requested scope. Explicit user instructions take precedence.
+Establish what the supplied experimental evidence supports, within the user’s requested scope. For general sample analysis, pursue component identification, structural elucidation and assignment across the supplied techniques. Explicit user instructions take precedence.
 
 Use the [SpecDeck skill](../specdeck/SKILL.md) for loading, report updates, presentation and evidence-link encoding. Choose scientific methods and investigation order appropriate to the data.
 
