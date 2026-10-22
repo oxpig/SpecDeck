@@ -2446,3 +2446,68 @@ test('drawing overlap warnings reach open, validate, mutations and scheme diagno
     views:[{...scheme,items:[{...scheme.items[0],depiction:ru.depiction}]}]})};
   assert.deepEqual((await call(client,'open_report',{report_id:ref.report_id})).warnings,[]);
 });
+
+test('update_molecules optionally exports the exact committed records for linking', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sd-mutation-export-'));
+  const {client} = await clientAt(plugin, {SPECDECK_LIBRARY_HOME:path.join(dir,'library')});
+  t.after(async () => {await client.close(); await fs.rm(dir,{recursive:true,force:true});});
+  const opened = await call(client,'open_report',{report:fixture});
+  let revision = opened.revision;
+  const args = () => ({report_id:opened.report_id,expected_revision:revision});
+  const molecules = {product:{smiles:'C[C@H](O)CC'},solvent:{smiles:'CO'}};
+  const output = path.join(dir,'molecules.json');
+  const result = await call(client,'update_molecules',{...args(),molecules,export_path:output});
+  revision = result.revision;
+  assert.equal(result.export_path,output);
+  assert.equal(result.molecules,undefined);
+  const exported = JSON.parse(await fs.readFile(output,'utf8'));
+  assert.equal(exported.revision,revision);
+  assert.deepEqual(Object.keys(exported.molecules),Object.keys(molecules));
+  for (const id of Object.keys(molecules)) {
+    const inspected = await call(client,'inspect_molecule',{...args(),molecule_id:id});
+    assert.deepEqual(exported.molecules[id],inspected.molecule);
+    assert.equal(exported.molecules[id].svg,undefined);
+  }
+  // Use only the returned export to author a real atom-level evidence link.
+  const oxygen = exported.molecules.product.atoms.find(a=>a.element==='O').id;
+  const linked = await call(client,'write_annotations',{...args(),annotations:[{
+    id:'linked-oxygen',title:'Synthetic linking test',text:'Oxygen target',
+    anchor:{kind:'point',dataset_id:'proton',coordinates:{x:[2]}},
+    targets:[{molecule_id:'product',atom_ids:[oxygen]}],
+  }]});
+  revision = linked.revision;
+  const observations = await call(client,'inspect_report',{report_id:opened.report_id,section:'annotations'});
+  assert.match(JSON.stringify(observations),new RegExp(oxygen));
+  // An unchanged update still exports the requested molecule, not unrelated ones.
+  const unchanged = await call(client,'update_molecules',{...args(),molecules:{solvent:molecules.solvent},export_path:path.join(dir,'unchanged.json')});
+  assert.equal(unchanged.revision,revision);
+  assert.deepEqual(Object.keys(JSON.parse(await fs.readFile(unchanged.export_path,'utf8')).molecules),['solvent']);
+  const input = path.join(dir,'input.json');
+  await fs.writeFile(input,JSON.stringify({molecules:{water:{smiles:'O'}}}));
+  const fileResult = await call(client,'update_molecules',{...args(),data_path:input,export_path:path.join(dir,'water.json')});
+  revision = fileResult.revision;
+  assert.deepEqual(Object.keys(JSON.parse(await fs.readFile(fileResult.export_path,'utf8')).molecules),['water']);
+  // Invalid paths and failed mutations do not create exports or change the report.
+  await bad(client,'update_molecules',{...args(),molecules,export_path:'relative.json'},/absolute/);
+  const unused = path.join(dir,'unused.json');
+  await bad(client,'update_molecules',{...args(),expected_revision:opened.revision,molecules,export_path:unused},/Revision conflict/);
+  await bad(client,'update_molecules',{...args(),molecules:{bad:{smiles:'C1('}},export_path:unused},/invalid_smiles/);
+  await assert.rejects(fs.stat(unused),{code:'ENOENT'});
+  assert.equal((await call(client,'inspect_report',{report_id:opened.report_id})).revision,revision);
+  // Export failure must not disguise a successful mutation or overwrite files.
+  const previous = await fs.readFile(output,'utf8');
+  const failedExport = await call(client,'update_molecules',{...args(),molecules:{added:{smiles:'CC'}},export_path:output});
+  assert.notEqual(failedExport.revision,revision);
+  revision = failedExport.revision;
+  assert.equal(failedExport.export_path,undefined);
+  assert.match(failedExport.warnings.join(' '),/Molecules saved, but export failed.*do not repeat the update/);
+  assert.equal(await fs.readFile(output,'utf8'),previous);
+  assert.ok((await call(client,'inspect_molecule',{...args(),molecule_id:'added'})).molecule);
+  const missing = await call(client,'update_molecules',{...args(),molecules:{last:{smiles:'CCC'}},export_path:path.join(dir,'missing','file.json')});
+  assert.equal(missing.export_path,undefined);
+  assert.match(missing.warnings.join(' '),/Molecules saved, but export failed/);
+  revision = missing.revision;
+  const normal = await call(client,'update_molecules',{...args(),molecules:{last:{smiles:'CCC'}}});
+  assert.equal(normal.export_path,undefined);
+  assert.deepEqual(normal.warnings,[]);
+});

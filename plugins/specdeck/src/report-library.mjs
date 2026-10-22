@@ -27,6 +27,24 @@ import { inspectPage } from "./report-operations.mjs";
 import {MOLECULE_METHOD, molecularIndex, listMolecules, searchMolecules} from './molecule-search.mjs';
 import {readDerivedCache, unavailableReport, withUnavailable, inFolder} from './library-discovery.mjs';
 
+// Keep inspection and mutation exports identical, without rendered artwork.
+function molecularRecord(molecule) {
+  const {svg, width, height, ...record} = molecule;
+  return record;
+}
+async function writeNewJSON(filename, value) {
+  const contents = JSON.stringify(value);
+  const handle = await fs.open(filename, 'wx', 0o600);
+  try {
+    await handle.writeFile(contents);
+  } catch (error) {
+    await handle.close();
+    await fs.rm(filename, {force:true});
+    throw error;
+  }
+  await handle.close();
+}
+
 const validCatalogue = value => {
   const row = value?.row;
   return typeof value?.stamp === 'string' && row &&
@@ -458,17 +476,14 @@ export class ReportLibrary {
           recovery:
             "Use an existing molecule ID from inspect_report with section molecules.",
         });
-      const { svg, width, height, ...record } = molecule;
+      const record = molecularRecord(molecule);
       const result = { revision: s.pkg.revision, molecule: record };
       if (options.export_path !== undefined) {
         requireValue(
           path.isAbsolute(options.export_path),
           "export_path must be absolute",
         );
-        await fs.writeFile(options.export_path, JSON.stringify(result), {
-          flag: "wx",
-          mode: 0o600,
-        });
+        await writeNewJSON(options.export_path, result);
         return {
           revision: s.pkg.revision,
           export_path: options.export_path,
@@ -480,7 +495,11 @@ export class ReportLibrary {
       return result;
     });
   }
-  async mutate(id, body, edit = true) {
+  async mutate(id, body, edit = true, options = {}) {
+    if (options.export_path !== undefined) {
+      requireValue(path.isAbsolute(options.export_path), 'export_path must be absolute');
+      requireValue(edit && body.edit?.molecules, 'Molecule export requires submitted molecules');
+    }
     return this.access(id, async (s, dir) => {
       const { document, accepted, receipt } = await acceptReport(
         s.pkg,
@@ -488,14 +507,26 @@ export class ReportLibrary {
         dir,
         edit,
       );
-      if (accepted === s.pkg) return receipt;
-      await atomic(path.join(dir, "current.json"), document);
-      this.cache.delete(id);
-      try {
-        await atomic(path.join(dir, "info.json"), this.reference(id, {pkg:accepted}));
-        await this.saveThumbnail(id, accepted);
-      } catch {
-        receipt.warnings.push('Report saved at the returned revision; library metadata or thumbnail refresh failed. Reopen the report to refresh it.');
+      if (accepted !== s.pkg) {
+        await atomic(path.join(dir, "current.json"), document);
+        this.cache.delete(id);
+        try {
+          await atomic(path.join(dir, "info.json"), this.reference(id, {pkg:accepted}));
+          await this.saveThumbnail(id, accepted);
+        } catch {
+          receipt.warnings.push('Report saved at the returned revision; library metadata or thumbnail refresh failed. Reopen the report to refresh it.');
+        }
+      }
+      if (options.export_path !== undefined) {
+        try {
+          const molecules = Object.fromEntries(Object.keys(body.edit.molecules).map(
+            key => [key, molecularRecord(accepted.molecules.get(key))],
+          ));
+          await writeNewJSON(options.export_path, {revision:receipt.revision, molecules});
+          receipt.export_path = options.export_path;
+        } catch (error) {
+          receipt.warnings.push('Molecules saved, but export failed: ' + error.message + '. Use inspect_molecule to retrieve the stored records; do not repeat the update.');
+        }
       }
       return receipt;
     });

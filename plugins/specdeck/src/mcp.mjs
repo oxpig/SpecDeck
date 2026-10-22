@@ -611,15 +611,18 @@ tool(
 tool(
   "update_molecules",
   "Add or update molecules",
-  "Create or replace complete authored molecule records from SMILES/CXSMILES; atom IDs and the expanded graph are persisted. Use update_records to change individual fields while preserving the rest. Changed structure requires a new molecule ID. Never submit graph or atom tables as structural input. Optional views are upserted in the same transaction. Supply inline molecules and optional views OR data_path containing those fields.",
+  "Create or replace complete authored molecule records from SMILES/CXSMILES; atom IDs and the expanded graph are persisted. Use update_records to change individual fields while preserving the rest. Changed structure requires a new molecule ID. Never submit graph or atom tables as structural input. Optional views are upserted in the same transaction. Supply inline molecules and optional views OR data_path containing those fields. Set export_path to write {revision, molecules}, with submitted molecules’ stored records keyed by molecule ID, including atom IDs for linking or computation.",
   {
     ...mutation,
     data_path: dataPath,
     molecules: moleculePayload.shape.molecules.optional(),
     views: z.array(view).optional(),
+    export_path: z.string().optional().describe('Absolute path to a new JSON file. Existing files are never overwritten.'),
   },
-  async (a) => edit(a, await readUpdate(a, moleculePayload)),
-  { destructive: true, resultSchema: mutationResult },
+  async (a) => library.mutate(a.report_id, {
+    base_revision:a.expected_revision, edit:await readUpdate(a, moleculePayload),
+  }, true, {export_path:a.export_path}),
+  { destructive: true, resultSchema: mutationResult.extend({export_path:z.string().optional()}) },
 );
 tool(
   "update_views",
