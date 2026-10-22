@@ -16,20 +16,21 @@ Illustrative presentation fields (IDs, anchors and evidence omitted here):
 | HSQC | Boc methyl H–C correlation | Positive phase | Connects the tert-butyl proton and carbon signals. |
 | Calculated PXRD | Calculated (001) reference | d = 5.628 Å | Literature structure; arbitrary intensity. |
 | Kinetics | Provisional binding estimate | Kᴅ = 1.29 µM | Correlated residuals; model uncertainty. |
-| HRMS | [M+H]⁺ · C₁₅H₁₉O₃⁺ ? | m/z 247.13350 · calc. 247.13287 · +2.56 ppm | Accurate mass supports protonated C₁₅H₁₈O₃, but isotope abundances disagree with this formula. |
-| LCMS | [M+Na]⁺ · C₇H₈N₂NaO₃⁺ ? | tᵣ 1.28 min · extracted m/z 191.0423 | Coelution with the hydroxy candidate’s protonated ion supports the sodium-adduct assignment. |
+| HRMS | Possible [M+H]⁺ · C₁₅H₁₉O₃⁺ | m/z 247.13350 · calc. 247.13287 · +2.56 ppm | Accurate mass supports protonated C₁₅H₁₈O₃, but isotope abundances disagree with this formula. |
+| LCMS | Possible [M+Na]⁺ · C₇H₈N₂NaO₃⁺ | tᵣ 1.28 min · extracted m/z 191.0423 | Coelution with the hydroxy candidate’s protonated ion supports the sodium-adduct assignment. |
 | LCMS · unresolved component | Unassigned ion · m/z 337.1159 | tᵣ 2.75 min · extracted m/z 337.1159 | Elutes separately from the hydroxy candidate. |
 | MS · isotope peak | ³⁷Cl peak of the protonated molecule | [M+H]⁺ · M+2 · Δm/z 1.997 · 32% of M | Consistent with the ³⁷Cl counterpart of [M+H]⁺. |
 
-Title MS peaks by their chemical interpretation and ion formula, including charge; use m/z when the formula is unknown. Add a component name or diagnostic description when useful. Mark tentative assignments with “?” and explain uncertainty below.
+Title MS peaks by their chemical interpretation and ion formula, including charge; use m/z when the formula is unknown. Add a component name or diagnostic description when useful. Qualify tentative assignments in clear words and explain the uncertainty below; use direct titles for supported assignments.
 
 Example titles:
 
 - **[M+H]⁺ · C₁₅H₁₉O₃⁺**
-- **[M+Na]⁺ · C₁₅H₁₈NaO₃⁺ ?**
-- **Water-loss fragment · C₁₅H₁₇O₂⁺ ?**
-- **Amine/ammonium ion · C₂₂H₄₈N⁺ ?**
+- **[M+Na]⁺ · C₁₅H₁₈NaO₃⁺**
+- **Water-loss fragment · C₁₅H₁₇O₂⁺**
 - **Triethylamine impurity · C₆H₁₆N⁺**
+- **Possible [M+H]⁺ · C₇H₉N₂O₃⁺**
+- **Tentative amine/ammonium ion · C₂₂H₄₈N⁺**
 - **Unassigned ion · m/z 337.1159**
 
 Keep structured measurements on the observation. Spectral coordinates are already displayed from the anchor; repeat only when informative, such as a fitted centre within a region. Image coordinates are not displayed. No experiment-specific text templates or length limits apply.
