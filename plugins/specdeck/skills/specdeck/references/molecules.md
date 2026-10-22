@@ -5,8 +5,8 @@ or `update_molecules` for an existing report. No spectral data is required:
 
 ```json
 {"format":"specdeck-viewer-v1","id":"structures","title":"Proposed product",
- "molecules":{"product":{"smiles":"CC[C@H](O)[C@H](C)O |o1:2,4|","label":"Relative diol"}},
- "views":[{"id":"structures","kind":"molecules","label":"Proposed product","molecule_ids":["product"]}]}
+ "molecules":{"product":{"smiles":"CC[C@H](O)[C@H](C)O |o1:2,4|","title":"Relative diol"}},
+ "views":[{"id":"structures","kind":"molecules","title":"Proposed product","molecule_ids":["product"]}]}
 ```
 
 Ordinary stereochemical SMILES specifies configurations. CXSMILES `OR` stereo
@@ -18,7 +18,7 @@ stereo are not supported in this first version; submit ordinary molecular topolo
 supported stereo and separately labelled coordinates. Trailing molecule names are
 not accepted. Reaction SMILES must be split into molecule records and scheme steps.
 
-`label` is the displayed molecule name. Optional `text` (up to 2,000 characters) is a short scientific takeaway; `explanation` gives fuller interpretation or qualification. Both appear in the molecule explanation card in galleries and reaction schemes. `details` retains context for agents. Molecule and atom selections show linked evidence.
+`title` is the displayed molecule name. Optional `summary` (up to 2,000 characters) is a short scientific takeaway; `explanation` gives fuller interpretation or qualification. Both appear in the molecule explanation card in galleries and reaction schemes. `context` retains background for agents; `details` stores freeform supporting metadata. Molecule and atom selections show linked evidence.
 
 ## Stable atom identities
 
@@ -106,10 +106,10 @@ No populations, exchange states or ensemble interface is implemented.
 
 For reaction compositions, see [schemes](schemes.md).
 
-Create molecule tabs explicitly with `views`; choose their molecules, labels and order. A collection reuses records:
+Create molecule tabs explicitly with `views`; choose their molecules, titles and order. A collection reuses records:
 
 ```json
-{"id":"structures","label":"Components","kind":"molecules",
+{"id":"structures","title":"Components","kind":"molecules",
  "molecule_ids":["reactant","product"]}
 ```
 

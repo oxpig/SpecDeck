@@ -1,4 +1,4 @@
-import {tableDataset, tableAnchor} from './report-schema-bundle.mjs';
+import {tableDataset, tableAnchor, viewContent, annotationContent} from './report-schema-bundle.mjs';
 import {validateTableLocation} from '../web/table-model.mjs';
 import {assertRecordDetails} from './details-value.mjs';
 import {resolveAssets} from './assets.mjs';
@@ -234,12 +234,12 @@ async function loadDataset(record, sources, doc, base) {
 function validateView(v, datasets) {
   if(v.kind === 'table') {
     requireValue(datasets.get(v.dataset_id)?.kind === 'table',v.id+': table view requires a table dataset');
-    requireValue(Object.keys(v).every(k=>['id','kind','label','dataset_id','details','text','explanation','group_path','observation_ids','molecule_ids'].includes(k)),v.id+': unknown table view field');
+    requireValue(Object.keys(v).every(k=>['id','kind','title','dataset_id','context','details','summary','explanation','group_path','observation_ids','molecule_ids'].includes(k)),v.id+': unknown table view field');
     return;
   }
   requireValue(
-    typeof v.label === "string" && v.label.trim(),
-    `${v.id}: a tab label is required`,
+    typeof v.title === "string" && v.title.trim(),
+    `${v.id}: a tab title is required`,
   );
   requireValue(
     ["line", "sticks", "contour", "heatmap"].includes(v.kind),
@@ -365,12 +365,13 @@ export async function loadDocument(
   for (const record of doc.datasets ?? [])
     datasets.set(record.id, await loadDataset(record, sources, doc, base));
   for (const view of requestedViews) {
+    viewContent.parse(view);
     const selectionError = observationSelectionError(view, doc.annotations ?? []);
     requireValue(!selectionError, view.id + ": " + selectionError);
     requireValue(validGroupPath(view.group_path), view.id + ": group_path must be an array of at most 8 nonblank, trimmed labels of at most 120 characters");
     requireValue(
-      typeof view.label === "string" && view.label.trim(),
-      view.id + ": a tab label is required",
+      typeof view.title === "string" && view.title.trim(),
+      view.id + ": a tab title is required",
     );
     if (isMolecularView(view)) validateMolecularView(view, molecules, assets);
     else {
@@ -387,7 +388,8 @@ export async function loadDocument(
     isMolecularView(v) || v.kind === 'image' || v.kind === 'table' ? v : resolveView(v, datasets),
   ), molecules);
   for (const a of doc.annotations ?? []) {
-    for (const field of ["title", "text", ...["explanation"].filter(field => a[field] !== undefined)]) {
+    annotationContent.parse(a);
+    for (const field of ["title", "summary", ...["explanation"].filter(field => a[field] !== undefined)]) {
       requireValue(typeof a[field] === "string" && a[field].trim(),
         a.id + ": Annotation " + field + " must be nonblank text");
     }

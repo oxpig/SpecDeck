@@ -30,7 +30,7 @@ def dataset(id,x,y,axes,src,label,z=None,kind='line',processing=None,direction=N
  ds={'id':id,'kind':typ,'source_ids':[src],'axes':{k:{'label':v[0],'unit':v[1]} for k,v in axes.items()},'data':{k:array(id,k,v) for k,v in values.items()},'processing':processing or {'description':'Decoded deposited numerical values; no smoothing, normalization or reference correction'}}
  for key,quantity in (quantities or {}).items():ds['axes'][key]['quantity']=quantity
  doc['datasets'].append(ds)
- doc['views'].append({'id':id,'label':label,'kind':kind,'series':[{'dataset_id':id}],'x':({'direction':direction} if direction else {}),'y':{'scale':yscale}})
+ doc['views'].append({'id':id,'title':label,'kind':kind,'series':[{'dataset_id':id}],'x':({'direction':direction} if direction else {}),'y':{'scale':yscale}})
  validation.append({'id':id,'shape':list(np.shape(z)) if z is not None else [len(x)],'min':float(np.min(z if z is not None else y)),'max':float(np.max(z if z is not None else y)),'sources':src})
  return ds
 def numeric(p,delimiter=None,skip=0,cols=None):
@@ -85,7 +85,7 @@ for meta in sorted(args.data.glob('samples/*/sample.json')):
   if a.ndim==1:dataset(id,ax[0][0],a,{'x':ax[0][1],'y':('Intensity',None)},**common)
   else:dataset(id,ax[1][0],ax[0][0],{'x':ax[1][1],'y':ax[0][1],'z':('Intensity',None)},z=a,**common)
   if kind=='DEPT135':
-   i=int(np.argmin(a));doc['annotations'].append({'id':'dept-negative','text':'Negative stored DEPT-135 signal — a display test, not an atom assignment.','anchor':{'dataset_id':id,'kind':'point','coordinates':{'x':[float(ax[0][0][i])],'y':[float(a[i])]}}})
+   i=int(np.argmin(a));doc['annotations'].append({'id':'dept-negative','title':'Negative DEPT-135 signal','summary':'Negative stored DEPT-135 signal — a display test, not an atom assignment.','anchor':{'dataset_id':id,'kind':'point','coordinates':{'x':[float(ax[0][0][i])],'y':[float(a[i])]}}})
   selected.add(kind)
 assert selected==wanted,(selected,wanted)
 # NMRPipe format is independent of the original instrument format.
@@ -134,12 +134,12 @@ p=args.supplement/'repod/SC7_ACN.txt';a=numeric(p,'\t',3);src=source('src-uv',[p
 p=next((args.supplement/'photostability').glob('*.csv'));a=numeric(p,',',1);src=source('src-uv-series',[p],experiment='UV–Vis photostability');series=[]
 for i in range(1,a.shape[1]):
  id='uv-time-'+str(i);dataset(id,a[:,0],a[:,i],{'x':('Wavelength','nm'),'y':('Absorbance','AU')},src,'UV timepoint '+str(i));doc['views'].pop();series.append({'dataset_id':id,'label':p.read_text().splitlines()[0].split(',')[i]})
-doc['views'].append({'id':'uv-series','label':'UV · seven timepoints','kind':'line','series':series})
+doc['views'].append({'id':'uv-series','title':'UV · seven timepoints','kind':'line','series':series})
 p=args.supplement/'repod/SC7_FINAL_new.txt';a=numeric(p,'\t',20,[0,1,2]);src=source('src-cd',[p],experiment='Circular dichroism');dataset('cd',a[:,0],a[:,1],{'x':('Wavelength','nm'),'y':('Circular dichroism','mdeg')},src,'CD · signed')
 p=args.supplement/'mxene/Ti3C2 0,02 V.xlsx';rows=xlsx(p);a=np.array([[float(v) for v in row[:8]] for row in rows[1:]]);src=source('src-cv',[p],experiment='Cyclic voltammetry');dataset('cv',a[:,3],a[:,2]*1e6,{'x':('Electrode potential (reference unspecified)','V'),'y':('Current','µA')},src,'CV · sweep order',processing={'description':'Acquisition order preserved, potential not sorted; current converted from A to µA'})
 p=args.supplement/'mxene/Ti3C2 H2SO4 .xlsx';a=np.asarray(xlsx(p)[1:],float);src=source('src-eis',[p],experiment='EIS');dataset('nyquist',a[:,2],a[:,3],{'x':('Z′','Ω'),'y':('−Z″','Ω')},src,'EIS · Nyquist',processing={'description':'Stored negative imaginary component used without a second negation'})
 dataset('bode',a[:,1],a[:,4],{'x':('Frequency','Hz'),'y':('|Z|','Ω')},src,'EIS · log axes',yscale='log');doc['views'][-1]['x']['scale']='log'
-doc['views'].append({'id':'jres-heatmap','label':'J-resolved · heatmap','kind':'heatmap','series':[{'dataset_id':'jres'}]})
+doc['views'].append({'id':'jres-heatmap','title':'J-resolved · heatmap','kind':'heatmap','series':[{'dataset_id':'jres'}]})
 (out/'report.json').write_text(json.dumps(doc,ensure_ascii=False,indent=2))
 (out/'validation.json').write_text(json.dumps(validation,indent=2))
 print(json.dumps({'package':str(out/'report.json'),'datasets':len(doc['datasets']),'views':len(doc['views']),'negative_dept':next(v for v in validation if v['id']=='dept135'),'noesy':next((v for v in validation if v['id']=='noesy'),None)},indent=2))

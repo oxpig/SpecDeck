@@ -13,7 +13,7 @@ import {createNativeTransport} from '../plugins/specdeck/web/native-transport.mj
 const area=(r,c)=>({row_ids:r,column_ids:c});
 const anchor=areas=>({kind:'table',dataset_id:'t',areas});
 const table={id:'t',kind:'table',source_ids:[],columns:[{id:'element',label:'Element',type:'text'},{id:'found',label:'Found',type:'number',unit:'%'},{id:'accepted',label:'Accepted',type:'boolean'}],data:{rows:[{id:'C',values:{element:'C',found:36.49,accepted:true}},{id:'H',values:{element:'H',found:null,accepted:false}}]}};
-const doc={format:'specdeck-viewer-v1',id:'table-test',title:'Table evidence',datasets:[table],views:[{id:'v',label:'CHN',kind:'table',dataset_id:'t'}],annotations:[{id:'a',title:'Carbon',text:'36.49%',explanation:'Measured value',anchor:anchor([area(['C'],['found'])]),entities:[{entity_id:'component'}]}],entities:[{id:'component',kind:'component'}]};
+const doc={format:'specdeck-viewer-v1',id:'table-test',title:'Table evidence',datasets:[table],views:[{id:'v',title:'CHN',kind:'table',dataset_id:'t'}],annotations:[{id:'a',title:'Carbon',summary:'36.49%',explanation:'Measured value',anchor:anchor([area(['C'],['found'])]),entities:[{entity_id:'component'}]}],entities:[{id:'component',kind:'component'}]};
 const fresh=()=>structuredClone(doc);
 test('table markers reflect table, row, column, cell and disjoint scopes',()=>{
  const locate=areas=>tableMarkerLocation(table,anchor(areas));
@@ -33,7 +33,7 @@ test('tables accept 100 rows by 20 columns and reject either dimension exceeding
  d.datasets[0].columns=Array.from({length:20},(_,i)=>({id:'c'+i,label:'Column '+i,type:'number'}));
  d.datasets[0].data.rows=Array.from({length:100},(_,i)=>({id:'r'+i,values:Object.fromEntries(d.datasets[0].columns.map(c=>[c.id,i]))}));
  d.molecules={ethanol:{smiles:'CCO'}};
- d.annotations=[{id:'last',title:'Last cell',text:'Illustrative value',anchor:anchor([area(['r99'],['c19'])]),targets:[{molecule_id:'ethanol'}]}];
+ d.annotations=[{id:'last',title:'Last cell',summary:'Illustrative value',anchor:anchor([area(['r99'],['c19'])]),targets:[{molecule_id:'ethanol'}]}];
  const p=await loadDocument(d);assert.equal(inspectTable(p,{dataset_id:'t',limit:100}).rows.length,100);
  const preview=tableSelectionPreview(d.datasets[0],anchor([area('all','all')]));
  assert.equal(preview.selected_cell_count,2000);assert.equal(preview.cells.length,8);assert.equal(preview.truncated,true);

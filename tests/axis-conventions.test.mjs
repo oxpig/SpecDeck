@@ -42,7 +42,7 @@ const trace = (id, quantity, unit) => ({
 });
 const view = (id, kind = "line") => ({
   id,
-  label: id,
+  title: id,
   kind,
   series: [{ dataset_id: id }],
 });

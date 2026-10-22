@@ -24,8 +24,8 @@ async function harness() {
  const transport=createNativeTransport({getHostCapabilities:()=>({updateModelContext:{}}),updateModelContext:async value=>contexts.push(value)},{selectionChanged:values=>h.setChatSelection(values)});
  await transport.activate('report');
  const h={selectionEvidence,selectionMolecule,observationHistory:[],compact:roots[0],overview:roots[1],roots,annotationsForView,selectMolecularAtom,molecularEvidenceTargets,chatSelection,selectionKey,transport,contexts,structuredClone,
- state:{selected:null,view:{id:'v',label:'View'},session:{revision:'r',title:'Report',datasets:[],molecules:{m:{label:'M',atoms:[{id:'a1',element:'C'},{id:'a2',element:'C'},{id:'a3',element:'H',bonded_to:['a1']}]},n:{label:'N',atoms:[]}}}},
- highlight(){},renderInspector(){},draw(){},records:()=>[],viewTitle:v=>v.label,anchorText:()=>'',clearSelection(){h.selectTargets([]);},
+ state:{selected:null,view:{id:'v',title:'View'},session:{revision:'r',title:'Report',datasets:[],molecules:{m:{title:'M',atoms:[{id:'a1',element:'C'},{id:'a2',element:'C'},{id:'a3',element:'H',bonded_to:['a1']}]},n:{title:'N',atoms:[]}}}},
+ highlight(){},renderInspector(){},draw(){},records:()=>[],viewTitle:v=>v.title,anchorText:()=>'',clearSelection(){h.selectTargets([]);},
  };
  h.molecules={get targets(){return h.getTargets();},selectTargets:(...args)=>h.selectTargets(...args)};
  const api=runInNewContext(`let targets=[],evidenceAtoms=null,evidenceMoleculeId=null,linkedSelection=false,wholeEvidence=false,allEvidenceMolecule=null,current;
@@ -75,7 +75,7 @@ test('3D forwards Shift on clicks and keyboard activation, while rotation and ca
  const oldDocument=globalThis.document,oldRAF=globalThis.requestAnimationFrame;
  globalThis.document={createElementNS:make};globalThis.requestAnimationFrame=()=>1;
  try {
-  const molecule={id:'m',label:'M',atoms:[{id:'a1',element:'C'}],bonds:[],geometry:{coordinates:{a1:[0,0,0]}}};
+  const molecule={id:'m',title:'M',atoms:[{id:'a1',element:'C'}],bonds:[],geometry:{coordinates:{a1:[0,0,0]}}};
   const svg=createConformerDrawing(molecule,{onPick:(id,shift)=>picks.push([id,shift]),onSelectMolecule:shift=>whole.push(shift)}).element;
   const event=(x,shift=true)=>({button:0,pointerId:1,clientX:x,clientY:0,shiftKey:shift,target:{dataset:{atomId:'a1'}},stopPropagation(){}});
   svg.onpointerdown(event(0));svg.onpointerup(event(0,false));assert.deepEqual(picks,[['a1',true]]);
@@ -297,7 +297,7 @@ test('pencil collects exact atoms and whole molecules alongside spectral context
  h.click('m','a1');h.click('m','a2');
  h.blank();assert.equal(h.chatSelection.values().length,2);
  // A view change clears local molecular highlights, not accumulated context.
- h.selectTargets([]);h.state.view={id:'scheme',kind:'scheme',label:'Scheme'};
+ h.selectTargets([]);h.state.view={id:'scheme',kind:'scheme',title:'Scheme'};
  h.pick('n');await h.flush();
  assert.deepEqual(structuredClone(h.chatSelection.values().map(v=>v.selected_anchor)),[
   region.selected_anchor,{kind:'molecule',molecule_id:'m',atom_ids:['a1','a2']},{kind:'molecule',molecule_id:'n'}]);
@@ -311,17 +311,18 @@ test('pencil collects exact atoms and whole molecules alongside spectral context
 
 test('real publisher carries molecule summary for whole and atom selections without expanding linked evidence',async()=>{
  const h=await harness();
- h.state.session.molecules.m.details={summary:'Candidate identity supported; stereochemistry unresolved.',private:'Do not send'};
+ h.state.session.molecules.m.context='Candidate identity supported; stereochemistry unresolved.';
+ h.state.session.molecules.m.details={private:'Do not send'};
  h.state.session.annotations=Array.from({length:40},(_,i)=>({id:'peak'+i,title:'Peak',targets:[{molecule_id:'m',atom_ids:['a1']}]}));
  h.pick('m');await h.flush();
  let value=JSON.parse(h.contexts.at(-1).content[0].text.split('\n')[1]);
- assert.equal(value.molecule.details.summary,h.state.session.molecules.m.details.summary);
- assert.equal(value.evidence,undefined);assert.equal(value.molecule.details.private,undefined);
+ assert.equal(value.molecule.context,h.state.session.molecules.m.context);
+ assert.equal(value.evidence,undefined);assert.equal(value.molecule.details,undefined);
  assert.deepEqual(value.selected_anchor,{kind:'molecule',molecule_id:'m'});
  h.click('m','a1');h.click('m','a2',true);await h.flush();
  value=JSON.parse(h.contexts.at(-1).content[0].text.split('\n')[1]);
  assert.deepEqual(value.selected_anchor,{kind:'molecule',molecule_id:'m',atom_ids:['a1','a2']});
  assert.deepEqual(value.molecule.selected_atoms,[{id:'a1',element:'C'},{id:'a2',element:'C'}]);
- assert.equal(value.molecule.details.summary,h.state.session.molecules.m.details.summary);
+ assert.equal(value.molecule.context,h.state.session.molecules.m.context);
  assert.equal(value.evidence,undefined);
 });

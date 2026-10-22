@@ -16,10 +16,10 @@ function overlaps(selection, anchor) {
 function pick(record, fields) {
   return Object.fromEntries(fields.filter(key => record[key] !== undefined).map(key => [key, record[key]]));
 }
-export function summaryContext(summary) {
-  if (typeof summary !== 'string') return {};
-  return {summary: summary.length > MAX_TEXT ? summary.slice(0, MAX_TEXT) + '…' : summary,
-    ...(summary.length > MAX_TEXT ? {truncated_fields: ['summary']} : {})};
+export function backgroundContext(context) {
+  if (typeof context !== 'string') return {};
+  return {context: context.length > MAX_TEXT ? context.slice(0, MAX_TEXT) + '…' : context,
+    ...(context.length > MAX_TEXT ? {truncated_fields: ['context']} : {})};
 }
 function compact(record, fields) {
   const result = {id: record.id}, shortened = [];
@@ -32,15 +32,15 @@ function compact(record, fields) {
     } else if (JSON.stringify(value).length <= 2000) result[key] = value;
     else shortened.push(key); // Never cut identifiers or partial assignment structures.
   }
-  const summary = summaryContext(record.details?.summary);
-  if (summary.summary !== undefined) result.details = {summary: summary.summary};
-  if (summary.truncated_fields) shortened.push('details.summary');
+  const background = backgroundContext(record.context);
+  if (background.context !== undefined) result.context = background.context;
+  if (background.truncated_fields) shortened.push('context');
   if (shortened.length) result.truncated_fields = shortened;
   return result;
 }
 export function selectionMolecule(session, target) {
   const molecule = session.molecules?.[target.molecule_id];
-  const result = compact({id: target.molecule_id, ...molecule}, ['label']);
+  const result = compact({id: target.molecule_id, ...molecule}, ['title']);
   if (target.atom_ids) {
     const atoms = new Map((molecule?.atoms || []).map(atom => [atom.id, atom]));
     result.selected_atoms = target.atom_ids.map(id => ({id, ...pick(atoms.get(id) || {}, ['element', 'label'])}));
@@ -64,7 +64,7 @@ export function selectionEvidence(session, selection) {
     const targets = row.targets?.map(target => pick(target,
       ['molecule_id', 'atom_ids', 'group_id', 'mode', 'entity_id', 'alternative_id', 'alternative_index']));
     const item = compact({...row, entities: links.length ? links : undefined, targets},
-      ['title', 'text', 'explanation', 'classification', 'entities', 'targets']);
+      ['title', 'summary', 'explanation', 'classification', 'entities', 'targets']);
     // Locations are exact and never shortened, including a directly clicked record.
     item.anchor = row.anchor;
     result.observations.push(item);

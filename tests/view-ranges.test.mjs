@@ -6,9 +6,9 @@ import {validateDestination} from '../plugins/specdeck/web/view-links.mjs';
 import {normalize} from '../plugins/specdeck/web/geometry.mjs';
 import {measureIntegrals} from '../plugins/specdeck/web/integration.mjs';
 const dataset={id:'trace',kind:'trace',source_ids:[],axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Intensity',unit:null}},data:{x:[0,1,2,3,4],y:[0,2,4,2,0]}};
-const full={id:'full',label:'Full',kind:'line',series:[{dataset_id:'trace'}]};
-const focused={...full,id:'focus',label:'Focus',x:{range:[1,2],direction:'descending'}};
-const annotations=[{id:'peak',title: "Test observation", text:'Shared peak',anchor:{dataset_id:'trace',kind:'point',coordinates:{x:[2]}}},{id:'area',title: "Test observation", text:'Shared integral',anchor:{dataset_id:'trace',kind:'region',coordinates:{x:[1,3]}},integral:{mode:'computed',baseline:{kind:'none'}}}];
+const full={id:'full',title:'Full',kind:'line',series:[{dataset_id:'trace'}]};
+const focused={...full,id:'focus',title:'Focus',x:{range:[1,2],direction:'descending'}};
+const annotations=[{id:'peak',title: "Test observation", summary:'Shared peak',anchor:{dataset_id:'trace',kind:'point',coordinates:{x:[2]}}},{id:'area',title: "Test observation", summary:'Shared integral',anchor:{dataset_id:'trace',kind:'region',coordinates:{x:[1,3]}},integral:{mode:'computed',baseline:{kind:'none'}}}];
 const doc=()=>({format:'specdeck-viewer-v1',id:'ranges',title:'Ranges',datasets:[structuredClone(dataset)],views:[structuredClone(full),structuredClone(focused)],annotations:structuredClone(annotations)});
 
 test('view ranges reuse unchanged data, annotations, fingerprints and integral measurements',async()=>{
@@ -47,7 +47,7 @@ test('stacked display coordinates and 2D axes validate independently',async()=>{
  assert.doesNotThrow(()=>validateViewRange([12,16],'y',v,data));
  assert.throws(()=>validateViewRange([0,4],'y',v,data),/intersect/);
  const d=doc();d.annotations=[];d.datasets=[{id:'grid',kind:'grid',source_ids:[],axes:{x:{label:'F2',unit:'ppm'},y:{label:'F1',unit:'ppm'},z:{label:'Intensity',unit:null}},data:{x:[3,2,1],y:[20,10],z:[0,1,-1,0,2,-2]}}];
- d.views=[{id:'grid',label:'HSQC',kind:'contour',series:[{dataset_id:'grid'}],x:{range:[1.2,2.5],direction:'descending'},y:{range:[12,18],direction:'descending'}}];
+ d.views=[{id:'grid',title:'HSQC',kind:'contour',series:[{dataset_id:'grid'}],x:{range:[1.2,2.5],direction:'descending'},y:{range:[12,18],direction:'descending'}}];
  await assert.doesNotReject(loadDocument(d));
  d.views[0].y.range=[30,40];await assert.rejects(loadDocument(d),/intersect/);
 });

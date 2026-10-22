@@ -1,7 +1,7 @@
 import {tableDataset, tableAnchor, tableArea, tableQuery} from './table-schema.mjs';
 export {tableDataset, tableAnchor, tableArea, tableQuery};
 import {z, ZodError} from 'zod';
-import {details} from './details-schema.mjs';
+import {details, context} from './details-schema.mjs';
 import {depiction} from './depiction-schema.mjs';
 export {depiction};
 import {schemeFields} from './scheme-schema.mjs';
@@ -12,7 +12,7 @@ import {MAX_GROUP_DEPTH, MAX_GROUP_LABEL} from '../web/view-group-model.mjs';
 // Shared input contract: structural objects reject unknown keys; explicitly
 // open metadata objects use passthrough. Validation never infers chemistry.
 const id = z.string().regex(/^(?!\.{1,2}$)[\w.-]+$/);
-const record = z.strictObject({ id, details: details.optional() }).passthrough();
+const record = z.strictObject({ id, context, details: details.optional() }).passthrough();
 const axis = z
   .strictObject({
     label: z.string(),
@@ -32,7 +32,7 @@ const array = z.union([
 const spectralDataset = z
   .strictObject({
     id,
-    details: details.optional(),
+    context, details: details.optional(),
     kind: z.enum(["trace", "grid"]),
     source_ids: z.array(id),
     axes: z.strictObject({ x: axis, y: axis, z: axis.optional() }),
@@ -40,7 +40,7 @@ const spectralDataset = z
   })
   .passthrough();
 const dataset = z.discriminatedUnion('kind',[spectralDataset, tableDataset]);
-const molecule = z
+const moleculeFields = z
   .strictObject({
     smiles: z
       .string()
@@ -49,10 +49,10 @@ const molecule = z
       .describe(
         "SMILES/CXSMILES defining molecular identity. Use update_records for metadata, group, depiction or geometry edits.",
       ),
-    label: z.string().optional().describe("Short molecule name or identifier for display."),
-    text: z.string().max(2000).optional().describe("Optional short scientific takeaway, shown in the molecule explanation card."),
+    title: z.string().optional().describe("Short molecule name or identifier for display."),
+    summary: z.string().max(2000).optional().describe("Optional short scientific takeaway, shown in the molecule explanation card."),
     explanation: z.string().optional().describe("Optional concise molecule-level interpretation or qualification, available in molecule galleries and reaction schemes."),
-    details: details.optional(),
+    context, details: details.optional(),
     groups: z
       .record(
         id,
@@ -73,7 +73,13 @@ const molecule = z
       .optional(),
   })
   .passthrough();
-const moleculeUpdate = molecule.extend({smiles: z.string().min(1)}).refine(
+const retiredFields = fields => (record, ctx) => {
+  for (const field of fields) if (Object.hasOwn(record, field))
+    ctx.addIssue({code:'custom', path:[field], message:'Removed field; use ' + (field === 'label' ? 'title' : 'summary')});
+};
+const molecule = moleculeFields.superRefine(retiredFields(['label', 'text']));
+const moleculeContent = moleculeFields.pick({title:true, summary:true, explanation:true, context:true, details:true}).superRefine(retiredFields(['label', 'text']));
+const moleculeUpdate = molecule.safeExtend({smiles: z.string().min(1)}).refine(
   (m) =>
     !["graph", "atoms", "bonds", "hydrogen_reference"].some((k) =>
       Object.hasOwn(m, k),
@@ -94,7 +100,7 @@ const entityLink = z.strictObject({
 const entity = z
   .strictObject({
     id,
-    details: details.optional(),
+    context, details: details.optional(),
     label: z.string().optional(),
     kind: z.string().min(1).optional().describe("Open descriptive kind; no registration or kind-specific behaviour."),
     properties: z.record(z.string(), z.unknown()).optional().describe("Descriptive JSON metadata, such as nucleus; does not select processing rules."),
@@ -109,7 +115,7 @@ const entity = z
 const assignmentAlternative = z
   .strictObject({
     id,
-    details: details.optional(),
+    context, details: details.optional(),
     label: z.string().optional(),
     alternatives: z
       .array(z.array(z.strictObject({ entity_id: id, target: target.describe("One candidate atom or atom set (atom_ids or group_id). All atoms in this target are assigned together within this possibility.") })).min(1))
@@ -155,13 +161,13 @@ const integral = z.union([
     normalization: integralNormalization.optional(),
   }).passthrough(),
 ]).describe("Optional measurement of an x-only trace-region observation. Diamond and curve select the same record; atom assignments are optional. Default computed mode uses signed trapezoids with an explicit baseline; provided mode accepts external results. Extra provenance metadata is retained.");
-const annotation = z
+const annotationFields = z
   .strictObject({
     id,
     title: z.string().min(1).refine(v => v.trim().length > 0).describe("Chemist-facing headline stating the main finding, including essential uncertainty."),
-    text: z.string().min(1).refine(v => v.trim().length > 0).describe("Compact key measurements or evidence, displayed in bold. Plain text; line breaks are preserved."),
-    explanation: z.string().min(1).refine(v => v.trim().length > 0).optional().describe("Optional interpretation or essential qualification, displayed below text. Avoid repeating title or text."),
-    details: details.optional(),
+    summary: z.string().min(1).refine(v => v.trim().length > 0).describe("Compact key measurements or evidence, displayed in bold. Plain text; line breaks are preserved."),
+    explanation: z.string().min(1).refine(v => v.trim().length > 0).optional().describe("Optional interpretation or essential qualification, displayed below summary. Avoid repeating title or summary."),
+    context, details: details.optional(),
     anchor: z.union([z.strictObject({
       dataset_id: id,
       kind: z.enum(["point", "region"]),
@@ -193,6 +199,8 @@ const annotation = z
     entities: z.array(entityLink).optional(),
   })
   .passthrough();
+const annotation = annotationFields.superRefine(retiredFields(['text']));
+const annotationContent = annotationFields.pick({title:true, summary:true, explanation:true, context:true, details:true}).superRefine(retiredFields(['text']));
 const plotStyle = z.strictObject({
   color: z.string().regex(HEX_COLOR).optional(),
   line_style: z.enum(Object.keys(LINE_PATTERNS)).optional(),
@@ -208,21 +216,21 @@ const displayAxis = z
   })
   .passthrough();
 const viewBase = {
-  text: z.string().max(2000).optional().describe("Optional short scientific takeaway, shown in the view explanation card."),
+  summary: z.string().max(2000).optional().describe("Optional short scientific takeaway, shown in the view explanation card."),
   explanation: z.string().max(20000).optional().describe("Optional view-level interpretation, reasoning or caveats, available from the information button in the bottom evidence panel."),
-  details: details.optional(),
+  context, details: details.optional(),
   group_path: z.array(z.string().min(1).max(MAX_GROUP_LABEL).refine(s => s.trim() === s && s.trim().length > 0, "Use nonblank labels without surrounding whitespace")).max(MAX_GROUP_DEPTH).optional().describe("Optional navigation path, outermost first; free labels such as sample, condition or technique. Tabs appear only in their assigned group. Omit `group_path` or use `[]` to leave a tab ungrouped. In grouped reports, ungrouped tabs are accessible through Overview in the group menu. Visible tabs follow the report's views order. Does not change evidence links."),
   id,
-  label: z
+  title: z
     .string()
     .min(1)
     .describe(
-      "Short human-readable tab name. Lead spectral labels with the experiment, e.g. ¹H NMR or NOESY; add known sample/condition details only to distinguish views. Keep source filenames in provenance; do not invent identities.",
+      "Short human-readable tab name. Lead spectral titles with the experiment, e.g. ¹H NMR or NOESY; add known sample/condition details only to distinguish views. Keep source filenames in provenance; do not invent identities.",
     ),
 };
 const observationIds = z.array(id).refine(ids => new Set(ids).size === ids.length, 'observation_ids must be distinct').optional()
   .describe('Observation IDs to display on this spectrum, image or table. Omitted: all; []: none; listed IDs: fixed subset, including integrals. Evidence remains accessible. Newly added observations are not included automatically in an explicit list.');
-const view = z.discriminatedUnion("kind", [
+const viewFields = z.discriminatedUnion("kind", [
   z.strictObject({...viewBase, kind:z.literal("table"),dataset_id:id,observation_ids:observationIds,molecule_ids:z.array(id).optional()}),
   z.strictObject({...viewBase, kind:z.literal('image'), asset_id:id, observation_ids:observationIds,
     alt:z.string().min(1).describe('Description of the displayed image.'),
@@ -272,6 +280,8 @@ const view = z.discriminatedUnion("kind", [
     })
     .passthrough(),
 ]);
+const view = viewFields.superRefine(retiredFields(['label', 'text']));
+const viewContent = z.object(viewBase).pick({title:true, summary:true, explanation:true, context:true, details:true}).passthrough().superRefine(retiredFields(['label', 'text']));
 const report = z
   .strictObject({
     format: z.literal("specdeck-viewer-v1"),
@@ -296,9 +306,9 @@ const recordTarget = z.union([
 ]);
 const fieldName = z.string().min(1).refine(k => !/[.\[\]*]/.test(k) && !['__proto__', 'constructor', 'prototype'].includes(k), 'Use a direct top-level field name');
 const recordUpdate = z.strictObject({
-  target: recordTarget.describe('Existing record. Report: title/details only. Molecules: metadata/groups/depiction/geometry, not structure. Datasets/sources: metadata, not numerical data. Assets: details/provenance only. IDs and view/dataset kinds cannot change.'),
+  target: recordTarget.describe('Existing record. Report: title/details only. Molecules: metadata/groups/depiction/geometry, not structure. Datasets/sources: metadata, not numerical data. Assets: context/details/provenance only. IDs and view/dataset kinds cannot change.'),
   set: z.record(fieldName, z.unknown()).optional().describe('Complete values for named top-level fields. Omitted fields are preserved; objects and arrays are replaced, not merged.'),
-  unset: z.array(fieldName).optional().describe('Top-level optional fields to remove. Use ["details"] to clear context.'),
+  unset: z.array(fieldName).optional().describe('Top-level optional fields to remove. Use ["context"] to clear background context or ["details"] to clear supporting metadata.'),
 }).superRefine((v, ctx) => {
   const keys = Object.keys(v.set ?? {}), unset = v.unset ?? [];
   if (!keys.length && !unset.length) ctx.addIssue({code:'custom', message:'Supply at least one field in set or unset'});
@@ -321,4 +331,4 @@ const datasetPayload = z.strictObject({
   views: z.array(view).optional(),
 });
 
-export {recordUpdates, reportAsset, datasetPayload, z, ZodError, id, record, dataset, molecule, moleculeUpdate, entity, assignmentAlternative, annotation, view, report, assetInput};
+export {moleculeContent, annotationContent, viewContent, recordUpdates, reportAsset, datasetPayload, z, ZodError, id, record, dataset, molecule, moleculeUpdate, entity, assignmentAlternative, annotation, view, report, assetInput};

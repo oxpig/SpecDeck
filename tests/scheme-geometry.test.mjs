@@ -61,7 +61,7 @@ test('multiline text is centred above its caption, and undersized text boxes war
 });
 
 test('authored descriptions and molecular qualifications stay outside figure geometry',()=>{
- const molecule={label:'Example',atoms:[{x:100,y:100}],svg:'<svg/>',stereo_notes:['Relative configuration; absolute configuration unassigned']};
+ const molecule={title:'Example',atoms:[{x:100,y:100}],svg:'<svg/>',stereo_notes:['Relative configuration; absolute configuration unassigned']};
  const view={id:'stereo',kind:'scheme',items:['a','b'].map(id=>({id,kind:'molecule',molecule_id:'m'}))};
  const svg=renderSchemeSVG(view,{m:molecule}).svg;
  const text=svg.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ');
@@ -75,7 +75,7 @@ test('authored descriptions and molecular qualifications stay outside figure geo
 });
 
 test('legacy long step conditions retain numbered explanations in the figure and export',()=>{
- const molecule={label:'Example',atoms:[{x:100,y:100}],svg:'<svg/>'};
+ const molecule={title:'Example',atoms:[{x:100,y:100}],svg:'<svg/>'};
  const label='A deliberately long reaction condition with solvent, temperature and work-up details that must remain intact.';
  const view={id:'legacy',kind:'scheme',explanation:'Authored prose is stored for agent inspection.',steps:[
   {from:['m'],to:['m'],label:'Short condition'},
@@ -130,7 +130,7 @@ test('dense return paths are reconsidered without losing edges or changing autho
 
 test('short molecular captions fit whole words using the same sizing and wrapping metric',()=>{
  const labels=['Methylamine','Formaldehyde','Hydroxide'];
- const molecules=Object.fromEntries(labels.map(label=>[label,{label,atoms:[{x:0,y:0}],svg:'<svg/>'}]));
+ const molecules=Object.fromEntries(labels.map(label=>[label,{title:label,atoms:[{x:0,y:0}],svg:'<svg/>'}]));
  const view={id:'captions',kind:'scheme',items:labels.map(id=>({id,kind:'molecule',molecule_id:id}))};
  const l=layoutScheme(view,molecules);
  assert.deepEqual(l.items.map(b=>b.captionLines),labels.map(label=>[label]));

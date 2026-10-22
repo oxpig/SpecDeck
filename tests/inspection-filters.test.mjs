@@ -9,16 +9,16 @@ async function fixture() {
   return loadDocument({format:'specdeck-viewer-v1',id:'filters',title:'Filters',
     datasets:[dataset('trace'),dataset('other'),dataset('unused')],
     assets:[{id:'trace',data:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="white"/></svg>').toString('base64')}],
-    views:[{id:'single',label:'Spectrum',kind:'line',series:[{dataset_id:'trace'}]},
-      {id:'overlay',label:'Overlay',kind:'line',series:[{dataset_id:'trace'},{dataset_id:'other'}]},
-      {id:'image',label:'Image',kind:'image',asset_id:'trace',alt:'Source image'}],
+    views:[{id:'single',title:'Spectrum',kind:'line',series:[{dataset_id:'trace'}]},
+      {id:'overlay',title:'Overlay',kind:'line',series:[{dataset_id:'trace'},{dataset_id:'other'}]},
+      {id:'image',title:'Image',kind:'image',asset_id:'trace',alt:'Source image'}],
     entities:[{id:'signal',kind:'resonance'}],
     annotations:[
-      {id:'unrelated',title:'Blank',text:'Background',anchor:anchor('trace'),custom:'unresolved aromatic'},
-      {id:'peak',title:'Aromatic signal',text:'At 2 units',explanation:'Unresolved assignment',details:'Method (A+B)',anchor:anchor('trace'),entities:[{entity_id:'signal'}]},
-      {id:'area',title:'Integrated area',text:'Aromatic region',details:'Unresolved contribution',anchor:anchor('trace',true),integral:{baseline:{kind:'none'}},entities:[{entity_id:'signal'}]},
-      {id:'other',title:'Unresolved aromatic signal',text:'Other spectrum',anchor:anchor('other')},
-      {id:'image-band',title:'Unresolved aromatic band',text:'Read from image',anchor:{asset_id:'trace',kind:'point',coordinates:{x:[0.5],y:[0.5]}}}
+      {id:'unrelated',title:'Blank',summary:'Background',anchor:anchor('trace'),custom:'unresolved aromatic'},
+      {id:'peak',title:'Aromatic signal',summary:'At 2 units',explanation:'Unresolved assignment',details:'Method (A+B)',anchor:anchor('trace'),entities:[{entity_id:'signal'}]},
+      {id:'area',title:'Integrated area',summary:'Aromatic region',details:'Unresolved contribution',anchor:anchor('trace',true),integral:{baseline:{kind:'none'}},entities:[{entity_id:'signal'}]},
+      {id:'other',title:'Unresolved aromatic signal',summary:'Other spectrum',anchor:anchor('other')},
+      {id:'image-band',title:'Unresolved aromatic band',summary:'Read from image',anchor:{asset_id:'trace',kind:'point',coordinates:{x:[0.5],y:[0.5]}}}
     ]});
 }
 const read=(pkg,filters={})=>inspectPage(pkg,{section:'annotations',...filters});
@@ -114,14 +114,14 @@ test('view dataset filter finds every referencing tab without duplicate results 
 
 test('view dataset filter composes with IDs, pagination, fields and revision guards',async()=>{
   const pkg=await fixture();
-  const options={section:'views',dataset_id:'trace',ids:['overlay','single'],fields:['label'],limit:1};
+  const options={section:'views',dataset_id:'trace',ids:['overlay','single'],fields:['title'],limit:1};
   const first=inspectPage(pkg,options);
-  assert.deepEqual(first.records,[{id:'single',label:'Spectrum'}]);
+  assert.deepEqual(first.records,[{id:'single',title:'Spectrum'}]);
   assert.equal(first.total,2);
   assert.equal(first.next_offset,1);
   assert.deepEqual(first.counts,inspectPage(pkg,{section:'views'}).counts);
   const next=inspectPage(pkg,{...options,offset:first.next_offset,expected_revision:first.revision});
-  assert.deepEqual(next.records,[{id:'overlay',label:'Overlay'}]);
+  assert.deepEqual(next.records,[{id:'overlay',title:'Overlay'}]);
   assert.equal(next.next_offset,null);
   assert.deepEqual(inspectPage(pkg,{...options,ids:['image']}).records,[]);
   assert.deepEqual(inspectPage(pkg,{...options,offset:20}).records,[]);

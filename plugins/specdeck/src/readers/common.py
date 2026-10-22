@@ -29,6 +29,6 @@ def trace(id, x, y, *, label, unit, processing, **metadata):
             'processing': processing, **metadata}
 
 
-def view(id, label, dataset_ids, kind='line'):
-    return {'id': id, 'label': label, 'kind': kind,
+def view(id, title, dataset_ids, kind='line'):
+    return {'id': id, 'title': title, 'kind': kind,
             'series': [{'dataset_id': d} for d in dataset_ids]}

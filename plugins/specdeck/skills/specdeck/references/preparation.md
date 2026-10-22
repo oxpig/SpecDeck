@@ -17,7 +17,7 @@ When processing or transforming data, verify coordinate–sample correspondence;
 1. After discovering inputs with host tools, call `prepare_spectra`:
 
 ```json
-{"sources":[{"format":"bruker-pdata","path":"/data/sample/1/pdata/1","label":"¹H NMR"},{"format":"bruker-pdata","path":"/data/sample/6/pdata/1","label":"HSQC"}],"title":"Sample spectra"}
+{"sources":[{"format":"bruker-pdata","path":"/data/sample/1/pdata/1","title":"¹H NMR"},{"format":"bruker-pdata","path":"/data/sample/6/pdata/1","title":"HSQC"}],"title":"Sample spectra"}
 ```
 
 2. Read `structuredContent.result`. If status is `ready` or `partial`, call `open_report` with its actual `package_path`:

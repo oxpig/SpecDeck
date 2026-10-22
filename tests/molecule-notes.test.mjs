@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {renderMoleculeNotes} from '../plugins/specdeck/web/molecule-notes.mjs';
 
-function fixture(molecules = {a:{label:'Component A',explanation:'Interpretation A'},b:{label:'Component B',explanation:'Interpretation B'}}, initiallyOpen = false) {
+function fixture(molecules = {a:{title:'Component A',explanation:'Interpretation A'},b:{title:'Component B',explanation:'Interpretation B'}}, initiallyOpen = false) {
   let selection = null, resets = 0;
   const document = {
     getSelection:()=>selection,
@@ -23,8 +23,8 @@ function fixture(molecules = {a:{label:'Component A',explanation:'Interpretation
   return {parent,header,evidence,source,headings,document,molecules,before,get resets(){return resets;},setSelection(value){selection=value;}};
 }
 
-test('each info button opens only its own note, including identical molecule labels',()=>{
-  const f=fixture({a:{label:'Same name',explanation:'First note'},b:{label:'Same name',explanation:'Second note'}});
+test('each info button opens only its own note, including identical molecule titles',()=>{
+  const f=fixture({a:{title:'Same name',explanation:'First note'},b:{title:'Same name',explanation:'Second note'}});
   const [first,second]=f.parent.children;
   const [a,b]=[...f.headings.values()].map(h=>h.children[0]);
   assert.equal(first.hidden,true);assert.equal(second.hidden,true);
@@ -43,7 +43,7 @@ test('each info button opens only its own note, including identical molecule lab
 });
 
 test('notes reuse observation cards and literal text without exposing details',()=>{
-  const f=fixture({a:{label:'<b>Title</b>',explanation:'<script>text</script>\nSecond line',details:'Agent-only provenance'}});
+  const f=fixture({a:{title:'<b>Title</b>',explanation:'<script>text</script>\nSecond line',context:'Hidden background',details:'Supporting metadata'}});
   const card=f.parent.children[0],button=f.headings.get('a').children[0];
   assert.match(card.className,/observation-card/);
   assert.equal(card.children[0].children[0].textContent,'<b>Title</b>');
@@ -73,46 +73,46 @@ test('copying note text and pointer dragging do not navigate away',()=>{
 });
 
 test('missing and whitespace-only explanations do not create controls',()=>{
-  const f=fixture({a:{label:'A'},b:{label:'B',explanation:' \n '}});
+  const f=fixture({a:{title:'A'},b:{title:'B',explanation:' \n '}});
   assert.equal(f.parent.children.length,0);
   assert.equal(f.headings.get('a').children.length,0);assert.equal(f.headings.get('b').children.length,0);
   assert.equal(f.header.hidden,false);assert.equal(f.evidence.hidden,false);
 });
 
 test('a note can open initially without evidence and without stealing focus',()=>{
-  const f=fixture({a:{label:'A',explanation:'Available before evidence'}},true);
+  const f=fixture({a:{title:'A',explanation:'Available before evidence'}},true);
   const card=f.parent.children[0];assert.equal(card.hidden,false);assert.equal(f.document.activeElement,undefined);
   card.onclick();assert.equal(f.header.hidden,false);assert.equal(f.evidence.hidden,false);
   f.headings.get('a').children[0].onclick();assert.equal(card.hidden,false);
 });
 
 test('molecule takeaway and explanation share observation typography without displaying details',()=>{
- for(const fields of [{text:'Short takeaway'},{text:'Short takeaway',explanation:'Full interpretation'}]){
-  const f=fixture({a:{label:'Name',...fields,details:{summary:'Agent-only'}}});
+ for(const fields of [{summary:'Short takeaway'},{summary:'Short takeaway',explanation:'Full interpretation'}]){
+  const f=fixture({a:{title:'Name',...fields,context:'Hidden background',details:{summary:'Supporting metadata'}}});
   const card=f.parent.children[0],body=card.children[1];
   assert.equal(card.children[0].children[0].textContent,'Name');
-  assert.equal(body.children[0].tag,'strong');assert.equal(body.children[0].textContent,fields.text);
+  assert.equal(body.children[0].tag,'strong');assert.equal(body.children[0].textContent,fields.summary);
   assert.equal(body.children.length,fields.explanation?2:1);
   if(fields.explanation)assert.equal(body.children[1].textContent,fields.explanation);
   f.headings.get('a').children[0].onclick();assert.equal(card.hidden,false);
   card.onclick();assert.equal(card.hidden,true);assert.deepEqual(f.molecules,f.before);
  }
- assert.equal(fixture({a:{label:'Name',text:' ',explanation:'\n'}}).parent.children.length,0);
+ assert.equal(fixture({a:{title:'Name',summary:' ',explanation:'\n',context:'Hidden background',details:{summary:'Supporting metadata'}}}).parent.children.length,0);
 });
 
 test('molecule text survives rendering and metadata updates without altering atoms or evidence',async()=>{
  const {molecule}=await import('../plugins/specdeck/src/report-schema-bundle.mjs');
  const {loadMolecules}=await import('../plugins/specdeck/src/molecules.mjs');
  const {applyRecordUpdates}=await import('../plugins/specdeck/src/record-updates.mjs');
- const record={smiles:'CCO',label:'Ethanol',text:'Illustrative component',explanation:'Full interpretation',details:{summary:'Hidden context'}};
- assert.equal(molecule.safeParse({...record,text:'x'.repeat(2000)}).success,true);
- assert.equal(molecule.safeParse({...record,text:'x'.repeat(2001)}).success,false);
- assert.equal(molecule.safeParse({...record,text:42}).success,false);
- await assert.rejects(loadMolecules({a:{...record,text:'x'.repeat(2001)}}),/2000/);
- const loaded=await loadMolecules({a:record});assert.equal(loaded.get('a').text,record.text);
+ const record={smiles:'CCO',title:'Ethanol',summary:'Illustrative component',explanation:'Full interpretation',context:'Molecule background',details:{summary:'Supporting metadata'}};
+ assert.equal(molecule.safeParse({...record,summary:'x'.repeat(2000)}).success,true);
+ assert.equal(molecule.safeParse({...record,summary:'x'.repeat(2001)}).success,false);
+ assert.equal(molecule.safeParse({...record,summary:42}).success,false);
+ await assert.rejects(loadMolecules({a:{...record,summary:'x'.repeat(2001)}}),/2000/);
+ const loaded=await loadMolecules({a:record});assert.equal(loaded.get('a').summary,record.summary);assert.equal(loaded.get('a').context,record.context);assert.deepEqual(loaded.get('a').details,record.details);
  const doc={molecules:{a:record},annotations:[{id:'signal',targets:[{molecule_id:'a',atom_ids:['a1']}]}]};
- const next=applyRecordUpdates(doc,{updates:[{target:{section:'molecules',id:'a'},set:{text:'Revised takeaway'}}]});
+ const next=applyRecordUpdates(doc,{updates:[{target:{section:'molecules',id:'a'},set:{summary:'Revised takeaway'}}]});
  const revised=await loadMolecules(next.molecules);
- assert.equal(revised.get('a').text,'Revised takeaway');assert.deepEqual(revised.get('a').atoms,loaded.get('a').atoms);assert.deepEqual(next.annotations,doc.annotations);
- const cleared=applyRecordUpdates(next,{updates:[{target:{section:'molecules',id:'a'},unset:['text']}]});assert.equal(cleared.molecules.a.text,undefined);assert.equal(cleared.molecules.a.explanation,record.explanation);
+ assert.equal(revised.get('a').summary,'Revised takeaway');assert.equal(revised.get('a').context,record.context);assert.deepEqual(revised.get('a').details,record.details);assert.deepEqual(revised.get('a').atoms,loaded.get('a').atoms);assert.deepEqual(next.annotations,doc.annotations);
+ const cleared=applyRecordUpdates(next,{updates:[{target:{section:'molecules',id:'a'},unset:['summary']}]});assert.equal(cleared.molecules.a.summary,undefined);assert.equal(cleared.molecules.a.explanation,record.explanation);
 });

@@ -54,14 +54,14 @@ const validCatalogue = value => {
     Array.isArray(row.contents) && row.contents.every(v => typeof v === 'string') &&
     Array.isArray(row.search_fields) && row.search_fields.every(v => v && Object.hasOwn(searchWeights,v.field) && typeof v.text === 'string') &&
     typeof row.has_thumbnail === 'boolean' && Array.isArray(value.molecule_index?.records) &&
-    value.molecule_index.records.every(r => r && ['molecule_id','label','source_smiles','structure_signature'].every(key => typeof r[key] === 'string'));
+    value.molecule_index.records.every(r => r && ['molecule_id','title','source_smiles','structure_signature'].every(key => typeof r[key] === 'string'));
 };
 const validThumbnail = value => typeof value?.key === 'string' && (value.preview === null ||
-  ['molecule','spectrum'].includes(value.preview?.kind) && typeof value.preview?.svg === 'string' && typeof value.preview?.label === 'string');
+  ['molecule','spectrum'].includes(value.preview?.kind) && typeof value.preview?.svg === 'string' && typeof value.preview?.title === 'string');
 
 export const MAX_ARRAY_CHUNK = 65536;
 // Bump the catalogue stamp when its derived metadata contract changes.
-const fileStamp = stat => `6:${stat.ino}:${stat.mtimeMs}:${stat.size}`;
+const fileStamp = stat => `7:${stat.ino}:${stat.mtimeMs}:${stat.size}`;
 const searchText = text => text.normalize("NFKC").toLocaleLowerCase();
 
 const searchWeights = {title:10, molecule:6, view:4, group:4, folder:4, source:2};
@@ -73,10 +73,10 @@ function searchFields(doc) {
   };
   add("title",doc.title);
   for (const view of doc.views ?? []) {
-    add("view",view.label);
+    add("view",view.title);
     for (const group of view.group_path ?? []) add("group",group);
   }
-  for (const molecule of Object.values(doc.molecules ?? {})) add("molecule",molecule.label);
+  for (const molecule of Object.values(doc.molecules ?? {})) add("molecule",molecule.title);
   for (const source of doc.sources ?? []) {
     for (const key of ["title","label","path"]) add("source",source[key]);
     if (Array.isArray(source.files)) for (const file of source.files) add("source",file?.path);
@@ -298,11 +298,11 @@ export class ReportLibrary {
     stat ??= await fs.stat(path.join(dir, "current.json"));
     const views = doc.views ?? [];
     const molecules = Object.values(doc.molecules ?? {});
-    const contents = views.map(v => v.group_path?.[0] ?? v.label);
+    const contents = views.map(v => v.group_path?.[0] ?? v.title);
     // The viewer supplies a default molecule tab when none was authored.
     if (molecules.length && !views.some(v => v.kind === "molecules" || v.kind === "scheme")) contents.push("Molecules");
-    const terms = [doc.title, ...views.flatMap(v => [v.label, ...(v.group_path ?? [])]),
-      ...molecules.map(m => m.label).filter(Boolean), ...contents];
+    const terms = [doc.title, ...views.flatMap(v => [v.title, ...(v.group_path ?? [])]),
+      ...molecules.map(m => m.title).filter(Boolean), ...contents];
     const row = {
       ...info, report_id:id, title:doc.title, updated_at:stat.mtime.toISOString(),
       counts: {

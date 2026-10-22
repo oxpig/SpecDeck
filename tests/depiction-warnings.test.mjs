@@ -6,7 +6,7 @@ import {depictionWarnings} from '../plugins/specdeck/src/depiction-warnings.mjs'
 
 const fixtures = JSON.parse(await fs.readFile(new URL('./fixtures/coordination-depictions.json', import.meta.url)));
 const report = molecules => ({format:'specdeck-viewer-v1',id:'drawings',title:'Drawings',molecules,
-  views:[{id:'gallery',kind:'molecules',label:'Structures',molecule_ids:Object.keys(molecules)}]});
+  views:[{id:'gallery',kind:'molecules',title:'Structures',molecule_ids:Object.keys(molecules)}]});
 
 test('real Ru overlap is detected, while valid coordination and organic drawings remain quiet',async()=>{
   const bad=await loadDocument(report({ru:{smiles:fixtures['ru-bpy3'].smiles}}));
@@ -24,7 +24,7 @@ test('real Ru overlap is detected, while valid coordination and organic drawings
 
 test('warnings follow occurrence overrides and skip 3D displays',async()=>{
   const doc=report({ru:{smiles:fixtures['ru-bpy3'].smiles}});
-  doc.views=[{id:'scheme',kind:'scheme',label:'Custom',items:[{id:'ru-item',kind:'molecule',molecule_id:'ru',depiction:fixtures['ru-bpy3'].depiction}]}];
+  doc.views=[{id:'scheme',kind:'scheme',title:'Custom',items:[{id:'ru-item',kind:'molecule',molecule_id:'ru',depiction:fixtures['ru-bpy3'].depiction}]}];
   const pkg=await loadDocument(doc);
   assert.deepEqual(depictionWarnings(pkg),[]);
   assert.deepEqual(depictionWarnings(pkg,[{kind:'molecules',molecule_ids:['ru'],representation:'3d'}]),[]);

@@ -27,7 +27,7 @@ function harness() {
   };
   globalThis.document = {createElement: node, createElementNS: node, getElementById: () => panel};
   const previews = [], choices = [], button = node();
-  const menu = createMoleculeChooser({a: {label: 'A'}, b: {label: 'B'}}, ['a', 'b'], 'a', id => choices.push(id), id => previews.push(id), button);
+  const menu = createMoleculeChooser({a: {title: 'A'}, b: {title: 'B'}}, ['a', 'b'], 'a', id => choices.push(id), id => previews.push(id), button);
   return {button, menu, panel, observer, previews, choices, restore() {menu.hidePopover(); Object.assign(globalThis, previous);}};
 }
 const event = key => ({key, preventDefault(){}, stopPropagation(){}});

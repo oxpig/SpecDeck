@@ -5,7 +5,7 @@ import {loadDocument, materializedDocument} from '../plugins/specdeck/src/packag
 const axes={x:{label:'x',unit:null},y:{label:'y',unit:null},z:{label:'z',unit:'a.u.'}};
 const trace={id:'a',kind:'trace',source_ids:[],axes,data:{x:[0,1,2],y:[0,2,-1]}};
 const grid={id:'g',kind:'grid',source_ids:[],axes,data:{x:[0,1],y:[0,1],z:[-2,0,1,2]}};
-const view={id:'v',label:'View',kind:'line',series:[{dataset_id:'a'}]};
+const view={id:'v',title:'View',kind:'line',series:[{dataset_id:'a'}]};
 function doc(v=view){return {format:'specdeck-viewer-v1',id:'styles',title:'Styles',datasets:[trace,grid],views:[v]};}
 const near=(actual,expected)=>actual.forEach((v,i)=>assert.ok(Math.abs(v-expected[i])<1e-8));
 test('palette and explicit overrides are deterministic; patterns distinguish monochrome traces',()=>{

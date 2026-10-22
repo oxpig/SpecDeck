@@ -57,17 +57,17 @@ test('shift-arrow extends the selection from its pivot while revealing the endpo
 test('shared-cell inspector renders every card and retains the list when selecting molecular evidence',async()=>{
  const app=await fs.readFile(new URL('../plugins/specdeck/web/app.mjs',import.meta.url),'utf8');
  const node=()=>({children:[],dataset:{},attributes:{},style:{setProperty(){}},append(...children){this.children.push(...children);},replaceChildren(){this.children=[];},setAttribute(k,v){this.attributes[k]=v;},querySelectorAll(){return this.children;}});
- const content=node(),observations=['a','b','c'].map(id=>({id,title:id,text:'Measurement '+id,explanation:'Explanation '+id,anchor:{kind:'table'},targets:[{molecule_id:id}]}));
+ const content=node(),observations=['a','b','c'].map(id=>({id,title:id,summary:'Measurement '+id,explanation:'Explanation '+id,anchor:{kind:'table'},targets:[{molecule_id:id}]}));
  const previews=[],contexts=[];let scrollable=false;
  const h={document:{},state:{selected:null,tableObservationIds:['a','b','c'],session:{},view:{kind:'table'}},records:()=>observations,
   molecules:{targets:[],resetEvidencePreview(){},update(){},selectTargets(targets){this.targets=targets;}},
   inspector:{content,setScrollable:value=>scrollable=value},isTable:()=>true,isMolecularView:()=>false,ready:()=>true,el:node,
-  annotationAppearance:()=>({color:'teal'}),observationText:(_doc,observation)=>({text:observation.text,explanation:observation.explanation}),anchorText:()=>'',
+  annotationAppearance:()=>({color:'teal'}),observationText:(_doc,observation)=>({summary:observation.summary,explanation:observation.explanation}),anchorText:()=>'',
   bindObservationReturn:(card,_label,action)=>card.activate=action,tableView:{previewObservation:id=>previews.push(id)},
   shareContext:()=>contexts.push(h.state.selected),draw(){}};
  const render=runInNewContext(app.slice(app.indexOf('function renderInspector()'),app.indexOf('function viewAnchor('))+';renderInspector',h);
  render();assert.equal(scrollable,true);assert.equal(content.children.length,3);
- assert.deepEqual(content.children.map(c=>c.children[1].text),observations.map(a=>a.text));
+ assert.deepEqual(content.children.map(c=>c.children[1].summary),observations.map(a=>a.summary));
  const card=content.children[1];card.onpointerenter();assert.equal(previews.at(-1),'b');card.onpointerleave();assert.equal(previews.at(-1),null);
  card.activate();assert.equal(h.state.selected,'b');assert.deepEqual(h.molecules.targets,observations[1].targets);assert.deepEqual(contexts,['b']);
  assert.equal(content.children.length,3);assert.equal(card.attributes['aria-pressed'],'true');assert.equal(content.children[0].attributes['aria-pressed'],'false');
@@ -81,17 +81,17 @@ test('table callbacks publish exact cells, ranges and headers with bounded evide
  const dataset={id:'table',kind:'table',source_ids:['source'],columns:Array.from({length:20},(_,i)=>({id:'c'+i,label:'Column '+i,type:'number',unit:'%'}))};
  dataset.data={rows:Array.from({length:100},(_,i)=>({id:'r'+i,values:Object.fromEntries(dataset.columns.map(c=>[c.id,i]))}))};
  const anchor=(row_ids,column_ids)=>({kind:'table',dataset_id:'table',areas:[{row_ids,column_ids}]});
- const observation={id:'a',title:'Whole-table evidence',text:'Measured values',details:{summary:'Scientific summary'},anchor:anchor('all','all'),targets:[{molecule_id:'m'}]};
+ const observation={id:'a',title:'Whole-table evidence',summary:'Measured values',context:'Scientific summary',anchor:anchor('all','all'),targets:[{molecule_id:'m'}]};
  const calls=[],transport=createNativeTransport({getHostCapabilities:()=>({updateModelContext:{}}),updateModelContext:async value=>calls.push(value)});
  await transport.activate('report');
- const state={regionMode:false,selected:null,view:{id:'v',label:'Results',kind:'table'},session:{revision:'rev',title:'Report',datasets:[dataset],annotations:[observation]}};
- await transport.viewContext({...state.view,view_id:'v',view_label:'Results',revision:'rev',title:'Report'});
+ const state={regionMode:false,selected:null,view:{id:'v',title:'Results',kind:'table'},session:{revision:'rev',title:'Report',datasets:[dataset],annotations:[observation]}};
+ await transport.viewContext({...state.view,view_id:'v',view_title:'Results',revision:'rev',title:'Report'});
  let callbacks;
  const h={state,canvas:{parentElement:{}},createTableView:options=>{callbacks=options;return {dataset};},
   clearSelection:()=>{state.selected=null;state.tableObservationIds=[];},selectObservation:a=>{state.selected=a.id;},
   observationHistory:[],renderInspector(){},draw(){},records:()=>state.session.annotations,
   molecules:{targets:[]},chatSelection:createChatSelection(),transport,tableSelectionPreview,selectionEvidence,
-  viewTitle:v=>v.label,anchorText:()=> 'Selected cells'};
+  viewTitle:v=>v.title,anchorText:()=> 'Selected cells'};
  runInNewContext(app.slice(app.indexOf('const tableView='),app.indexOf('const observationHistory ='))+'\n'+app.slice(app.indexOf('function shareContext('),app.indexOf('function contextRegions(')),h);
  const flush=()=>new Promise(resolve=>setImmediate(resolve));
  const payload=()=>JSON.parse(calls.at(-1).content.at(-1).text.split('\n')[1]);
@@ -99,7 +99,7 @@ test('table callbacks publish exact cells, ranges and headers with bounded evide
  const cell=anchor(['r0'],['c0']);callbacks.onObservations([observation],cell);await flush();
  assert.deepEqual(payload().selected_anchor,cell);assert.equal(payload().selected_annotation_id,undefined);
  assert.equal(payload().table.selected_cell_count,1);assert.equal(payload().table.cells[0].unit,'%');
- assert.equal(payload().evidence.observations[0].details.summary,'Scientific summary');
+ assert.equal(payload().evidence.observations[0].context,'Scientific summary');
  assert.deepEqual(payload().evidence.observations[0].targets,observation.targets);assert.equal(state.selected,'a');
  for(const [location,count] of [[anchor(['r0','r1'],['c0','c1']),4],[anchor(['r99'],'all'),20],[anchor('all',['c19']),100],[anchor('all','all'),2000]]){
   callbacks.onSelection(location,false);await flush();assert.deepEqual(payload().selected_anchor,location);

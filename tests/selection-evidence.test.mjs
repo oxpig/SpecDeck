@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {selectionEvidence, selectionMolecule} from '../plugins/specdeck/web/selection-evidence.mjs';
 import {createNativeTransport} from '../plugins/specdeck/web/native-transport.mjs';
 const region = (id, x, y) => ({kind:'region', dataset_id:id, coordinates:{x,...(y?{y}:{})}});
-const observation = {id:'a', title:'Minor component', text:'Weak line', explanation:'Tentative identity',
+const observation = {id:'a', title:'Minor component', summary:'Weak line', explanation:'Tentative identity',
   classification:'non-analyte', anchor:region('d',[1,2]), entities:[{entity_id:'e',axis:'x'}],
-  details:{summary:'Uncertain assignment', private_context:'Full analysis'},
+  context:'Uncertain assignment', details:{private_context:'Full analysis'},
   integral:{curve:{x:[1,2],y:[0,1]}},
   targets:[{molecule_id:'m',atom_ids:['a1'],mode:'ambiguous',alternative_id:'alt',alternative_index:0}]};
 const session = {annotations:[observation],entities:[{id:'e',label:'Resonance',kind:'nmr_resonance',properties:{nucleus:'1H'},details:{summary:'Not established',full:'Supporting analysis'}}]};
@@ -14,7 +14,7 @@ test('diamond includes interpretation and uncertainty, not full details or curve
   const result=selectionEvidence(session,{selected_annotation_id:'a'});
   assert.equal(result.matched_count,1); assert.equal(result.truncated,false);
   assert.equal(result.observations[0].explanation,'Tentative identity');
-  assert.deepEqual(result.observations[0].details,{summary:'Uncertain assignment'});
+  assert.deepEqual(result.observations[0].context,'Uncertain assignment');
   assert.equal(result.observations[0].integral,undefined);
   assert.deepEqual(result.observations[0].targets,observation.targets);
   assert.equal(result.entities,undefined);
@@ -35,21 +35,21 @@ test('regions match inclusive original coordinates, every selected axis and exac
   assert.equal(selectionEvidence({annotations:[image]},{selected_anchor:{...image.anchor,asset_id:'else'}}).matched_count,0);
 });
 test('molecular selections include their own summary and exact atom identity, without evidence expansion',()=>{
-  const molecule={label:'Candidate',details:{summary:'Relative configuration only; no NOE.',private:'large'},atoms:[{id:'a1',element:'C',label:'C2',bonds:['a2']},{id:'a2',element:'H'}]};
+  const molecule={title:'Candidate',context:'Relative configuration only; no NOE.',details:{private:'large'},atoms:[{id:'a1',element:'C',label:'C2',bonds:['a2']},{id:'a2',element:'H'}]};
   const s={...session,molecules:{m:molecule}};const before=structuredClone(s);
   const whole=selectionMolecule(s,{molecule_id:'m'});
-  assert.deepEqual(whole,{id:'m',label:'Candidate',details:{summary:molecule.details.summary}});
+  assert.deepEqual(whole,{id:'m',title:'Candidate',context:molecule.context});
   const atoms=selectionMolecule(s,{molecule_id:'m',atom_ids:['a2','a1']});
   assert.deepEqual(atoms.selected_atoms,[{id:'a2',element:'H'},{id:'a1',element:'C',label:'C2'}]);
-  assert.deepEqual(atoms.details,whole.details);assert.deepEqual(s,before);
+  assert.deepEqual(atoms.context,whole.context);assert.deepEqual(s,before);
 });
 test('large matches and text are explicitly bounded, with IDs retained for full retrieval',()=>{
-  const annotations=Array.from({length:1000},(_,i)=>({...observation,id:'a'+i,text:'t'.repeat(3000),details:{summary:'s'.repeat(3000),blob:'x'.repeat(100000)}}));
+  const annotations=Array.from({length:1000},(_,i)=>({...observation,id:'a'+i,summary:'t'.repeat(3000),context:'s'.repeat(3000),details:{blob:'x'.repeat(100000)}}));
   const result=selectionEvidence({...session,annotations},{selected_anchor:region('d',[1,2])});
   assert.equal(result.matched_count,1000); assert.equal(result.truncated,true);
   assert.ok(result.observations.length>0 && result.observations.length<=8);
   assert.ok(JSON.stringify(result).length<=12000);
-  assert.deepEqual(result.observations[0].truncated_fields,['text','details.summary']);
+  assert.deepEqual(result.observations[0].truncated_fields,['summary','context']);
   const huge=selectionEvidence({annotations:[{...observation,targets:Array.from({length:1000},()=>observation.targets[0])}]},{selected_annotation_id:'a'});
   assert.equal(huge.observations[0].targets,undefined);
   assert.ok(huge.observations[0].truncated_fields.includes('targets'));
@@ -98,7 +98,7 @@ test('serialization removes duplicate observation fields but host dismissal retu
   assert.equal(payload.selected_annotation_title,undefined);assert.equal(payload.molecular_targets,undefined);
   assert.equal(payload.evidence.observations[0].anchor,undefined);
   assert.equal(payload.evidence.observations[0].explanation,observation.explanation);
-  assert.deepEqual(payload.evidence.observations[0].details,observation.details && {summary:observation.details.summary});
+  assert.deepEqual(payload.evidence.observations[0].context,observation.context);
   assert.deepEqual(JSON.parse(blocks[1].text.split('\n')[1]).selected_anchor,regionAnchor());
   assert.deepEqual(JSON.parse(blocks[1].text.split('\n')[1]).evidence.observations[0].anchor,observation.anchor);
   bridge.hostContext({'openai/modelContext':{content:[blocks[0]]}});
@@ -108,16 +108,16 @@ test('serialization removes duplicate observation fields but host dismissal retu
 test('view and molecule summaries are optional and visibly shortened, never replaced by other details',async()=>{
   const calls=[];const bridge=createNativeTransport({getHostCapabilities:()=>({updateModelContext:{}}),updateModelContext:async v=>calls.push(v)});
   await bridge.activate('report');
-  const view={revision:'r',title:'Report',view_id:'v',view_label:'Diagnostic',summary:'Normalized for shape comparison only; not quantitative.'};
+  const view={revision:'r',title:'Report',view_id:'v',view_title:'Diagnostic',context:'Normalized for shape comparison only; not quantitative.'};
   await bridge.viewContext(view);
   const current=()=>JSON.parse(calls.at(-1).content[0].text.split('\n')[1]);
   assert.deepEqual(current(),{report_id:'report',...view});
-  await bridge.viewContext({...view,summary:'x'.repeat(2000)});
-  assert.deepEqual(current().truncated_fields,['summary']);assert.equal(current().summary.length,1001);
-  await bridge.viewContext({...view,summary:undefined});assert.equal(current().summary,undefined);
-  const molecule=selectionMolecule({molecules:{m:{label:'M',details:{summary:'s'.repeat(2000),full:'private'}}}},{molecule_id:'m'});
-  assert.deepEqual(molecule.truncated_fields,['details.summary']);assert.equal(molecule.details.summary.length,1001);
-  assert.deepEqual(selectionMolecule({molecules:{m:{label:'M',details:{full:'private'}}}},{molecule_id:'m'}),{id:'m',label:'M'});
+  await bridge.viewContext({...view,context:'x'.repeat(2000)});
+  assert.deepEqual(current().truncated_fields,['context']);assert.equal(current().context.length,1001);
+  await bridge.viewContext({...view,context:undefined});assert.equal(current().context,undefined);
+  const molecule=selectionMolecule({molecules:{m:{title:'M',context:'s'.repeat(2000),details:{full:'private'}}}},{molecule_id:'m'});
+  assert.deepEqual(molecule.truncated_fields,['context']);assert.equal(molecule.context.length,1001);
+  assert.deepEqual(selectionMolecule({molecules:{m:{title:'M',details:{full:'private'}}}},{molecule_id:'m'}),{id:'m',title:'M'});
 });
 
 test('only incomplete drawn-region lists carry the scope reminder, with actual counts and exact coordinates',async()=>{

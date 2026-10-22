@@ -85,7 +85,7 @@ async function fixture(t) {
     sources: [], datasets: [{ id: 'trace', kind: 'trace', source_ids: [],
       axes: { x: { label: 'x', unit: null }, y: { label: 'y', unit: null } },
       data: { x: [1, 2, 3], y: [0, 4, 0] } }],
-    views: [{ id: 'v', label: 'Test trace', kind: 'line', series: [{ dataset_id: 'trace' }] }], annotations: [] };
+    views: [{ id: 'v', title: 'Test trace', kind: 'line', series: [{ dataset_id: 'trace' }] }], annotations: [] };
   const packagePath = path.join(dir, 'report.json'), stateDir = path.join(dir, 'state');
   await fs.writeFile(packagePath, JSON.stringify(doc));
   const servers = [];

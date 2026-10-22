@@ -16,7 +16,7 @@ try {
     ? {molecules:await loadMolecules(Object.fromEntries([molecule]))}
     : await loadDocument({format:'specdeck-viewer-v1',id:doc.id,title:doc.title,sources:doc.sources??[],
       datasets:dataset?[dataset]:[],
-      views:dataset?[{id:view.id,label:view.label,kind:view.kind,x:view.x,y:view.y,series:[{dataset_id:dataset.id}]}]:[]},
+      views:dataset?[{id:view.id,title:view.title,kind:view.kind,x:view.x,y:view.y,series:[{dataset_id:dataset.id}]}]:[]},
       {base:path.dirname(filename)});
   const spec=thumbnailSpec(pkg);
   process.send({key:spec.key,preview:spec.create()});

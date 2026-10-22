@@ -22,7 +22,7 @@ export function molecularIndex(doc, previous) {
   return {version:MOLECULE_METHOD.version,rdkit_version:MOLECULE_METHOD.rdkit_version,
     records:Object.entries(doc.molecules??{}).map(([molecule_id,m])=>{
       const structure_signature=signature(m.smiles), old=reusable.get(structure_signature);
-      return {molecule_id,label:m.label??molecule_id,source_smiles:m.smiles,structure_signature,...(old?derived(old):{})};
+      return {molecule_id,title:m.title??molecule_id,source_smiles:m.smiles,structure_signature,...(old?derived(old):{})};
     })};
 }
 

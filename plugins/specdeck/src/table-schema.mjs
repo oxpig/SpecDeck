@@ -1,11 +1,11 @@
 import {z} from 'zod';
-import {details} from './details-schema.mjs';
+import {details, context} from './details-schema.mjs';
 const id=z.string().regex(/^(?!\.{1,2}$)[\w.-]+$/);
 const ids=z.union([z.literal('all'),z.array(id).min(1).max(10000).refine(a=>new Set(a).size===a.length,'IDs must be distinct')]);
 export const tableArea=z.strictObject({row_ids:ids,column_ids:ids});
 export const tableAnchor=z.strictObject({kind:z.literal('table'),dataset_id:id,areas:z.array(tableArea).min(1).max(100)})
 .describe('Exact union of table areas. Each area selects row_ids × column_ids; use "all" for a whole dimension. Separate areas preserve disjoint cells. IDs refer to the dataset, never display positions.');
-export const tableDataset=z.strictObject({id,kind:z.literal('table'),source_ids:z.array(id),details:details.optional(),
+export const tableDataset=z.strictObject({id,kind:z.literal('table'),source_ids:z.array(id),context,details:details.optional(),
  columns:z.array(z.strictObject({id,label:z.string().trim().min(1),type:z.enum(['number','text','boolean']),unit:z.string().nullable().optional()})).min(1).max(20),
  data:z.strictObject({rows:z.array(z.strictObject({id,values:z.record(id,z.union([z.number(),z.string().max(500),z.boolean(),z.null()]))})).max(100)})
 }).superRefine((d,ctx)=>{

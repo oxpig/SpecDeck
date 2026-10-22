@@ -5,13 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { ReportLibrary } from '../plugins/specdeck/src/report-library.mjs';
 import { createNativeTransport } from '../plugins/specdeck/web/native-transport.mjs';
-const report={format:'specdeck-viewer-v1',id:'native',title:'Native test',datasets:[{id:'nmr',kind:'trace',source_ids:[],axes:{x:{label:'δ',unit:'ppm',quantity:'nmr_chemical_shift'},y:{label:'Signal',unit:null}},data:{x:[3,2,1],y:[0,-2,4]}}],views:[{id:'v',label:'¹H',kind:'line',series:[{dataset_id:'nmr'}]}]};
+const report={format:'specdeck-viewer-v1',id:'native',title:'Native test',datasets:[{id:'nmr',kind:'trace',source_ids:[],axes:{x:{label:'δ',unit:'ppm',quantity:'nmr_chemical_shift'},y:{label:'Signal',unit:null}},data:{x:[3,2,1],y:[0,-2,4]}}],views:[{id:'v',title:'¹H',kind:'line',series:[{dataset_id:'nmr'}]}]};
 test('two MCP owners share persistent state, revisions and exact array resources without a viewer',async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-native-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
  const a=new ReportLibrary(dir),b=new ReportLibrary(dir),ref=await a.open({report});
  const initial=await a.state(ref.report_id);assert.deepEqual((await b.list()).reports.map(r=>r.report_id),[ref.report_id]);
  assert.equal((await b.state(ref.report_id,initial.version)).unchanged,true);
- const results=await Promise.allSettled([a,b].map((s,i)=>s.mutate(ref.report_id,{base_revision:ref.revision,edit:{views:[{...report.views[0],label:'Changed '+i}]}})));
+ const results=await Promise.allSettled([a,b].map((s,i)=>s.mutate(ref.report_id,{base_revision:ref.revision,edit:{views:[{...report.views[0],title:'Changed '+i}]}})));
  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
  const fresh=await a.state(ref.report_id);assert.notEqual(fresh.revision,ref.revision);
  await assert.rejects(b.array(ref.report_id,'nmr','y',ref.revision,0,3),/Report changed/);
@@ -68,7 +68,7 @@ test('deliberate evidence selections replace context without saving records or s
     {kind:'molecule',molecule_id:'product',atom_ids:['a1','a2']},
     {kind:'regions',anchors:[{kind:'region',dataset_id:'a',coordinates:{x:[1,2]}},{kind:'region',dataset_id:'b',coordinates:{x:[1,2]}}]},
   ]) {
-    const selection={revision:'original',view_id:'v',view_label:'Experiment',selected_anchor:anchor};
+    const selection={revision:'original',view_id:'v',view_title:'Experiment',selected_anchor:anchor};
     await bridge.context(selection);
     const content=contexts.at(-1).content;
     assert.equal(content.length,1);
@@ -265,16 +265,16 @@ test('active view stays compact, replaces on navigation and preserves independen
  const icon={src:"data:image/png;base64,dGVzdA==",mimeType:"image/png",sizes:["128x128"]};
  const bridge=createNativeTransport({getHostCapabilities:()=>({updateModelContext:{}}),updateModelContext:async v=>{calls.push(v);},sendMessage(){assert.fail('No messages');}}, {icon,selectionChanged:v=>changes.push(v)});
  await bridge.activate('report');
- const view={title:'Sample',view_id:'h',view_label:'¹H',group_path:['NMR'],data:[1,2],annotations:['not shared']};
+ const view={title:'Sample',view_id:'h',view_title:'¹H',group_path:['NMR'],data:[1,2],annotations:['not shared']};
  await bridge.viewContext(view);
  assert.deepEqual(calls.at(-1).content[0]._meta['openai/thumbnail'],icon);
  const data=()=>JSON.parse(calls.at(-1).content[0].text.split('\n')[1]);
- assert.deepEqual(data(),{report_id:'report',title:'Sample',view_id:'h',view_label:'¹H',group_path:['NMR']});
+ assert.deepEqual(data(),{report_id:'report',title:'Sample',view_id:'h',view_title:'¹H',group_path:['NMR']});
  const count=calls.length;await bridge.viewContext(view);assert.equal(calls.length,count);
  const region={selected_anchor:{kind:'region',dataset_id:'h',coordinates:{x:[1,2]}}};
  await bridge.context(region);
  const selected=calls.at(-1).content[1];
- await bridge.viewContext({...view,view_id:'c',view_label:'¹³C'});
+ await bridge.viewContext({...view,view_id:'c',view_title:'¹³C'});
  assert.equal(calls.at(-1).content.length,2);assert.deepEqual(calls.at(-1).content[1],selected);
  assert.equal(data().view_id,'c');
  bridge.hostContext({'openai/modelContext':{content:[selected]}});
@@ -297,10 +297,10 @@ test('rapid navigation skips superseded queued contexts and ends with the latest
  const gate=deferred(),calls=[];
  const bridge=createNativeTransport({getHostCapabilities:()=>({updateModelContext:{}}),updateModelContext:async value=>{calls.push(value);if(calls.length===2)await gate.promise;}});
  await bridge.activate('report');
- const first=bridge.viewContext({title:'Sample',view_id:'first',view_label:'First'});
+ const first=bridge.viewContext({title:'Sample',view_id:'first',view_title:'First'});
  await new Promise(resolve=>setImmediate(resolve));
- const skipped=bridge.viewContext({title:'Sample',view_id:'skipped',view_label:'Skipped'});
- const last=bridge.viewContext({title:'Sample',view_id:'last',view_label:'Last'});
+ const skipped=bridge.viewContext({title:'Sample',view_id:'skipped',view_title:'Skipped'});
+ const last=bridge.viewContext({title:'Sample',view_id:'last',view_title:'Last'});
  gate.resolve();await Promise.all([first,skipped,last]);
  assert.equal(calls.length,3);
  assert.equal(JSON.parse(calls.at(-1).content[0].text.split('\n')[1]).view_id,'last');
@@ -311,7 +311,7 @@ test('sending clears selections but the next click republishes the remembered ta
  const calls=[],changes=[];
  const bridge=createNativeTransport({getHostCapabilities:()=>({updateModelContext:{}}),updateModelContext:async v=>{calls.push(v);}}, {selectionChanged:v=>changes.push(v)});
  await bridge.activate('report');
- await bridge.viewContext({title:'Sample',view_id:'carbon',view_label:'¹³C NMR'});
+ await bridge.viewContext({title:'Sample',view_id:'carbon',view_title:'¹³C NMR'});
  await bridge.context({selected_annotation_id:'first'});
  const count=calls.length;
  bridge.hostContext({'openai/modelContext':null});

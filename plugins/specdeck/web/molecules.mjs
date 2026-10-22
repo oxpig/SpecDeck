@@ -45,7 +45,7 @@ export function createMoleculeChooser(molecules, ids, current, onSelect, onPrevi
     const row = element("button", "molecular-evidence-row molecule-choice");
     const arrow = element("span", "evidence-row-arrow", "↗");
     arrow.setAttribute("aria-hidden", "true");
-    row.append(element("span", "evidence-row-title", molecules[id].label), arrow);
+    row.append(element("span", "evidence-row-title", molecules[id].title), arrow);
     row.type = "button";
     if (id === current) row.setAttribute("aria-current", "true");
     row.onpointerenter = event => {if (event.pointerType === "mouse") onPreview(id);};
@@ -161,7 +161,7 @@ export function renderMolecularEvidenceSummary(parent, session, view) {
     session,
     [...new Set(ids)].map(molecule_id => ({molecule_id})), view.id,
   );
-  const labels = groups.map(group => group.view?.label || group.dataset?.label || "Evidence");
+  const labels = groups.map(group => group.view?.title || group.dataset?.label || "Evidence");
   const shown = [];
   for (const label of labels) {
     const short = label.length > 36 ? label.slice(0, 35) + "…" : label;
@@ -239,10 +239,10 @@ export function renderMolecularEvidenceIndex(parent, session, targets, currentVi
   const groups = molecularEvidenceGroups(session, targets, currentViewId, wholeOnly);
   const currentView = session.views.find(view => view.id === currentViewId);
   const showTabs = !spectrumView || currentView.series?.length > 1;
-  const sourceName = group => ['image','table'].includes(group.view?.kind) ? group.view.label : spectrumView && currentView.series?.length > 1
+  const sourceName = group => ['image','table'].includes(group.view?.kind) ? group.view.title : spectrumView && currentView.series?.length > 1
     ? currentView.series.find(series => series.dataset_id === group.dataset.id)?.label || group.dataset.label || group.dataset.id
     : group.view?.series?.length === 1
-    ? group.view.label : group.dataset?.label || group.dataset?.id;
+    ? group.view.title : group.dataset?.label || group.dataset?.id;
   const pathText = row => [
     row.evidence.length ? "via " + row.evidence.map(e => e.label || e.entity_id).join("; ") : "",
     row.status,
@@ -507,7 +507,7 @@ export function renderMoleculeInformation(parent, session, targets, selection = 
       && (session.annotations || []).some(annotation =>
         annotation.targets?.some(link => link.molecule_id === target.molecule_id));
     const showChoices = siteChoices.length > 1 || (showScope && siteChoices.length > 0);
-    const name = molecule.label + (site ? (showChoices || !siteChoices.length ? "" : " · " + siteChoices[0].label) : target.atom_ids ? " · " + target.atom_ids.map(id => atomDisplayLabel(molecule.atoms.find(atom => atom.id === id))).join(", ") : target.group_id ? " · " + (molecule.groups?.[target.group_id]?.label || target.group_id) : "");
+    const name = molecule.title + (site ? (showChoices || !siteChoices.length ? "" : " · " + siteChoices[0].label) : target.atom_ids ? " · " + target.atom_ids.map(id => atomDisplayLabel(molecule.atoms.find(atom => atom.id === id))).join(", ") : target.group_id ? " · " + (molecule.groups?.[target.group_id]?.label || target.group_id) : "");
     const heading = element("h3", "spectrum-compact-heading", name);
     if (site) heading.title = name;
     if (!spectrumView) {
@@ -668,7 +668,7 @@ export function createMoleculeViewer({
     const molecule = session.molecules[id];
     const box = element("section", "molecule-card" + (small ? " compact" : ""));
     box.dataset.moleculeId = id;
-    const title = element(small && choices.length < 2 ? "span" : "button", "molecule-name", molecule.label);
+    const title = element(small && choices.length < 2 ? "span" : "button", "molecule-name", molecule.title);
     if (!small) title.onclick = event => pick(id, undefined, event.shiftKey);
     const representation =
       occurrence?.representation ?? view.representation ?? "2d";
@@ -680,13 +680,13 @@ export function createMoleculeViewer({
       // This keeps both previews and committed choices in the same drawing viewport.
       const captionSize = element("div", "molecule-caption-size");
       captionSize.setAttribute("aria-hidden", "true");
-      for (const choice of choices) captionSize.append(element("span", "molecule-name", session.molecules[choice].label));
+      for (const choice of choices) captionSize.append(element("span", "molecule-name", session.molecules[choice].title));
       header.append(captionSize);
       let shown = id, original, previewDrawing;
       const preview = next => {
         if (next === shown || !box.isConnected) return;
         // Retain the original drawing, including its 3D orientation, until a choice is made.
-        original ??= {title: molecule.label, body: [...box.children].filter(child => child !== header)};
+        original ??= {title: molecule.title, body: [...box.children].filter(child => child !== header)};
         if (previewDrawing) {
           previewDrawing.destroy();
           conformers.delete(previewDrawing);
@@ -696,7 +696,7 @@ export function createMoleculeViewer({
         if (next !== id) {
           const replacement = card(next, true);
           previewDrawing = cardDrawings.get(replacement);
-          content = {title: session.molecules[next].label, body: [...replacement.children].filter(child => !child.classList.contains("molecule-header"))};
+          content = {title: session.molecules[next].title, body: [...replacement.children].filter(child => !child.classList.contains("molecule-header"))};
         }
         title.textContent = content.title;
         for (const child of [...box.children]) if (child !== header) child.remove();
@@ -740,7 +740,7 @@ export function createMoleculeViewer({
     svg.removeAttribute("height");
     svg.classList.add("molecule-drawing");
     svg.setAttribute("role", "group");
-    svg.setAttribute("aria-label", molecule.label + ": select an atom; double-click for the whole molecule; Shift-click to add or remove");
+    svg.setAttribute("aria-label", molecule.title + ": select an atom; double-click for the whole molecule; Shift-click to add or remove");
     const layer = svgElement("g", { class: "atom-targets" });
     for (const atom of drawing.atoms.filter((a) => a.visible !== false)) {
       const hit = svgElement("circle", {
@@ -760,7 +760,7 @@ export function createMoleculeViewer({
             )
             .map((a) => a.id),
         ]),
-        "aria-label": `${molecule.label}: ${atom.element} ${atom.id}${atom.map_number ? ` (map ${atom.map_number})` : ""}`,
+        "aria-label": `${molecule.title}: ${atom.element} ${atom.id}${atom.map_number ? ` (map ${atom.map_number})` : ""}`,
       });
       const hint = svgElement("title", {});
       hint.textContent = hit.getAttribute("aria-label") + " · Double-click for the whole molecule · Shift-click to add or remove";

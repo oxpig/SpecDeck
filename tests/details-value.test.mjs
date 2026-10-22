@@ -12,8 +12,8 @@ const context={method:'Lorentzian fit',unresolved:['A+B overlap',{candidate:null
 const base=()=>({format:'specdeck-viewer-v1',id:'context',title:'Context',details:context,
   sources:[{id:'s',details:context}],
   datasets:[{id:'d',kind:'trace',source_ids:['s'],details:context,axes:{x:{label:'x',unit:null},y:{label:'y',unit:null}},data:{x:[0,1],y:[0,1]}}],
-  views:[{id:'v',kind:'line',label:'Trace',details:context,series:[{dataset_id:'d'}]}],
-  annotations:[{id:'a',title:'Peak',text:'Observation',details:context,anchor:{dataset_id:'d',kind:'point',coordinates:{x:[1]}}}],
+  views:[{id:'v',kind:'line',title:'Trace',details:context,series:[{dataset_id:'d'}]}],
+  annotations:[{id:'a',title:'Peak',summary:'Observation',details:context,anchor:{dataset_id:'d',kind:'point',coordinates:{x:[1]}}}],
   entities:[{id:'e',details:context}]});
 
 test('freeform details preserve JSON values and reject lossy non-JSON input compactly',()=>{

@@ -18,6 +18,7 @@ export function isDetails(value) {
   return true;
 }
 export function assertRecordDetails(record, path) {
+  if (path !== 'report' && record?.context !== undefined && typeof record.context !== 'string') throw new Error(path + '.context must be text');
   if (record?.details !== undefined && !isDetails(record.details)) throw new Error(path + '.details: ' + detailsError);
 }
 // Return separate key/value strings so phrases cannot match across boundaries.

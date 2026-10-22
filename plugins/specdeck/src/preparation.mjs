@@ -135,12 +135,12 @@ export async function prepareSpectra(
         const datasets = d.datasets.map((v) => ({
           ...v, id: datasetIds.get(v.id), source_ids: [origin.id],
           // Dataset identity must survive view relabelling, overlays and reordering.
-          label: v.label ?? (d.datasets.length === 1 ? source.label : undefined) ??
-            d.views.find(view => view.series?.some(series => series.dataset_id === v.id))?.label ?? v.id,
+          label: v.label ?? (d.datasets.length === 1 ? source.title : undefined) ??
+            d.views.find(view => view.series?.some(series => series.dataset_id === v.id))?.title ?? v.id,
         }));
         const views = d.views.map((v) => ({
           ...v, id: prefix + "-view-" + v.id,
-          label: source.label ? (d.views.length === 1 ? source.label : source.label + " · " + v.label) : v.label,
+          title: source.title ? (d.views.length === 1 ? source.title : source.title + " · " + v.title) : v.title,
           series: v.series.map((s) => ({ ...s, dataset_id: datasetIds.get(s.dataset_id) })),
         }));
         // Validate the complete per-input fragment before accepting any of it.
@@ -159,7 +159,7 @@ export async function prepareSpectra(
           ...outcome, status: "loaded",
           dataset_count: datasets.length, view_count: views.length,
           ...(datasets.length === 1 ? { dataset_id: datasets[0].id } : {}),
-          ...(views.length === 1 ? { view_id: views[0].id, label: views[0].label } : {}),
+          ...(views.length === 1 ? { view_id: views[0].id, title: views[0].title } : {}),
           summary: d.summary, diagnostics_path: diagnosticsPath, warnings: d.warnings,
         });
       } catch (e) {

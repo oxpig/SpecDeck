@@ -32,7 +32,7 @@ const template = () => ({
   views: [
     {
       id: "v",
-      label: "Anything <literal> — µ",
+      title: "Anything <literal> — µ",
       kind: "line",
       series: [{ dataset_id: "trace" }],
     },
@@ -51,7 +51,7 @@ test("generic coordinates preserve negative signals, reversed sweeps and free la
     p = await loadPackage(f.filename);
   assert.deepEqual(p.datasets.get("trace").data.x, [0, 1, 2, 1, 0]);
   assert.equal(p.datasets.get("trace").bounds.y[0], -4);
-  assert.equal(p.doc.views[0].label, "Anything <literal> — µ");
+  assert.equal(p.doc.views[0].title, "Anything <literal> — µ");
 });
 test("binary array byte counts, hash and path boundaries are enforced", async (t) => {
   const f = await fixture(t);
@@ -102,7 +102,7 @@ test("invalid shapes, anchors, log axes and mixed overlay units produce useful e
   anchor.annotations = [
     {
       id: "a",
-      title: "Test observation", text: "bad",
+      title: "Test observation", summary: "bad",
       anchor: { dataset_id: "trace", kind: "point", coordinates: { x: [100] } },
     },
   ];
@@ -137,7 +137,7 @@ test("grid row-major geometry handles descending, unequal axes and both signs", 
   doc.views = [
     {
       id: "v",
-      label: "Grid",
+      title: "Grid",
       kind: "contour",
       series: [{ dataset_id: "grid" }],
     },
@@ -316,7 +316,7 @@ test("URL dot-segment IDs are rejected while ordinary dotted IDs remain valid", 
   assert.equal(hitAnnotation([row], { x: 20, y: 61 }, locate)?.id, "a");
   assert.equal(hitAnnotation([row], { x: 20, y: 149 }, locate), undefined);
   const doc = template();
-  doc.annotations = [{ id: "a", title: "Test observation", text: "Region", anchor: { ...anchor, dataset_id: "trace", coordinates: { x: [0, 2] } }, marker: row.marker }];
+  doc.annotations = [{ id: "a", title: "Test observation", summary: "Region", anchor: { ...anchor, dataset_id: "trace", coordinates: { x: [0, 2] } }, marker: row.marker }];
   const f = await fixture(t, doc);
   const loaded = await loadPackage(f.filename);
   assert.deepEqual(loaded.doc.annotations[0].marker, row.marker);
@@ -413,7 +413,7 @@ test("warning markers retain SpecDeck1 colour and dimensions without changing ev
   assert.deepEqual(annotationAppearance("non-analyte",true), {color:"#dc2626",textColor:"#dc2626",edgeColor:null,radius:7,opacity:1});
   const doc=template();
   const anchor={dataset_id:"trace",kind:"point",coordinates:{x:[1]}};
-  doc.annotations=[{id:"warning",title: "Test observation", text:"Solvent contribution",anchor,classification:"non-analyte",marker:{placement:"below"}}];
+  doc.annotations=[{id:"warning",title: "Test observation", summary:"Solvent contribution",anchor,classification:"non-analyte",marker:{placement:"below"}}];
   const f=await fixture(t,doc), pkg=await loadPackage(f.filename);
   assert.deepEqual(pkg.doc.annotations[0].anchor,anchor);
   assert.deepEqual(pkg.doc.annotations[0].marker,doc.annotations[0].marker);

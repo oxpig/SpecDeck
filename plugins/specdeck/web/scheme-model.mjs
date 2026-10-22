@@ -21,7 +21,7 @@ export function prepareSchemeScene(view, molecules, assets = []) {
   for (const item of v.items) {
     const m = resolveMoleculeDrawing(molecules[item.molecule_id], item);
     const caption =
-      item.caption ?? (item.kind === "molecule" ? m?.label : "") ?? "";
+      item.caption ?? (item.kind === "molecule" ? m?.title : "") ?? "";
     let w, h, bounds;
     if (item.kind === "molecule" && item.representation !== "3d") {
       bounds = drawingBounds(m);

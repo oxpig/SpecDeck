@@ -14,7 +14,7 @@ Reuse entities for shared identities; use direct molecular targets when no share
 ## Direct molecular evidence
 
 ```json
-{"id":"carbonyl-band","title":"Proposed carbonyl stretch","text":"Resolved IR band",
+{"id":"carbonyl-band","title":"Proposed carbonyl stretch","summary":"Resolved IR band",
  "anchor":{"dataset_id":"ir","kind":"point","coordinates":{"x":[1718]}},
  "targets":[{"molecule_id":"product","group_id":"carbonyl"}]}
 ```
@@ -29,7 +29,7 @@ Direct links do not assert NMR equivalence or a resolved stereospecific assignme
  "assignment":{"mode":"collective","targets":[
    {"molecule_id":"product","group_id":"methyl"}
  ]}}],
- "annotations":[{"id":"methyl-1d","title":"Methyl protons","text":"Observed multiplet",
+ "annotations":[{"id":"methyl-1d","title":"Methyl protons","summary":"Observed multiplet",
  "anchor":{"dataset_id":"proton","kind":"region","coordinates":{"x":[1.1,1.3]}},
  "entities":[{"entity_id":"r-methyl","axis":"x"}]}]}
 ```

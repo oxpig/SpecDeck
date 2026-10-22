@@ -17,7 +17,7 @@ Use this reference when authoring custom arrays or view settings. The package is
     "processing": {"description": "Decoded source columns without smoothing or normalization"}
   }],
   "views": [{
-    "id": "infrared", "label": "IR — sample A", "kind": "line",
+    "id": "infrared", "title": "IR — sample A", "kind": "line",
     "series": [{"dataset_id": "trace-a"}]
   }]
 }
@@ -39,11 +39,17 @@ Any array can instead be a file descriptor:
 
 Supported binary types are little-endian float64 and float32 (`float64-le`, `float32-le`). Files must be inside the package directory, with exact byte lengths. The checksum is optional but verified when present. Binary NaNs are rejected; use inline nulls to encode trace gaps. Large arrays should use files to keep authoring manageable. Ship the JSON and its array files together.
 
+## Scientific text fields
+
+Molecules, views and observations use `title` for the name or headline, `summary` for the brief finding or key measurements, and `explanation` for fuller interpretation and caveats. Their existing field requirements and limits are described below and in the molecule and observation references.
+
+Sources, datasets, molecules, views, observations, entities, assignment alternatives and assets accept optional `context` (background for future analysis) and `details` (freeform JSON metadata). Neither is displayed. Report-level editable content remains `title` and `details`. Axis, legend, column, atom-group and entity labels retain `label`; scheme text and captions retain their own fields.
+
 ## Views
 
-Optional `text` (up to 2,000 characters) gives a short scientific takeaway; `explanation` (up to 20,000 characters) gives interpretation, reasoning or caveats. Both are shown in a card opened from the information button in the bottom evidence panel when nothing is selected. The view `label` is its heading. `details` remains stored context for agents. These fields apply to every view kind.
+Optional `summary` (up to 2,000 characters) gives a short scientific takeaway; `explanation` (up to 20,000 characters) gives interpretation, reasoning or caveats. Both are shown in a card opened from the information button in the bottom evidence panel when nothing is selected. The view `title` is its heading. `context` retains background for agents; `details` stores freeform supporting metadata. These fields apply to every view kind.
 
-Views appear in package order with the supplied `label`. Labels may contain Unicode and need not be unique; filenames belong in source metadata. IDs use letters, numbers, underscore, dot or hyphen; `.` and `..` alone are invalid.
+Views appear in package order with the supplied `title`. Titles may contain Unicode and need not be unique; filenames belong in source metadata. IDs use letters, numbers, underscore, dot or hyphen; `.` and `..` alone are invalid.
 
 - `line`: continuous traces.
 - `sticks`: discrete centroid mass spectra.
@@ -148,7 +154,7 @@ Annotate spectra and other plotted measurements directly; do not create tables s
     {
       "id": "composition",
       "kind": "table",
-      "label": "Elemental analysis",
+      "title": "Elemental analysis",
       "dataset_id": "results"
     }
   ]

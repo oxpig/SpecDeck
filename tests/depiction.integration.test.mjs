@@ -10,12 +10,12 @@ import {loadDocument, materializedDocument, summary} from '../plugins/specdeck/s
 const clone = value => structuredClone(value);
 const update = (section, id, set, unset) => ({target:{section,...(id === undefined ? {} : {id})},...(set ? {set} : {}),...(unset ? {unset} : {})});
 const base = () => ({format:'specdeck-viewer-v1',id:'depiction-integration',title:'Depiction integration',
- molecules:{m:{smiles:'CCOC=O',label:'Ethyl formate',groups:{ethyl:{atom_ids:['a1','a2']}}}},
+ molecules:{m:{smiles:'CCOC=O',title:'Ethyl formate',groups:{ethyl:{atom_ids:['a1','a2']}}}},
  datasets:[{id:'trace',kind:'trace',source_ids:[],axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Signal',unit:null}},data:{x:[0,1,2],y:[0,2,0]}}],
- views:[{id:'spectrum',kind:'line',label:'Spectrum',series:[{dataset_id:'trace'}]},{id:'molecules',kind:'molecules',label:'Structure',molecule_ids:['m']},
- {id:'scheme',kind:'scheme',label:'Occurrences',items:[{id:'inherited',kind:'molecule',molecule_id:'m'},{id:'custom',kind:'molecule',molecule_id:'m'}]}],
+ views:[{id:'spectrum',kind:'line',title:'Spectrum',series:[{dataset_id:'trace'}]},{id:'molecules',kind:'molecules',title:'Structure',molecule_ids:['m']},
+ {id:'scheme',kind:'scheme',title:'Occurrences',items:[{id:'inherited',kind:'molecule',molecule_id:'m'},{id:'custom',kind:'molecule',molecule_id:'m'}]}],
  entities:[{id:'ethyl',assignment:{mode:'collective',targets:[{molecule_id:'m',group_id:'ethyl'}]}}],
- annotations:[{id:'signal',title:'Signal',text:'Linked evidence',anchor:{dataset_id:'trace',kind:'point',coordinates:{x:[1]}},entities:[{entity_id:'ethyl'}],targets:[{molecule_id:'m',atom_ids:['a2']}]}],
+ annotations:[{id:'signal',title:'Signal',summary:'Linked evidence',anchor:{dataset_id:'trace',kind:'point',coordinates:{x:[1]}},entities:[{entity_id:'ethyl'}],targets:[{molecule_id:'m',atom_ids:['a2']}]}],
 });
 const drawing = m => ({svg:m.svg,atoms:m.atoms.map(({id,x,y,visible})=>({id,x,y,visible}))});
 const identity = m => ({graph:m.graph,fingerprint:m.fingerprint,groups:m.groups,geometry:m.geometry,hydrogen_reference:m.hydrogen_reference,
@@ -138,7 +138,7 @@ test('invalid depiction updates reject atomically and stale revisions cannot rep
 test('2D depiction leaves established 3D geometry unchanged and 3D occurrence overrides reject',async t=>{
  const report=base(),prepared=await loadDocument(report),m=prepared.molecules.get('m');
  report.molecules.m.geometry={unit:'angstrom',method:'Explicit test coordinates',coordinates:Object.fromEntries(m.atoms.map((a,i)=>[a.id,[i,Math.sin(i),Math.cos(i)]]))};
- report.views.push({id:'3d',kind:'molecules',label:'3D coordinates',molecule_ids:['m'],representation:'3d'});
+ report.views.push({id:'3d',kind:'molecules',title:'3D coordinates',molecule_ids:['m'],representation:'3d'});
  const s=await setup(t,report),before=(await s.pkg()).molecules.get('m'),valid=authored(before);
  await s.mutate({updates:[update('molecules','m',{depiction:valid})]});
  const after=await s.pkg();

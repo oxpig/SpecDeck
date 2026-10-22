@@ -51,8 +51,8 @@ test('Ru concentration endpoint survives report loading with original samples an
       datasets: [{id: 'data', kind: 'trace', source_ids: [],
         axes: {x: {label: 'Concentration', unit: 'µM'}, y: {label: 'A/c', unit: null}},
         data: {x, y: [2, 3, 4]}}],
-      views: [{id: 'view', label: 'Concentration', kind: 'line', series: [{dataset_id: 'data'}]}],
-      annotations: [{id: 'observation', title: "Test observation", text: 'Concentration range',
+      views: [{id: 'view', title: 'Concentration', kind: 'line', series: [{dataset_id: 'data'}]}],
+      annotations: [{id: 'observation', title: "Test observation", summary: 'Concentration range',
         anchor: {dataset_id: 'data', kind: 'region', coordinates: {x: [1, 100]}}}],
     };
     const original = structuredClone(doc);

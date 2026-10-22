@@ -238,7 +238,7 @@ function renderTabs() {
   const strip = $("spectraList");
   strip.replaceChildren();
   for (const view of viewGroups.update(state.session.views, state.view))
-    appendTab(strip, view.label, view.id === state.view?.id,
+    appendTab(strip, view.title, view.id === state.view?.id,
       () => select(view.id).catch(fail));
 }
 async function select(id, {preserveInspectorHistory = false, selectedAnnotationId = null} = {}) {
@@ -282,7 +282,7 @@ async function select(id, {preserveInspectorHistory = false, selectedAnnotationI
   renderInspector();
   draw();
   if (isMolecularView(state.view)) {
-    transport.viewContext?.({title: state.session.title, view_id: state.view.id, view_label: state.view.label, group_path: state.view.group_path, revision: state.session.revision, summary: state.view.details?.summary});
+    transport.viewContext?.({title: state.session.title, view_id: state.view.id, view_title: state.view.title, group_path: state.view.group_path, revision: state.session.revision, context: state.view.context});
     return;
   }
   if(isTable()){
@@ -290,8 +290,8 @@ async function select(id, {preserveInspectorHistory = false, selectedAnnotationI
     const metadata=state.session.datasets.find(d=>d.id===state.view.dataset_id),revision=state.session.revision,rows=[];let offset=0;
     try{do{const page=await transport.table(metadata.id,revision,offset);if(generation!==state.generation)return;rows.push(...page.rows);offset=page.next_offset;}while(offset!==null);}
     catch(error){if(generation===state.generation)$('plotStatus').textContent='Could not load table';throw error;}
-    tableView.show({...metadata,data:{rows}},state.view.label);$('plotStatus').textContent='';renderInspector();draw();
-    transport.viewContext?.({title:state.session.title,view_id:state.view.id,view_label:state.view.label,group_path:state.view.group_path,revision,summary:state.view.details?.summary});return;
+    tableView.show({...metadata,data:{rows}},state.view.title);$('plotStatus').textContent='';renderInspector();draw();
+    transport.viewContext?.({title:state.session.title,view_id:state.view.id,view_title:state.view.title,group_path:state.view.group_path,revision,context:state.view.context});return;
   }
   if (isImage()) {
     const asset = imageAsset(), image = new Image();
@@ -308,7 +308,7 @@ async function select(id, {preserveInspectorHistory = false, selectedAnnotationI
     if (!win()) reset();
     $("plotStatus").textContent = '';
     renderInspector(); draw();
-    transport.viewContext?.({title: state.session.title, view_id: state.view.id, view_label: state.view.label, group_path: state.view.group_path, revision: state.session.revision, summary: state.view.details?.summary});
+    transport.viewContext?.({title: state.session.title, view_id: state.view.id, view_title: state.view.title, group_path: state.view.group_path, revision: state.session.revision, context: state.view.context});
     return;
   }
   $("plotStatus").textContent = "Loading spectrum…";
@@ -333,7 +333,7 @@ async function select(id, {preserveInspectorHistory = false, selectedAnnotationI
   $("plotStatus").textContent = "";
   renderInspector();
   draw();
-  transport.viewContext?.({title: state.session.title, view_id: state.view.id, view_label: state.view.label, group_path: state.view.group_path, revision: state.session.revision, summary: state.view.details?.summary});
+  transport.viewContext?.({title: state.session.title, view_id: state.view.id, view_title: state.view.title, group_path: state.view.group_path, revision: state.session.revision, context: state.view.context});
 }
 function records() {
   if (!state.view || isMolecularView(state.view)) return [];
@@ -364,7 +364,7 @@ function anchorText(anchor, {compact = false} = {}) {
   }
   if (anchor.kind === "molecule")
     return (
-      state.session.molecules[anchor.molecule_id].label +
+      state.session.molecules[anchor.molecule_id].title +
       (anchor.atom_ids
         ? " · " + anchor.atom_ids.join(", ")
         : " · whole molecule")
@@ -477,7 +477,7 @@ function renderInspector() {
     molecules.renderEvidence(target);
   } else {
     target.append(evidenceSummary(document, {
-      title: state.view.label + " annotations",
+      title: state.view.title + " annotations",
       view: state.view,
       onNoteChange: open => inspector.setScrollable(open),
       prompt: rows.length ? "Select an annotation to inspect its details." : "Option/Alt-drag to select a region for chat.",
@@ -1100,7 +1100,7 @@ canvas.onpointermove = (e) => {
         "tooltip-title",
         found.title,
       ),
-      observationText(document, {text: found.text}, "tooltip-note", "div"),
+      observationText(document, {summary: found.summary}, "tooltip-note", "div"),
     );
     tip.style.setProperty("--annotation-color",
       annotationAppearance(found.classification).textColor);
@@ -1299,11 +1299,11 @@ function shareContext({toggle = true, collect = false, molecularTargets = null, 
   const dataset = state.session.datasets.find(d => d.id === anchor?.dataset_id);
   const datasets = anchor?.kind === 'regions' ? anchor.anchors.map(a => state.session.datasets.find(d=>d.id===a.dataset_id)).map(d=>({id:d.id,axes:d.axes,source_ids:d.source_ids})) : undefined;
   const selectionLabel = anchor ? anchorText(anchor, {compact: true}) : targets.map(target =>
-    state.session.molecules[target.molecule_id]?.label +
+    state.session.molecules[target.molecule_id]?.title +
     (target.atom_ids?.length ? ' · atoms ' + target.atom_ids.join(', ') : '')).join('; ');
   const value = {
     revision: state.session.revision, title: state.session.title,
-    view_id: state.view.id, view_label: state.view.label, group_path: state.view.group_path,
+    view_id: state.view.id, view_title: state.view.title, group_path: state.view.group_path,
     selection_label: viewTitle(state.view) + ' · ' + selectionLabel,
     dataset: dataset ? {id: dataset.id, axes: dataset.axes, source_ids: dataset.source_ids} : undefined,
     datasets,

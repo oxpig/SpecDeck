@@ -69,7 +69,7 @@ const moleculeResult = z
   .object({
     id,
     smiles: z.string(),
-    label: z.string(),
+    title: z.string(),
     fingerprint: z.string(),
     formula: z.string(),
     canonical_smiles: z.string(),
@@ -98,7 +98,7 @@ const reportResult = z
     revision: z.string(),
     views: z.array(
       z
-        .object({ id: z.string(), label: z.string(), kind: z.string() })
+        .object({ id: z.string(), title: z.string(), kind: z.string() })
         .passthrough(),
     ),
     datasets: z.array(z.object({ id: z.string() }).passthrough()),
@@ -282,12 +282,12 @@ tool(
             .describe(
               "Absolute path to one explicitly selected dataset, including its required companion files.",
             ),
-          label: z
+          title: z
             .string()
             .min(1)
             .optional()
             .describe(
-              "Optional tab label, or prefix for multiple suggested views. Suggested views remain editable.",
+              "Optional tab title, or prefix for multiple suggested views. Suggested views remain editable.",
             ),
         }),
       )
@@ -320,7 +320,7 @@ tool(
             .optional(),
           dataset_id: z.string().optional(),
           view_id: z.string().optional(),
-          label: z.string().optional(),
+          title: z.string().optional(),
           dataset_count: z.number().int().optional(),
           view_count: z.number().int().optional(),
           summary: z.record(z.string(), z.unknown()).optional(),
@@ -366,7 +366,7 @@ tool(
   {
     sort: z.enum(["updated", "oldest", "title"]).optional(),
     folder: z.string().optional().describe("all (default), unfiled, trash, or a folder ID from this listing."),
-    query: z.string().max(256).optional().describe("Search report titles, view titles, group names and molecule labels."),
+    query: z.string().max(256).optional().describe("Search report titles, view titles, group names and molecule titles."),
     offset: z.number().int().nonnegative().optional(),
     limit: z.number().int().min(1).max(100).optional(),
   },
@@ -379,7 +379,7 @@ tool(
 tool(
   "search_reports",
   "Search reports",
-  "Find reports by words in titles, tabs/groups, molecule labels, folder names and saved source filenames/paths/titles. All whitespace-separated terms must match at word boundaries; case-insensitive, ranked by relevance. Returns short match excerpts and IDs for inspect_report, open_report or viewer_library. Empty query lists filtered matches by modification time. Excludes Trash unless requested; does not open the viewer or read original files.",
+  "Find reports by words in titles, tabs/groups, molecule titles, folder names and saved source filenames/paths/titles. All whitespace-separated terms must match at word boundaries; case-insensitive, ranked by relevance. Returns short match excerpts and IDs for inspect_report, open_report or viewer_library. Empty query lists filtered matches by modification time. Excludes Trash unless requested; does not open the viewer or read original files.",
   {
     query:z.string().max(256).optional(),
     folder:z.string().optional().describe("all (default), unfiled, trash, or a folder ID from list_reports."),
@@ -402,7 +402,7 @@ tool(
 );
 const molecularRecordSchema=z.object({
   report_id:z.string(),report_title:z.string(),revision:z.string(),folder_id:z.string().nullable(),folder_name:z.string().nullable(),
-  molecule_id:z.string(),label:z.string(),source_smiles:z.string(),canonical_structure:z.string(),formula:z.string(),score:z.number().optional(),
+  molecule_id:z.string(),title:z.string(),source_smiles:z.string(),canonical_structure:z.string(),formula:z.string(),score:z.number().optional(),
 });
 const molecularMethodSchema=z.object({version:z.number(),rdkit_version:z.string(),identity:z.string(),fingerprint:z.string(),radius:z.number(),bits:z.number(),chirality:z.boolean(),metric:z.string()});
 const moleculePaging={offset:z.number().int().nonnegative().optional(),limit:z.number().int().min(1).max(100).optional().describe("Molecule matches per page; default 20, maximum 100. Follow next_offset for all matches.")};
@@ -516,17 +516,17 @@ tool(
       .enum(inspectionSections)
       .optional()
       .describe(
-        "Default overview returns short tab records; report returns report-level id, title and optional details; other sections return their metadata. Views use label for tab names, series for spectral dataset references, and asset_id for images.",
+        "Default overview returns short tab records; report returns report-level id, title and optional details; other sections return their metadata. Views use title for tab names, series for spectral dataset references, and asset_id for images.",
       ),
     fields: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,127}$/)).min(1).max(32)
       .refine(values => new Set(values).size === values.length, "fields must be distinct").optional()
-      .describe("Return selected top-level record fields; id is always included. Example: [title, text, explanation]. Absent fields are omitted; unavailable_fields lists names absent from every returned record. No nested paths or access to excluded payloads."),
+      .describe("Return selected top-level record fields; id is always included. Example: [title, summary, explanation]. Absent fields are omitted; unavailable_fields lists names absent from every returned record. No nested paths or access to excluded payloads."),
     include_curve_points: z.boolean().optional()
       .describe("Include stored integral curve coordinates. Annotations only; default false."),
     dataset_id: id.optional().describe("Existing dataset ID. For annotations: observations anchored to it, including integrals. For views: tabs with any series referencing it, including overlays."),
     view_id: id.optional().describe("For section annotations only: observations anchored to a spectrum or image view's data. Overlays include all series; zoom and visibility do not restrict matches. Molecule/scheme views are unsupported."),
     query: z.string().refine(value => value.trim().length > 0, "query must be nonblank").optional()
-      .describe("For section annotations only: case-insensitive search of title, text, explanation and nested details keys and values. Every whitespace-separated term must occur as a literal substring in at least one of those fields. No regex, fuzzy matching or ranking. Searches full text regardless of selected output fields."),
+      .describe("For section annotations only: case-insensitive search of title, summary, explanation, context and nested details keys and values. Every whitespace-separated term must occur as a literal substring in at least one of those fields. No regex, fuzzy matching or ranking. Searches full text regardless of selected output fields."),
     molecule_id: id.optional().describe("For section annotations only: return annotations linked to this report-local molecule through direct targets or entity assignments, including ambiguous candidates."),
     entity_ids: z.array(id).min(1).max(100).optional().describe("For section annotations only: observations linked to any of these existing entities, including unassigned ones; paginated with offset/limit."),
     ids: z
@@ -627,7 +627,7 @@ tool(
 tool(
   "update_views",
   "Add or update views",
-  "Upsert full view records by ID, preserving other tabs. Agent chooses labels, group_path navigation and presentation. Schemes use items, groups and connections with flow, cycle or manual layout; native 2D/3D molecules retain atom selection. Image views display standalone retained images, including rendered PDF pages, with point or region annotations. Optional assets import static SVG/PNG/WebP files into the report in the same transaction. Inline asset file paths must be absolute; data_path file references resolve beside that JSON. Optional view_order reorders all resulting tabs by ID without resending records. Without it, existing positions stay fixed and new views append. Supply views and/or view_order, optionally with assets, OR data_path containing those fields. Table views reference a table dataset_id.",
+  "Upsert full view records by ID, preserving other tabs. Agent chooses titles, group_path navigation and presentation. Schemes use items, groups and connections with flow, cycle or manual layout; native 2D/3D molecules retain atom selection. Image views display standalone retained images, including rendered PDF pages, with point or region annotations. Optional assets import static SVG/PNG/WebP files into the report in the same transaction. Inline asset file paths must be absolute; data_path file references resolve beside that JSON. Optional view_order reorders all resulting tabs by ID without resending records. Without it, existing positions stay fixed and new views append. Supply views and/or view_order, optionally with assets, OR data_path containing those fields. Table views reference a table dataset_id.",
   { ...mutation, data_path: dataPath, ...viewPayload.shape },
   async (a) => {
     const payload = await readUpdate(a, viewPayload);
@@ -661,7 +661,7 @@ server.registerTool('render_view', {
 tool(
   "write_annotations",
   "Add or update observations",
-  "Upsert full annotation records by ID. Supply a spectral, image or table anchor, title, compact text and optional explanation, details, atom targets or integral metadata. Retain existing metadata and links when replacing a record. The agent chooses scientific methods; this tool checks representation. Supply annotations OR data_path containing an annotations array; prefer the file for large generated batches.",
+  "Upsert full annotation records by ID. Supply a spectral, image or table anchor, title, compact summary and optional explanation, context, details, atom targets or integral metadata. Retain existing metadata and links when replacing a record. The agent chooses scientific methods; this tool checks representation. Supply annotations OR data_path containing an annotations array; prefer the file for large generated batches.",
   {
     ...mutation,
     data_path: dataPath,

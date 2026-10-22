@@ -54,7 +54,7 @@ export function createConformerDrawing(molecule, { onPick, onSelectMolecule, onR
     viewBox: "0 0 360 220",
     class: "molecule-drawing molecule-3d",
     role: "group",
-    "aria-label": molecule.label + ": 3D molecule, drag to rotate; double-click an atom for the whole molecule; Shift-click atoms to add or remove",
+    "aria-label": molecule.title + ": 3D molecule, drag to rotate; double-click an atom for the whole molecule; Shift-click atoms to add or remove",
   });
   let [yaw, pitch, zoom] = orientation;
   let
@@ -128,7 +128,7 @@ export function createConformerDrawing(molecule, { onPick, onSelectMolecule, onR
         role: "button",
         "data-molecule-id": molecule.id,
         "data-atom-id": atom.id,
-        "aria-label": `${molecule.label}: ${atom.element} ${atom.id}`,
+        "aria-label": `${molecule.title}: ${atom.element} ${atom.id}`,
       });
       const title = node("title");
       title.textContent = `${atom.element} ${atom.id} · Double-click for the whole molecule`;

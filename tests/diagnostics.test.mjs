@@ -19,7 +19,7 @@ test("inspection describes external grids without arrays or duplicate shape fiel
   const report = await loadDocument({
     format:"specdeck-viewer-v1", id:"grid", title:"External grid",
     datasets:[{id:"data",kind:"grid",source_ids:[],axes:{x:{label:"F2",unit:"ppm",quantity:"nmr_chemical_shift"},y:{label:"F1",unit:"ppm",quantity:"nmr_chemical_shift"},z:{label:"Signal",unit:null}},data:{x:[8,4,0],y:[10,0],z:[0,-5,1,2,3,9]}}],
-    views:[{id:"view",label:"Selected axes",kind:"contour",series:[{dataset_id:"data"}],y:{direction:"ascending"}}]
+    views:[{id:"view",title:"Selected axes",kind:"contour",series:[{dataset_id:"data"}],y:{direction:"ascending"}}]
   });
   const result=inspectReport(report),d=result.datasets[0];
   assert.deepEqual(d.lengths,{x:3,y:2,z:6});
@@ -37,8 +37,8 @@ test("selective inspection pages tab catalogues and filters integral metadata by
     format: "specdeck-viewer-v1", id: "integral-inspection", title: "Metadata",
     sources: [{ id: "source", description: "Fixture provenance" }],
     datasets: [{ id: "trace", kind: "trace", source_ids: ["source"], axes: { x: { label: "X", unit: null }, y: { label: "Y", unit: null } }, data: { x: [1, 2, 3], y: [0, 2, 0] } }],
-    views: Array.from({ length: 25 }, (_, i) => ({ id: "view-" + i, label: "View " + i, kind: "line", series: [{ dataset_id: "trace" }] })),
-    annotations: [{ id: "area", title: "Test observation", text: "Integrated region", anchor: { kind: "region", dataset_id: "trace", coordinates: { x: [1, 3] } }, integral: { baseline: { kind: "none" } } }],
+    views: Array.from({ length: 25 }, (_, i) => ({ id: "view-" + i, title: "View " + i, kind: "line", series: [{ dataset_id: "trace" }] })),
+    annotations: [{ id: "area", title: "Test observation", summary: "Integrated region", anchor: { kind: "region", dataset_id: "trace", coordinates: { x: [1, 3] } }, integral: { baseline: { kind: "none" } } }],
   });
   const overview = inspectPage(report, {}, 2);
   assert.equal(overview.records.length, 20);

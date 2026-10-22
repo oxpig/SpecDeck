@@ -16,8 +16,8 @@ const asset = (id = 'photo', color = 'white') => ({id,
 });
 const anchor = {asset_id:'photo',kind:'region',coordinates:{x:[0.2,0.4],y:[0.3,0.6]}};
 function fixture() { return {format:'specdeck-viewer-v1',id:'images',title:'Image evidence',
-  assets:[asset()], views:[{id:'image',kind:'image',asset_id:'photo',label:'Image',alt:'Source image',molecule_ids:[]}],
-  annotations:[{id:'band',title:'Broad band',text:'Visible feature',anchor:structuredClone(anchor),entities:[{entity_id:'feature'}]}],
+  assets:[asset()], views:[{id:'image',kind:'image',asset_id:'photo',title:'Image',alt:'Source image',molecule_ids:[]}],
+  annotations:[{id:'band',title:'Broad band',summary:'Visible feature',anchor:structuredClone(anchor),entities:[{entity_id:'feature'}]}],
   entities:[{id:'feature',kind:'visible feature'}],
 }; }
 
@@ -169,7 +169,7 @@ test('zoom consumes empty viewport space before clipping image edges, with stabl
 
 test('image observations stay scoped and evidence navigation uses the matching image view', () => {
   const session = fixture(), annotation = session.annotations[0];
-  session.views.push({id:'other',kind:'image',asset_id:'other-photo',label:'Other image'});
+  session.views.push({id:'other',kind:'image',asset_id:'other-photo',title:'Other image'});
   assert.equal(annotationsForView(session,session.views[0]).length,1);
   assert.equal(annotationsForView(session,session.views[1]).length,0);
   assert.equal(evidenceView(session.views,'other',annotation).id,'image');
@@ -180,7 +180,7 @@ test('image observations stay scoped and evidence navigation uses the matching i
 
 test('image and spectral sources with the same ID never share observations or links', () => {
   const session=fixture();
-  const spectrum={id:'spectrum',kind:'line',label:'Spectrum',series:[{dataset_id:'photo'}]};
+  const spectrum={id:'spectrum',kind:'line',title:'Spectrum',series:[{dataset_id:'photo'}]};
   const observation={id:'peak',anchor:{dataset_id:'photo',kind:'point',coordinates:{x:[0.3]}}};
   session.views.push(spectrum);session.annotations.push(observation);
   assert.deepEqual(annotationsForView(session,spectrum).map(a=>a.id),['peak']);
@@ -198,7 +198,7 @@ test('image observation selection preserves evidence links and rejects cross-ass
  const retained=materializedDocument(pkg);
  assert.deepEqual(retained.views[0].observation_ids,[]);
  assert.deepEqual(retained.annotations,doc.annotations);
- const other=fixture();other.assets.push(asset('other'));other.annotations.push({id:'foreign',title:'Other',text:'Other image',anchor:{...anchor,asset_id:'other'}});
+ const other=fixture();other.assets.push(asset('other'));other.annotations.push({id:'foreign',title:'Other',summary:'Other image',anchor:{...anchor,asset_id:'other'}});
  other.views[0].observation_ids=['foreign'];
  await assert.rejects(loadDocument(other),/foreign.*does not belong/);
 });

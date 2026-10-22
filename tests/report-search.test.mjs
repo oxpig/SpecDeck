@@ -6,7 +6,7 @@ import path from 'node:path';
 import {ReportLibrary} from '../plugins/specdeck/src/report-library.mjs';
 
 const dataset={id:'d',kind:'trace',source_ids:[],axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Intensity',unit:null}},data:{x:[1,2],y:[0,1]}};
-const doc={format:'specdeck-viewer-v1',id:'sample',title:'Sample',datasets:[dataset],views:[{id:'v',kind:'line',label:'¹H NMR',series:[{dataset_id:'d'}]}]};
+const doc={format:'specdeck-viewer-v1',id:'sample',title:'Sample',datasets:[dataset],views:[{id:'v',kind:'line',title:'¹H NMR',series:[{dataset_id:'d'}]}]};
 async function setup(t) {
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-search-'));
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
@@ -49,7 +49,7 @@ test('search ranks exact titles first, finds cross-field metadata and bounds exc
   const {lib,add}=await setup(t);
   const exact=await add('exact','Aspirin');
   const partial=await add('partial','Aspirin fragmentation');
-  const incidental=await add('incidental','Other material',{sources:[{id:'s',title:'Aspirin reference',path:'/private/'+('long/'.repeat(100))+'aspirin.txt'}]});
+  const incidental=await add('incidental','Other material',{sources:[{id:'s',label:'Aspirin reference',path:'/private/'+('long/'.repeat(100))+'aspirin.txt'}]});
   const ranks=await lib.search({query:'aspirin'});
   assert.deepEqual(ranks.reports.map(r=>r.report_id),[exact.report_id,partial.report_id,incidental.report_id]);
   for(const row of ranks.reports) {
@@ -58,7 +58,7 @@ test('search ranks exact titles first, finds cross-field metadata and bounds exc
     assert.equal('contents' in row,false);
     assert.equal('revision' in row,false);
   }
-  const cross=await add('cross','Mixture',{molecules:{water:{smiles:'O',label:'Water standard'}},views:[{...doc.views[0],label:'¹H overview',group_path:['Comparisons','Reference set']}],sources:[{id:'s',label:'Export 42'}]});
+  const cross=await add('cross','Mixture',{molecules:{water:{smiles:'O',title:'Water standard'}},views:[{...doc.views[0],title:'¹H overview',group_path:['Comparisons','Reference set']}],sources:[{id:'s',label:'Export 42'}]});
   assert.equal((await lib.search({query:'water 1H reference 42'})).reports[0].report_id,cross.report_id);
   const repeated=await lib.search({query:'aspirin aspirin'});
   assert.deepEqual(repeated.reports.map(r=>r.report_id),ranks.reports.map(r=>r.report_id));
@@ -68,7 +68,7 @@ test('search count/date filters, Trash and pagination have explicit complete res
   const {root,lib,add}=await setup(t);
   const refs=[];
   for(let i=0;i<12;i++) refs.push(await add('series-'+i,'Series '+i));
-  const empty=await add('empty','Molecule only',{datasets:[],views:[{id:'structures',kind:'molecules',label:'Water',molecule_ids:['water']}],molecules:{water:{smiles:'O'}}});
+  const empty=await add('empty','Molecule only',{datasets:[],views:[{id:'structures',kind:'molecules',title:'Water',molecule_ids:['water']}],molecules:{water:{smiles:'O'}}});
   const first=await lib.search();assert.equal(first.reports.length,10);assert.equal(first.total,13);assert.equal(first.next_offset,10);
   const second=await lib.search({offset:first.next_offset});assert.equal(second.reports.length,3);assert.equal(second.next_offset,null);
   assert.equal(new Set([...first.reports,...second.reports].map(r=>r.report_id)).size,13);

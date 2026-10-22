@@ -8,7 +8,7 @@ import {createPlotProjection} from '../plugins/specdeck/web/geometry.mjs';
 import {createChatSelection} from '../plugins/specdeck/web/chat-selection.mjs';
 import {ReportLibrary} from '../plugins/specdeck/src/report-library.mjs';
 const dataset=(id,x=[0,1,2])=>({id,kind:'trace',source_ids:[],axes:{x:{label:'Position',unit:'s'},y:{label:'Signal',unit:'A'}},data:{x,y:[0,2,0]},bounds:{x:[Math.min(...x),Math.max(...x)],y:[0,2]}});
-const doc=()=>({format:'specdeck-viewer-v1',id:'selection',title:'Selection',datasets:[dataset('a'),dataset('b',[1,2,3])],views:[{id:'v',label:'Compare',kind:'line',series:[{dataset_id:'a'},{dataset_id:'b',display:{y_offset:5}}]}]});
+const doc=()=>({format:'specdeck-viewer-v1',id:'selection',title:'Selection',datasets:[dataset('a'),dataset('b',[1,2,3])],views:[{id:'v',title:'Compare',kind:'line',series:[{dataset_id:'a'},{dataset_id:'b',display:{y_offset:5}}]}]});
 const group=()=>comparisonRegion(doc().datasets,[.5,2.5]);
 test('comparison ranges clip each source, ignore absent coverage and retain one grouped selection',()=>{
  const anchor=group();assert.equal(anchor.kind,'regions');

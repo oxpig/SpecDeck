@@ -17,7 +17,7 @@ def bruker(path):
     dataset = {k: d[k] for k in ('kind', 'axes', 'arrays', 'processing')}
     dataset['id'] = 'spectrum'
     return {'files': d['files'], 'datasets': [dataset], 'views': [{
-        'id': 'spectrum', 'label': d['label'],
+        'id': 'spectrum', 'title': d['label'],
         'kind': 'contour' if d['kind'] == 'grid' else 'line',
         'series': [{'dataset_id': 'spectrum'}]}], 'summary': d['summary'],
         'warnings': d['warnings'], 'validation': {'shape': d['summary']['shape'],

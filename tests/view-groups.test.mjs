@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {groupViews,groupChoices,groupBreadcrumbs,groupDestination,submenuPosition,groupKey,viewTitle,validGroupPath,evidenceView} from '../plugins/specdeck/web/view-group-model.mjs';
 import {createViewGroups} from '../plugins/specdeck/web/view-groups.mjs';
-const v=(id,group_path,kind='line')=>({id,label:'¹H',group_path,kind,series:[{dataset_id:id}]});
+const v=(id,group_path,kind='line')=>({id,title:'¹H',group_path,kind,series:[{dataset_id:id}]});
 function navigationHarness(t, select=async()=>{}) {
   const oldDocument=globalThis.document,oldWindow=globalThis.window;
   t.after(()=>{globalThis.document=oldDocument;globalThis.window=oldWindow;});

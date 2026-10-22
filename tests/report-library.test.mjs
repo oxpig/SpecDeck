@@ -7,9 +7,9 @@ import { ReportLibrary } from '../plugins/specdeck/src/report-library.mjs';
 import { diamondTier } from '../plugins/specdeck/web/report-library.mjs';
 
 const dataset = {id:'a',kind:'trace',source_ids:[],axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Intensity',unit:null}},data:{x:[1,2,3],y:[0,2,0]}};
-const point = {id:'peak',title:"Test observation",text:'Visible signal',anchor:{dataset_id:'a',kind:'point',coordinates:{x:[2]}}};
-const integral = {id:'area',title:"Test observation",text:'Area',anchor:{dataset_id:'a',kind:'region',coordinates:{x:[1,3]}},integral:{mode:'computed',baseline:{kind:'none'}}};
-const doc = {format:'specdeck-viewer-v1',id:'first',title:'First sample',datasets:[dataset],views:[{id:'a',kind:'line',label:'¹H NMR',series:[{dataset_id:'a'}]}],annotations:[point,integral]};
+const point = {id:'peak',title:"Test observation",summary:'Visible signal',anchor:{dataset_id:'a',kind:'point',coordinates:{x:[2]}}};
+const integral = {id:'area',title:"Test observation",summary:'Area',anchor:{dataset_id:'a',kind:'region',coordinates:{x:[1,3]}},integral:{mode:'computed',baseline:{kind:'none'}}};
+const doc = {format:'specdeck-viewer-v1',id:'first',title:'First sample',datasets:[dataset],views:[{id:'a',kind:'line',title:'¹H NMR',series:[{dataset_id:'a'}]}],annotations:[point,integral]};
 
 test('library totals count all saved observations, including integral measurements, once', async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(),'sd-catalogue-'));
@@ -24,7 +24,7 @@ test('library totals count all saved observations, including integral measuremen
   await lib.open({report:doc});
   assert.equal((await lib.list()).reports[0].updated_at,time);
   assert.deepEqual((await lib.list()).statistics,listing.statistics);
-  const receipt = await other.mutate(ref.report_id,{base_revision:ref.revision,edit:{annotations:[{...point,text:'Updated',classification:'non-analyte'},{...point,id:'new'}]}});
+  const receipt = await other.mutate(ref.report_id,{base_revision:ref.revision,edit:{annotations:[{...point,summary:'Updated',classification:'non-analyte'},{...point,id:'new'}]}});
   assert.equal((await lib.list()).statistics.observations,3); // Refresh a cached row after another process edits it.
   await other.mutate(ref.report_id,{base_revision:receipt.revision,edit:{remove:{annotations:['new']}}});
   assert.equal((await lib.list()).statistics.observations,2);
@@ -37,7 +37,7 @@ test('search and pagination cover the whole library; totals remain unfiltered an
   t.after(() => fs.rm(root,{recursive:true,force:true}));
   const lib = new ReportLibrary(root);
   const first = await lib.open({report:doc});
-  const second = await lib.open({report:{...doc,id:'second',title:'Geraniol',views:[{...doc.views[0],label:'IR film'}]}});
+  const second = await lib.open({report:{...doc,id:'second',title:'Geraniol',views:[{...doc.views[0],title:'IR film'}]}});
   await fs.utimes(path.join(root,first.report_id,'current.json'),new Date('2020-01-01'),new Date('2020-01-01'));
   let listing = await lib.list({limit:1});
   assert.equal(listing.reports[0].report_id,second.report_id);
@@ -114,10 +114,10 @@ test('saved previews survive restarts without reading spectrum data and follow m
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-thumbnail-'));
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
   const lib=new ReportLibrary(root);
-  const ref=await lib.open({report:{...doc,molecules:{example:{smiles:'CCO',label:'Ethanol'}}}});
+  const ref=await lib.open({report:{...doc,molecules:{example:{smiles:'CCO',title:'Ethanol'}}}});
   const fresh=new ReportLibrary(root);
   const preview=await fresh.thumbnail(ref.report_id);
-  assert.equal(preview.label,'Ethanol');
+  assert.equal(preview.title,'Ethanol');
   assert.match(preview.svg,/<svg/);
   const filename=path.join(root,ref.report_id,'current.json');
   const original=await fs.readFile(filename,'utf8');
@@ -125,8 +125,8 @@ test('saved previews survive restarts without reading spectrum data and follow m
   await fs.writeFile(filename,'temporarily unreadable spectral data');
   assert.deepEqual(await fresh.thumbnail(ref.report_id),preview);
   await fs.writeFile(filename,original);
-  const changed=await lib.mutate(ref.report_id,{base_revision:ref.revision,edit:{remove:{molecules:['example']},molecules:{acid:{smiles:'CC(=O)O',label:'Acetic acid'}}}});
-  assert.equal((await fresh.thumbnail(ref.report_id)).label,'Acetic acid');
+  const changed=await lib.mutate(ref.report_id,{base_revision:ref.revision,edit:{remove:{molecules:['example']},molecules:{acid:{smiles:'CC(=O)O',title:'Acetic acid'}}}});
+  assert.equal((await fresh.thumbnail(ref.report_id)).title,'Acetic acid');
   assert.notEqual((await fresh.thumbnail(ref.report_id)).svg,preview.svg);
   await lib.mutate(ref.report_id,{base_revision:changed.revision,edit:{remove:{molecules:['acid']}}});
   assert.equal((await fresh.thumbnail(ref.report_id)).kind,'spectrum');
@@ -147,7 +147,7 @@ test('background previews ignore unrelated annotations and do not overwrite repo
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-background-preview-'));
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
   const lib=new ReportLibrary(root);
-  const ref=await lib.open({report:{...doc,molecules:{ethanol:{smiles:'CCO',label:'Ethanol'}}}});
+  const ref=await lib.open({report:{...doc,molecules:{ethanol:{smiles:'CCO',title:'Ethanol'}}}});
   const filename=path.join(root,ref.report_id,'current.json');
   const old=JSON.parse(await fs.readFile(filename,'utf8'));
   old.annotations[0].marker={invalid_old_display_field:true};
@@ -157,7 +157,7 @@ test('background previews ignore unrelated annotations and do not overwrite repo
   await fs.rm(path.join(root,ref.report_id,'thumbnail.json'));
   const preview=await lib.thumbnail(ref.report_id);
   assert.equal(preview.kind,'molecule');
-  assert.equal(preview.label,'Ethanol');
+  assert.equal(preview.title,'Ethanol');
   assert.equal(await fs.readFile(filename,'utf8'),original);
   assert.ok(Buffer.byteLength(preview.svg)<64000);
 });
@@ -166,12 +166,12 @@ test('library contents follow authored groups and search includes nested views a
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'sd-content-search-'));
   t.after(() => fs.rm(root, {recursive:true, force:true}));
   const lib = new ReportLibrary(root);
-  const ref = await lib.open({report:{...doc, molecules:{water:{smiles:'O',label:'Water reference'}}, views:[
+  const ref = await lib.open({report:{...doc, molecules:{water:{smiles:'O',title:'Water reference'}}, views:[
     {...doc.views[0], group_path:['Small molecules','S5']},
-    {id:'structures',kind:'molecules',label:'Structures',molecule_ids:['water']},
-    {...doc.views[0],id:'other',label:'Carbon comparison',group_path:['Small molecules','S6']},
-    {...doc.views[0],id:'power',label:'Power',group_path:['ITC','Left cell']},
-    {id:'scheme',kind:'scheme',label:'Exchange model',steps:[{from:['water'],to:['water'],arrow:'equilibrium'}]},
+    {id:'structures',kind:'molecules',title:'Structures',molecule_ids:['water']},
+    {...doc.views[0],id:'other',title:'Carbon comparison',group_path:['Small molecules','S6']},
+    {...doc.views[0],id:'power',title:'Power',group_path:['ITC','Left cell']},
+    {id:'scheme',kind:'scheme',title:'Exchange model',steps:[{from:['water'],to:['water'],arrow:'equilibrium'}]},
   ]}});
   const list = await lib.list();
   assert.deepEqual(list.reports[0].contents, ['Small molecules','Structures','ITC','Exchange model']);
@@ -182,7 +182,7 @@ test('library contents follow authored groups and search includes nested views a
     assert.equal((await lib.list({query})).reports[0].report_id, ref.report_id, query);
   }
   const updated = await lib.mutate(ref.report_id,{base_revision:ref.revision,edit:{
-    molecules:{water:{smiles:'O',label:'Renamed standard'}},
+    molecules:{water:{smiles:'O',title:'Renamed standard'}},
     views:[{...doc.views[0],group_path:['Reclassified','Sample 9']}],
   }});
   const fresh = new ReportLibrary(root);
@@ -190,7 +190,7 @@ test('library contents follow authored groups and search includes nested views a
   assert.equal((await fresh.list({query:'s5'})).total,0);
   assert.equal((await fresh.list({query:'sample 9'})).reports[0].revision,updated.revision);
   assert.equal((await fresh.list({query:'renamed standard'})).total,1);
-  const molecules = await fresh.open({report:{format:doc.format,id:'molecule-only',title:'Only structures',molecules:{water:{smiles:'O',label:'Water'}},views:[{id:'structures',kind:'molecules',label:'Molecules',molecule_ids:['water']}]}});
+  const molecules = await fresh.open({report:{format:doc.format,id:'molecule-only',title:'Only structures',molecules:{water:{smiles:'O',title:'Water'}},views:[{id:'structures',kind:'molecules',title:'Molecules',molecule_ids:['water']}]}});
   assert.deepEqual((await fresh.list({query:'Only structures'})).reports[0].contents,['Molecules']);
   assert.equal((await fresh.list({query:'Water'})).reports[0].report_id,molecules.report_id);
 });

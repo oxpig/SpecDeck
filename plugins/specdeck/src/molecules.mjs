@@ -1,6 +1,5 @@
-import {depiction as depictionSchema, molecule as moleculeSchema} from './report-schema-bundle.mjs';
+import {depiction as depictionSchema, moleculeContent} from './report-schema-bundle.mjs';
 import {isDeepStrictEqual} from 'node:util';
-import {assertRecordDetails} from './details-value.mjs';
 import {validateScheme} from '../web/scheme-contract.mjs';
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -74,9 +73,10 @@ export async function loadMolecules(records = {}) {
         recovery: "Supply a nonempty SMILES/CXSMILES for this molecule.",
       },
     );
+    moleculeContent.parse(r);
     check(
-      r.label === undefined || (typeof r.label === "string" && r.label.trim()),
-      `${id}: label must be nonempty text`,
+      r.title === undefined || (typeof r.title === "string" && r.title.trim()),
+      `${id}: title must be nonempty text`,
     );
     if (r.depiction !== undefined) {
       const validated = depictionSchema.safeParse(r.depiction);
@@ -85,11 +85,6 @@ export async function loadMolecules(records = {}) {
         molecule_id: id,
       });
     }
-    assertRecordDetails(r, "molecules." + id);
-    for (const field of ["explanation"])
-      check(r[field] === undefined || typeof r[field] === "string", id + ": " + field + " must be text");
-    const text = moleculeSchema.shape.text.safeParse(r.text);
-    check(text.success, id + ": invalid text: " + text.error?.message);
   }
   const keys = entries.map(([, r]) =>
     JSON.stringify([
@@ -125,7 +120,7 @@ export async function loadMolecules(records = {}) {
           ? "Use the inspected molecule and preserve its atom IDs and stereochemical correspondence. No changes were saved."
           : "Correct the SMILES/CXSMILES or molecular group references; no records in this update were saved.",
       });
-      return [id, { ...r, id, label: r.label ?? id, ...drawing }];
+      return [id, { ...r, id, title: r.title ?? id, ...drawing }];
     }),
   );
 }

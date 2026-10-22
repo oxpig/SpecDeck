@@ -135,7 +135,7 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
         if (!value) return;
         previewSVG.set(img, value.svg);
         img.src = thumbnailImage(value.svg, document);
-        img.title = 'Preview: ' + value.label;
+        img.title = 'Preview: ' + value.title;
         img.style.visibility = 'visible';
       }).catch(() => {}).finally(() => {loadingPreviews--;loadPreviews();});
     }

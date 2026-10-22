@@ -1,7 +1,7 @@
 // Groups organize views only; evidence and dataset identity remain report-wide.
 export const MAX_GROUP_DEPTH = 8, MAX_GROUP_LABEL = 120;
 export const groupKey = path => JSON.stringify(path || []);
-export const viewTitle = view => [...(view?.group_path || []), view?.label].filter(Boolean).join(' · ');
+export const viewTitle = view => [...(view?.group_path || []), view?.title].filter(Boolean).join(' · ');
 export const validGroupPath = path => path === undefined || (Array.isArray(path) &&
   path.length <= MAX_GROUP_DEPTH && path.every(label => typeof label === 'string' &&
     label.length <= MAX_GROUP_LABEL && label.trim().length > 0 && label === label.trim()));

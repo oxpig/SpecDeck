@@ -1,4 +1,4 @@
-import {selectionPayload, summaryContext} from './selection-evidence.mjs';
+import {selectionPayload, backgroundContext} from './selection-evidence.mjs';
 // Only this adapter knows about MCP Apps. No localhost, cross-origin fetches,
 // global OpenAI object or host-name branching is used by the viewer.
 export function createNativeTransport(app, {status, selectionChanged, icon} = {}) {
@@ -32,10 +32,10 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
       value,
       block: {
         type: 'text',
-        text: (value.selection_label || value.view_label || 'SpecDeck selection') + '\n' + JSON.stringify({report_id: reportId, ...selectionPayload(value)}),
+        text: (value.selection_label || value.view_title || 'SpecDeck selection') + '\n' + JSON.stringify({report_id: reportId, ...selectionPayload(value)}),
         _meta: {
           'openai/title': value.selected_annotation_title || ({point: 'Selected point', region: 'Selected region', regions: 'Selected regions'}[value.selected_anchor?.kind]) ||
-            value.selection_label || value.view_label || 'SpecDeck selection',
+            value.selection_label || value.view_title || 'SpecDeck selection',
           ...(icon ? {'openai/thumbnail': icon} : {}),
         },
       },
@@ -167,10 +167,10 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
         type: 'text',
         text: 'Last active SpecDeck view\n' + JSON.stringify({
           report_id: reportId, title: value.title, view_id: value.view_id,
-          view_label: value.view_label, group_path: value.group_path, revision: value.revision,
-          ...summaryContext(value.summary),
+          view_title: value.view_title, group_path: value.group_path, revision: value.revision,
+          ...backgroundContext(value.context),
         }),
-        _meta: {'openai/title': 'Viewing: ' + [value.title, ...(value.group_path || []), value.view_label].join(' → '),
+        _meta: {'openai/title': 'Viewing: ' + [value.title, ...(value.group_path || []), value.view_title].join(' → '),
           ...(icon ? {'openai/thumbnail': icon} : {})},
       } : null;
       return context(contextItems.map(item => item.value));

@@ -26,14 +26,14 @@ const fixture = {
   datasets: [{id: 'trace', kind: 'trace', source_ids: [],
     axes: {x: {label: 'Time', unit: 's'}, y: {label: 'Signal', unit: 'A'}},
     data: {x: [0, 1, 2], y: [0, 2, 0]}}],
-  views: [{id: 'trace', label: 'Trace', kind: 'line', series: [{dataset_id: 'trace'}]}],
+  views: [{id: 'trace', title: 'Trace', kind: 'line', series: [{dataset_id: 'trace'}]}],
 };
 const region = {dataset_id: 'trace', kind: 'region', coordinates: {x: [0, 2]}};
 
 test('MCP rejects cancelling normalization references atomically but retains small and negative integrals', async t => {
   const {client, root, call} = await connect(t);
   const normalization = id => ({reference_id:id,value:1,unit:'rel.',description:'Test calibration'});
-  const annotations = ['cancelling','small','negative'].map((id,i) => ({id,title:id,text:'Measured test region',
+  const annotations = ['cancelling','small','negative'].map((id,i) => ({id,title:id,summary:'Measured test region',
     anchor:{...region,coordinates:{x:[i*2,i*2+1]}},
     integral:{baseline:{kind:'none'},...(i ? {normalization:normalization(id)} : {})}}));
   const doc = {...fixture,id:'cancellation-guard',annotations,datasets:[{...fixture.datasets[0],
@@ -68,7 +68,7 @@ test('MCP advertises integral alternatives and numeric arrays on shared annotati
   const tools = (await client.listTools()).tools;
   const schema = tools.find(t => t.name === 'write_annotations').inputSchema.properties.annotations.items;
   assert.ok(!schema.required.includes('integral'));
-  for (const field of ['title', 'text']) assert.ok(schema.required.includes(field));
+  for (const field of ['title', 'summary']) assert.ok(schema.required.includes(field));
   for (const field of ['explanation']) {
     assert.ok(!schema.required.includes(field));
     assert.equal(schema.properties[field].type, 'string');
@@ -103,7 +103,7 @@ test('inline and file annotations retain integral defaults, external results, me
   ref = {...ref, ...await call('write_entities', {...args(), entities: [{id: 'signal', kind: 'feature'}]})};
   const inspect = section => call('inspect_report', {report_id: ref.report_id, section, ...(section === 'annotations' ? {include_curve_points: true} : {})});
   const before = (await inspect('datasets')).records;
-  const diamond = {id: 'peak', title: "Test observation", text: 'Peak', anchor: {dataset_id: 'trace', kind: 'point', coordinates: {x: [1]}}, entities: [{entity_id: 'signal'}]};
+  const diamond = {id: 'peak', title: "Test observation", summary: 'Peak', anchor: {dataset_id: 'trace', kind: 'point', coordinates: {x: [1]}}, entities: [{entity_id: 'signal'}]};
   const settings = [
     {baseline: {kind: 'none', note: 'Uncorrected'}, provenance: {software: 'test'}},
     {mode: 'computed', baseline: {kind: 'constant', value: 1}},
@@ -115,7 +115,7 @@ test('inline and file annotations retain integral defaults, external results, me
     {mode: 'provided', area: 7, area_unit: 'A s', method: 'External cumulative integral',
       curve: {x: [0, 2], cumulative: [10, 17], note: 'Offset retained in authored record'}},
   ];
-  const annotations = [diamond, ...settings.map((integral, i) => ({id: `area-${i}`, title: "Test observation", text: 'Measured region', explanation: 'Relative area; calibration uncertainty.', details: 'Full integration method.', anchor: region,
+  const annotations = [diamond, ...settings.map((integral, i) => ({id: `area-${i}`, title: "Test observation", summary: 'Measured region', explanation: 'Relative area; calibration uncertainty.', details: 'Full integration method.', anchor: region,
     classification: 'non-analyte', entities: [{entity_id: 'signal'}], integral}))];
   for (const fromFile of [false, true]) {
     const data_path = path.join(root, 'annotations.json');
@@ -157,11 +157,12 @@ test('compact MCP reads support explicit curve retrieval and lossless inline/fil
   assert.ok(!inspection.inputSchema.required.includes('include_curve_points'));
   assert.ok(!tools.some(t=>t.name==='update_annotations'));
   let ref=await call('open_report',{report:{...fixture,annotations:[{
-    id:'area',title:'External area',text:'Retain this text',details:{summary:'Retain context'},anchor:region,
+    id:'area',title:'External area',summary:'Retain this text',context:'Integral background',details:{summary:'Supporting metadata'},anchor:region,
     integral:{mode:'provided',area:2,area_unit:'A s',method:'External trapezoids',curve:{x:[0,1,2],cumulative:[4,5,6]}}
   }]}});
   const fullArgs={report_id:ref.report_id,section:'annotations',ids:['area'],include_curve_points:true};
   const original=(await call('inspect_report',fullArgs)).records[0];
+  assert.equal(original.context,'Integral background');assert.deepEqual(original.details,{summary:'Supporting metadata'});
   for(const fromFile of [false,true]){
     const compact=await call('inspect_report',{report_id:ref.report_id,section:'annotations',ids:['area']});
     assert.equal(compact.records[0].integral.curve,undefined);

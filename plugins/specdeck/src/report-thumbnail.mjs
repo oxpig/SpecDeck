@@ -50,9 +50,9 @@ export function thumbnailSpec(pkg) {
   const entry=pkg.molecules.entries().next().value;
   if(entry){
     const [id,m]=entry;
-    return {key:hash('thumbnail-v1:'+JSON.stringify([id,m.label,m.svg])),create:()=>({kind:'molecule',molecule_id:id,label:m.label,svg:m.svg})};
+    return {key:hash('thumbnail-v1:'+JSON.stringify([id,m.title,m.svg])),create:()=>({kind:'molecule',molecule_id:id,title:m.title,svg:m.svg})};
   }
   const view=pkg.views.find(v=>v.series?.length),dataset=pkg.datasets.get(view?.series[0].dataset_id);
   if(!dataset)return {key:'empty-v1',create:()=>null};
-  return {key:hash('thumbnail-v1:'+JSON.stringify([dataset.id,dataset.fingerprint,view.kind,view.label,view.x,view.y])),create:()=>({kind:'spectrum',dataset_id:dataset.id,label:view.label,svg:dataset.kind==='grid'?gridSVG(dataset,view):traceSVG(dataset,view)})};
+  return {key:hash('thumbnail-v1:'+JSON.stringify([dataset.id,dataset.fingerprint,view.kind,view.title,view.x,view.y])),create:()=>({kind:'spectrum',dataset_id:dataset.id,title:view.title,svg:dataset.kind==='grid'?gridSVG(dataset,view):traceSVG(dataset,view)})};
 }

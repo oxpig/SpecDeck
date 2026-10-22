@@ -92,7 +92,7 @@ test('installed plugin starts through the configured launcher and preserves save
   const tools=await client.listTools();assert.ok(tools.tools.some(t=>t.name==='prepare_spectra'));
   const opened=await tool('open_report',{report:{format:'specdeck-viewer-v1',id:'install-test',title:'Installation test',
     datasets:[{id:'trace',kind:'trace',source_ids:[],axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Intensity',unit:null}},data:{x:[3,2,1],y:[0,-2,3]}}],
-    views:[{id:'trace',label:'Signed trace',kind:'line',series:[{dataset_id:'trace'}]}]}});
+    views:[{id:'trace',title:'Signed trace',kind:'line',series:[{dataset_id:'trace'}]}]}});
   const before=await tool('inspect_report',{report_id:opened.report_id,section:'datasets'});
   await client.close();client=await connect();
   const reopened=await tool('open_report',{report_id:opened.report_id});

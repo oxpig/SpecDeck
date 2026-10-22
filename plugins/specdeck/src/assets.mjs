@@ -90,6 +90,6 @@ export async function resolveAssets(records=[],base=process.cwd()){
     check(width>0&&height>0&&width<=20000&&height<=20000,'Invalid or excessive asset dimensions');
     const provenance = assetProvenance(a, base);
     return {id:a.id,mime_type,width,height,data:bytes.toString('base64'),sha256:crypto.createHash('sha256').update(bytes).digest('hex'),
-      ...(provenance ? {provenance} : {}), ...(a.details !== undefined ? {details:a.details} : {})};
+      ...(provenance ? {provenance} : {}), ...(a.context !== undefined ? {context:a.context} : {}), ...(a.details !== undefined ? {details:a.details} : {})};
   }));
 }

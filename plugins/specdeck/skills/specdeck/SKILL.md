@@ -35,7 +35,7 @@ Record findings as observations anchored to the relevant measurements. Reuse ent
 
 Set `classification: "non-analyte"` (red) for recognised solvent and impurity observations, including their integrals, in every spectrum where they appear. An unidentified impurity is still non-analyte. Use `"analyte"` (teal) for signals attributed to the analyte, and `"unclassified"` (grey) for experimental artifacts or signals whose role is unresolved. Retain satellite and aliased signals; classify them by their attributed source. Attach integrals to the region observations they measure.
 
-Retain supporting scientific context as freeform JSON in `details` on the record it describes; use report-level details for conclusions spanning records. Prefer an object with a `summary` string recording context for future analysis; other keys are unrestricted. Keep structured measurements in measurement metadata; see the [observation reference](references/observations.md).
+Retain background for future analysis in `context` on the record it describes, and supporting metadata as freeform JSON in `details`. Keep findings and caveats for the chemist in the visible `summary` or `explanation` on the relevant molecule, view or observation. Use dedicated fields for measurements where available; store additional measurements and method metadata as structured JSON in `details`. See the [observation reference](references/observations.md).
 
 ## Present findings
 
@@ -43,7 +43,7 @@ Present the initial analysis as an experimental workspace: clean, annotated spec
 
 Never dump raw records, exhaustive feature catalogues or processing diagnostics into the viewer. Do not work around table limits by splitting a collection across multiple tables or tabs, or create tabulated copies of plotted measurements solely for evidence linking. This applies regardless of the requested depth of analysis. Keep the underlying data available for inspection and present findings that a chemist can meaningfully review.
 
-Write annotations for quick reading: aim for a short `title` stating the finding, one compact `text` line of measurements or evidence, and optional `explanation` giving a brief interpretation or qualification. Use direct scientific language and conventional notation. Report numerical values to a precision justified by the measurements and their uncertainty; preserve full precision in the underlying data. Keep essential uncertainty visible; avoid repetition. Expand when needed for clarity.
+Write annotations for quick reading: aim for a short `title` stating the finding, one compact `summary` line of measurements or evidence, and optional `explanation` giving a brief interpretation or qualification. Use direct scientific language and conventional notation. Report numerical values to a precision justified by the measurements and their uncertainty; preserve full precision in the underlying data. Keep essential uncertainty visible; avoid repetition. Expand when needed for clarity.
 
 When presenting identified or proposed components, include a molecule gallery showing them together. Use reaction schemes when they help explain the findings. Distinguish proposed explanations from established findings.
 

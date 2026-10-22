@@ -8,7 +8,7 @@ atom IDs, never occurrence IDs. Mechanistic electron-flow overlays are unsupport
 ## Small example
 
 ```json
-{"views":[{"id":"reaction","kind":"scheme","label":"Oxidation",
+{"views":[{"id":"reaction","kind":"scheme","title":"Oxidation",
  "items":[
   {"id":"a","kind":"molecule","molecule_id":"alcohol","caption":"Alcohol"},
   {"id":"b","kind":"molecule","molecule_id":"aldehyde","caption":"Aldehyde"}],
@@ -33,7 +33,7 @@ payload in `data_path`. Full view upserts replace that view, retaining other tab
 - `image`: `asset_id`, required descriptive `alt`, optionally `molecule_id`.
   A linked image selects the whole molecule. It does not acquire atom coordinates.
 - Every item has `id`, optional `caption`, `size:[width,height]` and `position:[x,y]`.
-  A molecule's default caption is its label. Empty caption suppresses it. Other
+  A molecule's default caption is its title. Empty caption suppresses it. Other
   items have no caption unless supplied. Units are logical diagram units.
 - `groups:[{id,item_ids,separator:"plus"|"none",position?}]` arranges items in order.
   Each item belongs to at most one group. Nested groups are unsupported. Position
@@ -53,7 +53,7 @@ separately authored return reaction. Route shape is independent of arrow meaning
 `via:[[x,y]]` gives a quadratic control point; multiple points give a polyline.
 Omitted or empty `via` uses automatic routing.
 Keep conditions short. Labels over 85 characters move intact to numbered notes
-in the figure, including legacy step labels. Optional view `text` and `explanation` are available in the bottom evidence panel;
+in the figure, including legacy step labels. Optional view `summary` and `explanation` are available in the bottom evidence panel;
 they are not included in the SVG export. Text items, captions and arrow
 labels remain visible in the diagram.
 

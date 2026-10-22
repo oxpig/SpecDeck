@@ -13,7 +13,7 @@ import {
 import { matchesTargets } from "../plugins/specdeck/web/molecules.mjs";
 import { startServer } from "../plugins/specdeck/src/server.mjs";
 const structures = {
-  alcohol: { smiles: "CCO", label: "Ethanol" },
+  alcohol: { smiles: "CCO", title: "Ethanol" },
   carbonyl: { smiles: "CC=O" },
   acid: { smiles: "CC(=O)O" },
   enol: { smiles: "C=CO" },
@@ -62,7 +62,7 @@ test("collections and all scheme forms reuse molecule IDs without imposing chemi
           {
             from: ["carbonyl"],
             to: ["acid"],
-            label: "Conditions supplied by agent",
+            title: "Conditions supplied by agent",
           },
         ],
       },
@@ -117,7 +117,7 @@ test("explicit molecule-only views persist; failed publication preserves atom id
     id: "molecular-test",
     title: "Molecules",
     molecules: structures,
-    views: [{id: "structures", kind: "molecules", label: "Molecules", molecule_ids: Object.keys(structures)}],
+    views: [{id: "structures", kind: "molecules", title: "Molecules", molecule_ids: Object.keys(structures)}],
   };
   await fs.writeFile(file, JSON.stringify(doc));
   const pkg = await loadPackage(file);
@@ -126,7 +126,7 @@ test("explicit molecule-only views persist; failed publication preserves atom id
   assert.equal(summary(pkg).molecules.alcohol.atoms[0].id, "a1");
   const same = await loadMolecules({
     ...structures,
-    alcohol: { smiles: "CCO", label: "Renamed" },
+    alcohol: { smiles: "CCO", title: "Renamed" },
   });
   checkMoleculeIdentity(pkg, { molecules: same });
   const changed = await loadMolecules({
@@ -191,7 +191,7 @@ test("spectral reports gain optional molecules without changing axes; invalid li
       {
         id: "molecules",
         kind: "line",
-        label: "Proton",
+        title: "Proton",
         series: [{ dataset_id: "d" }],
         molecule_ids: [],
       },
@@ -199,7 +199,7 @@ test("spectral reports gain optional molecules without changing axes; invalid li
     annotations: [
       {
         id: "peak",
-        title: "Test observation", text: "Example",
+        title: "Test observation", summary: "Example",
         anchor: { dataset_id: "d", kind: "point", coordinates: { x: [2] } },
         targets: [{ molecule_id: "alcohol", atom_ids: ["a2"] }],
       },

@@ -5,7 +5,7 @@ export const reactionSchemes = [
     "name": "suzuki",
     "view": {
       "id": "suzuki-network",
-      "label": "Catalytic cycle & speciation",
+      title: "Catalytic cycle & speciation",
       "kind": "scheme",
       "items": [
         {
@@ -200,7 +200,7 @@ export const reactionSchemes = [
     },
     "molecules": {
       "bromobenzene": {
-        "label": "Bromobenzene (PhBr)",
+        title: "Bromobenzene (PhBr)",
         "atoms": [
           {
             "id": "min",
@@ -217,7 +217,7 @@ export const reactionSchemes = [
         "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"
       },
       "p-tolylboronic-acid": {
-        "label": "p-Tolylboronic acid",
+        title: "p-Tolylboronic acid",
         "atoms": [
           {
             "id": "min",
@@ -234,7 +234,7 @@ export const reactionSchemes = [
         "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"
       },
       "4-methylbiphenyl": {
-        "label": "4-Methylbiphenyl",
+        title: "4-Methylbiphenyl",
         "atoms": [
           {
             "id": "min",
@@ -256,7 +256,7 @@ export const reactionSchemes = [
     "name": "network",
     "view": {
       "id": "network-overview",
-      "label": "Network overview",
+      title: "Network overview",
       "kind": "scheme",
       "items": [
         {
@@ -471,7 +471,7 @@ export const reactionSchemes = [
     },
     "molecules": {
       "benzaldehyde": {
-        "label": "Benzaldehyde",
+        title: "Benzaldehyde",
         "atoms": [
           {
             "id": "min",
@@ -488,7 +488,7 @@ export const reactionSchemes = [
         "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"
       },
       "benzyl_alcohol": {
-        "label": "Benzyl alcohol",
+        title: "Benzyl alcohol",
         "atoms": [
           {
             "id": "min",
@@ -505,7 +505,7 @@ export const reactionSchemes = [
         "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"
       },
       "benzoic_acid": {
-        "label": "Benzoic acid",
+        title: "Benzoic acid",
         "atoms": [
           {
             "id": "min",
@@ -522,7 +522,7 @@ export const reactionSchemes = [
         "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"
       },
       "n_methyl_benzylamine": {
-        "label": "N-methylbenzylamine",
+        title: "N-methylbenzylamine",
         "atoms": [
           {
             "id": "min",
@@ -539,7 +539,7 @@ export const reactionSchemes = [
         "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"
       },
       "formaldehyde": {
-        "label": "Formaldehyde",
+        title: "Formaldehyde",
         "atoms": [
           {
             "id": "min",
@@ -556,7 +556,7 @@ export const reactionSchemes = [
         "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"
       },
       "n_methylol_secondary_amine": {
-        "label": "N-methylol secondary amine",
+        title: "N-methylol secondary amine",
         "atoms": [
           {
             "id": "min",
@@ -573,7 +573,7 @@ export const reactionSchemes = [
         "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"
       },
       "n_methyl_benzyl_iminium": {
-        "label": "Benzyl iminium intermediate",
+        title: "Benzyl iminium intermediate",
         "atoms": [
           {
             "id": "min",
@@ -590,7 +590,7 @@ export const reactionSchemes = [
         "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"
       },
       "n_n_dimethylbenzylamine": {
-        "label": "N,N-dimethylbenzylamine",
+        title: "N,N-dimethylbenzylamine",
         "atoms": [
           {
             "id": "min",
@@ -607,7 +607,7 @@ export const reactionSchemes = [
         "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"
       },
       "n_methyl_benzaldimine": {
-        "label": "N-methyl benzaldimine",
+        title: "N-methyl benzaldimine",
         "atoms": [
           {
             "id": "min",
@@ -624,7 +624,7 @@ export const reactionSchemes = [
         "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"
       },
       "methanol": {
-        "label": "Methanol",
+        title: "Methanol",
         "atoms": [
           {
             "id": "min",
@@ -641,7 +641,7 @@ export const reactionSchemes = [
         "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"
       },
       "methyl_benzoate": {
-        "label": "Methyl benzoate",
+        title: "Methyl benzoate",
         "atoms": [
           {
             "id": "min",

@@ -6,20 +6,20 @@ const document={createElement(tag){return {tag,ownerDocument:document,children:[
 test('display fields preserve multiline content and do not interpret HTML or Markdown',()=>{
  const text='Measured feature\nSecond summary line';
  const explanation='<img src=x onerror=alert(1)>\n\n'+ '**Literal text**. '.repeat(100);
- const body=observationText(document,{text,explanation},'observation-body');
+ const body=observationText(document,{summary:text,explanation},'observation-body');
  assert.equal(body.children[0].tag,'strong');
  assert.equal(body.children[0].textContent,text);
  assert.equal(body.children[1].tag,'span');
  assert.equal(body.children[1].textContent,explanation);
  assert.equal(body.children[1].innerHTML,undefined);
- const simple=observationText(document,{text},'tooltip-note','div');
+ const simple=observationText(document,{summary:text},'tooltip-note','div');
  assert.equal(simple.tag,'div');
  assert.equal(simple.children.length,1);
  assert.equal(simple.children[0].textContent,text);
 });
 
 test('full details remain on the observation without being rendered',()=>{
- const observation={title:'Finding',text:'Measurement',explanation:'Caveat',details:'Full agent record'};
+ const observation={title:'Finding',summary:'Measurement',explanation:'Caveat',details:'Full agent record'};
  const before=structuredClone(observation);
  const body=observationText(document,observation,'observation-body');
  assert.equal(body.children.length,2);
@@ -45,7 +45,7 @@ test('the annotation card returns on click or keyboard, while text selection and
 
 test('optional takeaway does not create an empty bold element in explanation-only cards',()=>{
  for(const text of [undefined,'',' \n ']){
-  const body=observationText(document,{text,explanation:'Interpretation'},'observation-body');
+  const body=observationText(document,{summary:text,explanation:'Interpretation'},'observation-body');
   assert.equal(body.children.length,1);assert.equal(body.children[0].tag,'span');assert.equal(body.children[0].textContent,'Interpretation');
  }
 });

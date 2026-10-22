@@ -21,7 +21,7 @@ const trace = {
 };
 const view = {
   id: "proton",
-  label: "Signed trace",
+  title: "Signed trace",
   kind: "line",
   series: [{ dataset_id: "proton" }],
 };
@@ -66,7 +66,7 @@ test('semantic diagnostics identify records and fields across inline/file inputs
   const {client} = await clientAt();
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sd-semantic-errors-'));
   t.after(async () => {await client.close(); await fs.rm(dir, {recursive:true,force:true});});
-  const annotations = Array.from({length:120}, (_, i) => ({id:`peak-${i}`,title:'Signal',text:'Measured feature',
+  const annotations = Array.from({length:120}, (_, i) => ({id:`peak-${i}`,title:'Signal',summary:'Measured feature',
     anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}}}));
   const report = {...fixture,molecules:{ethanol:{smiles:'CCO'}},annotations};
   const opened = await call(client, 'open_report', {report});
@@ -135,10 +135,10 @@ test('image views publish through existing MCP tools and preserve annotation/ent
   await fs.writeFile(file,'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="600" fill="white"/></svg>');
   const opened = await call(client,'open_report',{report:fixture});
   const scope = {report_id:opened.report_id,expected_revision:opened.revision};
-  const imageView = {id:'image',kind:'image',label:'Source image',asset_id:'image',alt:'A source image'};
+  const imageView = {id:'image',kind:'image',title:'Source image',asset_id:'image',alt:'A source image'};
   let result = await call(client,'update_views',{...scope,assets:[{id:'image',file,provenance:{path:'/source.pdf',page:1}}],views:[imageView]});
   scope.expected_revision = result.revision;
-  const annotation = {id:'image-finding',title:'Visible finding',text:'Read from the image',
+  const annotation = {id:'image-finding',title:'Visible finding',summary:'Read from the image',
     anchor:{asset_id:'image',kind:'point',coordinates:{x:[0.25],y:[0.75]}}};
   result = await call(client,'write_annotations',{...scope,annotations:[annotation]});
   scope.expected_revision = result.revision;
@@ -217,7 +217,7 @@ test(
       expected_revision: current.revision,
     });
     let result = await call(c, "inspect_report", { report_id: current.report_id });
-    assert.equal(result.records[0].label, "Signed trace");
+    assert.equal(result.records[0].title, "Signed trace");
     const views = await call(c, "inspect_report", { report_id: current.report_id, section: "views" });
     assert.equal(views.records[0].x.direction, "descending");
     const datasets = await call(c, "inspect_report", { report_id: current.report_id, section: "datasets" });
@@ -230,7 +230,7 @@ test(
       molecules: {
         ethanol: {
           smiles: "CCO",
-          label: "Ethanol",
+          title: "Ethanol",
           provenance: { source: "Authored test" },
         },
       },
@@ -249,7 +249,7 @@ test(
     assert.equal(atoms.molecule.svg, undefined);
     const annotation = {
       id: "peak",
-      title: "Test observation", text: "Illustrative assignment",
+      title: "Test observation", summary: "Illustrative assignment",
       anchor: { kind: "point", dataset_id: "proton", coordinates: { x: [1] } },
       targets: [{ molecule_id: "ethanol", atom_ids: ["a1"] }],
     };
@@ -316,7 +316,7 @@ test(
       JSON.stringify({
         datasets: [imported],
         views: [
-          { ...view, id: "ir", label: "IR", series: [{ dataset_id: "ir" }] },
+          { ...view, id: "ir", title: "IR", series: [{ dataset_id: "ir" }] },
         ],
       }),
     );
@@ -330,11 +330,11 @@ test(
     const updates = await Promise.all([
       c.callTool({
         name: "update_views",
-        arguments: { ...accepted(), views: [{ ...view, label: "Writer A" }] },
+        arguments: { ...accepted(), views: [{ ...view, title: "Writer A" }] },
       }),
       c.callTool({
         name: "update_views",
-        arguments: { ...accepted(), views: [{ ...view, label: "Writer B" }] },
+        arguments: { ...accepted(), views: [{ ...view, title: "Writer B" }] },
       }),
     ]);
     assert.equal(updates.filter((r) => r.isError).length, 1);
@@ -407,11 +407,11 @@ test("validation receipts stay compact for inline and file reports without skipp
     entities: [{ id: "feature", kind: "spectral-feature", label: "Observed feature" }],
     annotations: Array.from({length: 200}, (_, i) => ({
       id: "peak-" + i,
-      title: "Test observation", text: "ANNOTATION_DETAIL".repeat(100),
+      title: "Test observation", summary: "ANNOTATION_DETAIL".repeat(100),
       anchor: { dataset_id: "proton", kind: "point", coordinates: {x: [i]} },
       entities: [{ entity_id: "feature", axis: "x" }],
     })).concat({
-      id: "area", title: "Test observation", text: "Measured area",
+      id: "area", title: "Test observation", summary: "Measured area",
       anchor: { dataset_id: "proton", kind: "region", coordinates: {x: [1, 3]} },
       integral: {mode: "computed", baseline: {kind: "none"}},
     }),
@@ -451,7 +451,7 @@ test("MCP accepts rounded annotation endpoints but rejects genuine overshoots at
     ...fixture,
     datasets: [{...trace, data: {x: [1, 50, 99.99999999999999], y: [0, 2, 3]}}],
   }});
-  const annotation = {id: "range", title: "Test observation", text: "Nominal concentration range",
+  const annotation = {id: "range", title: "Test observation", summary: "Nominal concentration range",
     anchor: {dataset_id: "proton", kind: "region", coordinates: {x: [1, 100]}}};
   const accepted = await call(client, "write_entities", {
     report_id: opened.report_id, expected_revision: opened.revision, annotations: [annotation],
@@ -539,7 +539,7 @@ test(
     const selected = await brukerFixture(path.join(dir, "input"));
     const prepared = await call(client, "prepare_spectra", {
       sources: [
-        { format: "bruker-pdata", path: selected, label: "Signed trace" },
+        { format: "bruker-pdata", path: selected, title: "Signed trace" },
       ],
       output_dir: dir,
     });
@@ -551,9 +551,9 @@ test(
     const inspected = await call(client, "inspect_report", {
       report_id: opened.report_id,
     });
-    assert.equal(inspected.records[0].label, "Signed trace");
+    assert.equal(inspected.records[0].title, "Signed trace");
     const second = await call(client, "prepare_spectra", {
-      sources: [{ format: "bruker-pdata", path: selected, label: "Second trace" }],
+      sources: [{ format: "bruker-pdata", path: selected, title: "Second trace" }],
       output_dir: dir,
     });
     const added = await call(client, "add_datasets", {
@@ -562,7 +562,7 @@ test(
       data_path: second.package_path,
     });
     assert.equal(added.counts.datasets, 2);
-    assert.equal((await call(client, "inspect_report", { report_id: opened.report_id })).records[1].label, "Second trace");
+    assert.equal((await call(client, "inspect_report", { report_id: opened.report_id })).records[1].title, "Second trace");
     const docs = await client.readResource({ uri: "specdeck://docs/contract" });
     assert.ok(docs.content ?? docs.contents);
   },
@@ -582,7 +582,7 @@ test("tool annotations describe overwrites and a cold runtime fails promptly wit
   assert.equal(list.find((x) => x.name === "validate_report").annotations.readOnlyHint, true);
   for (const tool of list) assert.equal(tool.annotations.openWorldHint, false, tool.name);
   const before = Date.now();
-  const molecular = await client.callTool({ name: "validate_report", arguments: { report: { format: "specdeck-viewer-v1", id: "cold", title: "Cold", molecules: { ethanol: { smiles: "CCO" } }, views: [{id:"structures",kind:"molecules",label:"Ethanol",molecule_ids:["ethanol"]}] } } });
+  const molecular = await client.callTool({ name: "validate_report", arguments: { report: { format: "specdeck-viewer-v1", id: "cold", title: "Cold", molecules: { ethanol: { smiles: "CCO" } }, views: [{id:"structures",kind:"molecules",title:"Ethanol",molecule_ids:["ethanol"]}] } } });
   assert.equal(molecular.isError, true);
   const failure = JSON.parse(molecular.content[0].text);
   assert.equal(failure.code, "runtime_unavailable");
@@ -618,12 +618,12 @@ test("file updates match inline updates; receipts and inspection stay bounded an
     opened.push(await call(client,'open_report',{package_path:file}));
   }
   const annotations = Array.from({ length: 102 }, (_, i) => ({
-    id: "peak-" + i, title: "Test observation", text: "Detailed evidence ".repeat(100),
+    id: "peak-" + i, title: "Test observation", summary: "Detailed evidence ".repeat(100),
     anchor: { kind: "point", dataset_id: "proton", coordinates: { x: [1 + i / 102] } },
   }));
   const cases = [
-    ["update_molecules", { molecules: { ethanol: { smiles: "CCO", label: "Ethanol" } } }],
-    ["update_views", { views: [{ ...view, label: "¹H NMR" }] }],
+    ["update_molecules", { molecules: { ethanol: { smiles: "CCO", title: "Ethanol" } } }],
+    ["update_views", { views: [{ ...view, title: "¹H NMR" }] }],
     ["write_annotations", { annotations }],
   ];
   const args = (i) => ({ report_id: opened[i].report_id, expected_revision: opened[i].revision });
@@ -650,7 +650,7 @@ test("file updates match inline updates; receipts and inspection stay bounded an
   const overview = await inspect();
   assert.equal(overview.counts.annotations, 102);
   assert.ok(JSON.stringify(overview).length < 1000);
-  assert.deepEqual(overview.records.map((v) => v.label), ["¹H NMR"]);
+  assert.deepEqual(overview.records.map((v) => v.title), ["¹H NMR"]);
   const first = await inspect({ section: "annotations" });
   assert.equal(first.records.length, 20);
   assert.equal(first.total, 102);
@@ -678,12 +678,12 @@ test("file updates match inline updates; receipts and inspection stay bounded an
   const failures = [
     ["write_annotations", "{", {}, /JSON|property|position/i],
     ["write_annotations", JSON.stringify({ annotations: [] }), {}, /small|1/i],
-    ["write_annotations", JSON.stringify({ annotations: [{ ...annotations[0], text: "" }] }), {}, /small|1/i],
+    ["write_annotations", JSON.stringify({ annotations: [{ ...annotations[0], summary: "" }] }), {}, /small|1/i],
     ["write_annotations", JSON.stringify({ annotations: [annotations[0]], surprise: true }), {}, /Unrecognized|surprise/],
     ["write_annotations", JSON.stringify({ annotations: [annotations[0]] }), { annotations: [annotations[0]] }, /OR inline/],
     ["write_annotations", JSON.stringify({ annotations: [{ ...annotations[0], anchor: { ...annotations[0].anchor, dataset_id: "missing" } }] }), {}, /dataset/],
-    ["update_views", JSON.stringify({ views: [{ ...view, label: "Changed" }] }), { expected_revision: "stale" }, /Revision conflict/],
-    ["update_molecules", JSON.stringify({ molecules: { ethanol: { smiles: "CCC" } }, views: [{ ...view, label: "Must not apply" }] }), {}, /new molecule ID/],
+    ["update_views", JSON.stringify({ views: [{ ...view, title: "Changed" }] }), { expected_revision: "stale" }, /Revision conflict/],
+    ["update_molecules", JSON.stringify({ molecules: { ethanol: { smiles: "CCC" } }, views: [{ ...view, title: "Must not apply" }] }), {}, /new molecule ID/],
   ];
   for (const [tool, contents, extra, pattern] of failures) {
     await fs.writeFile(file, contents);
@@ -695,10 +695,10 @@ test("file updates match inline updates; receipts and inspection stay bounded an
   await bad(client, "write_annotations", { ...args(1), data_path: path.join(dir, "missing.json") }, /ENOENT/);
   await bad(client, "write_annotations", args(1), /annotations/);
   // A changed report invalidates guarded continuation, without rewriting the accepted annotations.
-  const next = await call(client, "update_views", { ...args(1), views: [{ ...view, label: "New view name" }] });
+  const next = await call(client, "update_views", { ...args(1), views: [{ ...view, title: "New view name" }] });
   opened[1].revision = next.revision;
   await bad(client, "inspect_report", { report_id: opened[1].report_id, section: "annotations", offset: 20, expected_revision: first.revision }, /Revision conflict/);
-  assert.equal((await inspect({ section: "annotations", ids: ["peak-100"] })).records[0].text, annotations[100].text);
+  assert.equal((await inspect({ section: "annotations", ids: ["peak-100"] })).records[0].summary, annotations[100].summary);
 });
 
 test('native entrypoints expose icons and a self-contained versioned MCP App', async t => {
@@ -785,8 +785,8 @@ test('molecule contracts expose view variants, preserve atomicity and report und
   assert.ok(atomSchema.required.includes('hydrogens'));
   const initial = await call(client, 'open_report', {report: {
     ...fixture, id:'molecule-contracts',
-    molecules:{ethanol:{smiles:'CCO',label:'Ethanol',provenance:{source:'test'}}},
-    views:[{...view,molecule_ids:[]},{id:'structures',label:'Structures',kind:'molecules',molecule_ids:['ethanol']}],
+    molecules:{ethanol:{smiles:'CCO',title:'Ethanol',provenance:{source:'test'}}},
+    views:[{...view,molecule_ids:[]},{id:'structures',title:'Structures',kind:'molecules',molecule_ids:['ethanol']}],
   }});
   let revision = initial.revision;
   const args = () => ({report_id:initial.report_id,expected_revision:revision});
@@ -799,11 +799,11 @@ test('molecule contracts expose view variants, preserve atomicity and report und
   assert.equal(receipt.warnings.length,1);
   assert.match(receipt.warnings[0], /acid/);
   // Renaming an already-hidden record is not a repeated unsolicited warning.
-  receipt = await update({molecules:{acid:{smiles:'CC(=O)O',label:'Acetic acid'}}});
+  receipt = await update({molecules:{acid:{smiles:'CC(=O)O',title:'Acetic acid'}}});
   assert.deepEqual(receipt.warnings,[]);
   // Explicit scheme placement counts as displayed and remains agent controlled.
   receipt = await update({molecules:{enol:{smiles:'C=CO'}},views:[{
-    id:'scheme',label:'Equilibrium',kind:'scheme',steps:[{from:['acid'],to:['enol'],arrow:'equilibrium'}],
+    id:'scheme',title:'Equilibrium',kind:'scheme',steps:[{from:['acid'],to:['enol'],arrow:'equilibrium'}],
   }]});
   assert.deepEqual(receipt.warnings,[]);
   // An unrestricted spectrum-side selector offers newly added molecules.
@@ -812,9 +812,9 @@ test('molecule contracts expose view variants, preserve atomicity and report und
   // Molecule prose survives metadata patches and inspection, without touching structure.
   const beforeText = await call(client,'inspect_molecule',{report_id:initial.report_id,molecule_id:'ethanol'});
   const fields = tools.find(t=>t.name==='update_molecules').inputSchema.properties.molecules.additionalProperties.properties;
-  assert.match(fields.label.description,/Short molecule/);
+  assert.match(fields.title.description,/Short molecule/);
   assert.ok(fields.explanation && fields.details);
-  for (const set of [{explanation:'Identity supported',details:'Full reasoning\nAdditional provenance'},{label:'Short label'}])
+  for (const set of [{explanation:'Identity supported',details:'Full reasoning\nAdditional provenance'},{title:'Short label'}])
     revision=(await call(client,'update_records',{...args(),...moleculeEdits({ethanol:set})})).revision;
   const afterText = await call(client,'inspect_molecule',{report_id:initial.report_id,molecule_id:'ethanol'});
   assert.equal(afterText.molecule.explanation,'Identity supported');
@@ -830,7 +830,7 @@ test('molecule contracts expose view variants, preserve atomicity and report und
   revision = cleared.revision;
   assert.equal((await call(client,'inspect_molecule',{report_id:initial.report_id,molecule_id:'ethanol'})).molecule.details,undefined);
   // Complete replacement removes omitted metadata, without changing atom IDs.
-  await update({molecules:{ethanol:{smiles:'CCO',label:'Renamed'}}});
+  await update({molecules:{ethanol:{smiles:'CCO',title:'Renamed'}}});
   const molecule = await call(client,'inspect_molecule',{report_id:initial.report_id,molecule_id:'ethanol'});
   assert.equal(molecule.molecule.provenance,undefined);
   assert.equal(molecule.molecule.atoms[0].id,'a1');
@@ -838,8 +838,8 @@ test('molecule contracts expose view variants, preserve atomicity and report und
     ['inspect_molecule',{molecule_id:'absent'},'unknown_molecule','absent'],
     ['update_molecules',{molecules:{bad:{smiles:'C1('}}},'invalid_smiles','bad'],
     ['update_molecules',{molecules:{ethanol:{smiles:'OCC'}}},'molecule_identity_changed','ethanol'],
-    ['update_views',{views:[{id:'missing',label:'Missing',kind:'molecules',molecule_ids:['absent']}]},'unknown_molecule','absent'],
-    ['write_annotations',{annotations:[{id:'wrong',title: "Test observation", text:'Invalid atom',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},targets:[{molecule_id:'ethanol',atom_ids:['a999']}]}]},'unknown_atom','ethanol'],
+    ['update_views',{views:[{id:'missing',title:'Missing',kind:'molecules',molecule_ids:['absent']}]},'unknown_molecule','absent'],
+    ['write_annotations',{annotations:[{id:'wrong',title: "Test observation", summary:'Invalid atom',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},targets:[{molecule_id:'ethanol',atom_ids:['a999']}]}]},'unknown_atom','ethanol'],
   ];
   for (const [name,payload,code,molecule_id] of failures) {
     const result = await client.callTool({name,arguments:{...args(),...payload}});
@@ -851,11 +851,11 @@ test('molecule contracts expose view variants, preserve atomicity and report und
     assert.equal((await call(client,'inspect_report',{report_id:initial.report_id})).revision,revision);
   }
   // Both inline and file input enforce scheme requirements before mutation.
-  await bad(client,'update_views',{...args(),views:[{id:'broken',label:'Broken',kind:'scheme'}]},/steps|Invalid input/i);
+  await bad(client,'update_views',{...args(),views:[{id:'broken',title:'Broken',kind:'scheme'}]},/steps|Invalid input/i);
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-molecule-schema-'));
   t.after(()=>fs.rm(dir,{recursive:true,force:true}));
   const data_path=path.join(dir,'update.json');
-  await fs.writeFile(data_path,JSON.stringify({molecules:{salt:{smiles:'[Na+].[Cl-]'}},views:[{id:'bad-scheme',label:'Bad scheme',kind:'scheme'}]}));
+  await fs.writeFile(data_path,JSON.stringify({molecules:{salt:{smiles:'[Na+].[Cl-]'}},views:[{id:'bad-scheme',title:'Bad scheme',kind:'scheme'}]}));
   await bad(client,'update_molecules',{...args(),data_path},/steps|Invalid input/i);
   assert.equal((await call(client,'inspect_report',{report_id:initial.report_id})).revision,revision);
 });
@@ -872,7 +872,7 @@ test('MCP exposes persisted CX stereo, groups, file export and atomic entity evi
   const c=m.atoms.find(a=>a.hydrogens===3),ids=m.atoms.filter(a=>a.element==='H'&&a.bonded_to.includes(c.id)).map(a=>a.id);
   await update('update_records',moleculeEdits({product:{groups:{methyl:{atom_ids:ids}}}}));
   await update('write_entities',{entities:[{id:'r1',assignment:{mode:'collective',targets:[{molecule_id:'product',group_id:'methyl'}]}}],annotations:[{
-    id:'multiplet',title: "Test observation", text:'Synthetic test methyl',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},entities:[{entity_id:'r1',axis:'x'}],
+    id:'multiplet',title: "Test observation", summary:'Synthetic test methyl',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},entities:[{entity_id:'r1',axis:'x'}],
   }]});
   const inspected=await call(client,'inspect_report',{report_id:current.report_id,section:'entities'});
   assert.equal(inspected.records[0].assignment.mode,'collective');
@@ -892,7 +892,7 @@ test('unlinked observations accept empty entity lists through import and increme
   const {client} = await clientAt(plugin, {SPECDECK_LIBRARY_HOME: path.join(dir, 'library')});
   t.after(async () => {await client.close(); await fs.rm(dir, {recursive: true, force: true});});
   const observation = {
-    id: 'signal', title: "Test observation", text: 'Reviewed signal; assignment unresolved',
+    id: 'signal', title: "Test observation", summary: 'Reviewed signal; assignment unresolved',
     anchor: {dataset_id: 'proton', kind: 'point', coordinates: {x: [2]}},
     entities: [],
   };
@@ -934,7 +934,7 @@ test('unlinked observations accept empty entity lists through import and increme
   assert.equal((await call(client,'inspect_report',{report_id:current.report_id})).revision,beforeInvalid);
   // An early linked claim can be corrected and unlinked under its original ID.
   const corrected = {
-    id: 'signal', title: "Test observation", text: 'Revised position; earlier entity association withdrawn',
+    id: 'signal', title: "Test observation", summary: 'Revised position; earlier entity association withdrawn',
     anchor: {...observation.anchor, coordinates: {x: [2.1]}},
     classification: 'non-analyte',
   };
@@ -948,7 +948,7 @@ test('unlinked observations accept empty entity lists through import and increme
   assert.deepEqual((await state()).annotations.map(a => a.id), ['background']);
   // Empty does not mean malformed links are accepted, or partial updates saved.
   await bad(client, 'write_annotations', {...args(), annotations: [
-    {...observation, text: 'This edit must not persist'},
+    {...observation, summary: 'This edit must not persist'},
     {...observation, id: 'bad', entities: [{entity_id: 'missing', axis: 'x'}]},
   ]}, /unknown entity/);
   assert.equal((await call(client, 'inspect_report', {report_id: current.report_id})).revision, current.revision);
@@ -959,8 +959,8 @@ test('inspection counts integral-bearing observations in totals across datasets 
   const {client} = await clientAt();
   t.after(() => client.close());
   const anchor = (dataset_id, x = [2]) => ({dataset_id, kind: x.length === 1 ? 'point' : 'region', coordinates: {x}});
-  const point = {id: 'peak', anchor: anchor('proton'), title: "Test observation", text: 'Signal'};
-  const integral = {id: 'area', anchor: anchor('proton', [1, 3]), title: "Test observation", text: 'Measured region',
+  const point = {id: 'peak', anchor: anchor('proton'), title: "Test observation", summary: 'Signal'};
+  const integral = {id: 'area', anchor: anchor('proton', [1, 3]), title: "Test observation", summary: 'Measured region',
     integral: {mode: 'computed', baseline: {kind: 'none'}}};
   const grid = {id: 'grid', kind: 'grid', source_ids: [], axes: {...trace.axes, z: {label: 'Intensity', unit: null}},
     data: {x: [1, 2], y: [1, 2], z: [0, 1, -1, 0]}};
@@ -972,13 +972,13 @@ test('inspection counts integral-bearing observations in totals across datasets 
       {...view, id: 'empty', series: [{dataset_id: 'empty'}]},
       {...view, id: 'overlay', series: [{dataset_id: 'proton'}, {dataset_id: 'empty'}, {dataset_id: 'proton'}]},
       {...view, id: 'repeat'},
-      {id: 'grid', label: '2D', kind: 'contour', series: [{dataset_id: 'grid'}]},
-      {id: 'molecules', label: 'Molecules', kind: 'molecules', molecule_ids: ['carbon', 'water']},
-      {id: 'scheme', label: 'Scheme', kind: 'scheme', steps: [{from: ['carbon'], to: ['water']}]},
+      {id: 'grid', title: '2D', kind: 'contour', series: [{dataset_id: 'grid'}]},
+      {id: 'molecules', title: 'Molecules', kind: 'molecules', molecule_ids: ['carbon', 'water']},
+      {id: 'scheme', title: 'Scheme', kind: 'scheme', steps: [{from: ['carbon'], to: ['water']}]},
     ],
     annotations: [point, integral,
-      {id: 'grid-peak', title: "Test observation", text: 'Cross peak', anchor: {...anchor('grid'), coordinates: {x: [2], y: [1]}}},
-      {id: 'unshown-peak', title: "Test observation", text: 'Not in a view', anchor: anchor('unshown')},
+      {id: 'grid-peak', title: "Test observation", summary: 'Cross peak', anchor: {...anchor('grid'), coordinates: {x: [2], y: [1]}}},
+      {id: 'unshown-peak', title: "Test observation", summary: 'Not in a view', anchor: anchor('unshown')},
     ],
   }});
   const args = () => ({report_id: current.report_id, expected_revision: current.revision});
@@ -1103,14 +1103,14 @@ test('packaged library browsing and thumbnails work without an installed science
   const env={SPECDECK_LIBRARY_HOME:path.join(root,'library')};
   const first=await clientAt(plugin,env);
   let ref;
-  try {ref=await call(first.client,'open_report',{report:{...fixture,molecules:{water:{smiles:'O',label:'Water'}}}});}
+  try {ref=await call(first.client,'open_report',{report:{...fixture,molecules:{water:{smiles:'O',title:'Water'}}}});}
   finally {await first.client.close();}
   const {client}=await clientAt(plugin,{...env,SPECDECK_SCIENCE_HOME:path.join(root,'absent-runtime')});
   t.after(()=>client.close());
   assert.equal((await call(client,'list_reports',{})).reports[0].has_thumbnail,true);
   const result=await client.readResource({uri:'specdeck://reports/'+ref.report_id+'/thumbnail'});
   const preview=JSON.parse(result.contents[0].text);
-  assert.equal(preview.label,'Water');
+  assert.equal(preview.title,'Water');
   assert.match(preview.svg,/<svg/);
 });
 
@@ -1119,8 +1119,8 @@ test('shared entities support file transport, compact receipts and filtered cros
  t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
  const names=(await client.listTools()).tools.map(t=>t.name); assert.ok(names.includes('write_entities')); assert.ok(!names.includes('write_resonances'));
  let current=await call(client,'open_report',{report:fixture});
- const payload={entities:[{id:'unknown',kind:'unexpected feature',properties:{condition:'test'}}],annotations:[{id:'signal',title: "Test observation", text:'Unassigned signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},entities:[{entity_id:'unknown'}]}]};
- payload.annotations.push({id:'unrelated',title: "Test observation", text:'Other signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1]}}});
+ const payload={entities:[{id:'unknown',kind:'unexpected feature',properties:{condition:'test'}}],annotations:[{id:'signal',title: "Test observation", summary:'Unassigned signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},entities:[{entity_id:'unknown'}]}]};
+ payload.annotations.push({id:'unrelated',title: "Test observation", summary:'Other signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1]}}});
  const file=path.join(dir,'evidence.json'); await fs.writeFile(file,JSON.stringify(payload));
  const receipt=await call(client,'write_entities',{report_id:current.report_id,expected_revision:current.revision,data_path:file});
  assert.equal(receipt.counts.entities,1); assert.deepEqual(receipt.changes.entities.upserted_ids,['unknown']); assert.equal(receipt.annotations,undefined);
@@ -1183,7 +1183,7 @@ test('MCP accepts paired atom groups from file and rejects overlap without mutat
 test('view grouping roundtrips through MCP without changing evidence and validates file inputs', async t => {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-groups-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
   const {client}=await clientAt();t.after(()=>client.close());
-  const annotation={id:'signal',classification:'analyte',title: "Test observation", text:'Observed signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},entities:[{entity_id:'resonance'}]};
+  const annotation={id:'signal',classification:'analyte',title: "Test observation", summary:'Observed signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},entities:[{entity_id:'resonance'}]};
   const report={...fixture,id:'grouped-test',entities:[{id:'resonance',kind:'nmr-resonance',properties:{nucleus:'1H'}}],annotations:[annotation],views:[{...view,group_path:['Sample A','NMR']}]};
   const opened=await call(client,'open_report',{report});
   const args={report_id:opened.report_id};
@@ -1233,7 +1233,7 @@ test('heatmap and contour styles survive both MCP input paths and reject inappli
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-grid-style-'));
  const {client}=await clientAt();t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
  const grid={id:'grid',kind:'grid',source_ids:[],axes:{...trace.axes,z:{label:'Intensity',unit:'a.u.'}},data:{x:[0,1],y:[0,1],z:[-1,0,1,2]}};
- const views=[{id:'contour',label:'Contour',kind:'contour',series:[{dataset_id:'grid'}],contour_style:{positive:{color:'#112233'},negative:{color:'#445566',line_style:'dashed',line_width:1.2}}},{id:'heatmap',label:'Heatmap',kind:'heatmap',series:[{dataset_id:'grid'}],color_scale:['#112233','#ffffff','#445566']}];
+ const views=[{id:'contour',title:'Contour',kind:'contour',series:[{dataset_id:'grid'}],contour_style:{positive:{color:'#112233'},negative:{color:'#445566',line_style:'dashed',line_width:1.2}}},{id:'heatmap',title:'Heatmap',kind:'heatmap',series:[{dataset_id:'grid'}],color_scale:['#112233','#ffffff','#445566']}];
  const report={...fixture,datasets:[grid],views};
  const package_path=path.join(dir,'report.json');await fs.writeFile(package_path,JSON.stringify(report));
  for(const input of [{report},{package_path}]){
@@ -1258,7 +1258,7 @@ test('heatmap and contour styles survive both MCP input paths and reject inappli
 test('series display round-trips through inline and file MCP edits without moving evidence',async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-stack-mcp-'));
  const {client}=await clientAt();t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
- const annotation={id:'peak',title:"Test observation",text:'Original signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1],y:[3]}},entities:[{entity_id:'signal',axis:'x'}]};
+ const annotation={id:'peak',title:"Test observation",summary:'Original signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1],y:[3]}},entities:[{entity_id:'signal',axis:'x'}]};
  let opened=await call(client,'open_report',{report:{...fixture,entities:[{id:'signal',kind:'signal'}],annotations:[annotation]}});
  const inspect=section=>call(client,'inspect_report',{report_id:opened.report_id,section});
  const before=await inspect('annotations');
@@ -1288,7 +1288,7 @@ test('evidence link tool is read-only, validates targets and returns a prose-rea
   assert.equal(schema.minItems,2);assert.equal(schema.maxItems,2);
  }
 
- const ref=await call(c,'open_report',{report:{...fixture,annotations:[{id:'p',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},title:"Test observation",text:'A signal'}]}});
+ const ref=await call(c,'open_report',{report:{...fixture,annotations:[{id:'p',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},title:"Test observation",summary:'A signal'}]}});
  const result=await call(c,'get_view_link',{report_id:ref.report_id,view_id:'proton',annotation_id:'p',bounds:{x:[1.5,2.5]}});
  const url=new URL(result.url);assert.equal(url.protocol,'codex:');assert.match(url.searchParams.get('path'),/view=proton&annotation=p&xmin=1.5&xmax=2.5/);
  assert.equal(result.revision,ref.revision);
@@ -1329,7 +1329,7 @@ test('geometry coordinates advertise numeric triples and preserve strict MCP val
   assert.equal(xyz.maxItems, 3);
 
   const opened = await call(client, 'open_report', {report: {
-    ...fixture, molecules: {water: {smiles: 'O', label: 'Water'}},
+    ...fixture, molecules: {water: {smiles: 'O', title: 'Water'}},
   }});
   const report_id = opened.report_id;
   const {molecule: before} = await call(client, 'inspect_molecule', {report_id, molecule_id: 'water'});
@@ -1344,7 +1344,7 @@ test('geometry coordinates advertise numeric triples and preserve strict MCP val
   assert.deepEqual(after.geometry, geometry);
   assert.deepEqual(after.graph, before.graph);
   assert.deepEqual(after.atoms.map(a => a.id), before.atoms.map(a => a.id));
-  assert.equal(after.label, 'Water');
+  assert.equal(after.title, 'Water');
 
   // Non-finite JS values become null on the JSON wire; none may be accepted.
   for (const invalid of [['0', '0', '0'], [0, 0], [0, 0, 0, 0], [true, 0, 0], [null, 0, 0], [NaN, 0, 0], [Infinity, 0, 0]]) {
@@ -1364,9 +1364,9 @@ test('list_reports exposes source counts, library contents and searches groups a
   const ref = await call(client,'open_report',{report:{...fixture,
     sources:[{id:'original',path:'/original.csv'}],
     datasets:[{...trace,source_ids:['original']}],
-    molecules:{water:{smiles:'O',label:'Water reference'}},
+    molecules:{water:{smiles:'O',title:'Water reference'}},
     views:[{...view,group_path:['Measurements','S5']},
-      {id:'structures',kind:'molecules',label:'Candidate structures',molecule_ids:['water']}],
+      {id:'structures',kind:'molecules',title:'Candidate structures',molecule_ids:['water']}],
   }});
   for (const query of ['S5','Measurements','Signed trace','Water reference','Candidate structures']) {
     const result = await call(client,'list_reports',{query});
@@ -1386,9 +1386,9 @@ test('update_views reorders and regroups atomically without changing evidence or
   const {client} = await clientAt();
   t.after(() => client.close());
   const opened = await call(client, 'open_report', {report: {...fixture,
-    views: [view, {...view, id: 'second', label: 'Second'}],
+    views: [view, {...view, id: 'second', title: 'Second'}],
     entities: [{id: 'signal', kind: 'nmr_resonance'}],
-    annotations: [{id: 'peak', title:"Test observation",text: 'Observed peak',
+    annotations: [{id: 'peak', title:"Test observation",summary: 'Observed peak',
       anchor: {dataset_id: 'proton', kind: 'point', coordinates: {x: [2]}},
       entities: [{entity_id: 'signal', axis: 'x'}]}],
   }});
@@ -1408,7 +1408,7 @@ test('update_views reorders and regroups atomically without changing evidence or
   assert.deepEqual(await order(), ['second', 'proton']);
   assert.deepEqual(receipt.changes.views.upserted_ids, ['second', 'proton']);
   assert.deepEqual((await inspect('views')).records, originalViews.slice().reverse());
-  const third = {...view, id: 'third', label: 'Third', group_path: ['NMR']};
+  const third = {...view, id: 'third', title: 'Third', group_path: ['NMR']};
   await update({views: [third, {...view, group_path: ['NMR']}], view_order: ['third', 'proton', 'second']});
   assert.deepEqual(await order(), ['third', 'proton', 'second']);
   assert.deepEqual((await inspect('views')).records[1].group_path, ['NMR']);
@@ -1418,20 +1418,20 @@ test('update_views reorders and regroups atomically without changing evidence or
   await update({data_path: file});
   assert.deepEqual(await order(), ['proton', 'second', 'third']);
   for (const view_order of [['proton'], ['proton', 'second', 'second'], ['proton', 'second', 'missing'], []]) {
-    const fields = {views: [{...view, label: 'Must not be saved'}], view_order};
+    const fields = {views: [{...view, title: 'Must not be saved'}], view_order};
     for (const fromFile of [false, true]) {
       await fs.writeFile(file, JSON.stringify(fields));
       await bad(client, 'update_views', {report_id, expected_revision: revision,
         ...(fromFile ? {data_path: file} : fields)}, /view_order|Invalid input/i);
       assert.equal((await inspect('views')).revision, revision);
-      assert.equal((await inspect('views')).records[0].label, view.label);
+      assert.equal((await inspect('views')).records[0].title, view.title);
     }
   }
   await bad(client, 'update_views', {report_id, expected_revision: opened.revision, view_order: ['third','second','proton']}, /revision|conflict/i);
   await bad(client, 'update_views', {report_id, expected_revision: revision}, /views or view_order/);
   await bad(client, 'update_views', {report_id, expected_revision: revision, data_path: file, view_order: ['proton','second','third']}, /OR inline/);
   // Omitting ordering preserves positions and appends only new records.
-  await update({views: [{...view, label: 'Renamed'}, {...view, id: 'fourth', label: 'Fourth'}]});
+  await update({views: [{...view, title: 'Renamed'}, {...view, id: 'fourth', title: 'Fourth'}]});
   assert.deepEqual(await order(), ['proton', 'second', 'third', 'fourth']);
   for (const section of Object.keys(unchanged)) assert.deepEqual((await inspect(section)).records, unchanged[section]);
   assert.equal((await call(client, 'open_report', {report_id})).revision, revision);
@@ -1441,7 +1441,7 @@ test('explicit view lifecycle is stable across molecular edits, ordering, remova
   const libraryHome = await fs.mkdtemp(path.join(os.tmpdir(), 'sd-explicit-views-'));
   const {client} = await clientAt(plugin, {SPECDECK_LIBRARY_HOME: libraryHome});
   t.after(async () => {await client.close(); await fs.rm(libraryHome, {recursive:true,force:true});});
-  const structures = {id:'structures',kind:'molecules',label:'Components',molecule_ids:['water']};
+  const structures = {id:'structures',kind:'molecules',title:'Components',molecule_ids:['water']};
   const opened = await call(client, 'open_report', {report:{...fixture,molecules:{water:{smiles:'O'}},views:[view,structures]}});
   const scope = {report_id:opened.report_id,expected_revision:opened.revision};
   const edit = async (name, fields) => {
@@ -1451,22 +1451,23 @@ test('explicit view lifecycle is stable across molecular edits, ordering, remova
   const original = await views();
   await edit('update_molecules',{molecules:{ethanol:{smiles:'CCO'}}});
   assert.deepEqual(await views(),original);
-  const scheme = {id:'scheme',kind:'scheme',label:'Comparison',steps:[{from:['water'],to:['ethanol']}]};
+  const scheme = {id:'scheme',kind:'scheme',title:'Comparison',steps:[{from:['water'],to:['ethanol']}]};
   await edit('update_views',{views:[scheme]});
   assert.deepEqual((await views()).map(v=>v.id),['proton','structures','scheme']);
   for(const target of [structures,scheme]) {
-    await edit('update_records',{updates:[{target:{section:'views',id:target.id},set:{details:{summary:'Saved view context'}}}]});
-    assert.deepEqual((await views()).find(v=>v.id===target.id).details,{summary:'Saved view context'});
+    await edit('update_records',{updates:[{target:{section:'views',id:target.id},set:{context:'Saved view background',details:{summary:'Supporting metadata'}}}]});
+    const saved=(await views()).find(v=>v.id===target.id);
+    assert.equal(saved.context,'Saved view background');assert.deepEqual(saved.details,{summary:'Supporting metadata'});
   }
   const beforeOrder=await views();
   await edit('update_views',{view_order:['scheme','structures','proton']});
   assert.deepEqual(await views(),beforeOrder.slice().reverse());
   // Reordering never creates records, including when a spectrum uses the name molecules.
-  await edit('update_views',{views:[{...view,id:'molecules',label:'Another spectrum'}],view_order:['molecules','scheme','structures','proton']});
+  await edit('update_views',{views:[{...view,id:'molecules',title:'Another spectrum'}],view_order:['molecules','scheme','structures','proton']});
   await edit('remove_records',{remove:{views:['scheme','structures']}});
   const remaining=await views();
   assert.deepEqual(remaining.map(v=>v.id),['molecules','proton']);
-  await edit('update_records',moleculeEdits({water:{label:'Water'}}));
+  await edit('update_records',moleculeEdits({water:{title:'Water'}}));
   assert.deepEqual(await views(),remaining);
   await bad(client,'update_views',{...scope,view_order:['molecules-overview','molecules','proton']},/view_order/);
   await bad(client,'remove_records',{...scope,remove:{views:['molecules','proton']}},/view|Invalid input/i);
@@ -1486,7 +1487,7 @@ test('full reports require explicit views for inline and file inputs; invalid pu
   t.after(()=>fs.rm(dir,{recursive:true,force:true}));
   const filename=path.join(dir,'report.json');
   const moleculeReport={format:fixture.format,id:'explicit-molecule',title:'Molecules',molecules:{water:{smiles:'O'}},
-    views:[{id:'structures',kind:'molecules',label:'Water',molecule_ids:['water']}]};
+    views:[{id:'structures',kind:'molecules',title:'Water',molecule_ids:['water']}]};
   const opened=await call(client,'open_report',{report:moleculeReport});
   assert.equal((await call(client,'inspect_report',{report_id:opened.report_id,section:'views'})).records[0].id,'structures');
   for(const views of [undefined,[]]) for(const fromFile of [false,true]) {
@@ -1530,7 +1531,7 @@ test('saved view ranges roundtrip through MCP and reject invalid edits atomicall
  const tools=(await client.listTools()).tools;
  assert.match(JSON.stringify(tools.find(t=>t.name==='update_views').inputSchema),/Initial and reset display range/);
  const opened=await call(client,'open_report',{report:fixture});
- const region={...view,id:'region',label:'Region',x:{range:[1.2,2.5],direction:'descending'}};
+ const region={...view,id:'region',title:'Region',x:{range:[1.2,2.5],direction:'descending'}};
  const saved=await call(client,'update_views',{report_id:opened.report_id,expected_revision:opened.revision,views:[region]});
  const inspected=await call(client,'inspect_report',{report_id:opened.report_id,section:'views'});
  assert.deepEqual(inspected.records.find(v=>v.id==='region').x.range,[1.2,2.5]);
@@ -1552,7 +1553,7 @@ test('observation presentation preserves rich records and evidence across all au
   const env = {SPECDECK_LIBRARY_HOME:path.join(dir,'library')};
   let {client} = await clientAt(plugin,env);
   t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
-  const a = {id:'signal', title:'Unresolved signal', text:'2 ppm; assignment pending.',
+  const a = {id:'signal', title:'Unresolved signal', summary:'2 ppm; assignment pending.',
     explanation:'Interpretation with uncertainty.\n' + 'Additional context. '.repeat(50),
     details:'Full scientific description.\n\n' + 'Measurement and uncertainty. '.repeat(100),
     anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},
@@ -1563,23 +1564,23 @@ test('observation presentation preserves rich records and evidence across all au
   const read=()=>call(client,'inspect_report',{...args(),section:'annotations'});
   assert.deepEqual((await read()).records,[a]);
   for (const tool of ['write_annotations','write_entities']) for(const file of [false,true]) {
-    a.title='Broad signal'; a.text='A longer human-facing paragraph. '.repeat(25);
+    a.title='Broad signal'; a.summary='A longer human-facing paragraph. '.repeat(25);
     const payload={annotations:[a]},data_path=path.join(dir,'update.json');
     await fs.writeFile(data_path,JSON.stringify(payload));
     current={...current,...await call(client,tool,{...args(),...(file?{data_path}:payload)})};
     assert.deepEqual((await read()).records,[a]);
   }
   const before=current.revision;
-  for(const field of ['title','text','explanation'])for(const value of [null,42,'','  ']) {
+  for(const field of ['title','summary','explanation'])for(const value of [null,42,'','  ']) {
     const payload={annotations:[{...a,[field]:value}]};
     const data_path=path.join(dir,'invalid.json');await fs.writeFile(data_path,JSON.stringify(payload));
     await bad(client,'write_annotations',{...args(),...payload},/Invalid|small|nonblank/i);
     await bad(client,'write_annotations',{...args(),data_path},/Invalid|small|nonblank/i);
     const report={...fixture,entities:[{id:'signal'}],annotations:payload.annotations};
     const package_path=path.join(dir,'invalid-report.json');await fs.writeFile(package_path,JSON.stringify(report));
-    await bad(client,'validate_report',{package_path},/title|text|explanation|details|blank/i);
+    await bad(client,'validate_report',{package_path},/title|summary|explanation|details|blank/i);
   }
-  for(const field of ['title','text']) {
+  for(const field of ['title','summary']) {
     const missing={...a};delete missing[field];
     await bad(client,'write_annotations',{...args(),annotations:[missing]},/Invalid|required/i);
   }
@@ -1591,7 +1592,7 @@ test('observation presentation preserves rich records and evidence across all au
   assert.equal(state.annotations[0].evidence[0].entity_id,'signal');
   await client.close();({client}=await clientAt(plugin,env));
   assert.deepEqual((await read()).records,[a]);
-  const simple={id:'early',title:'Unresolved feature',text:'A weak feature is visible.',anchor:a.anchor};
+  const simple={id:'early',title:'Unresolved feature',summary:'A weak feature is visible.',anchor:a.anchor};
   current={...current,...await call(client,'write_annotations',{...args(),annotations:[simple]})};
   assert.deepEqual((await read()).records.find(x=>x.id==='early'),simple);
 });
@@ -1601,9 +1602,9 @@ test('scheme MCP imports assets atomically and previews retained artwork with re
   const {client}=await clientAt();t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
   const tools=(await client.listTools()).tools;
   assert.equal(tools.find(t=>t.name==='render_view').annotations.readOnlyHint,true);
-  const opened=await call(client,'open_report',{report:{format:'specdeck-viewer-v1',id:'scheme-audit-protocol',title:'Scheme test',views:[{id:'s',kind:'scheme',label:'Reaction',items:[{id:'a',kind:'text',text:'A'},{id:'b',kind:'text',text:'B'}],connections:[{id:'ab',from:{item:'a'},to:{item:'b'}}]}]}});
+  const opened=await call(client,'open_report',{report:{format:'specdeck-viewer-v1',id:'scheme-audit-protocol',title:'Scheme test',views:[{id:'s',kind:'scheme',title:'Reaction',items:[{id:'a',kind:'text',text:'A'},{id:'b',kind:'text',text:'B'}],connections:[{id:'ab',from:{item:'a'},to:{item:'b'}}]}]}});
   const file=path.join(dir,'art.svg');await fs.writeFile(file,'<svg viewBox="0 0 100 80"><circle cx="40" cy="40" r="20" fill="teal"/></svg>');
-  const view={id:'s',kind:'scheme',label:'Artwork',items:[{id:'art-item',kind:'image',asset_id:'art',alt:'A circle'}]};
+  const view={id:'s',kind:'scheme',title:'Artwork',items:[{id:'art-item',kind:'image',asset_id:'art',alt:'A circle'}]};
   const assetsOnly = {assets:[{id:'art',file}]};
   const args = {report_id:opened.report_id,expected_revision:opened.revision};
   await bad(client,'update_views',{...args,...assetsOnly},/Supply views or view_order/);
@@ -1626,12 +1627,12 @@ test('scheme MCP imports assets atomically and previews retained artwork with re
 test('scheme explanations round-trip and validate equally through inline and file inputs', async t => {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-explanation-'));
   const {client}=await clientAt();t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
-  const scheme={id:'s',kind:'scheme',label:'Tab title',items:[{id:'a',kind:'text',text:'Visible diagram text'}],explanation:'First paragraph.\n\nSecond paragraph.'};
+  const scheme={id:'s',kind:'scheme',title:'Tab title',items:[{id:'a',kind:'text',text:'Visible diagram text'}],explanation:'First paragraph.\n\nSecond paragraph.'};
   const report={format:'specdeck-viewer-v1',id:'explanation-contract',title:'Explanations',views:[scheme]};
   const opened=await call(client,'open_report',{report});
   const records=await call(client,'inspect_report',{report_id:opened.report_id,section:'views'});
   assert.equal(records.records[0].explanation,scheme.explanation);
-  assert.equal(records.records[0].label,scheme.label);
+  assert.equal(records.records[0].title,scheme.title);
   const package_path=path.join(dir,'report.json');
   for(const explanation of [undefined,'','x'.repeat(20000),'Literal <b>text</b>']){
     const candidate={...report,views:[{...scheme,explanation}]};
@@ -1653,7 +1654,7 @@ test('scheme explanations round-trip and validate equally through inline and fil
 
 test('reaction diagnostics-only matches preview metadata and preserves default output and guards', async t => {
   const {client}=await clientAt();t.after(()=>client.close());
-  const scheme={id:'crossing',kind:'scheme',label:'Authored crossing',layout:{kind:'manual'},
+  const scheme={id:'crossing',kind:'scheme',title:'Authored crossing',layout:{kind:'manual'},
     items:[['a',0,0],['b',300,200],['c',0,200],['d',300,0]].map(([id,x,y])=>({id,kind:'text',text:id,size:[50,30],position:[x,y]})),
     connections:[{id:'ab',from:{item:'a'},to:{item:'b'},via:[[175,115]]},{id:'cd',from:{item:'c'},to:{item:'d'},via:[[175,115]]}]};
   const opened=await call(client,'open_report',{report:{...fixture,id:'diagnostics-modes',views:[view,scheme]}});
@@ -1683,7 +1684,7 @@ test('authored scheme layouts validate consistently across MCP and package input
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sd-scheme-layout-contract-'));
   const {client} = await clientAt();
   t.after(async () => { await client.close(); await fs.rm(dir, {recursive:true, force:true}); });
-  const scheme = {id:'s', kind:'scheme', label:'Scheme', items:['a','b','c'].map((id, i) =>
+  const scheme = {id:'s', kind:'scheme', title:'Scheme', items:['a','b','c'].map((id, i) =>
     ({id, kind:'text', text:id, position:[i * 200, 0]}))};
   const report = {format:'specdeck-viewer-v1', id:'scheme-layout-contract', title:'Scheme', views:[scheme]};
   const package_path = path.join(dir, 'report.json');
@@ -1716,7 +1717,7 @@ test('validation batches stay atomic with matching compact inline and file diagn
   // Preserve the 24 failing locations from the Astra batch with invalid root nulls.
   const indices = [1,3,5,7,9,11,13,15,17,19,20,21,22,23,24,27,29,30,31,35,36,37,38,42];
   const annotations = Array.from({length:43},(_,i)=>({
-    id:'peak-'+i,title:'Signal',text:'Measured signal',
+    id:'peak-'+i,title:'Signal',summary:'Measured signal',
     anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},
     ...(indices.includes(i)?{details:null}:{}),
   }));
@@ -1740,9 +1741,9 @@ test('validation batches stay atomic with matching compact inline and file diagn
   const prefix = 'Input validation error: Invalid arguments for tool write_entities: ';
   assert.equal(inlineError, prefix + fileError.error);
   assert.ok(inlineError.length < 1200);
-  const mixed = structuredClone(annotations);mixed[0].text=42;
+  const mixed = structuredClone(annotations);mixed[0].summary=42;
   const mixedError = JSON.parse(await reject({annotations:mixed},true)).error;
-  assert.match(mixedError,/annotations\[0\]\.text: Invalid input: expected string, received number/);
+  assert.match(mixedError,/annotations\[0\]\.summary: Invalid input: expected string, received number/);
   for(const i of indices) assert.ok(mixedError.includes(`annotations[${i}].details`));
   assert.equal(await reject({annotations:mixed},false),prefix + mixedError);
   const large=Array.from({length:250},(_,i)=>({...annotations[1],id:'large-'+i}));
@@ -1772,8 +1773,8 @@ test('nested validation diagnostics preserve alternatives and rejected batches s
   const before = await state();
   const anchor = {dataset_id:'proton',kind:'region',coordinates:{x:[1,3]}};
   const payload = {annotations:[
-    {id:'integral',title:'Integral test',text:'Test only',anchor,integral:{mode:'provided',area:'two',area_unit:null,method:'synthetic',normalization:{mode:'reference',value:0,unit:'test'}}},
-    {id:'sentinel',title:'Valid record',text:'Should not apply before repair',anchor},
+    {id:'integral',title:'Integral test',summary:'Test only',anchor,integral:{mode:'provided',area:'two',area_unit:null,method:'synthetic',normalization:{mode:'reference',value:0,unit:'test'}}},
+    {id:'sentinel',title:'Valid record',summary:'Should not apply before repair',anchor},
   ]};
   const data_path = path.join(dir,'nested.json');
   await fs.writeFile(data_path,JSON.stringify(payload));
@@ -1797,7 +1798,7 @@ test('nested validation diagnostics preserve alternatives and rejected batches s
   assert.equal(await state(),before);
   const integral = payload.annotations[0].integral;
   integral.area=2;integral.normalization={mode:'reference',reference_id:'reference',value:1,unit:'test',description:'Known reference'};
-  payload.annotations.push({id:'reference',title:'Reference',text:'Test only',anchor,integral:{mode:'provided',area:1,area_unit:null,method:'synthetic'}});
+  payload.annotations.push({id:'reference',title:'Reference',summary:'Test only',anchor,integral:{mode:'provided',area:1,area_unit:null,method:'synthetic'}});
   await fs.writeFile(data_path,JSON.stringify(payload));
   const saved = await call(client,'write_annotations',{...args,data_path});
   assert.equal(saved.counts.annotations,3);
@@ -1882,13 +1883,13 @@ test('molecular search and catalogue export work through bundled MCP with explic
 test('field selection supports partial-read then complete-read edits without metadata loss', async t => {
   const {client}=await clientAt();
   t.after(()=>client.close());
-  const annotation={id:'peak',title:'Finding',text:'Measurement',explanation:'Old interpretation',details:'Original method and limitations',classification:'analyte',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},provenance:{source:'original acquisition',reviewed:true}};
+  const annotation={id:'peak',title:'Finding',summary:'Measurement',explanation:'Old interpretation',details:'Original method and limitations',classification:'analyte',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},provenance:{source:'original acquisition',reviewed:true}};
   const opened=await call(client,'open_report',{report:{...fixture,annotations:[annotation]}});
   const scope={report_id:opened.report_id};
   const tools=(await client.listTools()).tools;
   assert.ok(tools.find(t=>t.name==='inspect_report').inputSchema.properties.fields);
-  const partial=await call(client,'inspect_report',{...scope,section:'annotations',fields:['title','text','anchor']});
-  assert.deepEqual(partial.fields,['id','title','text','anchor']);
+  const partial=await call(client,'inspect_report',{...scope,section:'annotations',fields:['title','summary','anchor']});
+  assert.deepEqual(partial.fields,['id','title','summary','anchor']);
   assert.deepEqual(Object.keys(partial.records[0]),partial.fields);
   assert.deepEqual(partial.unavailable_fields,[]);
   for(const fields of [[],['title','title'],['anchor.coordinates'],[1],Array.from({length:33},(_,i)=>'field'+i)]) {
@@ -1912,9 +1913,9 @@ test('annotation search filters are exposed over MCP with matching, pagination a
   const {client}=await clientAt();
   t.after(()=>client.close());
   const annotations=[
-    {id:'unrelated',title:'Background',text:'Blank',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1]}}},
-    {id:'peak',title:'Aromatic signal',text:'At 2 ppm',details:'Unresolved assignment',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}}},
-    {id:'area',title:'Aromatic region',text:'Integrated area',explanation:'Unresolved overlap',anchor:{dataset_id:'proton',kind:'region',coordinates:{x:[1,3]}},integral:{baseline:{kind:'none'}}}
+    {id:'unrelated',title:'Background',summary:'Blank',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1]}}},
+    {id:'peak',title:'Aromatic signal',summary:'At 2 ppm',details:'Unresolved assignment',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}}},
+    {id:'area',title:'Aromatic region',summary:'Integrated area',explanation:'Unresolved overlap',anchor:{dataset_id:'proton',kind:'region',coordinates:{x:[1,3]}},integral:{baseline:{kind:'none'}}}
   ];
   const opened=await call(client,'open_report',{report:{...fixture,annotations}});
   const scope={report_id:opened.report_id,section:'annotations'};
@@ -1948,7 +1949,7 @@ test('view dataset lookup returns actual view IDs through MCP and preserves erro
   const scope={report_id:opened.report_id,section:'views'};
   const tool=(await client.listTools()).tools.find(t=>t.name==='inspect_report');
   assert.match(tool.inputSchema.properties.dataset_id.description,/For views:/);
-  const result=await call(client,'inspect_report',{...scope,dataset_id:'h1',fields:['label','series']});
+  const result=await call(client,'inspect_report',{...scope,dataset_id:'h1',fields:['title','series']});
   assert.deepEqual(result.records.map(v=>v.id),['proton','zoom']);
   for(const record of result.records){
     await call(client,'get_view_link',{report_id:opened.report_id,view_id:record.id});
@@ -1973,7 +1974,7 @@ test('report validation rejects the same structural errors through inline and fi
     [doc => {doc.views[0].series[0].lable = 'misspelled';}, /lable/],
     [doc => {doc.datasets[0].axes.extra = {label:'extra',unit:null};}, /extra/],
     [doc => {doc.datasets[0].data.z = [1,2,3];}, /proton: trace data\.z is not supported; traces use only data\.x and data\.y/],
-    [doc => {doc.views = [{id:'image',kind:'image',label:'Image',alt:'Image',asset_id:'image',details:null}];}, /details/],
+    [doc => {doc.views = [{id:'image',kind:'image',title:'Image',alt:'Image',asset_id:'image',details:null}];}, /details/],
     [doc => {doc.views[0].series[0].dataset_id = 'missing';}, /dataset/],
   ];
   for (const [change, pattern] of cases) {
@@ -2001,7 +2002,7 @@ test('whole-report input preserves supported metadata and resolves inline/file a
   doc.datasets[0].axes.x.description='Axis metadata';
   doc.datasets[0].data.y={file:'y.bin',dtype:'float64-le',length:3};
   doc.views[0].details='Existing open view metadata';
-  doc.annotations=[{id:'peak',title:'Peak',text:'Maximum',details:'Observation methods',measurements:{fit:'retained'},anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1]}}}];
+  doc.annotations=[{id:'peak',title:'Peak',summary:'Maximum',details:'Observation methods',measurements:{fit:'retained'},anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1]}}}];
   const filename=path.join(dir,'report.json');await fs.writeFile(filename,JSON.stringify(doc));
   const results=[];
   for(const input of [{report:doc,base_dir:dir},{package_path:filename}]) {
@@ -2059,11 +2060,11 @@ test('saved reports reopen and reimport retained images, molecular graphs and ev
   const bytes=Buffer.alloc(24);[0,-2,3].forEach((v,i)=>bytes.writeDoubleLE(v,i*8));
   await fs.writeFile(arrayFile,bytes);
   await fs.writeFile(imageFile,'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60"><rect width="40" height="60" fill="white"/></svg>');
-  const doc={...structuredClone(fixture),details:'Keep root metadata',molecules:{ethanol:{smiles:'CCO',label:'Ethanol',details:'Molecule reasoning'}},
+  const doc={...structuredClone(fixture),details:'Keep root metadata',molecules:{ethanol:{smiles:'CCO',title:'Ethanol',details:'Molecule reasoning'}},
     assets:[{id:'image',file:imageFile,provenance:{path:'/original.pdf',page:1,note:'Crop'}}],
-    views:[view,{id:'image',kind:'image',label:'Image',alt:'Evidence image',asset_id:'image'}],
+    views:[view,{id:'image',kind:'image',title:'Image',alt:'Evidence image',asset_id:'image'}],
     entities:[{id:'identity',assignment:{mode:'exact',targets:[{molecule_id:'ethanol'}]}}],
-    annotations:[{id:'peak',title:'Peak',text:'Measurement',details:'Evidence reasoning',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1]}},entities:[{entity_id:'identity'}]}]};
+    annotations:[{id:'peak',title:'Peak',summary:'Measurement',details:'Evidence reasoning',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1]}},entities:[{entity_id:'identity'}]}]};
   doc.datasets[0].data.y={file:'y.bin',dtype:'float64-le',length:3};
   const opened=await call(client,'open_report',{report:doc,base_dir:dir});
   const before=await call(client,'inspect_molecule',{report_id:opened.report_id,molecule_id:'ethanol'});
@@ -2099,7 +2100,7 @@ test('trace z is rejected atomically while inline and file-backed grids retain z
   const grid={id:'grid',kind:'grid',source_ids:[],
     axes:{x:{label:'X',unit:null},y:{label:'Y',unit:null},z:{label:'Intensity',unit:null}},
     data:{x:[2,1],y:[0,1],z:[1,-2,3,4]}};
-  const gridView={id:'grid',kind:'heatmap',label:'Grid',series:[{dataset_id:'grid'}]};
+  const gridView={id:'grid',kind:'heatmap',title:'Grid',series:[{dataset_id:'grid'}]};
   const zFile=path.join(dir,'z.bin');
   const bytes=Buffer.alloc(32);grid.data.z.forEach((v,i)=>bytes.writeDoubleLE(v,i*8));
   await fs.writeFile(zFile,bytes);
@@ -2174,11 +2175,11 @@ test('mixed 250-record failures group complete alternatives across inline and fi
   // Reproduce the Sol stress-test pattern: ordinary errors interrupted by an
   // identical anchor union failure in every fifth record.
   const annotations=Array.from({length:250},(_,i)=>{
-    const record={id:'a'+i,title:'Fixture',text:'Synthetic validation',details:null,explanation:17,
+    const record={id:'a'+i,title:'Fixture',summary:'Synthetic validation',details:null,explanation:17,
       anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}}};
     switch(i%5) {
       case 0:record.title=42;break;
-      case 1:record.text=[];break;
+      case 1:record.summary=[];break;
       case 2:record.classification='bad';break;
       case 3:record.marker={placement:'wrong'};break;
       case 4:record.anchor.coordinates.x=['bad'];break;
@@ -2198,7 +2199,7 @@ test('mixed 250-record failures group complete alternatives across inline and fi
   assert.equal((message.match(/Alternative \d:/g)||[]).length,3);
   const locations=[];
   for(let i=0;i<250;i++) {
-    for(const field of ['details','explanation',['title','text','classification','marker.placement','anchor'][i%5]])
+    for(const field of ['details','explanation',['title','summary','classification','marker.placement','anchor'][i%5]])
       assert.ok(message.includes(`annotations[${i}].${field}`),`${i}.${field}`);
     if(i%5===4) locations.push(`annotations[${i}].anchor`);
   }
@@ -2207,7 +2208,7 @@ test('mixed 250-record failures group complete alternatives across inline and fi
   for(const field of ['asset_id','coordinates.x[0]','coordinates.y','(root): Unrecognized key: "dataset_id"'])
     assert.ok(message.slice(message.indexOf('Alternative 2:')).includes(field));
   assert.equal((await client.readResource({uri:`specdeck://reports/${opened.report_id}/state`})).contents[0].text,before);
-  const repaired=annotations.map(record=>({id:record.id,title:'Fixture',text:'Synthetic validation',
+  const repaired=annotations.map(record=>({id:record.id,title:'Fixture',summary:'Synthetic validation',
     anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}}}));
   await fs.writeFile(data_path,JSON.stringify({annotations:repaired}));
   const accepted=await call(client,'write_annotations',{...args,data_path});
@@ -2221,14 +2222,14 @@ test('details are optional and consistent across all primary record schemas', as
   const cases = [
     [report, fixture], [dataset, trace], [record, {id:'source'}],
     [molecule, {smiles:'O'}], [entity, {id:'identity'}],
-    [annotation, {id:'peak',title:'Peak',text:'Evidence',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1]}}}],
+    [annotation, {id:'peak',title:'Peak',summary:'Evidence',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1]}}}],
     [assignmentAlternative, {id:'pair',alternatives:[[{entity_id:'a',target:{molecule_id:'water',atom_ids:['H1']}}],[{entity_id:'a',target:{molecule_id:'water',atom_ids:['H2']}}]]}],
     [assetInput, {id:'asset',file:'/image.svg'}],
     [reportAsset, {id:'asset',data:'YWJj'}],
     ...['line','sticks','contour','heatmap'].map(kind => [viewSchema,{...view,kind}]),
-    [viewSchema,{id:'image',kind:'image',label:'Image',alt:'Source image',asset_id:'image'}],
-    [viewSchema,{id:'molecules',kind:'molecules',label:'Molecules',molecule_ids:['water']}],
-    [viewSchema,{id:'scheme',kind:'scheme',label:'Scheme',items:[{id:'water',kind:'molecule',molecule_id:'water'}]}],
+    [viewSchema,{id:'image',kind:'image',title:'Image',alt:'Source image',asset_id:'image'}],
+    [viewSchema,{id:'molecules',kind:'molecules',title:'Molecules',molecule_ids:['water']}],
+    [viewSchema,{id:'scheme',kind:'scheme',title:'Scheme',items:[{id:'water',kind:'molecule',molecule_id:'water'}]}],
   ];
   for(const [schema, record] of cases){
     assert.ok(schema.safeParse(record).success);
@@ -2248,15 +2249,15 @@ test('MCP details updates preserve records and survive reopen; invalid updates a
   t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
   const imageFile=path.join(dir,'image.svg');
   await fs.writeFile(imageFile,'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="30"><rect width="20" height="30" fill="white"/></svg>');
-  const doc={...structuredClone(fixture),details:{summary:'Report context',limitations:[null,'Overlap']},
+  const doc={...structuredClone(fixture),details:{summary:'Report metadata',limitations:[null,'Overlap']},
     sources:[{id:'source',details:'Acquisition context',path:'/original/data'}],
     molecules:{water:{smiles:'O',details:'Molecule context'}},
     assets:[{id:'image',file:imageFile,details:'Image provenance context',provenance:{path:'/original.pdf',page:1,note:'Crop'}}],
-    views:[{...view,details:'View context'},{id:'image',kind:'image',label:'Image',asset_id:'image',alt:'Original image',details:'Image view context'},
-      {id:'scheme',kind:'scheme',label:'Scheme',items:[{id:'water',kind:'molecule',molecule_id:'water'}],details:'Scheme context'},
-      {id:'molecules',kind:'molecules',label:'Molecules',molecule_ids:['water'],details:'Collection context'}],
-    annotations:[{id:'peak',title:'Peak',text:'Evidence',explanation:'Visible interpretation',details:'Peak context',anchor:{asset_id:'image',kind:'point',coordinates:{x:[0.5],y:[0.5]}}},
-      {id:'area',title:'Area',text:'Integrated signal',details:'Integral context',anchor:{dataset_id:'proton',kind:'region',coordinates:{x:[1,3]}},integral:{mode:'computed',baseline:{kind:'none'}}}],
+    views:[{...view,details:'View context'},{id:'image',kind:'image',title:'Image',asset_id:'image',alt:'Original image',details:'Image view context'},
+      {id:'scheme',kind:'scheme',title:'Scheme',items:[{id:'water',kind:'molecule',molecule_id:'water'}],details:'Scheme context'},
+      {id:'molecules',kind:'molecules',title:'Molecules',molecule_ids:['water'],details:'Collection context'}],
+    annotations:[{id:'peak',title:'Peak',summary:'Evidence',explanation:'Visible interpretation',details:'Peak context',anchor:{asset_id:'image',kind:'point',coordinates:{x:[0.5],y:[0.5]}}},
+      {id:'area',title:'Area',summary:'Integrated signal',details:'Integral context',anchor:{dataset_id:'proton',kind:'region',coordinates:{x:[1,3]}},integral:{mode:'computed',baseline:{kind:'none'}}}],
   };
   doc.datasets[0].source_ids=['source'];doc.datasets[0].details='Dataset context';
   let ref=await call(client,'open_report',{report:doc});
@@ -2341,7 +2342,7 @@ test('mixed regex ID failures stay compact across inline/file validation and ato
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-regex-errors-'));
   const {client}=await clientAt();
   t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
-  const annotations=Array.from({length:120},(_,i)=>({id:'peak-'+i,title:'Signal',text:'Synthetic evidence',
+  const annotations=Array.from({length:120},(_,i)=>({id:'peak-'+i,title:'Signal',summary:'Synthetic evidence',
     anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}}}));
   const report={...fixture,annotations};
   const opened=await call(client,'open_report',{report});
@@ -2385,10 +2386,10 @@ test('selection observation IDs retrieve full details without expanding the comp
   const {selectionEvidence}=await import('../plugins/specdeck/web/selection-evidence.mjs');
   const {client}=await clientAt();t.after(()=>client.close());
   const details={summary:'Tentative impurity',analysis:'Full reasoning '.repeat(1000),extra:{measurements:[1,2,3]}};
-  const doc={...fixture,annotations:[{id:'selected',title:'Signal',text:'Measured line',classification:'non-analyte',anchor:{kind:'region',dataset_id:'proton',coordinates:{x:[1,2]}},details}]};
+  const doc={...fixture,annotations:[{id:'selected',title:'Signal',summary:'Measured line',classification:'non-analyte',anchor:{kind:'region',dataset_id:'proton',coordinates:{x:[1,2]}},context:details.summary,details}]};
   const opened=await call(client,'open_report',{report:doc});
   const evidence=selectionEvidence(doc,{selected_anchor:{kind:'region',dataset_id:'proton',coordinates:{x:[1.5,1.8]}}});
-  assert.deepEqual(evidence.observations[0].details,{summary:details.summary});
+  assert.deepEqual(evidence.observations[0].context,details.summary);
   const read=await call(client,'inspect_report',{report_id:opened.report_id,section:'annotations',ids:[evidence.observations[0].id],fields:['id','details']});
   assert.deepEqual(read.records,[{id:'selected',details}]);
 });
@@ -2404,7 +2405,7 @@ test('custom depictions pass through MCP schemas, edits, inspection and scheme e
   assert.deepEqual(custom.graph,original.graph);assert.deepEqual(custom.depiction,depiction);
   const overview=await call(client,'inspect_report',{report_id,section:'molecules'});
   assert.equal(overview.records[0].depiction,undefined);
-  const scheme={id:'s',kind:'scheme',label:'Rotamers',items:[{id:'a',kind:'molecule',molecule_id:'m'},{id:'b',kind:'molecule',molecule_id:'m',depiction:{coordinates:{a1:[0,0],a2:[0,1],a3:[1,2]}}}]};
+  const scheme={id:'s',kind:'scheme',title:'Rotamers',items:[{id:'a',kind:'molecule',molecule_id:'m'},{id:'b',kind:'molecule',molecule_id:'m',depiction:{coordinates:{a1:[0,0],a2:[0,1],a3:[1,2]}}}]};
   ({revision}=await call(client,'update_views',{report_id,expected_revision:revision,views:[scheme]}));
   const views=await call(client,'inspect_report',{report_id,section:'views',ids:['s']});
   assert.deepEqual(views.records[0],scheme);assert.ok(!JSON.stringify(views).includes('_drawing'));
@@ -2423,7 +2424,7 @@ test('drawing overlap warnings reach open, validate, mutations and scheme diagno
   t.after(() => client.close());
   const examples = JSON.parse(await fs.readFile(new URL('./fixtures/coordination-depictions.json', import.meta.url)));
   const ru = examples['ru-bpy3'];
-  const scheme = {id:'scheme',kind:'scheme',label:'Ru',items:[{id:'structure',kind:'molecule',molecule_id:'ru'}]};
+  const scheme = {id:'scheme',kind:'scheme',title:'Ru',items:[{id:'structure',kind:'molecule',molecule_id:'ru'}]};
   const report = {...fixture,id:'overlapping-ru',molecules:{ru:{smiles:ru.smiles}},views:[scheme]};
   const validated = await call(client,'validate_report',{report});
   assert.equal(validated.valid,true);
@@ -2475,7 +2476,7 @@ test('update_molecules optionally exports the exact committed records for linkin
   // Use only the returned export to author a real atom-level evidence link.
   const oxygen = exported.molecules.product.atoms.find(a=>a.element==='O').id;
   const linked = await call(client,'write_annotations',{...args(),annotations:[{
-    id:'linked-oxygen',title:'Synthetic linking test',text:'Oxygen target',
+    id:'linked-oxygen',title:'Synthetic linking test',summary:'Oxygen target',
     anchor:{kind:'point',dataset_id:'proton',coordinates:{x:[2]}},
     targets:[{molecule_id:'product',atom_ids:[oxygen]}],
   }]});

@@ -26,7 +26,7 @@ async function harness({native = true, regionMode = false} = {}) {
   if (native) await transport.activate('report');
   const annotations = ['a','b'].map((id, i) => ({id, targets:[{molecule_id:'m',atom_ids:[id]}], anchor:{kind:'point',dataset_id:'trace',coordinates:{x:[20+i*40]}}}));
   const state = {windows:new Map(),generation:0,loaded:[{id:"trace",kind:"trace",bounds:{x:[0,100],y:[0,100]}}], regionMode, visible:true, selected:null,
-    view:{id:'one',label:'One'},session:{annotations,revision:'r',title:'Report',views:[{id:'one'},{id:'two'}],datasets:[{id:'trace',axes:{},source_ids:[]}]}};
+    view:{id:'one',title:'One'},session:{annotations,revision:'r',title:'Report',views:[{id:'one'},{id:'two'}],datasets:[{id:'trace',axes:{},source_ids:[]}]}};
   const chatSelection = createChatSelection();
   const window = {x:[20,80],y:[20,80]};
   const nodes = new Map();
@@ -46,7 +46,7 @@ async function harness({native = true, regionMode = false} = {}) {
     isImage:()=>state.view.kind==='image',isPlane:()=>h.isGrid()||h.isImage(),insideImage:()=>true,
     imageRegion,imageContext,
     unproject:(v)=>v,forward:v=>v,records:()=>annotations,displayedRecords:()=>displayedAnnotationsForView({annotations},state.view,state.selected),
-    molecules:{targets:[],filter:null,get navigationState(){return structuredClone({targets:this.targets,filter:this.filter});},restoreNavigation(value){this.targets=value.targets;this.filter=value.filter;},selectTargets(targets){this.targets=targets;}},anchorText:a=>String((a.coordinates || a.anchors[0].coordinates).x[0]),viewTitle:v=>v.label,
+    molecules:{targets:[],filter:null,get navigationState(){return structuredClone({targets:this.targets,filter:this.filter});},restoreNavigation(value){this.targets=value.targets;this.filter=value.filter;},selectTargets(targets){this.targets=targets;}},anchorText:a=>String((a.coordinates || a.anchors[0].coordinates).x[0]),viewTitle:v=>v.title,
     $:id=>{if(!nodes.has(id)){const viewport={scrollTop:0};nodes.set(id,{setAttribute(){},querySelectorAll:()=>[],querySelector:()=>viewport});}return nodes.get(id);},
   };
   const navigation=source.slice(source.indexOf('function inspectorSnapshot('),source.indexOf('function clearSelection('));
@@ -68,7 +68,7 @@ async function harness({native = true, regionMode = false} = {}) {
 
 test('image Alt-drag sends two coordinate contexts without pixels, with image identity and source reference', async () => {
   const h = await harness();
-  h.state.view={id:'image',kind:'image',asset_id:'photo',label:'Photo'};
+  h.state.view={id:'image',kind:'image',asset_id:'photo',title:'Photo'};
   h.state.loaded=[];h.state.image={};
   h.state.session.assets=[{id:'photo',width:800,height:400,sha256:'hash',provenance:{path:'/source.png'},data:'pixels not sent'}];
   h.unproject=v=>v/100;
@@ -110,7 +110,7 @@ test('dismissing a region preserves the active observation and prunes its return
 
 test('Shift-click adds/removes only the clicked observation across views, sharing native context',async()=>{
   const h=await harness();
-  h.click(20); h.state.view={id:'two',label:'Two'}; h.click(60,50,true);
+  h.click(20); h.state.view={id:'two',title:'Two'}; h.click(60,50,true);
   assert.deepEqual(h.ids(),['a','b']); assert.equal(h.inspected,'b');
   assert.deepEqual(h.chatSelection.values().map(v=>v.view_id),['one','two']);
   await h.flush();
@@ -244,7 +244,7 @@ test('hover shows finding and measurements without coordinates; selecting retain
   Object.assign(h,{document,observationText,$:id=>id==='annotationTooltip'?tip:lookup(id),
     el:(tag,className,textContent)=>Object.assign(document.createElement(tag),{className,textContent}),
     annotationAppearance:()=>({color:'#0f766e'}),tooltipLayout:point=>{h.tooltipPoint=point;return {left:0,top:0,maxHeight:100};}});
-  Object.assign(h.annotations[0],{title:'Finding',text:'Measured feature',explanation:'Essential caveat',details:'Complete provenance',integral:{}});
+  Object.assign(h.annotations[0],{title:'Finding',summary:'Measured feature',explanation:'Essential caveat',details:'Complete provenance',integral:{}});
   h.move(22,49);
   assert.equal(h.tooltipPoint.x,20);assert.equal(h.tooltipPoint.y,50);
   assert.equal(tip.hidden,false);assert.equal(tip.children.length,2);
@@ -289,7 +289,7 @@ test('cross-view diamond selection never becomes a return destination',async()=>
 
 test('diamond attachments include the authored finding and classification without copying full prose', async () => {
   const h=await harness();
-  Object.assign(h.annotations[0], {title:'Broad NH · site unresolved',classification:'analyte',text:'Measured feature',details:'Full provenance'});
+  Object.assign(h.annotations[0], {title:'Broad NH · site unresolved',classification:'analyte',summary:'Measured feature',details:'Full provenance'});
   h.click(20);await h.flush();
   const block=h.contexts.at(-1).content[0], value=JSON.parse(block.text.split('\n')[1]);
   assert.equal(block._meta['openai/title'],h.annotations[0].title);
@@ -409,8 +409,8 @@ for (const kind of ['line','contour','image']) for (const visible of [true,false
  test(`opening ${kind} evidence (overlays ${visible}) shows the full view and preserves the return destination`, async()=>{
   const h=await harness();
   h.state.visible=visible;
-  const origin={id:'components',kind:'molecules',label:'Components'};
-  const destination={id:'evidence',kind,label:'Evidence',...(kind==='image'?{asset_id:'photo'}:{series:[{dataset_id:'trace'}]})};
+  const origin={id:'components',kind:'molecules',title:'Components'};
+  const destination={id:'evidence',kind,title:'Evidence',...(kind==='image'?{asset_id:'photo'}:{series:[{dataset_id:'trace'}]})};
   h.state.session.views=[origin,destination];h.state.view=origin;
   if(kind==='image') {h.state.image={};h.state.session.assets=[{id:'photo',width:800,height:400}];h.annotations[0].anchor={asset_id:'photo',kind:'point',coordinates:{x:[0.4],y:[0.5]}};}
   const full=kind==='image'?{x:[0,1],y:[0,1]}:{x:[0,100],y:[0,100]};h.fullWindow=()=>structuredClone(full);
@@ -594,9 +594,9 @@ for (const supersede of [false, true]) {
 // Exercise the inspector routing independently of canvas visibility.
 test('hidden plot overlays do not suppress selected details or molecular evidence',()=>{
  const node=()=>({children:[],style:{setProperty(){}},append(...children){this.children.push(...children);},replaceChildren(){this.children=[];}});
- const content=node(),selected={id:'a',title:'Peak',text:'Measurement',targets:[{molecule_id:'m'}],anchor:{dataset_id:'trace'}};
+ const content=node(),selected={id:'a',title:'Peak',summary:'Measurement',targets:[{molecule_id:'m'}],anchor:{dataset_id:'trace'}};
  let evidence=0,summary=0;
- const h={document:{},state:{visible:false,selected:null,session:{},view:{kind:'line',label:'Spectrum'}},
+ const h={document:{},state:{visible:false,selected:null,session:{},view:{kind:'line',title:'Spectrum'}},
  molecules:{targets:[{molecule_id:'m'}],resetEvidencePreview(){},update(){},selectTargets(){},renderEvidence(){evidence++;}},
  inspector:{content,setScrollable(){}},records:()=>[selected],isTable:()=>false,isMolecularView:v=>['molecules','scheme'].includes(v.kind),ready:()=>true,
  el:node,annotationAppearance:()=>({color:'teal'}),bindObservationReturn(){},canReturnFromObservation:()=>false,
@@ -621,7 +621,7 @@ test('hidden plot overlays do not suppress selected details or molecular evidenc
 
 test('only successfully loaded current views update viewing context, without blocking navigation',async()=>{
  const h=await harness();installViewSwitching(h);
- h.state.session.views=[{id:'one',label:'¹H',kind:'line'},{id:'two',label:'¹³C',kind:'line'},{id:'m',label:'Components',kind:'molecules',details:{summary:'Supported products, with unresolved stereochemistry.'}},{id:'s',label:'Reaction',kind:'scheme'},{id:'i',label:'IR image',kind:'image'}];
+ h.state.session.views=[{id:'one',title:'¹H',kind:'line'},{id:'two',title:'¹³C',kind:'line'},{id:'m',title:'Components',kind:'molecules',context:'Supported products, with unresolved stereochemistry.'},{id:'s',title:'Reaction',kind:'scheme'},{id:'i',title:'IR image',kind:'image'}];
  const views=[];
  h.transport.viewContext=value=>{views.push(structuredClone(value));return new Promise(()=>{});};
  await h.select('one');assert.equal(views.at(-1).view_id,'one');
@@ -630,17 +630,17 @@ test('only successfully loaded current views update viewing context, without blo
  const pending=h.select('two');
  await h.select('m');finish([{id:'trace'}]);await pending;
  assert.equal(views.at(-1).view_id,'m');assert.equal(views.length,2);
- assert.equal(views.at(-1).summary,'Supported products, with unresolved stereochemistry.');assert.equal(views.at(-1).revision,'r');
+ assert.equal(views.at(-1).context,'Supported products, with unresolved stereochemistry.');assert.equal(views.at(-1).revision,'r');
  await h.select('s');assert.equal(views.at(-1).view_id,'s');
  h.Image=class {async decode(){}};
  await h.select('i');assert.equal(views.at(-1).view_id,'i');
- h.state.session.views.push({id:'t',kind:'table',label:'Measured results',dataset_id:'table',details:{summary:'Original readings'}});
+ h.state.session.views.push({id:'t',kind:'table',title:'Measured results',dataset_id:'table',context:'Original readings'});
  h.state.session.datasets.push({id:'table',kind:'table',columns:[]});
  h.isTable=()=>h.state.view?.kind==='table';
  let tableRows;
  h.tableView.show=d=>{tableRows=d.data.rows;};
  h.transport.table=async(_id,_revision,offset)=>offset?{rows:[{id:'second'}],next_offset:null}:{rows:[{id:'first'}],next_offset:1};
- await h.select('t');assert.equal(views.at(-1).view_id,'t');assert.equal(views.at(-1).summary,'Original readings');
+ await h.select('t');assert.equal(views.at(-1).view_id,'t');assert.equal(views.at(-1).context,'Original readings');
  assert.deepEqual(Array.from(tableRows,r=>r.id),['first','second']);
  h.dataLoader.load=async()=>{throw Error('bad data');};
  await assert.rejects(h.select('two'),/bad data/);

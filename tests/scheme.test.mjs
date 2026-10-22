@@ -8,11 +8,11 @@ import {resolveAssets,staticSVG} from '../plugins/specdeck/src/assets.mjs';
 import {renderSchemeSVG,arrowSVG,arrowShaft} from '../plugins/specdeck/web/scheme-svg.mjs';
 import {loadDocument,materializedDocument} from '../plugins/specdeck/src/package.mjs';
 import {applyEdits,inspectPage} from '../plugins/specdeck/src/report-operations.mjs';
-const molecule={id:'m',label:'Molecule',atoms:[{id:'a1',x:100,y:100,element:'C'},{id:'a2',x:130,y:100,element:'O'}],bonds:[{atoms:['a1','a2'],order:'single'}],svg:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 220"><path d="M100 100L130 100"/></svg>'};
+const molecule={id:'m',title:'Molecule',atoms:[{id:'a1',x:100,y:100,element:'C'},{id:'a2',x:130,y:100,element:'O'}],bonds:[{atoms:['a1','a2'],order:'single'}],svg:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 220"><path d="M100 100L130 100"/></svg>'};
 const mols=new Map([['m',molecule]]);
 const item=id=>({id,kind:'molecule',molecule_id:'m',caption:id});
 const edge=(id,a,b)=>({id,from:{item:a},to:{item:b}});
-const view={id:'s',kind:'scheme',label:'Scheme',items:[item('a'),item('b')],connections:[edge('ab','a','b')]};
+const view={id:'s',kind:'scheme',title:'Scheme',items:[item('a'),item('b')],connections:[edge('ab','a','b')]};
 test('scheme references distinguish occurrences from molecules and reject unsupported endpoints',()=>{
  validateScheme(view,mols);assert.deepEqual(schemeMoleculeIDs(view),['m','m']);
  for(const bad of [
@@ -40,7 +40,7 @@ test('manual placement, normalized anchors, cycle order and legacy rows share on
  const l=layoutScheme(manual,Object.fromEntries(mols));assert.equal(l.items[0].x,-100);assert.equal(l.connections[0].points[0][0],-100+l.items[0].w);
  const cycle={...view,items:[item('a'),item('b'),item('c')],connections:[edge('ab','a','b'),edge('bc','b','c'),edge('ca','c','a')],layout:{kind:'cycle',order:['a','b','c']}};
  validateScheme(cycle,mols);assert.ok(layoutScheme(cycle,Object.fromEntries(mols)).connections.every(c=>c.arc&&c.points.length>3));
- const legacy={id:'old',kind:'scheme',label:'Old',steps:[{from:['m'],to:['m'],label:'Long explanation '.repeat(20)}]};
+ const legacy={id:'old',kind:'scheme',title:'Old',steps:[{from:['m'],to:['m'],label:'Long explanation '.repeat(20)}]};
  validateScheme(legacy,mols);assert.equal(normalizeScheme(legacy).items.length,2);assert.match(renderSchemeSVG(legacy,Object.fromEntries(mols)).svg,/Long explanation/);
  for(const arrow of ARROWS)assert.match(renderSchemeSVG({...view,connections:[{...edge('ab','a','b'),arrow}]},Object.fromEntries(mols)).svg,/<path/);
 });
@@ -48,7 +48,7 @@ test('static assets reject active content and survive source removal without lea
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-scheme-'));try{
  const file=path.join(dir,'art.svg');await fs.writeFile(file,'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 80"><text x="3" y="20">A &amp; B</text></svg>');
  const assets=await resolveAssets([{id:'art',file}]);assert.equal(assets[0].width,100);
- const report={format:'specdeck-viewer-v1',id:'asset-report',title:'Assets',assets,views:[{id:'image',kind:'scheme',label:'Image',items:[{id:'i',kind:'image',asset_id:'art',alt:'Artwork'}]}]};
+ const report={format:'specdeck-viewer-v1',id:'asset-report',title:'Assets',assets,views:[{id:'image',kind:'scheme',title:'Image',items:[{id:'i',kind:'image',asset_id:'art',alt:'Artwork'}]}]};
  const pkg=await loadDocument(report);await fs.unlink(file);const reloaded=await loadDocument(materializedDocument(pkg));assert.equal(reloaded.assets[0].sha256,assets[0].sha256);
  assert.equal(inspectPage(reloaded,{section:'assets'}).records[0].data,undefined);
  await assert.rejects(loadDocument(applyEdits(reloaded,{remove:{assets:['art']}})),/Unknown image asset/);

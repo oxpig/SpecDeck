@@ -12,7 +12,7 @@ const overlays = source.slice(overlayStart, source.indexOf('  for (const item of
 
 function harness() {
   const dataset = {id:'trace',kind:'trace',axes:{x:{unit:'s'},y:{unit:'A'}},bounds:{y:[0,2]},data:{x:[0,1,2],y:[0,2,0]}};
-  const rows = ['computed','provided','scalar'].map((id,i)=>({id,title:id,text:'Authored result',classification:'analyte',
+  const rows = ['computed','provided','scalar'].map((id,i)=>({id,title:id,summary:'Authored result',classification:'analyte',
     anchor:{kind:'region',dataset_id:'trace',coordinates:{x:[0,2]}},
     integral:i===0?{baseline:{kind:'none'}}:{mode:'provided',area:2,area_unit:'A s',method:'External',
       ...(i===1?{curve:{x:[0,1,2],cumulative:[0,0,2]}}:{})}}));

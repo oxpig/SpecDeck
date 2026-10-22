@@ -9,13 +9,13 @@ function fixture(value) {
  return {node,document,changes};
 }
 test('view note preserves the empty state and returns by click and keyboard',()=>{
- const original={label:'Spectrum',text:'Takeaway',explanation:'<b>Literal</b>',details:{summary:'Hidden context'}};
+ const original={title:'Spectrum',summary:'Takeaway',explanation:'<b>Literal</b>',context:'Hidden background',details:{summary:'Supporting metadata'}};
  const before=structuredClone(original);const f=fixture(original);
  const [heading,prompt,footer,card]=f.node.children,button=heading.children[0];
  assert.equal(heading.textContent,'Original heading');assert.equal(prompt.children[0].textContent,'Original prompt');assert.equal(card.hidden,true);
  assert.equal(card.children[0].children[0].textContent,'Spectrum');
  assert.equal(card.children[1].children[0].textContent,'Takeaway');
- assert.equal(card.children[1].children[1].textContent,'<b>Literal</b>');
+ assert.equal(card.children[1].children[1].textContent,'<b>Literal</b>');assert.equal(card.children[1].children.length,2);
  for(const key of [null,'Enter',' ','Escape']){
   button.onclick();assert.equal(card.hidden,false);assert.equal(heading.hidden,true);assert.equal(prompt.hidden,true);assert.equal(footer.hidden,true);assert.equal(f.document.activeElement,card);
   if(key)card.onkeydown({target:card,key,preventDefault(){}});else card.onclick();
@@ -24,22 +24,22 @@ test('view note preserves the empty state and returns by click and keyboard',()=
  assert.deepEqual(f.changes,[true,false,true,false,true,false,true,false]);assert.deepEqual(original,before);
 });
 test('either visible field enables the note; absent and blank fields do not',()=>{
- for(const value of [{label:'A'},{label:'A',text:' ',explanation:'\n',details:{summary:'Not a visible note'}}])assert.equal(fixture(value).node.children.length,3);
- for(const value of [{label:'A',text:'Short'},{label:'A',explanation:'Long'}])assert.equal(fixture(value).node.children.length,4);
+ for(const value of [{title:'A'},{title:'A',context:'Hidden background'},{title:'A',summary:' ',explanation:'\n',details:{summary:'Not a visible note'}}])assert.equal(fixture(value).node.children.length,3);
+ for(const value of [{title:'A',summary:'Short'},{title:'A',explanation:'Long'}])assert.equal(fixture(value).node.children.length,4);
 });
 test('all view kinds validate, update and unset visible notes without changing context',()=>{
  const shapes=[{kind:'line',series:[{dataset_id:'d'}]},{kind:'sticks',series:[{dataset_id:'d'}]},{kind:'contour',series:[{dataset_id:'d'}]},{kind:'heatmap',series:[{dataset_id:'d'}]},{kind:'image',asset_id:'a',alt:'Figure'},{kind:'table',dataset_id:'d'},{kind:'molecules',molecule_ids:['m']},{kind:'scheme',items:[{id:'i',kind:'molecule',molecule_id:'m'}]}];
  for(const shape of shapes){
-  const old={id:'v',label:'View',...shape,details:{summary:'Context'}};assert.ok(view.safeParse(old).success);
-  const result=applyRecordUpdates({views:[old]},{updates:[{target:{section:'views',id:'v'},set:{text:'Takeaway',explanation:'Interpretation'}}]});
-  assert.equal(result.views[0].explanation,'Interpretation');assert.deepEqual(result.views[0].details,old.details);assert.equal(old.text,undefined);
-  const cleared=applyRecordUpdates(result,{updates:[{target:{section:'views',id:'v'},unset:['text','explanation']}]});assert.deepEqual(cleared.views[0],old);
-  assert.equal(view.safeParse({...old,text:42}).success,false);assert.equal(view.safeParse({...old,explanation:'x'.repeat(20001)}).success,false);
+  const old={id:'v',title:'View',...shape,context:'View background',details:{summary:'Supporting metadata'}};assert.ok(view.safeParse(old).success);
+  const result=applyRecordUpdates({views:[old]},{updates:[{target:{section:'views',id:'v'},set:{summary:'Takeaway',explanation:'Interpretation'}}]});
+  assert.equal(result.views[0].explanation,'Interpretation');assert.equal(result.views[0].context,old.context);assert.deepEqual(result.views[0].details,old.details);assert.equal(old.summary,undefined);
+  const cleared=applyRecordUpdates(result,{updates:[{target:{section:'views',id:'v'},unset:['summary','explanation']}]});assert.deepEqual(cleared.views[0],old);
+  assert.equal(view.safeParse({...old,summary:42}).success,false);assert.equal(view.safeParse({...old,explanation:'x'.repeat(20001)}).success,false);
  }
 });
 
 test('table runtime admits view notes and preserves them in the loaded package',async()=>{
  const {loadDocument}=await import('../plugins/specdeck/src/package.mjs');
- const doc={format:'specdeck-viewer-v1',id:'notes',title:'Notes',datasets:[{id:'t',kind:'table',source_ids:[],columns:[{id:'c',label:'Value',type:'number'}],data:{rows:[{id:'r',values:{c:1}}]}}],views:[{id:'v',label:'Table',kind:'table',dataset_id:'t',text:'Takeaway',explanation:'Interpretation',details:{summary:'Agent context'}}],annotations:[]};
- const loaded=await loadDocument(doc);assert.equal(loaded.views[0].text,'Takeaway');assert.equal(loaded.views[0].explanation,'Interpretation');assert.equal(loaded.views[0].details.summary,'Agent context');
+ const doc={format:'specdeck-viewer-v1',id:'notes',title:'Notes',datasets:[{id:'t',kind:'table',source_ids:[],columns:[{id:'c',label:'Value',type:'number'}],data:{rows:[{id:'r',values:{c:1}}]}}],views:[{id:'v',title:'Table',kind:'table',dataset_id:'t',summary:'Takeaway',explanation:'Interpretation',context:'View background',details:{summary:'Supporting metadata'}}],annotations:[]};
+ const loaded=await loadDocument(doc);assert.equal(loaded.views[0].summary,'Takeaway');assert.equal(loaded.views[0].explanation,'Interpretation');assert.equal(loaded.views[0].context,'View background');assert.equal(loaded.views[0].details.summary,'Supporting metadata');
 });

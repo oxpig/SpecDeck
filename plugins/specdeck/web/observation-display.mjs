@@ -3,9 +3,9 @@ let viewNoteSequence = 0;
 export function observationText(document, observation, className, tag = 'p') {
   const body = document.createElement(tag);
   body.className = className;
-  if (observation.text?.trim()) {
+  if (observation.summary?.trim()) {
     const summary = document.createElement('strong');
-    summary.textContent = observation.text;
+    summary.textContent = observation.summary;
     body.append(summary);
   }
   if (observation.explanation) {
@@ -76,16 +76,16 @@ export function evidenceSummary(document, {title, prompt, summary, summaryTitle,
   }
   const heading = element('div', 'spectrum-inspector-empty-title', title);
   empty.append(heading, note, footer);
-  if (view?.text?.trim() || view?.explanation?.trim()) {
+  if (view?.summary?.trim() || view?.explanation?.trim()) {
     const button = infoButton(document);
     button.title = 'View explanation';
-    button.setAttribute('aria-label', 'View explanation: ' + view.label);
+    button.setAttribute('aria-label', 'View explanation: ' + view.title);
     const card = element('section', 'spectrum-detail-view spectrum-compact-inspector observation-card view-note-card');
     card.id = 'view-note-' + ++viewNoteSequence;
     card.hidden = true;
     const header = element('header', 'spectrum-compact-header');
-    header.append(element('span', 'spectrum-compact-heading agent-observation-title', view.label));
-    card.append(header, observationText(document, {text:view.text || '', explanation:view.explanation}, 'observation-body'));
+    header.append(element('span', 'spectrum-compact-heading agent-observation-title', view.title));
+    card.append(header, observationText(document, {summary:view.summary || '', explanation:view.explanation}, 'observation-body'));
     button.setAttribute('aria-controls', card.id);
     button.setAttribute('aria-expanded', 'false');
     const show = open => {

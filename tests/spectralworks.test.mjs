@@ -50,12 +50,12 @@ test("one input yields multiple datasets with preserved scans and editable view 
   const doc = JSON.parse(await fs.readFile(r.package_path));
   const first = doc.datasets.find((v) => v.id.endsWith("-scan-0"));
   doc.views = [{
-    id: "chosen", label: "Agent-selected scan", kind: "line",
+    id: "chosen", title: "Agent-selected scan", kind: "line",
     series: [{ dataset_id: first.id }], x: { direction: "descending" },
   }];
   const edited = path.join(path.dirname(r.package_path), "edited.json");
   await fs.writeFile(edited, JSON.stringify(doc));
-  assert.equal((await loadPackage(edited)).doc.views[0].label, "Agent-selected scan");
+  assert.equal((await loadPackage(edited)).doc.views[0].title, "Agent-selected scan");
 });
 
 test("unknown or corrupt inputs fail explicitly without losing independent successes", async (t) => {

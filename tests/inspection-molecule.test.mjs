@@ -6,7 +6,7 @@ import {inspectPage} from '../plugins/specdeck/src/report-operations.mjs';
 async function fixture() {
   const pkg=await loadDocument({format:'specdeck-viewer-v1',id:'molecule-filter',title:'Molecule filter',
     datasets:[{id:'trace',kind:'trace',source_ids:[],axes:{x:{label:'X',unit:null},y:{label:'Y',unit:null}},data:{x:[1,2],y:[0,1]}}],
-    views:[{id:'view',label:'Trace',kind:'line',series:[{dataset_id:'trace'}]}]});
+    views:[{id:'view',title:'Trace',kind:'line',series:[{dataset_id:'trace'}]}]});
   // Rendered molecule metadata, avoiding a scientific runtime dependency.
   for(const id of ['product','other','empty'])pkg.molecules.set(id,{groups:{pair:{atom_ids:['a1','a2']}},atoms:[{id:'a1'},{id:'a2'}]});
   const target=(extra={})=>({molecule_id:'product',...extra});
@@ -19,7 +19,7 @@ async function fixture() {
   pkg.doc.assignment_alternatives=[{id:'alternatives',alternatives:[
     [{entity_id:'paired',target:target({atom_ids:['a1']})}],
     [{entity_id:'paired',target:{molecule_id:'other',atom_ids:['a1']}}]]}];
-  const annotation=(id,extra={})=>({id,title:id,text:'Signal',anchor:{dataset_id:'trace',kind:'point',coordinates:{x:[1]}},...extra});
+  const annotation=(id,extra={})=>({id,title:id,summary:'Signal',anchor:{dataset_id:'trace',kind:'point',coordinates:{x:[1]}},...extra});
   pkg.doc.annotations=[
     annotation('direct-whole',{targets:[target()]}),
     annotation('direct-atom',{targets:[target({atom_ids:['a1']})]}),

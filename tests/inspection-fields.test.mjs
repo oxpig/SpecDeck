@@ -7,17 +7,17 @@ async function fixture() {
   return loadDocument({format:'specdeck-viewer-v1',id:'fields',title:'Fields',
     sources:[{id:'source',description:'Original provenance'}],
     datasets:[{id:'trace',kind:'trace',source_ids:['source'],axes:{x:{label:'X',unit:null},y:{label:'Y',unit:null}},data:{x:[1,2,3],y:[0,2,0]}}],
-    views:[{id:'view',label:'Trace',kind:'line',series:[{dataset_id:'trace'}]}],
+    views:[{id:'view',title:'Trace',kind:'line',series:[{dataset_id:'trace'}]}],
     entities:[{id:'signal',kind:'resonance'}],
-    annotations:[{id:'area',title:'Area',text:'Integrated region',details:'Retain methods',anchor:{dataset_id:'trace',kind:'region',coordinates:{x:[1,3]}},integral:{baseline:{kind:'none'}},entities:[{entity_id:'signal'}]},
-      {id:'peak',title:'Peak',text:'Maximum',anchor:{dataset_id:'trace',kind:'point',coordinates:{x:[2]}}}]
+    annotations:[{id:'area',title:'Area',summary:'Integrated region',details:'Retain methods',anchor:{dataset_id:'trace',kind:'region',coordinates:{x:[1,3]}},integral:{baseline:{kind:'none'}},entities:[{entity_id:'signal'}]},
+      {id:'peak',title:'Peak',summary:'Maximum',anchor:{dataset_id:'trace',kind:'point',coordinates:{x:[2]}}}]
   });
 }
 
 test('field selection preserves envelopes, pagination, identity and complete default reads across sections', async () => {
   const pkg=await fixture();
   // Representative runtime metadata without invoking molecule rendering or image decoding.
-  pkg.molecules.set('molecule',{label:'Molecule',atoms:[{id:'a'}],bonds:[],svg:'private',graph:{},geometry:{},hydrogen_reference:{},width:100,height:100});
+  pkg.molecules.set('molecule',{title:'Molecule',atoms:[{id:'a'}],bonds:[],svg:'private',graph:{},geometry:{},hydrogen_reference:{},width:100,height:100});
   pkg.assets=[{id:'image',mime:'image/png',data:'private',width:100}];
   for(const section of inspectionSections) {
     const before=inspectPage(pkg,{section,limit:1});

@@ -9,7 +9,7 @@ import {selectMolecularAtom} from '../plugins/specdeck/web/molecules.mjs';
 import {moleculeHighlightPath} from '../plugins/specdeck/web/molecule-highlight.mjs';
 
 const molecule = {
- id:'m',label:'M',atoms:[{id:'c',element:'C',x:100,y:100},{id:'o',element:'O',x:130,y:100}],
+ id:'m',title:'M',atoms:[{id:'c',element:'C',x:100,y:100},{id:'o',element:'O',x:130,y:100}],
  bonds:[{atoms:['c','o'],order:'single'}],
  svg:'<svg viewBox="0 0 360 220"><path d="M100 100L130 100"/></svg>',
 };

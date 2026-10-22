@@ -11,8 +11,8 @@ const fixture = id => ({
   datasets:[{id:'trace',kind:'trace',source_ids:[],
     axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Intensity',unit:null}},
     data:{x:[1,2,3],y:[0,2,0]}}],
-  views:[{id:'trace',kind:'line',label:'Proton spectrum',series:[{dataset_id:'trace'}]}],
-  annotations:[{id:'peak',title:'Observed peak',text:'2 ppm',
+  views:[{id:'trace',kind:'line',title:'Proton spectrum',series:[{dataset_id:'trace'}]}],
+  annotations:[{id:'peak',title:'Observed peak',summary:'2 ppm',
     anchor:{dataset_id:'trace',kind:'point',coordinates:{x:[2]}}}],
 });
 
@@ -127,7 +127,7 @@ test('matching cache stamps do not make structurally invalid catalogue rows or p
   const preview = await library.thumbnail(ref.report_id);
   assert.equal(preview.kind,'spectrum');
   assert.equal(preview.dataset_id,'trace');
-  assert.equal(preview.label,'Proton spectrum');
+  assert.equal(preview.title,'Proton spectrum');
   assert.match(preview.svg,/<svg\b/);
   assert.deepEqual(JSON.parse(await fs.readFile(filename(ref,'thumbnail.json'),'utf8')).preview,preview);
   assert.deepEqual(await fs.readFile(filename(ref)),original);

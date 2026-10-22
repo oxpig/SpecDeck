@@ -12,10 +12,10 @@ const curve={x:Array.from({length:1001},(_,i)=>i/500),cumulative:Array.from({len
 const fixture={format:'specdeck-viewer-v1',id:'field-updates',title:'Field updates',details:{summary:'Preserve report'},
  sources:[{id:'source',path:'/original',details:{summary:'Acquisition'}}],
  datasets:[{id:'trace',kind:'trace',source_ids:['source'],axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Signal',unit:null}},data:{x:[0,1,2],y:[0,2,0]},details:{summary:'Processing'}}],
- views:[{id:'trace',kind:'line',label:'Trace',series:[{dataset_id:'trace'}]}],
- annotations:[{id:'area',title:'Integral',text:'Area 2',explanation:'Qualification',details:{summary:'Integral provenance'},anchor:{dataset_id:'trace',kind:'region',coordinates:{x:[0,2]}},integral:{mode:'provided',area:2,area_unit:'a.u. ppm',method:'External integration',curve}},
- {id:'point',title:'Signal',text:'1 ppm',anchor:{dataset_id:'trace',kind:'point',coordinates:{x:[1]}},entities:[{entity_id:'resonance'}]}],
- entities:[{id:'resonance',properties:{nucleus:'1H'},details:{summary:'Assignment context'}}],
+ views:[{id:'trace',kind:'line',title:'Trace',series:[{dataset_id:'trace'}]}],
+ annotations:[{id:'area',title:'Integral',summary:'Area 2',explanation:'Qualification',details:{summary:'Integral provenance'},anchor:{dataset_id:'trace',kind:'region',coordinates:{x:[0,2]}},integral:{mode:'provided',area:2,area_unit:'a.u. ppm',method:'External integration',curve}},
+ {id:'point',title:'Signal',summary:'1 ppm',anchor:{dataset_id:'trace',kind:'point',coordinates:{x:[1]}},entities:[{entity_id:'resonance'}]}],
+ entities:[{id:'resonance',properties:{nucleus:'1H'},context:'Assignment background',details:{summary:'Supporting metadata'}}],
 };
 const update=(section,id,set,unset)=>({target:{section,...(id?{id}:{})},...(set?{set}:{}),...(unset?{unset}:{})});
 async function setup(t, report=fixture) {
@@ -36,11 +36,11 @@ test('partial-read edits preserve curves, data and authored view defaults; JSON 
  const before=await read();
  const compact=await call('inspect_report',{report_id:ref.report_id,section:'annotations',ids:['area'],fields:['title','integral']});
  assert.equal(compact.records[0].integral.curve,undefined);
- const result=await patch([update('annotations','area',{title:'Revised integral'},['explanation']),update('views','trace',{label:'¹H NMR'}),update('report',null,{title:'Updated report',details:{summary:'Handover',ready:false,n:0,empty:'',nested:{value:null}}})]);
+ const result=await patch([update('annotations','area',{title:'Revised integral'},['explanation']),update('views','trace',{title:'¹H NMR'}),update('report',null,{title:'Updated report',details:{summary:'Handover',ready:false,n:0,empty:'',nested:{value:null}}})]);
  const after=await read();
  assert.deepEqual(after.annotations[0].integral,before.annotations[0].integral);
  assert.deepEqual(after.datasets,before.datasets);
- assert.deepEqual(after.views,[{...before.views[0],label:'¹H NMR'}]);
+ assert.deepEqual(after.views,[{...before.views[0],title:'¹H NMR'}]);
  assert.equal(after.annotations[0].explanation,undefined);
  assert.deepEqual(result.changes.annotations.upserted_ids,['area']);
  assert.deepEqual(result.changes.report.upserted_ids,[fixture.id]);
@@ -82,7 +82,7 @@ test('inline and file failures reject whole batches, preserve cached state and r
   [update('annotations','area',{title:'A'},['title'])],
   [update('annotations','area',{},['details','details'])],
   [update('annotations','area',{})],
-  [update('annotations','area',{title:'A'}),update('annotations','area',{text:'B'})],
+  [update('annotations','area',{title:'A'}),update('annotations','area',{summary:'B'})],
   [{target:{section:'integrals',id:'area'},set:{title:'A'}}],
  ];
  for(const batch of invalid) for(const file of [false,true]){
@@ -107,18 +107,18 @@ test('inline and file failures reject whole batches, preserve cached state and r
 });
 
 test('molecular edits validate coordinated references together and protect identity and retained assets',async t=>{
- const report={...fixture,molecules:{water:{smiles:'O',label:'Water',groups:{old:{atom_ids:['a1']}},details:{summary:'Keep'}}},
+ const report={...fixture,molecules:{water:{smiles:'O',title:'Water',groups:{old:{atom_ids:['a1']}},details:{summary:'Keep'}}},
  assets:[{id:'figure',data:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><path d="M0 0L20 20"/></svg>').toString('base64')}],
- annotations:[...fixture.annotations,{id:'linked',title:'Link',text:'Linked',anchor:{dataset_id:'trace',kind:'point',coordinates:{x:[1]}},targets:[{molecule_id:'water',group_id:'old'}]}]};
+ annotations:[...fixture.annotations,{id:'linked',title:'Link',summary:'Linked',anchor:{dataset_id:'trace',kind:'point',coordinates:{x:[1]}},targets:[{molecule_id:'water',group_id:'old'}]}]};
  const {patch,call,client,ref,read,filename}=await setup(t,report);
  const original=await read();
  const fail=async updates=>{const before=await fs.readFile(filename,'utf8');const r=await client.callTool({name:'update_records',arguments:{report_id:ref.report_id,expected_revision:ref.revision,updates}});assert.equal(r.isError,true);assert.equal(await fs.readFile(filename,'utf8'),before);};
  await fail([update('molecules','water',{groups:{replacement:{atom_ids:['a1']}}})]);
  await patch([update('molecules','water',{groups:{replacement:{atom_ids:['a1']}}}),update('annotations','linked',{targets:[{molecule_id:'water',group_id:'replacement'}]})]);
- await patch([update('molecules','water',{label:'Water reference'}),update('assets','figure',{details:false,provenance:{path:'/original.svg',note:'Retained source'}})]);
+ await patch([update('molecules','water',{title:'Water reference'}),update('assets','figure',{details:false,provenance:{path:'/original.svg',note:'Retained source'}})]);
  for(const field of ['smiles','graph','hydrogen_reference','atoms','formula','fingerprint','svg'])await fail([update('molecules','water',{[field]:original.molecules.water[field]??'forbidden'})]);
  for(const field of ['data','file','width','sha256'])await fail([update('assets','figure',{[field]:'forbidden'})]);
- const replacement=await client.callTool({name:'update_molecules',arguments:{report_id:ref.report_id,expected_revision:ref.revision,molecules:{water:{label:'Missing SMILES'}}}});assert.equal(replacement.isError,true);
+ const replacement=await client.callTool({name:'update_molecules',arguments:{report_id:ref.report_id,expected_revision:ref.revision,molecules:{water:{title:'Missing SMILES'}}}});assert.equal(replacement.isError,true);
  const {molecule}=await call('inspect_molecule',{report_id:ref.report_id,molecule_id:'water'});
  const coordinates=Object.fromEntries(molecule.atoms.map((a,i)=>[a.id,[[0,0,0],[0.9572,0,0],[-0.239,0.927,0]][i]]));
  await patch([update('molecules','water',{geometry:{unit:'angstrom',method:'Test',coordinates}})]);
@@ -126,7 +126,7 @@ test('molecular edits validate coordinated references together and protect ident
  assert.deepEqual(withGeometry.molecules.water.graph,original.molecules.water.graph);
  assert.deepEqual(withGeometry.molecules.water.details,original.molecules.water.details);
  assert.equal(withGeometry.assets[0].data,original.assets[0].data);
- const receipt=await call('update_views',{report_id:ref.report_id,expected_revision:ref.revision,views:[{id:'structure',kind:'molecules',label:'Water 3D',representation:'3d',molecule_ids:['water']}]});ref.revision=receipt.revision;
+ const receipt=await call('update_views',{report_id:ref.report_id,expected_revision:ref.revision,views:[{id:'structure',kind:'molecules',title:'Water 3D',representation:'3d',molecule_ids:['water']}]});ref.revision=receipt.revision;
  await fail([update('molecules','water',{geometry:null})]);
  await patch([update('molecules','water',{geometry:null}),update('views','structure',{representation:'2d'})]);
  assert.deepEqual((await read()).molecules.water.hydrogen_reference,withGeometry.molecules.water.hydrogen_reference);
@@ -257,7 +257,7 @@ test('view observation_ids preserves evidence and curves across inline/file edit
 test('mutation receipts confirm saved observation selection through MCP without echoing IDs',async t=>{
  const {call,client,ref,read,patch,home}=await setup(t);
  const selection=r=>r.changes.views.observation_selection;
- assert.deepEqual(selection(await patch([update('views','trace',{label:'Renamed'})])),{trace:{mode:'all'}});
+ assert.deepEqual(selection(await patch([update('views','trace',{title:'Renamed'})])),{trace:{mode:'all'}});
  assert.deepEqual(selection(await patch([update('views','trace',{observation_ids:['point','area']})])),{trace:{mode:'selected',count:2}});
  // A permissive unknown field is saved but must not be mistaken for the actual selection.
  assert.deepEqual(selection(await patch([update('views','trace',{visible_annotation_ids:['point']})])),{trace:{mode:'selected',count:2}});
@@ -292,16 +292,47 @@ test('mutation receipts confirm saved observation selection through MCP without 
 test('molecule notes round-trip through MCP creation, inspection, export, edits and reopening',async t=>{
  const {call,client,ref,patch,read,home,filename}=await setup(t);
  const export_path=path.join(home,'molecules.json');
- const created=await call('update_molecules',{report_id:ref.report_id,expected_revision:ref.revision,molecules:{ethanol:{smiles:'CCO',label:'Ethanol',text:'Ethyl group',explanation:'Illustrative interpretation',details:{summary:'Context'}}},export_path});ref.revision=created.revision;
+ const created=await call('update_molecules',{report_id:ref.report_id,expected_revision:ref.revision,molecules:{ethanol:{smiles:'CCO',title:'Ethanol',summary:'Ethyl group',explanation:'Illustrative interpretation',context:'Molecule background',details:{summary:'Supporting metadata'}}},export_path});ref.revision=created.revision;
  const original=(await call('inspect_molecule',{report_id:ref.report_id,molecule_id:'ethanol'})).molecule;
- assert.equal(original.text,'Ethyl group');assert.equal(original.explanation,'Illustrative interpretation');
+ assert.equal(original.summary,'Ethyl group');assert.equal(original.explanation,'Illustrative interpretation');assert.equal(original.context,'Molecule background');assert.deepEqual(original.details,{summary:'Supporting metadata'});
  assert.match(await fs.readFile(export_path,'utf8'),/Ethyl group/);
- await patch([update('molecules','ethanol',{text:'x'.repeat(2000)})]);
+ await patch([update('molecules','ethanol',{summary:'x'.repeat(2000)})]);
  const before=await fs.readFile(filename,'utf8');
- const bad=await client.callTool({name:'update_records',arguments:{report_id:ref.report_id,expected_revision:ref.revision,updates:[update('molecules','ethanol',{text:'x'.repeat(2001)})]}});
+ const bad=await client.callTool({name:'update_records',arguments:{report_id:ref.report_id,expected_revision:ref.revision,updates:[update('molecules','ethanol',{summary:'x'.repeat(2001)})]}});
  assert.equal(bad.isError,true);assert.equal(await fs.readFile(filename,'utf8'),before);
  const reopened=await new ReportLibrary(home).molecule(ref.report_id,'ethanol');
- assert.equal(reopened.molecule.text.length,2000);assert.deepEqual(reopened.molecule.atoms,original.atoms);assert.deepEqual(reopened.molecule.details,original.details);
- await patch([update('molecules','ethanol',{},['text'])]);
- const after=(await read()).molecules.ethanol;assert.equal(after.text,undefined);assert.equal(after.explanation,original.explanation);
+ assert.equal(reopened.molecule.summary.length,2000);assert.deepEqual(reopened.molecule.atoms,original.atoms);assert.deepEqual(reopened.molecule.details,original.details);assert.equal(reopened.molecule.context,original.context);
+ await patch([update('molecules','ethanol',{},['summary'])]);
+ const after=(await read()).molecules.ethanol;assert.equal(after.summary,undefined);assert.equal(after.explanation,original.explanation);assert.equal(after.context,original.context);
+});
+
+test('standard content fields survive MCP create, inspect, update, export and reopen with stable evidence',async t=>{
+ const details={summary:'Arbitrary metadata, not projected context',nested:{value:null}};
+ const doc=structuredClone(fixture);
+ doc.molecules={water:{smiles:'O',title:'Water',summary:'Reference component',explanation:'Illustrative interpretation',context:'Molecule background',details}};
+ doc.assets=[{id:'figure',data:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><path d="M0 0L10 10"/></svg>').toString('base64')}];
+ doc.views.push({id:'structures',kind:'molecules',title:'Components',molecule_ids:['water'],summary:'Visible takeaway',explanation:'Visible reasoning'});
+ doc.annotations[1].targets=[{molecule_id:'water',atom_ids:['a1']}];
+ for(const section of ['sources','datasets','views','annotations','entities','assets'])for(const record of doc[section])Object.assign(record,{context:section+' background',details});
+ const {call,client,ref,read,patch,home}=await setup(t,doc);
+ const before=await read();
+ for(const section of ['sources','datasets','views','annotations','entities','assets','molecules']){
+  const record=section==='molecules'?before.molecules.water:before[section][0];
+  const id=section==='molecules'?'water':record.id;
+  const result=await call('inspect_report',{report_id:ref.report_id,section,ids:[id],fields:['context','details']});
+  assert.equal(result.records[0].context,record.context);assert.deepEqual(result.records[0].details,details);
+  await patch([update(section,id,{context:'Revised '+section})]);
+  assert.equal((await call('inspect_report',{report_id:ref.report_id,section,ids:[id],fields:['context']})).records[0].context,'Revised '+section);
+  const invalid=await client.callTool({name:'update_records',arguments:{report_id:ref.report_id,expected_revision:ref.revision,updates:[update(section,id,{context:{invalid:true}})]}});
+  assert.equal(invalid.isError,true);
+ }
+ const query=await call('inspect_report',{report_id:ref.report_id,section:'annotations',query:'Revised annotations',fields:['title','summary','context']});
+ assert.equal(query.records[0].id,'area');assert.equal(query.records[0].summary,'Area 2');
+ const export_path=path.join(home,'molecule.json');await call('inspect_molecule',{report_id:ref.report_id,molecule_id:'water',export_path});
+ const exported=JSON.parse(await fs.readFile(export_path,'utf8'));
+ assert.equal(exported.molecule.title,'Water');assert.equal(exported.molecule.summary,'Reference component');assert.equal(exported.molecule.context,'Revised molecules');
+ const after=await read();assert.deepEqual(after.annotations[1].targets,before.annotations[1].targets);assert.deepEqual(after.datasets[0].data,before.datasets[0].data);assert.deepEqual(after.details,before.details);
+ await call('open_report',{report_id:ref.report_id});assert.deepEqual(await read(),after);
+ await patch([update('molecules','water',undefined,['context','summary'])]);
+ assert.equal((await read()).molecules.water.context,undefined);assert.equal((await read()).molecules.water.summary,undefined);assert.equal((await read()).molecules.water.explanation,'Illustrative interpretation');
 });

@@ -28,7 +28,7 @@ async function setup(t) {
     views: [
       {
         id: "trace",
-        label: "Trace",
+        title: "Trace",
         kind: "line",
         series: [{ dataset_id: "trace" }],
       },
@@ -129,7 +129,7 @@ test("Session launcher reuses only the same report and returns its current revis
     running = await startServer(f);
   f.setRunning(running);
   const changed = structuredClone(f.doc);
-  changed.views[0].label = "Published";
+  changed.views[0].title = "Published";
   const r = await fetch(running.info.url + "api/publish", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

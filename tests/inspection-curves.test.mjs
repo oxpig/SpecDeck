@@ -7,13 +7,13 @@ async function fixture() {
   const anchor = {dataset_id:'trace',kind:'region',coordinates:{x:[0,2]}};
   return loadDocument({format:'specdeck-viewer-v1',id:'curve-reads',title:'Curve reads',
     datasets:[{id:'trace',kind:'trace',source_ids:[],axes:{x:{label:'Time',unit:'s'},y:{label:'Signal',unit:'A'}},data:{x:[0,1,2],y:[0,2,0]}}],
-    views:[{id:'view',kind:'line',label:'Trace',series:[{dataset_id:'trace'}]}],
+    views:[{id:'view',kind:'line',title:'Trace',series:[{dataset_id:'trace'}]}],
     entities:[{id:'signal',kind:'resonance'}],
     annotations:[
-      {id:'provided',title:'Supplied area',text:'External integral',details:{summary:'Keep context'},anchor,entities:[{entity_id:'signal'}],integral:{mode:'provided',area:2,area_unit:'A s',method:'External',curve:{x:[0,1,2],cumulative:[5,6,7]}}},
-      {id:'computed',title:'Computed area',text:'Internal integral',anchor,integral:{baseline:{kind:'none'}}},
-      {id:'scalar',title:'Scalar area',text:'No curve supplied',anchor,integral:{mode:'provided',area:2,area_unit:'A s',method:'External fit'}},
-      {id:'peak',title:'Peak',text:'Maximum',anchor:{dataset_id:'trace',kind:'point',coordinates:{x:[1]}}}
+      {id:'provided',title:'Supplied area',summary:'External integral',context:'Integral background',details:{summary:'Supporting metadata'},anchor,entities:[{entity_id:'signal'}],integral:{mode:'provided',area:2,area_unit:'A s',method:'External',curve:{x:[0,1,2],cumulative:[5,6,7]}}},
+      {id:'computed',title:'Computed area',summary:'Internal integral',anchor,integral:{baseline:{kind:'none'}}},
+      {id:'scalar',title:'Scalar area',summary:'No curve supplied',anchor,integral:{mode:'provided',area:2,area_unit:'A s',method:'External fit'}},
+      {id:'peak',title:'Peak',summary:'Maximum',anchor:{dataset_id:'trace',kind:'point',coordinates:{x:[1]}}}
     ]});
 }
 const read=(pkg,opts={})=>inspectPage(pkg,{section:'annotations',...opts});
@@ -30,6 +30,7 @@ test('computed and provided integrals are each counted as one observation and on
 test('compact annotation reads omit only stored curves and never mutate saved or rendering data',async()=>{
   const pkg=await fixture(),stored=structuredClone(pkg.doc),rendered=summary(pkg);
   const full=read(pkg,{include_curve_points:true});
+  assert.equal(full.records[0].context,'Integral background');assert.deepEqual(full.records[0].details,{summary:'Supporting metadata'});
   const compact=read(pkg);
   const expected=structuredClone(full.records);delete expected[0].integral.curve;
   assert.deepEqual(compact.records,expected);

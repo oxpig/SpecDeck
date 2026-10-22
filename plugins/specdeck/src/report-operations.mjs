@@ -376,7 +376,7 @@ function filterInspectionAnnotations(pkg, records, {section, entity_ids, molecul
       requireValue(typeof query === "string" && query.trim().length > 0, "query must be a nonblank string");
       const terms = query.trim().toLowerCase().split(/\s+/);
       records = records.filter(a => {
-        const text = [a.title, a.text, a.explanation]
+        const text = [a.title, a.summary, a.explanation, a.context]
           .filter(value => typeof value === "string").map(value => value.toLowerCase())
           .concat(detailsSearchValues(a.details));
         return terms.every(term => text.some(value => value.includes(term)));
@@ -506,8 +506,8 @@ export function inspectPage(pkg, options = {}) {
     ? annotationCountsByDataset(pkg) : null;
   records = records.slice(offset, offset + limit).map((record) => {
     if (section === "overview") {
-      const { id, label, kind } = record;
-      const result = { id, label, kind, ...(record.group_path !== undefined ? {group_path:record.group_path} : {}) };
+      const { id, title, kind } = record;
+      const result = { id, title, kind, ...(record.group_path !== undefined ? {group_path:record.group_path} : {}) };
       if (kind === 'image') {
         result.observation_count = (pkg.doc.annotations || []).filter(a => a.anchor.asset_id === record.asset_id).length;
       } else if (kind !== "molecules" && kind !== "scheme") {
@@ -523,8 +523,8 @@ export function inspectPage(pkg, options = {}) {
     }
     if (section === "annotations" && entity_ids !== undefined) {
       const dataset = pkg.datasets.get(record.anchor.dataset_id);
-      return { ...record, ...(dataset ? {dataset_label: dataset.label ?? pkg.views.find(v => v.dataset_id === dataset.id || v.series?.some(s => s.dataset_id === dataset.id))?.label ?? dataset.id} :
-        {image_label:pkg.views.find(v => v.kind === 'image' && v.asset_id === record.anchor.asset_id)?.label ?? record.anchor.asset_id}) };
+      return { ...record, ...(dataset ? {dataset_label: dataset.label ?? pkg.views.find(v => v.dataset_id === dataset.id || v.series?.some(s => s.dataset_id === dataset.id))?.title ?? dataset.id} :
+        {image_label:pkg.views.find(v => v.kind === 'image' && v.asset_id === record.anchor.asset_id)?.title ?? record.anchor.asset_id}) };
     }
     if (section === "assets") {
       const {data, ...metadata} = record; return metadata;

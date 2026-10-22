@@ -31,7 +31,7 @@ test('incomplete or ambiguous integration inputs fail instead of silently bridgi
   assert.throws(()=>integrateTrace([0,1],[1,1],[0,1],undefined),/baseline/);
 });
 const trace={id:'t',kind:'trace',source_ids:[],axes:{x:{label:'Time',unit:'s'},y:{label:'Current',unit:'A'}},data:{x:[0,1,2,3],y:[2,2,2,2]}};
-const annotation=(id,x)=>({id,title: "Test observation", text:'Measured region',anchor:{dataset_id:'t',kind:'region',coordinates:{x}},integral:{baseline:none}});
+const annotation=(id,x)=>({id,title: "Test observation", summary:'Measured region',anchor:{dataset_id:'t',kind:'region',coordinates:{x}},integral:{baseline:none}});
 test('normalization derives ratios from raw reference area, never overwrites it or chains normalization',()=>{
  const a=annotation('ref',[0,1]), b=annotation('other',[1,3]);
  const normalization={reference_id:'ref',value:1,unit:'relative',description:'Reference set to one for comparison'};
@@ -91,7 +91,7 @@ test('small and negative reference areas remain valid without an absolute size c
 test('package inspection exposes computed integrals without curves and does not change dataset fingerprints',async()=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'integral-test-'));
  try {
-   const file=path.join(dir,'p.json'),doc={format:'specdeck-viewer-v1',id:'test',title:'Test',sources:[],datasets:[trace],views:[{id:'v',label:'Generic integral',kind:'line',series:[{dataset_id:'t'}],x:{direction:'descending',scale:'linear'}}],annotations:[]};
+   const file=path.join(dir,'p.json'),doc={format:'specdeck-viewer-v1',id:'test',title:'Test',sources:[],datasets:[trace],views:[{id:'v',title:'Generic integral',kind:'line',series:[{dataset_id:'t'}],x:{direction:'descending',scale:'linear'}}],annotations:[]};
    await fs.writeFile(file,JSON.stringify(doc));const original=await loadPackage(file);
    doc.annotations=[annotation('area',[.25,2.75])];await fs.writeFile(file,JSON.stringify(doc));const pkg=await loadPackage(file);
    assert.equal(pkg.datasets.get('t').fingerprint,original.datasets.get('t').fingerprint);

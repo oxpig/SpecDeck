@@ -17,7 +17,7 @@ const fixture = {
   format: "specdeck-viewer-v1",
   id: "identity-proof",
   title: "Molecular evidence",
-  molecules: { product: { smiles: "C[C@H](O)CC", label: "Product" } },
+  molecules: { product: { smiles: "C[C@H](O)CC", title: "Product" } },
   datasets: [
     {
       id: "proton",
@@ -33,7 +33,7 @@ const fixture = {
   views: [
     {
       id: "proton",
-      label: "Proton",
+      title: "Proton",
       kind: "line",
       series: [{ dataset_id: "proton" }],
     },
@@ -41,7 +41,7 @@ const fixture = {
 };
 const annotation = (id, r) => ({
   id,
-  title: "Test observation", text: id,
+  title: "Test observation", summary: id,
   anchor: { dataset_id: "proton", kind: "point", coordinates: { x: [2] } },
   entities: [{ entity_id: r, axis: "x" }],
 });
