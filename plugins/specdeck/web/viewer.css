@@ -266,3 +266,8 @@ button:focus-visible {
 .table-view.collecting td{cursor:crosshair}
 .table-view-active #increaseSignalButton,.table-view-active #decreaseSignalButton{display:none}
 .table-view-active .plot-nav-button,.table-view-active .plot-reset-button{z-index:3}
+
+/* View notes occupy the existing inspector; the unselected summary stays quiet. */
+.spectrum-inspector-empty.view-note-open { display: block; text-align: left; }
+.view-note-card { width: 100%; box-sizing: border-box; }
+.spectrum-inspector-empty > [hidden] { display: none; }

@@ -478,6 +478,8 @@ function renderInspector() {
   } else {
     target.append(evidenceSummary(document, {
       title: state.view.label + " annotations",
+      view: state.view,
+      onNoteChange: open => inspector.setScrollable(open),
       prompt: rows.length ? "Select an annotation to inspect its details." : "Option/Alt-drag to select a region for chat.",
       summary: state.view.observation_ids === undefined
         ? `${rows.length} observation${rows.length === 1 ? "" : "s"}`

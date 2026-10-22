@@ -17,6 +17,5 @@ export const schemeFields={
   groups:z.array(z.object({id,item_ids:z.array(id).min(1),separator:z.enum(['plus','none']).optional(),position:point.optional()}).strict()).max(200).optional(),
   connections:z.array(z.object({id,from:endpoint,to:endpoint,arrow:z.enum(ARROWS).optional(),above:z.string().max(20000).optional(),below:z.string().max(20000).optional(),via:z.array(point).max(8).optional().describe('One point gives a quadratic curve; multiple points give a polyline in diagram units.')} ).strict()).max(400).optional(),
   layout:z.object({kind:z.enum(['flow','cycle','manual']),direction:z.enum(['right','down']).optional(),order:z.array(id).optional().describe('Cycle: ordered top-level item/group IDs, at least three.')} ).strict().optional(),
-  explanation:z.string().max(20000).optional().describe('Optional scheme-level interpretation or qualification. Stored and queryable; not displayed in the viewer.'),
   steps:z.array(z.object({from:z.array(id).min(1),to:z.array(id).min(1),label:z.string().optional(),arrow:z.enum(ARROWS).optional()}).strict()).min(1).optional().describe('Legacy row shorthand. Supply steps OR items; never both.'),
 };

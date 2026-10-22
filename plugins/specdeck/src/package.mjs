@@ -234,7 +234,7 @@ async function loadDataset(record, sources, doc, base) {
 function validateView(v, datasets) {
   if(v.kind === 'table') {
     requireValue(datasets.get(v.dataset_id)?.kind === 'table',v.id+': table view requires a table dataset');
-    requireValue(Object.keys(v).every(k=>['id','kind','label','dataset_id','details','group_path','observation_ids','molecule_ids'].includes(k)),v.id+': unknown table view field');
+    requireValue(Object.keys(v).every(k=>['id','kind','label','dataset_id','details','text','explanation','group_path','observation_ids','molecule_ids'].includes(k)),v.id+': unknown table view field');
     return;
   }
   requireValue(

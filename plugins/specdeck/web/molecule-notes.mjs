@@ -1,4 +1,4 @@
-import {bindObservationReturn} from './observation-display.mjs';
+import {bindObservationReturn, infoButton} from './observation-display.mjs';
 
 let noteSequence = 0;
 
@@ -9,11 +9,6 @@ export function renderMoleculeNotes({parent, header, evidence, headings, molecul
     const node = document.createElement(tag);
     node.className = className;
     if (text !== undefined) node.textContent = text;
-    return node;
-  };
-  const svgElement = (tag, attributes) => {
-    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
-    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
     return node;
   };
   const notes = [];
@@ -29,18 +24,11 @@ export function renderMoleculeNotes({parent, header, evidence, headings, molecul
   for (const [moleculeId, heading] of headings) {
     const molecule = molecules[moleculeId];
     if (!molecule?.explanation?.trim()) continue;
-    const button = element('button', 'molecule-info-button');
+    const button = infoButton(document);
     button.type = 'button';
     button.title = 'Molecule note';
     button.setAttribute('aria-label', 'Molecule note: ' + molecule.label);
     button.setAttribute('aria-expanded', 'false');
-    const icon = svgElement('svg', {
-      viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
-      'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
-      'aria-hidden': 'true', focusable: 'false',
-    });
-    icon.append(svgElement('circle', {cx: 12, cy: 12, r: 10}), svgElement('path', {d: 'M12 16v-4 M12 8h.01'}));
-    button.append(icon);
     const card = element('section', 'spectrum-detail-view spectrum-compact-inspector observation-card molecule-note-card');
     card.id = 'molecule-note-' + ++noteSequence;
     card.hidden = true;

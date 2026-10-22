@@ -207,6 +207,8 @@ const displayAxis = z
   })
   .passthrough();
 const viewBase = {
+  text: z.string().max(2000).optional().describe("Optional short scientific takeaway, shown in the view explanation card."),
+  explanation: z.string().max(20000).optional().describe("Optional view-level interpretation, reasoning or caveats, available from the information button in the bottom evidence panel."),
   details: details.optional(),
   group_path: z.array(z.string().min(1).max(MAX_GROUP_LABEL).refine(s => s.trim() === s && s.trim().length > 0, "Use nonblank labels without surrounding whitespace")).max(MAX_GROUP_DEPTH).optional().describe("Optional navigation path, outermost first; free labels such as sample, condition or technique. Tabs appear only in their assigned group. Omit `group_path` or use `[]` to leave a tab ungrouped. In grouped reports, ungrouped tabs are accessible through Overview in the group menu. Visible tabs follow the report's views order. Does not change evidence links."),
   id,

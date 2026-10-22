@@ -41,6 +41,8 @@ Supported binary types are little-endian float64 and float32 (`float64-le`, `flo
 
 ## Views
 
+Optional `text` (up to 2,000 characters) gives a short scientific takeaway; `explanation` (up to 20,000 characters) gives interpretation, reasoning or caveats. Both are shown in a card opened from the information button in the bottom evidence panel when nothing is selected. The view `label` is its heading. `details` remains stored context for agents. These fields apply to every view kind.
+
 Views appear in package order with the supplied `label`. Labels may contain Unicode and need not be unique; filenames belong in source metadata. IDs use letters, numbers, underscore, dot or hyphen; `.` and `..` alone are invalid.
 
 - `line`: continuous traces.

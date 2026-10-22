@@ -171,6 +171,7 @@ export function renderMolecularEvidenceSummary(parent, session, view) {
   if (shown.length < labels.length) shown.push("+" + (labels.length - shown.length));
   parent.append(evidenceSummary(document, {
     title: "Molecular evidence",
+    view,
     prompt: groups.length ? "Select an atom or molecule to explore its evidence." : "No linked observations yet.",
     summary: shown.join(" · "),
     summaryTitle: labels.join(" · "),

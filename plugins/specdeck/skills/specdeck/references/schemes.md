@@ -53,8 +53,8 @@ separately authored return reaction. Route shape is independent of arrow meaning
 `via:[[x,y]]` gives a quadratic control point; multiple points give a polyline.
 Omitted or empty `via` uses automatic routing.
 Keep conditions short. Labels over 85 characters move intact to numbered notes
-in the figure, including legacy step labels. Optional `explanation` retains scheme-level interpretation for agent inspection;
-it is not displayed in the viewer or SVG export. Text items, captions and arrow
+in the figure, including legacy step labels. Optional view `text` and `explanation` are available in the bottom evidence panel;
+they are not included in the SVG export. Text items, captions and arrow
 labels remain visible in the diagram.
 
 `layout` defaults to `{kind:"flow",direction:"right"}`; direction may be `down`.
