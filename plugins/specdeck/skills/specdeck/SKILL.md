@@ -7,7 +7,7 @@ description: Use for spectra, experimental measurements, molecular structures, r
 
 A report means an interactive SpecDeck report in the viewer. Use the installed SpecDeck MCP tools to create and update it. Explicit user instructions take precedence.
 
-Never create a PDF or HTML report unless the user explicitly requests that format.
+Never create exported reports or downloadable packages, including PDF, HTML or ZIP files, unless the user explicitly requests an export.
 
 ## Open and prepare data
 
