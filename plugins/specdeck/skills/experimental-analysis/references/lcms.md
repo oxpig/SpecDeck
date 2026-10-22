@@ -12,7 +12,7 @@ Investigate minor components, unresolved elution regions and changes in ion patt
 
 ## Presentation
 
-Group views by sample. Show the chromatographic overview promptly. Select representative mass spectra and extracted-ion comparisons that support the main findings or distinguish meaningful alternatives. Summarise repetitive background and acquisition-reference signals without giving each a separate view; retain the underlying data for inspection. Label spectra by retention time and known acquisition mode.
+Group views by sample. Show the chromatographic overview promptly. Select representative mass spectra and extracted-ion comparisons that support the main findings or distinguish meaningful alternatives. Summarise routine contaminants, background and acquisition-reference signals without dedicated views or extracted-ion overlays unless explicitly requested, including in comprehensive analysis. Retain the underlying data for inspection. Label spectra by retention time and known acquisition mode.
 
 After assessing the data, add an extracted-ion overlay when it helps distinguish components or explain related ions. Place it after the chromatographic overview. Label traces by m/z and annotate their peaks with the supported chemical interpretations.
 
