@@ -6,8 +6,6 @@ Use measured shifts, multiplicities, supported couplings, useful integrals and c
 
 ## Comprehensive analysis
 
-### Required outcome
-
 - Account for every discernible signal across every supplied spectrum, including analytes, solvents, impurities and unresolved features. Publish an observation in each spectrum where a signal occurs, even when its identity is already known from another spectrum. Multiplets and coherent artifact regions may be grouped; do not count noise fluctuations as separate resonances.
 - Record measured chemical shifts and, for 1D signals, resolved line positions, line shape/multiplicity, widths, supported coupling measurements and useful integrals. Fit line shapes where the data support reliable estimation; NMR-ESPy is available, but the method must suit the data. Distinguish measured line spacings, fitted parameters and inferred proton counts; record overlap or resolution limits rather than inventing measurements.
 - Link NMR observations through shared resonances (stored as entities) and assign them to supported component atoms or groups. Preserve unassigned resonances and explicit ambiguity, including unresolved stereospecific assignments. Document reference offsets or condition-dependent shifts rather than forcing coordinates to agree. See [evidence representation](../../specdeck/references/evidence.md) when encoding links.
