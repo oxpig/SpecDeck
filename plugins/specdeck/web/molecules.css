@@ -392,3 +392,17 @@ button.scheme-item-content { cursor:pointer; }
   .molecular-view-active .molecular-evidence-header-card .molecule-information { margin-bottom: 10px; }
   .molecular-view-active { --evidence-control-height: 28px; --evidence-control-padding-block: 5px; --evidence-control-padding-inline: 10px; }
 }
+
+/* Molecule notes reuse observation cards; the opener sits beside the title. */
+.molecule-note-card[hidden], .molecular-evidence-header-card[hidden],
+.molecular-evidence-content[hidden] { display: none; }
+.molecule-info-button {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 20px; padding: 3px; margin: -3px 0 -3px 3px;
+  vertical-align: middle; transform: translateY(-1px);
+  border: 0; border-radius: 4px; background: transparent;
+  color: var(--muted); cursor: pointer;
+}
+.molecule-info-button svg { width: 14px; height: 14px; flex: none; }
+.molecule-info-button:hover { color: var(--text); background: var(--panel-muted); }
+.molecule-info-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

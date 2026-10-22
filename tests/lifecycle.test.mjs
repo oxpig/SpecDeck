@@ -76,7 +76,7 @@ test("running viewer retains its frontend after plugin cache replacement", async
     "geometry.mjs",
     "data-loader.mjs",
     "integration.mjs",
-    "molecules.mjs", "molecule-drawing.mjs",
+    "molecules.mjs", "molecule-notes.mjs", "molecule-drawing.mjs",
     "scheme-model.mjs",
     "scheme-geometry.mjs",
     "scheme-contract.mjs",

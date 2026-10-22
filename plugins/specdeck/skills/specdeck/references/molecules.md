@@ -18,7 +18,7 @@ stereo are not supported in this first version; submit ordinary molecular topolo
 supported stereo and separately labelled coordinates. Trailing molecule names are
 not accepted. Reaction SMILES must be split into molecule records and scheme steps.
 
-`label` is visible; `explanation` and `details` retain context for agents. Molecule and atom selections show linked evidence.
+`label` is visible; `explanation` is available in molecule galleries and reaction schemes. `details` retains context for agents. Molecule and atom selections show linked evidence.
 
 ## Stable atom identities
 

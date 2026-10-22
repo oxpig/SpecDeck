@@ -1,3 +1,4 @@
+import {renderMoleculeNotes} from './molecule-notes.mjs';
 import {themeDrawing} from './theme.mjs';
 import { evidenceSummary } from './observation-display.mjs';
 import {resolveMoleculeDrawing} from "./molecule-drawing.mjs";
@@ -248,7 +249,7 @@ export function renderMolecularEvidenceIndex(parent, session, targets, currentVi
   if (!groups.length) parent.append(element("p", "molecule-selection", spectrumView
     ? currentView.kind === 'image' ? "No linked observations in this image." : "No linked observations in this spectrum."
     : "No linked observations."));
-  if (!groups.length) return;
+  if (!groups.length) return 0;
   const id = "molecular-evidence-" + ++evidenceIndexSequence;
   const tabs = element("div", "molecular-evidence-tabs");
   tabs.setAttribute("role", "tablist");
@@ -328,6 +329,7 @@ export function renderMolecularEvidenceIndex(parent, session, targets, currentVi
     parent.append(section);
   }
   select(Math.max(0, groups.findIndex(group => group.view?.id === currentViewId)));
+  return groups.length;
 }
 
 // Display labels for the existing atom/group selectors.
@@ -490,6 +492,7 @@ export function createEvidenceChooser(choices) {
 }
 
 export function renderMoleculeInformation(parent, session, targets, selection = null, spectrumView = false, navigation = null) {
+  const headings = new Map();
   for (const target of targets) {
     const molecule = session.molecules[target.molecule_id];
     const section = element("section", "molecule-information");
@@ -506,7 +509,10 @@ export function renderMoleculeInformation(parent, session, targets, selection = 
     const name = molecule.label + (site ? (showChoices || !siteChoices.length ? "" : " · " + siteChoices[0].label) : target.atom_ids ? " · " + target.atom_ids.map(id => atomDisplayLabel(molecule.atoms.find(atom => atom.id === id))).join(", ") : target.group_id ? " · " + (molecule.groups?.[target.group_id]?.label || target.group_id) : "");
     const heading = element("h3", "spectrum-compact-heading", name);
     if (site) heading.title = name;
-    if (!spectrumView) header.append(heading);
+    if (!spectrumView) {
+      header.append(heading);
+      headings.set(target.molecule_id, heading);
+    }
     if (showChoices || showScope || showAll) {
       const choices = element("div", "molecule-site-chips");
       choices.setAttribute("role", "group");
@@ -559,6 +565,7 @@ export function renderMoleculeInformation(parent, session, targets, selection = 
     if (header.children.length) section.append(header);
     if (section.children.length) parent.append(section);
   }
+  return headings;
 }
 
 // User selections retain exact atom IDs or an explicit whole-molecule target.
@@ -834,7 +841,7 @@ export function createMoleculeViewer({
     const header = spectrumView ? details : element("div", "molecular-evidence-header-card");
     if (!spectrumView) details.append(header);
     const navigation = element("div", "molecular-evidence-navigation");
-    renderMoleculeInformation(header, session, targets, linkedSelection ? null : {
+    const headings = renderMoleculeInformation(header, session, targets, linkedSelection ? null : {
       annotations: spectrumView ? annotations : session.annotations,
       onAll: showAllEvidence,
       allEvidence: allEvidenceMolecule,
@@ -861,8 +868,14 @@ export function createMoleculeViewer({
       },
     }, spectrumView, navigation);
     header.append(navigation);
-    renderMolecularEvidenceIndex(details, scopedSession, wholeEvidence ? scopes.wholeTargets : evidenceTargets(),
+    const evidence = spectrumView ? details : element("div", "molecular-evidence-content");
+    if (!spectrumView) details.append(evidence);
+    const sourceCount = renderMolecularEvidenceIndex(evidence, scopedSession, wholeEvidence ? scopes.wholeTargets : evidenceTargets(),
       view.id, onEvidence, spectrumView, wholeEvidence, navigation, evidencePreview);
+    if (!spectrumView) renderMoleculeNotes({
+      parent: details, header, evidence, headings, molecules: session.molecules,
+      preview: evidencePreview, initiallyOpen: sourceCount === 0,
+    });
   }
 
   function render() {

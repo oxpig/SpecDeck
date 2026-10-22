@@ -689,3 +689,19 @@ test('a molecule without evidence has no dropdown, while evidence on another ato
   assert.ok(result.navigation.children[0].children[1].children.some(row=>row.textContent==='All evidence'));
  } finally {delete globalThis.document;}
 });
+
+
+test('molecular headings retain their molecule identity for note controls',()=>{
+ globalThis.document=document;
+ try {
+  const session={molecules:{first:{label:'Same name'},second:{label:'Same name'}}};
+  const parent=document.createElement('div');
+  const headings=renderMoleculeInformation(parent,session,[{molecule_id:'first'},{molecule_id:'second'}]);
+  assert.deepEqual([...headings.keys()],['first','second']);
+  assert.notEqual(headings.get('first'),headings.get('second'));
+  assert.equal(headings.get('first'),parent.children[0].children[0].children[0]);
+  assert.equal(headings.get('second'),parent.children[1].children[0].children[0]);
+  const compact=renderMoleculeInformation(document.createElement('div'),session,[{molecule_id:'first'}],null,true);
+  assert.equal(compact.size,0);
+ } finally {delete globalThis.document;}
+});
