@@ -59,7 +59,7 @@ Choose scientific methods appropriate to the data. Run Python through the instal
 
 On `runtime_unavailable`, execute the returned `setup_command` through the host execution tool and retry. For a missing MCP connection, report it and request reconnection; do not substitute the original SpecDeck runtime or an ad hoc MCP client.
 
-For full NMR sample elucidation or assignment, then use [comprehensive NMR analysis](../comprehensive-nmr-analysis/SKILL.md); focused questions need only relevant evidence.
+For experimental interpretation or analysis, use [experimental analysis](../experimental-analysis/SKILL.md).
 
 Consult details for the operation at hand:
 
