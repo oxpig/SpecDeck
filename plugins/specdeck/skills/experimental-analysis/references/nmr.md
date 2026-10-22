@@ -6,12 +6,6 @@ Use measured shifts, multiplicities, supported couplings, useful integrals and c
 
 ## Comprehensive analysis
 
-For full sample elucidation or assignment, apply the following requirements within the user’s requested scope.
-
-Analyse the supplied experimental data to establish sample components and their resonance assignments as fully as the evidence permits. Explicit user scope and constraints take precedence.
-
-Use the bundled [viewer skill](../../specdeck/SKILL.md) for display-first loading, scientific runtime and incremental publication.
-
 ### Required outcome
 
 - Account for every discernible signal across every supplied spectrum, including analytes, solvents, impurities and unresolved features. Publish an observation in each spectrum where a signal occurs, even when its identity is already known from another spectrum. Multiplets and coherent artifact regions may be grouped; do not count noise fluctuations as separate resonances.

@@ -38,7 +38,7 @@ Before concluding, compare the reported findings with the requested scope and de
 
 Read the references relevant to the experiments being analysed and apply their requirements at the requested depth:
 
-- [NMR](references/nmr.md): resonance accounting, multiplets, measurements, correlations and atom assignments. For full sample elucidation or assignment, apply its comprehensive analysis requirements.
+- [NMR](references/nmr.md): resonance accounting, multiplets, measurements, correlations and atom assignments.
 - [MS and HRMS](references/ms.md): ions, isotope patterns, charge states, adducts, accurate masses and fragmentation evidence.
 - [LC–MS](references/lcms.md): chromatographic components, correspondence between ions and elution profiles, coelution and coverage across scans. Also read MS and HRMS for ion interpretation.
 - [IR](references/ir.md): band assignments and structural evidence.

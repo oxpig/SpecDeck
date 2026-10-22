@@ -562,7 +562,7 @@ tool('inspect_table','Inspect table values',
 tool(
   "inspect_molecule",
   "Inspect molecule",
-  "Retrieve the stored explicit-atom graph with stable atom IDs, groups, stereochemistry and optional depiction/geometry. For computation set export_path to a new absolute JSON file; the response stays compact. Atom IDs are scoped to this molecule and are not SMILES indices. Structural input is SMILES/CXSMILES, not an authored graph.",
+  "Retrieve the stored explicit-atom graph with stable atom IDs, groups, stereochemistry and optional depiction/geometry. For computation set export_path to a new absolute JSON file containing {revision, molecule}. Molecular fields are nested under molecule; the response stays compact. Atom IDs are scoped to this molecule and are not SMILES indices. Structural input is SMILES/CXSMILES, not an authored graph.",
   {
     ...session,
     molecule_id: id,
