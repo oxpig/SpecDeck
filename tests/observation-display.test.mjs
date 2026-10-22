@@ -42,3 +42,10 @@ test('the annotation card returns on click or keyboard, while text selection and
  card.onkeydown({target:card,key:'c',ctrlKey:true});assert.equal(returns,3);
  card.onkeydown({target:card,key:'Enter',repeat:true,preventDefault(){}});assert.equal(returns,3);
 });
+
+test('optional takeaway does not create an empty bold element in explanation-only cards',()=>{
+ for(const text of [undefined,'',' \n ']){
+  const body=observationText(document,{text,explanation:'Interpretation'},'observation-body');
+  assert.equal(body.children.length,1);assert.equal(body.children[0].tag,'span');assert.equal(body.children[0].textContent,'Interpretation');
+ }
+});

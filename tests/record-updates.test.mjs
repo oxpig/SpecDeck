@@ -288,3 +288,20 @@ test('mutation receipts confirm saved observation selection through MCP without 
  const removed=await call('remove_records',{report_id:ref.report_id,expected_revision:ref.revision,remove:{views:['view-0']}});
  assert.equal(removed.changes.views.observation_selection,undefined);
 });
+
+test('molecule notes round-trip through MCP creation, inspection, export, edits and reopening',async t=>{
+ const {call,client,ref,patch,read,home,filename}=await setup(t);
+ const export_path=path.join(home,'molecules.json');
+ const created=await call('update_molecules',{report_id:ref.report_id,expected_revision:ref.revision,molecules:{ethanol:{smiles:'CCO',label:'Ethanol',text:'Ethyl group',explanation:'Illustrative interpretation',details:{summary:'Context'}}},export_path});ref.revision=created.revision;
+ const original=(await call('inspect_molecule',{report_id:ref.report_id,molecule_id:'ethanol'})).molecule;
+ assert.equal(original.text,'Ethyl group');assert.equal(original.explanation,'Illustrative interpretation');
+ assert.match(await fs.readFile(export_path,'utf8'),/Ethyl group/);
+ await patch([update('molecules','ethanol',{text:'x'.repeat(2000)})]);
+ const before=await fs.readFile(filename,'utf8');
+ const bad=await client.callTool({name:'update_records',arguments:{report_id:ref.report_id,expected_revision:ref.revision,updates:[update('molecules','ethanol',{text:'x'.repeat(2001)})]}});
+ assert.equal(bad.isError,true);assert.equal(await fs.readFile(filename,'utf8'),before);
+ const reopened=await new ReportLibrary(home).molecule(ref.report_id,'ethanol');
+ assert.equal(reopened.molecule.text.length,2000);assert.deepEqual(reopened.molecule.atoms,original.atoms);assert.deepEqual(reopened.molecule.details,original.details);
+ await patch([update('molecules','ethanol',{},['text'])]);
+ const after=(await read()).molecules.ethanol;assert.equal(after.text,undefined);assert.equal(after.explanation,original.explanation);
+});

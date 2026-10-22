@@ -50,6 +50,7 @@ const molecule = z
         "SMILES/CXSMILES defining molecular identity. Use update_records for metadata, group, depiction or geometry edits.",
       ),
     label: z.string().optional().describe("Short molecule name or identifier for display."),
+    text: z.string().max(2000).optional().describe("Optional short scientific takeaway, shown in the molecule explanation card."),
     explanation: z.string().optional().describe("Optional concise molecule-level interpretation or qualification, available in molecule galleries and reaction schemes."),
     details: details.optional(),
     groups: z

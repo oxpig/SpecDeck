@@ -1,4 +1,4 @@
-import {bindObservationReturn, infoButton} from './observation-display.mjs';
+import {bindObservationReturn, infoButton, observationText} from './observation-display.mjs';
 
 let noteSequence = 0;
 
@@ -23,7 +23,7 @@ export function renderMoleculeNotes({parent, header, evidence, headings, molecul
   }
   for (const [moleculeId, heading] of headings) {
     const molecule = molecules[moleculeId];
-    if (!molecule?.explanation?.trim()) continue;
+    if (!molecule?.text?.trim() && !molecule?.explanation?.trim()) continue;
     const button = infoButton(document);
     button.type = 'button';
     button.title = 'Molecule note';
@@ -34,7 +34,7 @@ export function renderMoleculeNotes({parent, header, evidence, headings, molecul
     card.hidden = true;
     const title = element('header', 'spectrum-compact-header');
     title.append(element('span', 'spectrum-compact-heading agent-observation-title', molecule.label));
-    card.append(title, element('p', 'observation-body', molecule.explanation));
+    card.append(title, observationText(document, {...molecule, text:molecule.text || ''}, 'observation-body'));
     button.setAttribute('aria-controls', card.id);
     const close = () => { show(null); button.focus(); };
     bindObservationReturn(card, 'Return to evidence', close);

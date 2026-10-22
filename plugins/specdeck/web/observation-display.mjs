@@ -3,9 +3,11 @@ let viewNoteSequence = 0;
 export function observationText(document, observation, className, tag = 'p') {
   const body = document.createElement(tag);
   body.className = className;
-  const summary = document.createElement('strong');
-  summary.textContent = observation.text;
-  body.append(summary);
+  if (observation.text?.trim()) {
+    const summary = document.createElement('strong');
+    summary.textContent = observation.text;
+    body.append(summary);
+  }
   if (observation.explanation) {
     const explanation = document.createElement('span');
     explanation.className = 'observation-explanation';
@@ -117,12 +119,12 @@ export function infoButton(document) {
   const button = document.createElement('button');
   button.className = 'molecule-info-button';
   button.type = 'button';
-    const icon = svgElement('svg', {
-      viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
-      'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
-      'aria-hidden': 'true', focusable: 'false',
-    });
-    icon.append(svgElement('circle', {cx: 12, cy: 12, r: 10}), svgElement('path', {d: 'M12 16v-4 M12 8h.01'}));
-    button.append(icon);
+  const icon = svgElement('svg', {
+    viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+    'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+    'aria-hidden': 'true', focusable: 'false',
+  });
+  icon.append(svgElement('circle', {cx: 12, cy: 12, r: 10}), svgElement('path', {d: 'M12 16v-4 M12 8h.01'}));
+  button.append(icon);
   return button;
 }

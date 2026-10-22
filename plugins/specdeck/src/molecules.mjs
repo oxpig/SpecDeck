@@ -1,4 +1,4 @@
-import {depiction as depictionSchema} from './report-schema-bundle.mjs';
+import {depiction as depictionSchema, molecule as moleculeSchema} from './report-schema-bundle.mjs';
 import {isDeepStrictEqual} from 'node:util';
 import {assertRecordDetails} from './details-value.mjs';
 import {validateScheme} from '../web/scheme-contract.mjs';
@@ -88,6 +88,8 @@ export async function loadMolecules(records = {}) {
     assertRecordDetails(r, "molecules." + id);
     for (const field of ["explanation"])
       check(r[field] === undefined || typeof r[field] === "string", id + ": " + field + " must be text");
+    const text = moleculeSchema.shape.text.safeParse(r.text);
+    check(text.success, id + ": invalid text: " + text.error?.message);
   }
   const keys = entries.map(([, r]) =>
     JSON.stringify([

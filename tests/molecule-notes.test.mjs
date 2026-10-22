@@ -34,7 +34,7 @@ test('each info button opens only its own note, including identical molecule lab
   assert.equal(first.hidden,true);assert.equal(second.hidden,false);
   assert.equal(f.document.activeElement,second);assert.equal(f.header.hidden,true);assert.equal(f.evidence.hidden,true);
   assert.equal(b.attributes['aria-expanded'],'true');assert.equal(a.attributes['aria-expanded'],'false');
-  assert.equal(second.children[1].textContent,'Second note');
+  assert.equal(second.children[1].children[0].textContent,'Second note');
   second.onclick();
   assert.equal(f.header.hidden,false);assert.equal(f.evidence.hidden,false);assert.equal(second.hidden,true);
   assert.equal(f.document.activeElement,b);assert.equal(b.attributes['aria-expanded'],'false');
@@ -48,7 +48,7 @@ test('notes reuse observation cards and literal text without exposing details',(
   assert.match(card.className,/observation-card/);
   assert.equal(card.children[0].children[0].textContent,'<b>Title</b>');
   assert.equal(card.children[1].className,'observation-body');
-  assert.equal(card.children[1].textContent,'<script>text</script>\nSecond line');
+  assert.equal(card.children[1].children[0].textContent,'<script>text</script>\nSecond line');
   assert.equal(card.children.length,2);assert.equal(card.innerHTML,undefined);
   assert.equal(button.attributes['aria-label'],'Molecule note: <b>Title</b>');
   assert.equal(button.children[0].attributes['aria-hidden'],'true');
@@ -84,4 +84,35 @@ test('a note can open initially without evidence and without stealing focus',()=
   const card=f.parent.children[0];assert.equal(card.hidden,false);assert.equal(f.document.activeElement,undefined);
   card.onclick();assert.equal(f.header.hidden,false);assert.equal(f.evidence.hidden,false);
   f.headings.get('a').children[0].onclick();assert.equal(card.hidden,false);
+});
+
+test('molecule takeaway and explanation share observation typography without displaying details',()=>{
+ for(const fields of [{text:'Short takeaway'},{text:'Short takeaway',explanation:'Full interpretation'}]){
+  const f=fixture({a:{label:'Name',...fields,details:{summary:'Agent-only'}}});
+  const card=f.parent.children[0],body=card.children[1];
+  assert.equal(card.children[0].children[0].textContent,'Name');
+  assert.equal(body.children[0].tag,'strong');assert.equal(body.children[0].textContent,fields.text);
+  assert.equal(body.children.length,fields.explanation?2:1);
+  if(fields.explanation)assert.equal(body.children[1].textContent,fields.explanation);
+  f.headings.get('a').children[0].onclick();assert.equal(card.hidden,false);
+  card.onclick();assert.equal(card.hidden,true);assert.deepEqual(f.molecules,f.before);
+ }
+ assert.equal(fixture({a:{label:'Name',text:' ',explanation:'\n'}}).parent.children.length,0);
+});
+
+test('molecule text survives rendering and metadata updates without altering atoms or evidence',async()=>{
+ const {molecule}=await import('../plugins/specdeck/src/report-schema-bundle.mjs');
+ const {loadMolecules}=await import('../plugins/specdeck/src/molecules.mjs');
+ const {applyRecordUpdates}=await import('../plugins/specdeck/src/record-updates.mjs');
+ const record={smiles:'CCO',label:'Ethanol',text:'Illustrative component',explanation:'Full interpretation',details:{summary:'Hidden context'}};
+ assert.equal(molecule.safeParse({...record,text:'x'.repeat(2000)}).success,true);
+ assert.equal(molecule.safeParse({...record,text:'x'.repeat(2001)}).success,false);
+ assert.equal(molecule.safeParse({...record,text:42}).success,false);
+ await assert.rejects(loadMolecules({a:{...record,text:'x'.repeat(2001)}}),/2000/);
+ const loaded=await loadMolecules({a:record});assert.equal(loaded.get('a').text,record.text);
+ const doc={molecules:{a:record},annotations:[{id:'signal',targets:[{molecule_id:'a',atom_ids:['a1']}]}]};
+ const next=applyRecordUpdates(doc,{updates:[{target:{section:'molecules',id:'a'},set:{text:'Revised takeaway'}}]});
+ const revised=await loadMolecules(next.molecules);
+ assert.equal(revised.get('a').text,'Revised takeaway');assert.deepEqual(revised.get('a').atoms,loaded.get('a').atoms);assert.deepEqual(next.annotations,doc.annotations);
+ const cleared=applyRecordUpdates(next,{updates:[{target:{section:'molecules',id:'a'},unset:['text']}]});assert.equal(cleared.molecules.a.text,undefined);assert.equal(cleared.molecules.a.explanation,record.explanation);
 });
