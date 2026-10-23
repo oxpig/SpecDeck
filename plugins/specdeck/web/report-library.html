@@ -8,5 +8,14 @@
     <details id="unavailableReports" class="library-unavailable" hidden><summary></summary><div></div></details>
     <div id="reportList" class="report-list"></div><button id="moreReports" class="small-button" type="button" hidden>More reports</button>
   </div>
+  <dialog id="reportNoteDialog" aria-labelledby="reportNoteTitle">
+    <header class="report-note-heading"><h2 id="reportNoteTitle"></h2><button id="reportNoteClose" class="library-icon-button" type="button" aria-label="Close report note" title="Close" autofocus><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
+    <div id="reportNoteBody" class="report-note-body" tabindex="0" aria-label="Report note">
+      <p id="reportNoteStatus" role="status"></p>
+      <section id="reportNoteSummarySection" class="report-note-section" aria-labelledby="reportNoteSummaryHeading" hidden><h3 id="reportNoteSummaryHeading">Summary</h3><p id="reportNoteSummary"></p></section>
+      <section id="reportNoteExplanationSection" class="report-note-section" aria-labelledby="reportNoteExplanationHeading" hidden><h3 id="reportNoteExplanationHeading">Explanation</h3><div id="reportNoteExplanation"></div></section>
+      <button id="reportNoteRetry" class="small-button" type="button" hidden>Retry</button>
+    </div>
+  </dialog>
   <dialog id="libraryDialog" aria-labelledby="libraryDialogTitle"><form id="libraryForm"><h2 id="libraryDialogTitle"></h2><p id="libraryDialogMessage"></p><label id="libraryNameLabel">Name<input id="libraryName" maxlength="200" autocomplete="off" /></label><label id="libraryMoveLabel">Folder<select id="libraryMove"></select></label><p id="libraryDialogError" role="alert" hidden></p><div class="library-dialog-buttons"><button id="libraryCancel" type="button">Cancel</button><button id="libraryConfirm" type="submit">Save</button></div></form></dialog>
 </section>

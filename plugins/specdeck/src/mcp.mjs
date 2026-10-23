@@ -521,7 +521,7 @@ tool(
       .enum(inspectionSections)
       .optional()
       .describe(
-        "Default overview returns short tab records; report returns report-level id, title and optional details; other sections return their metadata. Views use title for tab names, series for spectral dataset references, and asset_id for images.",
+        "Default overview returns short tab records; report returns report-level id, title and optional summary, explanation, context and details; other sections return their metadata. Views use title for tab names, series for spectral dataset references, and asset_id for images.",
       ),
     fields: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,127}$/)).min(1).max(32)
       .refine(values => new Set(values).size === values.length, "fields must be distinct").optional()

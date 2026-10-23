@@ -486,6 +486,15 @@ export class ReportLibrary {
   async access(id, action) {
     return this.locked(id, async (dir) => action(await this.load(id), dir));
   }
+  // Read narrative metadata without resolving external arrays, measuring integrals or rendering molecules.
+  async note(id) {
+    return this.locked(id, async dir => {
+      const doc = await readJSON(path.join(dir, "current.json"));
+      checkReportMetadata(doc);
+      return Object.fromEntries(['title','summary','explanation']
+        .filter(field => doc[field] !== undefined).map(field => [field, doc[field]]));
+    });
+  }
   async inspect(id, query) {
     return this.access(id, (s) => inspectPage(s.pkg, query));
   }

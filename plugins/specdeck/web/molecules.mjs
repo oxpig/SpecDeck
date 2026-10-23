@@ -155,7 +155,7 @@ export function molecularEvidenceGroups(session, targets, currentViewId, wholeOn
 }
 
 // Summarise linked source identities, not duplicate tabs or molecule occurrences.
-export function renderMolecularEvidenceSummary(parent, session, view) {
+export function renderMolecularEvidenceSummary(parent, session, view, noteOptions = {}) {
   const ids = view.kind === "scheme" ? schemeMoleculeIDs(view) : view.molecule_ids || [];
   const groups = molecularEvidenceGroups(
     session,
@@ -170,6 +170,7 @@ export function renderMolecularEvidenceSummary(parent, session, view) {
   }
   if (shown.length < labels.length) shown.push("+" + (labels.length - shown.length));
   parent.append(evidenceSummary(document, {
+    ...noteOptions,
     title: "Molecular evidence",
     view,
     prompt: groups.length ? "Select an atom or molecule to explore its evidence." : "No linked observations yet.",
@@ -621,6 +622,7 @@ export function createMoleculeViewer({
   onSelect,
   contextTargets,
   collectionMode = () => false,
+  viewNoteOptions = () => ({}),
   onEvidence,
 }) {
   const conformers = new Set();
@@ -828,7 +830,7 @@ export function createMoleculeViewer({
   function renderEvidence(details) {
     evidencePreview.reset();
     if (!targets.length) {
-      renderMolecularEvidenceSummary(details, session, view);
+      renderMolecularEvidenceSummary(details, session, view, viewNoteOptions());
       return;
     }
     const spectrumView = !isMolecularView(view);

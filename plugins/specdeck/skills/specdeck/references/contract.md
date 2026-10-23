@@ -43,9 +43,11 @@ Supported binary types are little-endian float64 and float32 (`float64-le`, `flo
 
 ## Scientific text fields
 
-Molecules, views and observations use `title` for the name or headline, `summary` for the brief finding or key measurements, and `explanation` for fuller interpretation and caveats. Their existing field requirements and limits are described below and in the molecule and observation references.
+Reports, molecules, views and observations use `title` for the name or headline, `summary` for the brief finding or key measurements, and `explanation` for fuller interpretation and caveats. Their existing field requirements and limits are described below and in the molecule and observation references.
 
-Sources, datasets, molecules, views, observations, entities, assignment alternatives and assets accept optional `context` (background for future analysis) and `details` (freeform JSON metadata). Neither is displayed. Report-level editable content remains `title` and `details`. Axis, legend, column, atom-group and entity labels retain `label`; scheme text and captions retain their own fields.
+Reports, sources, datasets, molecules, views, observations, entities, assignment alternatives and assets accept optional `context` (background for future analysis) and `details` (freeform JSON metadata). Neither is displayed. Axis, legend, column, atom-group and entity labels retain `label`; scheme text and captions retain their own fields.
+
+Report `summary` and `explanation` communicate the overall findings and interpretation for reading on demand. Synthesize across experiments; keep experiment-specific reasoning on the relevant views and observations. Both are optional, with limits of 2,000 and 20,000 characters respectively.
 
 ## Views
 

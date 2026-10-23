@@ -325,3 +325,10 @@ test('sending clears selections but the next click republishes the remembered ta
  await bridge.activate('other');await bridge.context({selected_annotation_id:'third'});
  assert.equal(calls.at(-1).content.length,1);
 });
+
+test('library note transport fetches only the requested text resource without activating a report',async()=>{
+ const requests=[];const app={readServerResource:async ({uri})=>{requests.push(uri);return {contents:[{text:JSON.stringify({title:'Sample',summary:'Finding',explanation:'Reasoning'})}]};},callServerTool:async()=>{throw Error('No tool call expected')}};
+ const transport=createNativeTransport(app);
+ assert.deepEqual(await transport.note('a'.repeat(24)),{title:'Sample',summary:'Finding',explanation:'Reasoning'});
+ assert.deepEqual(requests,['specdeck://reports/'+ 'a'.repeat(24)+'/note']);
+});

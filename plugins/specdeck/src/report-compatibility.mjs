@@ -1,3 +1,5 @@
+import {reportContent} from './report-schema-bundle.mjs';
+
 // Cheap metadata checks only; numerical/chemical validation remains in the loader.
 export function reportProblem(code, diagnostic) {
   return Object.assign(new Error(diagnostic), {code, diagnostic});
@@ -7,6 +9,11 @@ export function checkReportMetadata(doc) {
   check(doc && typeof doc==='object' && !Array.isArray(doc),'report','expected an object');
   if(doc.format!=='specdeck-viewer-v1')throw reportProblem('unsupported_report_format','format: unsupported report format');
   check(typeof doc.title==='string' && doc.title.trim(),'title','required nonblank text');
+  const content = reportContent.safeParse(doc);
+  if (!content.success) {
+    const issue = content.error.issues[0];
+    throw reportProblem('invalid_report', (issue.path.join('.') || 'report') + ': ' + issue.message);
+  }
   check(Array.isArray(doc.views) && doc.views.length,'views','at least one view is required');
   for(const [i,v] of doc.views.entries()) {
     check(v && typeof v==='object','views['+i+']','expected an object');

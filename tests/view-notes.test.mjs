@@ -60,3 +60,44 @@ test('copying explanation text does not dismiss it',()=>{
  trigger.onclick();f.document.getSelection=()=>({isCollapsed:false,anchorNode:card});card.onclick();
  assert.equal(card.hidden,false);
 });
+
+test('view-note preference survives view changes and missing notes without stealing focus',()=>{
+ let open=false;const changes=[];
+ const render=value=>fixture(value,{noteOpen:open,onNoteChange:value=>{open=value;changes.push(value);}});
+ const first=render({title:'Spectrum A',summary:'A'});first.node.children[0].onclick();assert.equal(open,true);
+ const second=render({title:'Spectrum B',explanation:'B'});
+ assert.equal(second.node.children[1].hidden,false);assert.equal(second.node.children[0].attributes['aria-expanded'],'true');assert.equal(second.document.activeElement,undefined);
+ render({title:'No explanation'});assert.equal(open,true);
+ const third=render({title:'Scheme',summary:'C'});assert.equal(third.node.children[1].hidden,false);
+ third.node.children[1].onclick();assert.equal(open,false);
+ const fourth=render({title:'Spectrum D',summary:'D'});assert.equal(fourth.node.children[1].hidden,true);
+ assert.deepEqual(changes,[true,false]);
+});
+
+test('refresh keeps the preference for the current report and resets it for a different report',async()=>{
+ const {readFile}=await import('node:fs/promises');const {runInNewContext}=await import('node:vm');
+ const source=await readFile(new URL('../plugins/specdeck/web/app.mjs',import.meta.url),'utf8');
+ const refreshSource=source.slice(source.indexOf('async function refresh() {'),source.indexOf('\nviewerSession = transport.session'));
+ const state={session:null,view:null,viewNoteOpen:false,viewNoteReportId:null,loaded:[],thresholds:new Map(),contours:new Map(),windows:new Map()};
+ let next={id:'document',report_id:'a',title:'A',revision:'1',views:[{id:'one'}]};
+ const refresh=runInNewContext(refreshSource+'; refresh',{state,api:async()=>next,$:()=>({textContent:''}),document:{},select:async id=>{state.view={id}},chatSelection:{replace(){}},transport:{context(){}}});
+ await refresh();state.viewNoteOpen=true;
+ next={...next,revision:'2'};await refresh();assert.equal(state.viewNoteOpen,true);
+ state.session=null;await refresh();assert.equal(state.viewNoteOpen,true,'same-report reload preserves preference');
+ state.session=null;next={...next,report_id:'b'};await refresh();assert.equal(state.viewNoteOpen,false,'different report resets even with the same document ID');
+});
+
+test('gallery and scheme view notes share the preference without changing molecule notes',async()=>{
+ const {renderMolecularEvidenceSummary}=await import('../plugins/specdeck/web/molecules.mjs');
+ const document=fixture({title:'Fixture'}).document,previous=globalThis.document;globalThis.document=document;
+ try {
+  const session={datasets:[],views:[],annotations:[],molecules:{m:{title:'Molecule',summary:'Molecule takeaway',explanation:'Molecule reasoning'}}};
+  const before=structuredClone(session);let changed;
+  for(const shape of [{kind:'molecules',molecule_ids:[]},{kind:'scheme',items:[]}]){
+   const parent=document.createElement('div');
+   renderMolecularEvidenceSummary(parent,session,{...shape,id:'view',title:'View',summary:'View takeaway'},{noteOpen:true,onNoteChange:open=>changed=open});
+   const card=parent.children[0].children[1];assert.equal(card.hidden,false);card.onclick();assert.equal(changed,false);
+  }
+  assert.deepEqual(session,before);
+ }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous;}
+});

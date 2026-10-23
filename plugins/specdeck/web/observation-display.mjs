@@ -44,7 +44,7 @@ export function bindObservationReturn(card, label, onReturn) {
 }
 
 // Keep visible and hidden evidence summaries aligned across every view type.
-export function evidenceSummary(document, {title, prompt, summary, summaryTitle, visible, onShow, view, onNoteChange}) {
+export function evidenceSummary(document, {title, prompt, summary, summaryTitle, visible, onShow, view, noteOpen = false, onNoteChange}) {
   const element = (tag, className, text) => {
     const node = document.createElement(tag);
     node.className = className;
@@ -96,11 +96,14 @@ export function evidenceSummary(document, {title, prompt, summary, summaryTitle,
     card.append(header, observationText(document, {summary:view.summary || '', explanation:view.explanation}, 'observation-body'));
     button.setAttribute('aria-controls', card.id);
     button.setAttribute('aria-expanded', 'false');
-    const show = open => {
+    const render = open => {
       button.hidden = footer.hidden = open;
       card.hidden = !open;
       empty.classList.toggle('view-note-open', open);
       button.setAttribute('aria-expanded', String(open));
+    };
+    const show = open => {
+      render(open);
       onNoteChange?.(open);
       (open ? card : button).focus();
     };
@@ -112,6 +115,7 @@ export function evidenceSummary(document, {title, prompt, summary, summaryTitle,
     };
     button.onclick = () => show(true);
     empty.append(card);
+    render(noteOpen); // Restore presentation without moving focus or changing the preference.
   } else {
     empty.append(heading, note, footer);
   }

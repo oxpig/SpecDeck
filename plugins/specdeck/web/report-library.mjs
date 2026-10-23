@@ -3,7 +3,7 @@ import {subscribeTheme, thumbnailImage} from './theme.mjs';
 const number = value => value.toLocaleString();
 export function diamondTier(count) { return count >= 10000 ? 3 : count >= 100 ? 2 : 1; }
 
-export function createReportLibrary(root, {list, open, organize, thumbnail, addToChat, canAddToChat = () => Boolean(addToChat), onError}) {
+export function createReportLibrary(root, {list, open, organize, thumbnail, note, addToChat, canAddToChat = () => Boolean(addToChat), onError}) {
   const $ = selector => root.querySelector(selector);
   const el = (tag, className, text) => {
     const node=root.ownerDocument.createElement(tag);node.className=className;
@@ -72,11 +72,58 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
     catch(error){if(dialog.open){$('#libraryDialogError').textContent=error.message;$('#libraryDialogError').hidden=false;}else onError(error);}
     finally {saving=false;for(const button of dialog.querySelectorAll('button'))button.disabled=false;}
   };
+  const noteDialog=$('#reportNoteDialog');
+  let noteRequest=0, noteTrigger, noteReport;
+  function closeNote() {if(noteDialog.open)noteDialog.close();}
+  noteDialog.onclose=()=>{
+    noteRequest++;
+    if(active && noteTrigger?.isConnected)noteTrigger.focus({preventScroll:true});
+    noteTrigger=null;noteReport=null;
+  };
+  $('#reportNoteClose').onclick=closeNote;
+  // Close only when both ends of a click are on the backdrop, not after selecting text.
+  let backdropStart=false;
+  const outside=event=>{const r=noteDialog.getBoundingClientRect();return event.target===noteDialog &&
+    (event.clientX<r.left || event.clientX>r.right || event.clientY<r.top || event.clientY>r.bottom);};
+  noteDialog.onpointerdown=event=>{backdropStart=outside(event);};
+  noteDialog.onclick=event=>{if(backdropStart && outside(event))closeNote();backdropStart=false;};
+  async function loadNote() {
+    const request=++noteRequest, report=noteReport;
+    const status=$('#reportNoteStatus'), summary=$('#reportNoteSummary'), explanation=$('#reportNoteExplanation');
+    const summarySection=$('#reportNoteSummarySection'), explanationSection=$('#reportNoteExplanationSection');
+    status.textContent='Loading report note…';status.hidden=false;
+    summary.textContent='';summarySection.hidden=true;explanation.textContent='';explanationSection.hidden=true;
+    $('#reportNoteRetry').hidden=true;
+    $('#reportNoteBody').scrollTop=0;$('#reportNoteBody').setAttribute('aria-busy','true');
+    try {
+      const value=await note(report.report_id);
+      if(request!==noteRequest || !noteDialog.open)return;
+      $('#reportNoteTitle').textContent=value.title;
+      summary.textContent=value.summary??'';summarySection.hidden=!summary.textContent.trim();
+      explanation.textContent=value.explanation??'';explanationSection.hidden=!explanation.textContent.trim();
+      status.textContent='No report note has been added.';status.hidden=!(summarySection.hidden && explanationSection.hidden);
+    } catch(error) {
+      if(request!==noteRequest || !noteDialog.open)return;
+      status.textContent='Could not load the report note. Please try again.';
+      $('#reportNoteRetry').hidden=false;
+    } finally {
+      if(request===noteRequest)$('#reportNoteBody').removeAttribute('aria-busy');
+    }
+  }
+  $('#reportNoteRetry').onclick=()=>loadNote();
+  function showNote(report,trigger) {
+    for(const menu of root.querySelectorAll('details[open]'))menu.open=false;
+    noteReport=report;noteTrigger=trigger;
+    $('#reportNoteTitle').textContent=report.title;
+    noteDialog.showModal();$('#reportNoteClose').focus();
+    return loadNote();
+  }
   function actionMenu(report) {
     const details=el('details','library-menu'), summary=el('summary','','···'), menu=el('div','');
     summary.setAttribute('aria-label',`Options for ${report.title}`);details.append(summary,menu);
     exclusiveMenu(details);
     const action=(label,handler,danger=false)=>{const b=el('button','group-menu-choice',label);b.type='button';if(danger)b.dataset.danger='';b.onclick=handler;menu.append(b);return b;};
+    if(note)action('Report note',()=>showNote(report,summary));
     if(report.deleted_at) {
       action('Restore report',()=>edit({title:'Restore report?',message:report.title,confirm:'Restore',submit:()=>organize({action:'restore_reports',report_ids:[report.report_id]})}));
     } else {
@@ -279,7 +326,7 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
     finally{if(request===generation)root.removeAttribute('aria-busy');scheduleRefresh();}
   }
   function canRefresh() {
-    return active && !root.hidden && !document.hidden && !saving && !opening && !dialog.open &&
+    return active && !root.hidden && !document.hidden && !saving && !opening && !dialog.open && !noteDialog.open &&
       !root.querySelector('details[open]') && !more.disabled && !root.hasAttribute('aria-busy') &&
       !timer && document.activeElement?.tagName !== 'SELECT';
   }
@@ -339,7 +386,7 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
   function resume() {clearTimeout(refreshTimer);void refresh();}
   document.addEventListener('visibilitychange',resume);
   document.defaultView?.addEventListener('focus',resume);
-  function hide() {if(active) returnScroll=root.scrollTop;active=false;generation++;clearTimeout(refreshTimer);}
+  function hide() {noteRequest++;noteTrigger=null;closeNote();if(active) returnScroll=root.scrollTop;active=false;generation++;clearTimeout(refreshTimer);}
   function dispose() {
     hide();clearTimeout(timer);observer.disconnect();titleObserver.disconnect();stopTheme();
     document.removeEventListener('visibilitychange',resume);

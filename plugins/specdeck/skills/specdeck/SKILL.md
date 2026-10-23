@@ -35,7 +35,7 @@ Record findings as observations anchored to the relevant measurements. Reuse ent
 
 Set `classification: "non-analyte"` (red) for recognised solvent and impurity observations, including their integrals, in every spectrum where they appear. An unidentified impurity is still non-analyte. Use `"analyte"` (teal) for signals attributed to the analyte, and `"unclassified"` (grey) for experimental artifacts or signals whose role is unresolved. Retain satellite and aliased signals; classify them by their attributed source. Attach integrals to the region observations they measure.
 
-Retain background for future analysis in `context` on the record it describes, and supporting metadata as freeform JSON in `details`. Keep findings and caveats for the chemist in the visible `summary` or `explanation` on the relevant molecule, view or observation. Use dedicated fields for measurements where available; store additional measurements and method metadata as structured JSON in `details`. See the [observation reference](references/observations.md).
+Retain background for future analysis in `context` on the record it describes, and supporting metadata as freeform JSON in `details`. Keep findings and caveats for the chemist in the human-facing `summary` or `explanation` on the relevant molecule, view, observation or report. Use dedicated fields for measurements where available; store additional measurements and method metadata as structured JSON in `details`. See the [observation reference](references/observations.md).
 
 ## Present findings
 

@@ -457,8 +457,8 @@ export function inspectPage(pkg, options = {}) {
   let records;
   switch (section) {
     case "report": {
-      const {id, title, details} = pkg.doc;
-      records = [{id, title, ...(details !== undefined ? {details} : {})}];
+      records = [Object.fromEntries(['id','title','summary','explanation','context','details']
+        .filter(field => pkg.doc[field] !== undefined).map(field => [field, pkg.doc[field]]))];
       break;
     }
     case "overview":

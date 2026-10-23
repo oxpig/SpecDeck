@@ -64,6 +64,8 @@ let viewerSession;
 const state = {
   session: null,
   view: null,
+  viewNoteOpen: false,
+  viewNoteReportId: null,
   windows: new Map(),
   loaded: [],
   image: null,
@@ -103,6 +105,7 @@ const molecules = createMoleculeViewer({
     draw();
   },
   onEvidence: (annotation) => showEvidence(annotation).catch(fail),
+  viewNoteOptions: () => ({noteOpen: state.viewNoteOpen, onNoteChange: setViewNoteOpen}),
 });
 async function showEvidence(annotation) {
   const view = evidenceView(state.session.views, state.view.id, annotation);
@@ -432,13 +435,18 @@ function clearSelection({ preserveMolecularSelection = false } = {}) {
     molecules.selectTargets([]);
   $("annotationTooltip").hidden = true;
 }
+function setViewNoteOpen(open) {
+  state.viewNoteOpen = open;
+  inspector.setScrollable(isMolecularView(state.view) || open);
+}
 function renderInspector() {
   molecules.resetEvidencePreview();
   molecules.update(state.session, state.view);
   const rows = records(), selected = rows.find((r) => r.id === state.selected);
   const group = isTable() ? rows.filter(r => state.tableObservationIds?.includes(r.id)) : [];
   if (selected) molecules.selectTargets(selected.targets || []);
-  inspector.setScrollable(isMolecularView(state.view) || !!selected || group.length > 0 || molecules.targets.length > 0);
+  inspector.setScrollable(isMolecularView(state.view) || !!selected || group.length > 0 || molecules.targets.length > 0 ||
+    (state.viewNoteOpen && !!(state.view?.summary?.trim() || state.view?.explanation?.trim())));
   const target = inspector.content;
   target.replaceChildren();
   if (isMolecularView(state.view)) {
@@ -480,7 +488,8 @@ function renderInspector() {
     target.append(evidenceSummary(document, {
       title: state.view.title + " annotations",
       view: state.view,
-      onNoteChange: open => inspector.setScrollable(open),
+      noteOpen: state.viewNoteOpen,
+      onNoteChange: setViewNoteOpen,
       prompt: rows.length ? "Select an annotation to inspect its details." : "Option/Alt-drag to select a region for chat.",
       summary: state.view.observation_ids === undefined
         ? `${rows.length} observation${rows.length === 1 ? "" : "s"}`
@@ -1237,6 +1246,11 @@ for (const type of ['pointerdown', 'pointermove', 'pointerup', 'wheel'])
   }, {capture: true, passive: true});
 async function refresh() {
   const next = await api("session");
+  const reportId = next.report_id ?? next.id;
+  if (state.viewNoteReportId !== reportId) {
+    state.viewNoteReportId = reportId;
+    state.viewNoteOpen = false;
+  }
   if ($("plotStatus").textContent === "Could not refresh this view.")
     $("plotStatus").textContent = state.loaded.length
       ? ""

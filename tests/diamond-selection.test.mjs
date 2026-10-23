@@ -601,7 +601,7 @@ test('hidden plot overlays do not suppress selected details or molecular evidenc
  inspector:{content,setScrollable(){}},records:()=>[selected],isTable:()=>false,isMolecularView:v=>['molecules','scheme'].includes(v.kind),ready:()=>true,
  el:node,annotationAppearance:()=>({color:'teal'}),bindObservationReturn(){},canReturnFromObservation:()=>false,
  observationText:node,anchorText:()=>'',showAnnotations(){},evidenceSummary:()=>{summary++;return node();}};
- const render=runInNewContext(source.slice(source.indexOf('function renderInspector()'),source.indexOf('function viewAnchor('))+';renderInspector',h);
+ const render=runInNewContext(source.slice(source.indexOf('function setViewNoteOpen('),source.indexOf('function viewAnchor('))+';renderInspector',h);
  render();assert.equal(evidence,1);assert.equal(summary,0);
  h.state.selected='a';render();assert.equal(content.children.length,1);assert.equal(summary,0);
  h.state.selected=null;h.molecules.targets=[];render();assert.equal(summary,1);

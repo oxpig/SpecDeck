@@ -2,7 +2,7 @@
 import {recordUpdates, record, dataset, molecule, entity, assignmentAlternative, annotation, view, report, reportAsset, ZodError} from './report-schema-bundle.mjs';
 import {requireValue} from './package.mjs';
 const schemas = {report, sources:record, datasets:dataset, molecules:molecule, entities:entity, assignment_alternatives:assignmentAlternative, annotations:annotation, views:view, assets:reportAsset};
-const only = {report:['title','details'], assets:['context','details','provenance']};
+const only = {report:['title','summary','explanation','context','details'], assets:['context','details','provenance']};
 const protectedFields = {
   molecules:['smiles','graph','atoms','bonds','hydrogen_reference','svg','width','height','canonical_smiles','formula','fingerprint','stereo_notes','atom_count'],
   sources:['data','bounds','fingerprint','lengths','counts'],

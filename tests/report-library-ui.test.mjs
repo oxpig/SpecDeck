@@ -277,3 +277,33 @@ test('folder and sort menus keep selection, close other menus and support keyboa
   const requests=h.requests.length;sort.children[1].children[1].onclick();await settle();
   assert.equal(h.requests.length,requests);
 });
+
+test('report note loads on demand, renders plain text and restores menu focus without opening the report',async t=>{
+ const {root,get,document}=dom(t);let requests=0,opens=0,resolve;
+ const report={report_id:'a',title:'Sample',contents:[],counts:{sources:1,observations:0,molecules:0}};
+ const library=createReportLibrary(root,{list:async()=>({reports:[report],total:1,statistics:{reports:1,sources:1,observations:0,molecules:0},folders:[],trash_count:0}),
+  note:async id=>{assert.equal(id,'a');requests++;return new Promise(r=>resolve=r);},open:async()=>opens++,organize:async()=>{},onError:assert.fail});
+ t.after(()=>library.dispose());await library.show();assert.equal(requests,0);
+ const menu=get('#reportList').children[0].children[1];
+ const noteAction=menu.children[1].children[0];assert.equal(noteAction.textContent,'Report note');
+ const pending=noteAction.onclick();assert.equal(get('#reportNoteDialog').open,true);assert.equal(requests,1);assert.equal(opens,0);
+ resolve({title:'Fresh title',summary:'<script>literal text</script>',explanation:'Paragraph one.\n\nParagraph two.'});await pending;
+ assert.equal(get('#reportNoteTitle').textContent,'Fresh title');
+ assert.equal(get('#reportNoteSummary').textContent,'<script>literal text</script>');
+ assert.equal(get('#reportNoteExplanation').textContent,'Paragraph one.\n\nParagraph two.');
+ assert.equal(get('#reportNoteBody').hasAttribute('aria-busy'),false);
+ get('#reportNoteClose').onclick();get('#reportNoteDialog').onclose();
+ assert.equal(get('#reportNoteDialog').open,false);assert.equal(document.activeElement,menu.children[0]);
+});
+
+test('report note handles empty notes, retry and stale responses after closure',async t=>{
+ const {root,get}=dom(t);let load=async()=>({title:'Empty'});
+ const library=createReportLibrary(root,{list:async()=>({reports:[{report_id:'a',title:'Sample',contents:[],counts:{sources:0,observations:0,molecules:0}}],total:1,statistics:{reports:1,sources:0,observations:0,molecules:0},folders:[],trash_count:0}),note:()=>load(),open:assert.fail,organize:assert.fail,onError:assert.fail});
+ t.after(()=>library.dispose());await library.show();
+ const action=get('#reportList').children[0].children[1].children[1].children[0];
+ await action.onclick();assert.equal(get('#reportNoteStatus').textContent,'No report note has been added.');
+ load=async()=>{throw Error('temporarily unavailable')};await get('#reportNoteRetry').onclick();assert.equal(get('#reportNoteRetry').hidden,false);
+ load=async()=>({title:'Recovered',explanation:'Only explanation'});await get('#reportNoteRetry').onclick();assert.equal(get('#reportNoteSummarySection').hidden,true);assert.equal(get('#reportNoteExplanationSection').hidden,false);
+ let finish;load=()=>new Promise(resolve=>finish=resolve);const pending=get('#reportNoteRetry').onclick();library.hide();
+ finish({title:'Must not reopen',summary:'Late response'});await pending;assert.equal(get('#reportNoteDialog').open,false);assert.notEqual(get('#reportNoteTitle').textContent,'Must not reopen');
+});

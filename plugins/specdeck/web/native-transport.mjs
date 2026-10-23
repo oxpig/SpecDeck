@@ -183,6 +183,7 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
       generation++;
       await contextWrite;
     },
+    note: async id => JSON.parse((await resource(`specdeck://reports/${id}/note`)).text),
     thumbnail: async id => JSON.parse((await resource(`specdeck://reports/${id}/thumbnail`)).text),
     list: args => tool('list_reports',args || {}),
     organize: args => tool('viewer_library',args),

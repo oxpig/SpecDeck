@@ -287,8 +287,11 @@ const report = z
     format: z.literal("specdeck-viewer-v1"),
     created_at: z.iso.datetime().nullable().optional().describe("Runtime-managed report creation time in UTC; null if unknown."),
     updated_at: z.iso.datetime().nullable().optional().describe("Runtime-managed time of the last saved content change in UTC; null if unknown."),
+    summary: z.string().max(2000).optional().describe('Optional short report-wide finding or answer to the scientific question, intended for human reading.'),
+    explanation: z.string().max(20000).optional().describe('Optional report-wide interpretation, supporting reasoning and limitations, intended for human reading on demand.'),
+    context,
     details: details.optional(),
-  assets: z.array(reportAsset).max(100).optional(),
+    assets: z.array(reportAsset).max(100).optional(),
     id,
     title: z.string().min(1),
     sources: z.array(record).optional(),
@@ -301,6 +304,8 @@ const report = z
   })
   .passthrough();
 
+const reportContent = report.pick({title:true, summary:true, explanation:true, context:true, details:true});
+
 // Updates address existing records, never arbitrary JSON paths.
 const recordTarget = z.union([
   z.strictObject({section: z.literal('report')}),
@@ -308,7 +313,7 @@ const recordTarget = z.union([
 ]);
 const fieldName = z.string().min(1).refine(k => !/[.\[\]*]/.test(k) && !['__proto__', 'constructor', 'prototype'].includes(k), 'Use a direct top-level field name');
 const recordUpdate = z.strictObject({
-  target: recordTarget.describe('Existing record. Report: title/details only. Molecules: metadata/groups/depiction/geometry, not structure. Datasets/sources: metadata, not numerical data. Assets: context/details/provenance only. IDs and view/dataset kinds cannot change.'),
+  target: recordTarget.describe('Existing record. Report: title, summary, explanation, context and details. Molecules: metadata/groups/depiction/geometry, not structure. Datasets/sources: metadata, not numerical data. Assets: context/details/provenance only. IDs and view/dataset kinds cannot change.'),
   set: z.record(fieldName, z.unknown()).optional().describe('Complete values for named top-level fields. Omitted fields are preserved; objects and arrays are replaced, not merged.'),
   unset: z.array(fieldName).optional().describe('Top-level optional fields to remove. Use ["context"] to clear background context or ["details"] to clear supporting metadata.'),
 }).superRefine((v, ctx) => {
@@ -333,4 +338,4 @@ const datasetPayload = z.strictObject({
   views: z.array(view).optional(),
 });
 
-export {moleculeContent, annotationContent, viewContent, recordUpdates, reportAsset, datasetPayload, z, ZodError, id, record, dataset, molecule, moleculeUpdate, entity, assignmentAlternative, annotation, view, report, assetInput};
+export {reportContent, moleculeContent, annotationContent, viewContent, recordUpdates, reportAsset, datasetPayload, z, ZodError, id, record, dataset, molecule, moleculeUpdate, entity, assignmentAlternative, annotation, view, report, assetInput};

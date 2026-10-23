@@ -57,6 +57,7 @@ const reportLibrary = createReportLibrary($('nativeHome'), {
   list: args => transport.list(args),
   organize: args => transport.organize(args),
   thumbnail: id => transport.thumbnail(id),
+  note: id => transport.note(id),
   addToChat: report => transport.addReportToChat(report),
   canAddToChat: () => transport.canAddReportToChat(),
   open: id => navigate(() => activate(id)),
