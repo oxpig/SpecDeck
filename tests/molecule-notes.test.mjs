@@ -10,6 +10,8 @@ function fixture(molecules = {a:{title:'Component A',explanation:'Interpretation
     createElement(tag){return {
       tag,ownerDocument:document,children:[],attributes:{},hidden:false,
       append(...nodes){this.children.push(...nodes);},
+      prepend(...nodes){this.children.unshift(...nodes);},
+      replaceChildren(...nodes){this.children=nodes;},
       setAttribute(name,value){this.attributes[name]=value;},
       focus(){document.activeElement=this;},
       contains(node){return this===node || this.children.some(child=>child.contains(node));},
@@ -51,7 +53,9 @@ test('notes reuse observation cards and literal text without exposing details',(
   assert.equal(card.children[1].children[0].textContent,'<script>text</script>\nSecond line');
   assert.equal(card.children.length,2);assert.equal(card.innerHTML,undefined);
   assert.equal(button.attributes['aria-label'],'Molecule note: <b>Title</b>');
-  assert.equal(button.children[0].attributes['aria-hidden'],'true');
+  assert.equal(button.children[0].textContent,'<b>Title</b>');
+  assert.equal(button.children[1].attributes['aria-hidden'],'true');
+  assert.equal(button.className,'molecule-note-trigger');
 });
 
 test('keyboard activation, Escape and return keep focus in the selected molecule',()=>{

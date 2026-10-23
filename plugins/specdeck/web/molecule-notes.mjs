@@ -25,6 +25,9 @@ export function renderMoleculeNotes({parent, header, evidence, headings, molecul
     const molecule = molecules[moleculeId];
     if (!molecule?.summary?.trim() && !molecule?.explanation?.trim()) continue;
     const button = infoButton(document);
+    button.className = 'molecule-note-trigger';
+    const label = element('span', 'molecule-note-trigger-title', heading.textContent || molecule.title);
+    button.prepend(label);
     button.type = 'button';
     button.title = 'Molecule note';
     button.setAttribute('aria-label', 'Molecule note: ' + molecule.title);
@@ -46,7 +49,7 @@ export function renderMoleculeNotes({parent, header, evidence, headings, molecul
     const note = {button, card};
     button.onclick = () => show(note);
     notes.push(note);
-    heading.append(button);
+    heading.replaceChildren(button);
     parent.append(card);
   }
   if (initiallyOpen && notes.length) show(notes[0], false);
