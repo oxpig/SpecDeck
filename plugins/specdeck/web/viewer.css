@@ -155,6 +155,26 @@ button:focus-visible {
   white-space: pre-wrap;
   cursor: pointer;
 }
+:is(#errorBanner, #nativeError)[data-notice-kind="update"] {
+  background: var(--panel);
+  border-color: var(--border);
+  color: var(--muted);
+  padding: 0;
+}
+:is(#errorBanner, #nativeError)[data-notice-kind="update"] .report-update-refresh {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 12px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+:is(#errorBanner, #nativeError) .report-update-refresh:hover {background: var(--panel-muted);}
 #regionModeButton[aria-pressed="true"] {
   color: var(--region-selection);
   border-color: var(--region-selection);

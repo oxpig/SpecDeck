@@ -19,9 +19,30 @@ export function errorMessage(error, fallback='SpecDeck could not complete this a
     invalid_viewer_lock:'This report could not be locked for access.',
     ECONNREFUSED:'SpecDeck could not connect.',connection_closed:'SpecDeck disconnected.'})[e.code] || fallback;
 }
+// Resource reads reject old revisions to avoid mixing data from two report versions.
+// Match the specific read failure, not generic revision conflicts from edits.
+export function isReportUpdate(error) {
+  const e=decodeError(error);
+  return (e.error || e.message)==='Report changed while loading data; refresh the view';
+}
+export function clearUpdateNotice(container) {
+  if(container.dataset.noticeKind==='update')container.hidden=true;
+}
 export function showErrorNotice(container, error, {message, retry, back}={}) {
   const e=decodeError(error),document=container.ownerDocument;
   container.replaceChildren();container.hidden=false;
+  const updated=isReportUpdate(e);
+  container.dataset.noticeKind=updated?'update':'error';
+  container.setAttribute('role',updated?'status':'alert');
+  if(updated) {
+    const prompt=document.createElement(retry?'button':'div');
+    prompt.textContent=retry?'Report updated — click to refresh.':'Report updated.';
+    if(retry){
+      prompt.type='button';prompt.className='report-update-refresh';
+      prompt.onclick=async()=>{prompt.disabled=true;try{await retry();container.hidden=true;}catch(next){showErrorNotice(container,next,{message,retry,back});}finally{prompt.disabled=false;}};
+    }
+    container.append(prompt);return;
+  }
   const heading=document.createElement('div');heading.textContent=errorMessage(e,message);container.append(heading);
   const diagnostic=e.diagnostic || e.error || e.message;
   if(diagnostic) {

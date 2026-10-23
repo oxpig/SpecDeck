@@ -5,7 +5,26 @@ import os from 'node:os';
 import path from 'node:path';
 import { ReportLibrary } from '../plugins/specdeck/src/report-library.mjs';
 import { createNativeTransport } from '../plugins/specdeck/web/native-transport.mjs';
+import {isReportUpdate} from '../plugins/specdeck/web/error-notice.mjs';
 const report={format:'specdeck-viewer-v1',id:'native',title:'Native test',datasets:[{id:'nmr',kind:'trace',source_ids:[],axes:{x:{label:'δ',unit:'ppm',quantity:'nmr_chemical_shift'},y:{label:'Signal',unit:null}},data:{x:[3,2,1],y:[0,-2,4]}}],views:[{id:'v',title:'¹H',kind:'line',series:[{dataset_id:'nmr'}]}]};
+test('report replacement during native array loading is refreshable without weakening revision checks',async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-update-notice-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const lib=new ReportLibrary(dir),ref=await lib.open({report});
+ const bridge=createNativeTransport({getHostCapabilities:()=>({}),async readServerResource({uri}){
+   const parts=new URL(uri).pathname.split('/').filter(Boolean),[,kind,...args]=parts;
+   try {
+     if(kind==='state')return {contents:[{text:JSON.stringify(await lib.state(ref.report_id,args[0]))}]};
+     const [id,axis,revision,offset,count]=args;
+     return {contents:[{blob:(await lib.array(ref.report_id,id,axis,revision,+offset,+count)).toString('base64')}]};
+   }catch(error){throw new Error('MCP error -32603: '+JSON.stringify({error:error.message,code:'operation_failed'}));}
+ }});
+ await bridge.activate(ref.report_id);const old=await bridge.request('session');
+ await lib.mutate(ref.report_id,{base_revision:ref.revision,edit:{views:[{...report.views[0],summary:'Updated interpretation'}]}});
+ await assert.rejects(bridge.fetch('api/arrays/nmr/y?revision='+old.revision),isReportUpdate);
+ const fresh=await bridge.request('session');assert.notEqual(fresh.revision,old.revision);
+ const bytes=await (await bridge.fetch('api/arrays/nmr/y?revision='+fresh.revision)).arrayBuffer();
+ assert.equal(new DataView(bytes).getFloat64(8,true),-2);
+});
 test('two MCP owners share persistent state, revisions and exact array resources without a viewer',async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-native-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
  const a=new ReportLibrary(dir),b=new ReportLibrary(dir),ref=await a.open({report});

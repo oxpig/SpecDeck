@@ -1,4 +1,4 @@
-import {showErrorNotice} from './error-notice.mjs';
+import {showErrorNotice, isReportUpdate, clearUpdateNotice} from './error-notice.mjs';
 import {getTheme, initializeTheme, subscribeTheme} from './theme.mjs';
 import {createTableView} from './table-view.mjs';
 import {tableSelectionPreview} from './table-model.mjs';
@@ -147,9 +147,14 @@ const C = {
   selection: "#0f766e",
 };
 function fail(e) {
-  showErrorNotice($("errorBanner"),e,{message:'Could not display this view.',retry:()=>reloadReport(),
+  const updated=isReportUpdate(e);
+  if(updated)$("plotStatus").textContent='';
+  showErrorNotice($("errorBanner"),e,{message:'Could not display this view.',retry:updated?async()=>{
+    await refresh();
+    if(!ready())await select(state.view.id);
+  }:()=>reloadReport(),
     back:document.getElementById('nativeHome')?()=>document.getElementById('reportLibraryButton').click():undefined});
-  console.error(e);
+  if(!updated)console.error(e);
 }
 
 const api = (route, options = {}) => transport.request(route, options);
@@ -293,6 +298,7 @@ async function select(id, {preserveInspectorHistory = false, selectedAnnotationI
   renderInspector();
   draw();
   if (isMolecularView(state.view)) {
+    clearUpdateNotice($("errorBanner"));
     transport.viewContext?.({title: state.session.title, view_id: state.view.id, view_title: state.view.title, group_path: state.view.group_path, revision: state.session.revision, context: state.view.context});
     return;
   }
@@ -302,6 +308,7 @@ async function select(id, {preserveInspectorHistory = false, selectedAnnotationI
     try{do{const page=await transport.table(metadata.id,revision,offset);if(generation!==state.generation)return;rows.push(...page.rows);offset=page.next_offset;}while(offset!==null);}
     catch(error){if(generation===state.generation)$('plotStatus').textContent='Could not load table';throw error;}
     tableView.show({...metadata,data:{rows}},state.view.title);$('plotStatus').textContent='';renderInspector();draw();
+    clearUpdateNotice($("errorBanner"));
     transport.viewContext?.({title:state.session.title,view_id:state.view.id,view_title:state.view.title,group_path:state.view.group_path,revision,context:state.view.context});return;
   }
   if (isImage()) {
@@ -316,6 +323,7 @@ async function select(id, {preserveInspectorHistory = false, selectedAnnotationI
     }
     if (generation !== state.generation) return;
     state.image = image;
+    clearUpdateNotice($("errorBanner"));
     if (!win()) reset();
     $("plotStatus").textContent = '';
     renderInspector(); draw();
@@ -333,6 +341,7 @@ async function select(id, {preserveInspectorHistory = false, selectedAnnotationI
   }
   if (!loaded || generation !== state.generation) return;
   state.loaded = loaded;
+  clearUpdateNotice($("errorBanner"));
   const ids = new Set(loaded.map((d) => d.id));
   state.integrals = measureIntegrals(
     (state.session.annotations || []).filter((a) =>
@@ -1301,7 +1310,8 @@ setInterval(async () => {
   try {
     await refresh();
   } catch (e) {
-    $("plotStatus").textContent = "Could not refresh this view.";
+    if(isReportUpdate(e))fail(e);
+    else $("plotStatus").textContent = "Could not refresh this view.";
   } finally {
     refreshing = false;
   }
