@@ -6,6 +6,8 @@ Apply the [MS and HRMS guidance](ms.md) to ion interpretation and annotation cov
 
 Connect corresponding chromatographic peaks, extracted-ion peaks and mass-spectral observations through shared component or ion identities, including unidentified components. Keep distinct ions separate and link supporting observations to the most specific molecular targets justified by the evidence. Before completing the report, check that the relationships described in annotations are represented by evidence links.
 
+Routine polymer and surfactant washout is outside the scope of detailed analysis, including comprehensive analysis, unless explicitly requested. Where present, describe it in a brief background note rather than assigning individual ions or creating dedicated spectra and extracted-ion views.
+
 ## Comprehensive analysis
 
 Investigate minor components, unresolved elution regions and changes in ion patterns across the acquisition. Extend ion interpretation using the comprehensive MS guidance. Account for unresolved findings and limits of coverage. Repeated detections across scans describe an elution profile; record meaningful patterns and changes rather than an observation for every detection.

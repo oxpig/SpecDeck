@@ -352,6 +352,10 @@ button {
   box-shadow: var(--shadow);
 }
 
+:root:not([data-theme="dark"]) .annotation-tooltip {
+  border-color: color-mix(in srgb, var(--annotation-color, var(--border)) 28%, transparent);
+}
+
 /* Use the available viewport, including native-host full screen and wide windows.
    Small or short panels keep the compact spectrum-above-details layout. */
 @media screen and (min-width: 1000px) and (min-height: 500px) {
