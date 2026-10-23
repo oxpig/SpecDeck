@@ -1,8 +1,32 @@
 // Portable export and conservative garbage collection of immutable evidence.
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import {isBlobRef,blobPattern} from './blob-store.mjs';
 export function referencedBlobs(doc){const refs=new Set();for(const d of doc.datasets??[])for(const value of Object.values(d.data??{}))if(isBlobRef(value)){refs.add(value.blob);if(value.nulls)refs.add(value.nulls);}for(const a of doc.assets??[])if(a.blob)refs.add(a.blob);return refs;}
+// Created under the library lock before copying; GC treats live exports as owners.
+const pinPattern=/^\.export-pin-[a-f0-9-]+\.json$/;
+export async function pinExport(root,doc){
+  const file=path.join(root,'.export-pin-'+crypto.randomUUID()+'.json'),temporary=file+'.tmp';
+  try{
+    await fs.writeFile(temporary,JSON.stringify({version:1,pid:process.pid,blobs:[...referencedBlobs(doc)]}),{flag:'wx',mode:0o600});
+    await fs.rename(temporary,file);
+  }finally{await fs.rm(temporary,{force:true});}
+  // Unique path belongs to this operation. Removal after all copying has stopped
+  // can race GC safely: GC either keeps these objects one more cycle or skips it.
+  return ()=>fs.rm(file,{force:true});
+}
+async function pinnedBlobs(root){
+  const live=new Set();
+  for(const name of await fs.readdir(root))if(pinPattern.test(name)){
+    const file=path.join(root,name);let pin;
+    try{pin=JSON.parse(await fs.readFile(file,'utf8'));}catch(e){if(e.code==='ENOENT')continue;throw e;}
+    if(pin?.version!==1||!Number.isSafeInteger(pin.pid)||pin.pid<=0||!Array.isArray(pin.blobs)||!pin.blobs.every(b=>typeof b==='string'&&blobPattern.test(b)))throw new Error('Invalid export protection: '+file);
+    try{process.kill(pin.pid,0);}catch(e){if(e.code==='ESRCH'){await fs.rm(file,{force:true});continue;}if(e.code!=='EPERM')throw e;}
+    for(const blob of pin.blobs)live.add(blob.slice(7));
+  }
+  return live;
+}
 async function writeJSON(filename,value){
   const file=await fs.open(filename,'wx',0o600);let pending='';
   const emit=async text=>{pending+=text;if(pending.length>=65536){await file.writeFile(pending);pending='';}};
@@ -65,7 +89,7 @@ export async function recoverPendingDeletions(root){
 }
 export async function collectUnusedObjects(root,store,{graceMs=3600000}={}){
   if(!Number.isFinite(graceMs)||graceMs<0)throw new Error('Invalid cleanup grace period');
-  const live=new Set();
+  const live=await pinnedBlobs(root);
   // Fail closed on unreadable manifests. Trash is intentionally included.
   for(const name of await fs.readdir(root))if(/^[a-f0-9]{24}$/.test(name)){
     const doc=JSON.parse(await fs.readFile(path.join(root,name,'current.json'),'utf8'));

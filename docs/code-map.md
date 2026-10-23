@@ -8,8 +8,10 @@ The product is in plugins/specdeck. The official MCP SDK is bundled for agent tr
 | src/report-state.mjs | Shared persistence and report publication validation |
 | src/blob-store.mjs | Immutable content-addressed arrays/images, integrity metadata, bounded caches and ranged reads |
 | src/file-input.mjs | Guarded regular-file reads for report/update JSON, arrays, masks and image inputs |
-| src/array-files.mjs | Portable numerical file and gap-mask validation shared by import paths |
-| src/report-storage.mjs | Portable exports and conservative collection of unreferenced objects |
+| src/array-files.mjs | Portable numerical file and gap-mask decoding for standalone packages |
+| src/array-import.mjs | Bounded numerical/mask ingestion, exact-byte validation and request-local duplicate reuse |
+| src/mask-summary.mjs | Verified derived mask metadata without whole-mask admission allocations |
+| src/report-storage.mjs | Export snapshots protected by process-owned pins, portable copies and conservative collection of unreferenced objects |
 | src/assets.mjs, asset-schema.mjs | Shared retained-image ingestion, inert SVG validation, provenance and anchored-asset identity |
 | src/native-ui.mjs | MCP App resource, OpenAI entrypoints and human-interface tools |
 | web/native-entry.mjs, native-transport.mjs | Host bridge, report library, selection context |
@@ -121,3 +123,7 @@ and views. Both update routes validate the complete candidate before saving.
 `scripts/migrate-shared-storage.mjs --library ABSOLUTE_LIBRARY --backup NEW_ABSOLUTE_BACKUP` explicitly converts existing reports. It backs up each original report outside the library, validates the retained-reference roundtrip, preserves IDs/dates/views/evidence and atomically publishes each manifest. It does not rewrite original experiment files or delete backup files. Report-owned old array files remain after conversion; this small residual is retained conservatively. Restart pre-change MCP connections after migration.
 
 Objects retain float32 or float64 source precision and exact samples, with a separate bitmask for trace gaps; there is no scientific thinning or lossy compression. Metadata caches are derived and tied to object identity. Portable exports hash and copy shared bytes once per package with at most four concurrent copies and at most 1 MiB per copy, including exact dtype and gap-mask files. They do not populate the interactive data cache. An interrupted export has no valid report.json, but its partial directory may need removal or a new export destination.
+
+Managed export captures the saved manifest and revision under short library/report locks, then copies outside them. A process-owned pin retains its exact object references across concurrent edits, deletion and cleanup. Cleanup retains live or uncertain owners, rejects malformed pins before deleting evidence, and reclaims dead owners. Pin release follows complete worker drainage.
+
+File-backed numerical import uses bounded buffers and preserves original dtype, numerical bytes and gap masks. Identical sources can be reused within one admission after checking source and stored identities. Computed integrals may still need decoded arrays: ingestion warms only explicitly needed arrays that fit the existing cache budget, without changing integration mathematics. Inline arrays and full computed-integral curves are not claimed to have bounded memory.

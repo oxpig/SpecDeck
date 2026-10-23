@@ -136,7 +136,7 @@ function datasetFingerprint(record,doc,data,stored){
   return identity.digest('hex');
 }
 
-async function loadDataset(record, sources, doc, base, store) {
+async function loadDataset(record, sources, doc, base, store, cache, decodedBudget) {
   if(record.kind === 'table') {
     tableDataset.parse(record);
     requireValue(record.source_ids.every(id=>sources.has(id)),record.id+': unknown source_id');
@@ -157,12 +157,17 @@ async function loadDataset(record, sources, doc, base, store) {
   );
   const keys = record.kind === "grid" ? ["x", "y", "z"] : ["x", "y"];
   const arrays = {}, refs = {}, stats = {};
+  // Computed integrals already require decoded arrays. Reuse decoding during
+  // ingestion only when the whole dataset fits the existing cache budget.
+  const decodedBytes=keys.reduce((n,k)=>n+(Number.isSafeInteger(record.data?.[k]?.length)?record.data[k].length*8:Infinity),0);
+  const retainDecoded=!!(store&&decodedBudget?.ids.has(record.id)&&decodedBytes<=decodedBudget.remaining);
+  if(retainDecoded)decodedBudget.remaining-=decodedBytes;
   for (const key of keys) {
     requireValue(typeof record.axes?.[key]?.label === 'string' && (typeof record.axes[key].unit === 'string' || record.axes[key].unit === null), record.id + ': axis needs label and unit');
     requireValue(record.axes[key].quantity === undefined || typeof record.axes[key].quantity === 'string' && record.axes[key].quantity.trim(), record.id + ': invalid axis quantity');
     const gaps=record.kind==='trace'&&key==='y';
     if(store){
-      const value=record.data?.[key],ref=isBlobRef(value)?{...value}:await store.putArray(value,base,record.id+'.'+key,{gaps});
+      const value=record.data?.[key],ref=isBlobRef(value)?{...value}:await store.putArray(value,base,record.id+'.'+key,{gaps,cache,retainDecoded});
       refs[key]=ref;stats[key]=await store.describeArray(ref);requireValue(gaps||!stats[key].hasNulls,record.id+': null gaps only allowed in trace y');
       Object.defineProperty(arrays,key,{enumerable:true,get:()=>store.readArray(ref)});
     }else{
@@ -312,9 +317,10 @@ export async function loadDocument(
     requestedViews.length > 0,
     "At least one explicit view is required",
   );
-  const datasets = new Map();
+  const datasets = new Map(), importCache = new Map();
+  const decodedBudget={remaining:store?.maxCacheBytes??0,ids:new Set((doc.annotations??[]).filter(a=>a.integral&&(a.integral.mode??'computed')==='computed').map(a=>a.anchor?.dataset_id))};
   for (const record of doc.datasets ?? [])
-    datasets.set(record.id, await loadDataset(record, sources, doc, base, store));
+    datasets.set(record.id, await loadDataset(record, sources, doc, base, store, importCache, decodedBudget));
   for (const view of requestedViews) {
     const selectionError = observationSelectionError(view, doc.annotations ?? []);
     requireValue(!selectionError, view.id + ": " + selectionError);

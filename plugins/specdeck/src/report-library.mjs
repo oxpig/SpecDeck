@@ -1,5 +1,5 @@
 import {isBlobRef,ObjectStore} from './blob-store.mjs';
-import {exportStoredReport, collectUnusedObjects, recoverPendingDeletions} from './report-storage.mjs';
+import {exportStoredReport, pinExport, collectUnusedObjects, recoverPendingDeletions} from './report-storage.mjs';
 import {readReportSource} from './viewer-client.mjs';
 import {reportDates,initializeReportDates,validateReportDates} from './report-dates.mjs';
 import {checkReportMetadata} from './report-compatibility.mjs';
@@ -194,13 +194,24 @@ export class ReportLibrary {
     return this.storageTransaction(()=>collectUnusedObjects(this.root,this.store,{graceMs}));
   }
   async export(id,output_dir,expected_revision) {
-    return this.storageTransaction(()=>this.access(id,async ({pkg})=>{
-      requireValue(expected_revision===undefined||expected_revision===pkg.revision,'Revision conflict; inspect the report again');
-      // Already admitted stored reports need only byte verification during export.
-      const retained=hasStoredEvidence(pkg.doc)?pkg:await loadDocument(pkg.doc,{base:this.directory(id),store:this.store,previous:pkg});
-      const package_path=await exportStoredReport(retained,this.store,output_dir);
-      return {report_id:id,revision:pkg.revision,package_path};
+    // Snapshot the accepted manifest without loading arrays, integrals or drawings.
+    const snapshot=await this.storageTransaction(()=>this.locked(id,async dir=>{
+      const doc=await readJSON(path.join(dir,'current.json'));
+      checkReportMetadata(doc);validateReportDates(doc);
+      const revision=storedReportRevision(doc);
+      requireValue(revision!==null,'Export requires a stored report');
+      requireValue(expected_revision===undefined||expected_revision===revision,'Revision conflict; inspect the report again');
+      const release=await pinExport(this.root,doc);
+      return {doc,revision,release};
     }));
+    try{
+      const package_path=await exportStoredReport(snapshot,this.store,output_dir);
+      return {report_id:id,revision:snapshot.revision,package_path};
+    }finally{
+      // A cleanup error must not misreport a completed export as failed. Keeping
+      // the pin is conservative; a later collector can reclaim a dead owner.
+      await snapshot.release().catch(error=>console.error('Export protection cleanup deferred:',error.message));
+    }
   }
   async replace(id,input,expected_revision) {
     return this.storageTransaction(async()=>{

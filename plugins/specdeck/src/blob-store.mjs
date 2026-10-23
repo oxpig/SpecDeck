@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import {readArrayFile} from './array-files.mjs';
+import {importArrayFile} from './array-import.mjs';
+import {readMaskSummary} from './mask-summary.mjs';
 const check=(ok,message)=>{if(!ok)throw new Error(message);};
 export const blobPattern=/^sha256:[a-f0-9]{64}$/;
 export const isBlobRef=value=>value && typeof value==='object' && blobPattern.test(value.blob);
@@ -65,11 +66,12 @@ export class ObjectStore {
   async putBytes(bytes){const blob='sha256:'+digest(bytes);await this.publish(this.filename(blob),bytes);const saved=this.readBytesSync({blob});check(saved.equals(bytes),'Stored data collision');return {blob};}
   validateRef(ref){check(isBlobRef(ref),'Expected stored array reference');check(['float64-le','float32-le'].includes(ref.dtype),'Invalid array dtype');check(Number.isSafeInteger(ref.length)&&ref.length>0,'Invalid array length');check(ref.nulls===undefined||blobPattern.test(ref.nulls),'Invalid null mask reference');return ref.dtype==='float64-le'?8:4;}
   arrayStats(bytes,dtype){const width=dtype==='float64-le'?8:4;check(bytes.length>0&&bytes.length%width===0,'Invalid array byte length');let lo=Infinity,hi=-Infinity,previous,sign=0,monotonic=true;for(let i=0;i<bytes.length;i+=width){const v=width===8?bytes.readDoubleLE(i):bytes.readFloatLE(i);check(Number.isFinite(v),'Arrays require finite numbers');lo=Math.min(lo,v);hi=Math.max(hi,v);if(i){const next=Math.sign(v-previous);if(!next||(sign&&sign!==next))monotonic=false;sign=next;}previous=v;}return {length:bytes.length/width,bounds:[lo,hi],monotonic:bytes.length>width&&monotonic};}
-  async putArray(input,base,field,{gaps=false}={}){
+  async putArray(input,base,field,{gaps=false,cache,retainDecoded=false}={}){
     if(isBlobRef(input)){const stats=await this.describeArray(input);check(gaps||!stats.hasNulls,field+': null gaps only allowed in trace y');return {...input};}
+    if(!Array.isArray(input))return importArrayFile(this,input,base,field,{gaps,cache,retainDecoded});
     let bytes,dtype='float64-le',mask;
     if(Array.isArray(input)){check(input.length>0,field+': empty array');bytes=Buffer.allocUnsafe(input.length*8);for(let i=0;i<input.length;i++){const v=input[i];check(Number.isFinite(v)||(gaps&&v===null),field+': expected finite numbers'+(gaps?' or null gaps':''));if(v===null){mask??=Buffer.alloc(Math.ceil(input.length/8));mask[i>>3]|=1<<(i&7);}bytes.writeDoubleLE(v??0,i*8);}}
-    else ({bytes,dtype,mask}=await readArrayFile(input,base,field));
+
     check(gaps||!mask?.some(v=>v!==0),field+': null gaps only allowed in trace y');
     const stats=this.arrayStats(bytes,dtype),ref={...await this.putBytes(bytes),dtype,length:stats.length};
     if(mask){check(mask.length===Math.ceil(stats.length/8),'Invalid null mask length');ref.nulls=(await this.putBytes(mask)).blob;}
@@ -80,7 +82,7 @@ export class ObjectStore {
     if(entry?.identity===identity)stats=entry.stats;
     else {try{const record=JSON.parse(await fsp.readFile(this.filename(ref.blob)+'.'+ref.dtype+'.json','utf8'));check(digest(JSON.stringify(record.body))===record.checksum,'Stored array metadata checksum mismatch');stats=record.body;if(stats.identity!==identity)this.verify(ref.blob);check(stats.version===1&&stats.blob===ref.blob&&stats.dtype===ref.dtype&&stats.length===ref.length&&Array.isArray(stats.bounds)&&stats.bounds.length===2&&stats.bounds.every(Number.isFinite)&&stats.bounds[0]<=stats.bounds[1]&&typeof stats.monotonic==='boolean','Invalid stored array metadata');}catch(e){if(e.code!=='ENOENT')throw e;stats=this.arrayStats(this.readBytesSync(ref),ref.dtype);await this.writeStats(ref,stats);}this.stats.set(key,{identity,stats});if(this.stats.size>10000)this.stats.delete(this.stats.keys().next().value);}
     check(stats.length===ref.length,'Stored array length mismatch');let bounds=stats.bounds,hasNulls=false;
-    if(ref.nulls){const mask=this.readBytesSync({blob:ref.nulls});check(mask.length===Math.ceil(ref.length/8),'Invalid null mask length');if(ref.length%8)check((mask.at(-1)>>(ref.length%8))===0,'Invalid null mask padding');hasNulls=mask.some(v=>v!==0);if(hasNulls){
+    if(ref.nulls){const mask=await readMaskSummary(this,ref.nulls);check(mask.length===Math.ceil(ref.length/8),'Invalid null mask length');if(ref.length%8)check((mask.lastByte>>(ref.length%8))===0,'Invalid null mask padding');hasNulls=mask.hasNulls;if(hasNulls){
       const maskIdentity=this.identity(ref.nulls),maskedFile=this.filename(ref.blob)+'.'+ref.dtype+'.'+ref.nulls.slice(7)+'.json';
       let masked;
       try{const saved=JSON.parse(await fsp.readFile(maskedFile,'utf8'));check(digest(JSON.stringify(saved.body))===saved.checksum,'Stored null metadata checksum mismatch');masked=saved.body;check(masked.blob===ref.blob&&masked.nulls===ref.nulls&&masked.dtype===ref.dtype&&masked.length===ref.length&&masked.bounds?.length===2&&masked.bounds.every(Number.isFinite),'Invalid null metadata');if(masked.identity!==identity||masked.maskIdentity!==maskIdentity){this.verify(ref.blob);this.verify(ref.nulls);}}
