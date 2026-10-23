@@ -7,6 +7,8 @@ The product is in plugins/specdeck. The official MCP SDK is bundled for agent tr
 | src/report-library.mjs | Persistent report IDs, short cross-process transactions, bounded array resources |
 | src/report-state.mjs | Shared persistence and report publication validation |
 | src/blob-store.mjs | Immutable content-addressed arrays/images, integrity metadata, bounded caches and ranged reads |
+| src/array-blocks.mjs | Fixed-size verified scans of retained numerical arrays and gap masks |
+| src/report-thumbnail.mjs | Bounded decorative trace/grid reductions and reusable molecule previews |
 | src/file-input.mjs | Guarded regular-file reads for report/update JSON, arrays, masks and image inputs |
 | src/array-files.mjs | Portable numerical file and gap-mask decoding for standalone packages |
 | src/array-import.mjs | Bounded numerical/mask ingestion, exact-byte validation and request-local duplicate reuse |
@@ -127,3 +129,5 @@ Objects retain float32 or float64 source precision and exact samples, with a sep
 Managed export captures the saved manifest and revision under short library/report locks, then copies outside them. A process-owned pin retains its exact object references across concurrent edits, deletion and cleanup. Cleanup retains live or uncertain owners, rejects malformed pins before deleting evidence, and reclaims dead owners. Pin release follows complete worker drainage.
 
 File-backed numerical import uses bounded buffers and preserves original dtype, numerical bytes and gap masks. Identical sources can be reused within one admission after checking source and stored identities. Computed integrals may still need decoded arrays: ingestion warms only explicitly needed arrays that fit the existing cache budget, without changing integration mathematics. Inline arrays and full computed-integral curves are not claimed to have bounded memory.
+
+Thumbnail generation scans retained numerical evidence in fixed-size blocks and keeps only the existing preview buckets/cells. It preserves the SVG selection, scaling, gaps and cache keys without decoding whole arrays or populating the interactive data cache. Missing derived numerical metadata uses the same bounded scanner. Cached previews are still reused; this does not change scientific data, integral calculation or full-resolution viewer requests.

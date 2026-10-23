@@ -4,6 +4,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {importArrayFile} from './array-import.mjs';
+import {arrayBlocks} from './array-blocks.mjs';
 import {readMaskSummary} from './mask-summary.mjs';
 const check=(ok,message)=>{if(!ok)throw new Error(message);};
 export const blobPattern=/^sha256:[a-f0-9]{64}$/;
@@ -80,13 +81,13 @@ export class ObjectStore {
   async writeStats(ref,stats){const body={version:1,blob:ref.blob,dtype:ref.dtype,...stats,identity:this.identity(ref.blob)};const text=JSON.stringify(body);await this.publish(this.filename(ref.blob)+'.'+ref.dtype+'.json',Buffer.from(JSON.stringify({body,checksum:digest(text)})));}
   async describeArray(ref){const width=this.validateRef(ref),identity=this.identity(ref.blob);check(fs.statSync(this.filename(ref.blob)).size===ref.length*width,'Stored array length mismatch');const key=ref.blob+':'+ref.dtype;let entry=this.stats.get(key),stats;
     if(entry?.identity===identity)stats=entry.stats;
-    else {try{const record=JSON.parse(await fsp.readFile(this.filename(ref.blob)+'.'+ref.dtype+'.json','utf8'));check(digest(JSON.stringify(record.body))===record.checksum,'Stored array metadata checksum mismatch');stats=record.body;if(stats.identity!==identity)this.verify(ref.blob);check(stats.version===1&&stats.blob===ref.blob&&stats.dtype===ref.dtype&&stats.length===ref.length&&Array.isArray(stats.bounds)&&stats.bounds.length===2&&stats.bounds.every(Number.isFinite)&&stats.bounds[0]<=stats.bounds[1]&&typeof stats.monotonic==='boolean','Invalid stored array metadata');}catch(e){if(e.code!=='ENOENT')throw e;stats=this.arrayStats(this.readBytesSync(ref),ref.dtype);await this.writeStats(ref,stats);}this.stats.set(key,{identity,stats});if(this.stats.size>10000)this.stats.delete(this.stats.keys().next().value);}
+    else {try{const record=JSON.parse(await fsp.readFile(this.filename(ref.blob)+'.'+ref.dtype+'.json','utf8'));check(digest(JSON.stringify(record.body))===record.checksum,'Stored array metadata checksum mismatch');stats=record.body;if(stats.identity!==identity)this.verify(ref.blob);check(stats.version===1&&stats.blob===ref.blob&&stats.dtype===ref.dtype&&stats.length===ref.length&&Array.isArray(stats.bounds)&&stats.bounds.length===2&&stats.bounds.every(Number.isFinite)&&stats.bounds[0]<=stats.bounds[1]&&typeof stats.monotonic==='boolean','Invalid stored array metadata');}catch(e){if(e.code!=='ENOENT')throw e;stats=scannedStats(this,{...ref,nulls:undefined});await this.writeStats(ref,stats);}this.stats.set(key,{identity,stats});if(this.stats.size>10000)this.stats.delete(this.stats.keys().next().value);}
     check(stats.length===ref.length,'Stored array length mismatch');let bounds=stats.bounds,hasNulls=false;
     if(ref.nulls){const mask=await readMaskSummary(this,ref.nulls);check(mask.length===Math.ceil(ref.length/8),'Invalid null mask length');if(ref.length%8)check((mask.lastByte>>(ref.length%8))===0,'Invalid null mask padding');hasNulls=mask.hasNulls;if(hasNulls){
       const maskIdentity=this.identity(ref.nulls),maskedFile=this.filename(ref.blob)+'.'+ref.dtype+'.'+ref.nulls.slice(7)+'.json';
       let masked;
       try{const saved=JSON.parse(await fsp.readFile(maskedFile,'utf8'));check(digest(JSON.stringify(saved.body))===saved.checksum,'Stored null metadata checksum mismatch');masked=saved.body;check(masked.blob===ref.blob&&masked.nulls===ref.nulls&&masked.dtype===ref.dtype&&masked.length===ref.length&&masked.bounds?.length===2&&masked.bounds.every(Number.isFinite),'Invalid null metadata');if(masked.identity!==identity||masked.maskIdentity!==maskIdentity){this.verify(ref.blob);this.verify(ref.nulls);}}
-      catch(e){if(e.code!=='ENOENT')throw e;const values=this.readArray(ref);let lo=Infinity,hi=-Infinity;for(const v of values)if(v!==null){lo=Math.min(lo,v);hi=Math.max(hi,v);}check(Number.isFinite(lo),'Array contains no finite values');masked={blob:ref.blob,nulls:ref.nulls,dtype:ref.dtype,length:ref.length,bounds:[lo,hi],identity,maskIdentity};await this.publish(maskedFile,Buffer.from(JSON.stringify({body:masked,checksum:digest(JSON.stringify(masked))})));}
+      catch(e){if(e.code!=='ENOENT')throw e;const {bounds:[lo,hi]}=scannedStats(this,ref);check(Number.isFinite(lo),'Array contains no finite values');masked={blob:ref.blob,nulls:ref.nulls,dtype:ref.dtype,length:ref.length,bounds:[lo,hi],identity,maskIdentity};await this.publish(maskedFile,Buffer.from(JSON.stringify({body:masked,checksum:digest(JSON.stringify(masked))})));}
       bounds=masked.bounds;
     }}
     return {length:ref.length,bounds,monotonic:stats.monotonic&&!hasNulls,hasNulls};
@@ -102,4 +103,16 @@ export class ObjectStore {
     const out=Buffer.allocUnsafe(n*8);for(let i=0;i<n;i++){const j=offset+i;out.writeDoubleLE(mask&&(mask[j>>3]&(1<<(j&7)))?NaN:width===8?bytes.readDoubleLE(i*width):bytes.readFloatLE(i*width),i*8);}return out;
   }
   clear(){this.cache.clear();this.cacheBytes=0;this.stats.clear();this.verified.clear();}
+}
+
+// Missing derived metadata must not make a cold thumbnail load whole arrays.
+function scannedStats(store,ref){
+  let lo=Infinity,hi=-Infinity,previous,sign=0,monotonic=true,length=0;
+  for(const {values} of arrayBlocks(store,ref))for(const value of values){
+    length++;if(!Number.isFinite(value)){monotonic=false;continue;}
+    lo=Math.min(lo,value);hi=Math.max(hi,value);
+    if(previous!==undefined){const next=Math.sign(value-previous);if(!next||(sign&&sign!==next))monotonic=false;sign=next;}
+    previous=value;
+  }
+  return {length,bounds:[lo,hi],monotonic:length>1&&monotonic};
 }
