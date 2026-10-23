@@ -66,7 +66,9 @@ test('molecule depiction survives library edits, reopen and materialized export 
  const created=await imported.open({report:exported});
  assert.deepEqual(drawing((await imported.load(created.report_id)).pkg.molecules.get('m')),drawing(m));
  await s.mutate({updates:[update('molecules','m',null,['depiction'])]});
- assert.deepEqual(await s.read(),stored);
+ const restored=await s.read();
+ assert.ok(Date.parse(restored.updated_at)>=Date.parse(stored.updated_at));
+ assert.deepEqual(restored,{...stored,updated_at:restored.updated_at});
  assert.deepEqual(drawing((await s.pkg()).molecules.get('m')),drawing(original));
 });
 

@@ -17,7 +17,7 @@ class Node extends EventTarget {
   closest(selector) {return selector==='.library-row' && this.className==='library-row'?this:this.parentNode?.closest(selector);}
   querySelectorAll(selector) {
     const all=[...this.nodes.values(),...this.children];
-    return all.flatMap(node=>[...(selector==='details[open]'?node.tagName==='DETAILS'&&node.open:selector==='summary'?node.tagName==='SUMMARY':selector==='.library-open'?node.className==='library-open':selector==='button'?node.tagName==='BUTTON':false)?[node]:[],...node.querySelectorAll(selector)]);
+    return all.flatMap(node=>[...(selector==='details[open]'?node.tagName==='DETAILS'&&node.open:selector==='div'?node.tagName==='DIV':selector==='summary'?node.tagName==='SUMMARY':selector==='.library-open'?node.className==='library-open':selector==='button'?node.tagName==='BUTTON':false)?[node]:[],...node.querySelectorAll(selector)]);
   }
   querySelector(selector) {
     if(!selector.startsWith('#')&&!selector.startsWith('[data-stat-count'))return this.querySelectorAll(selector)[0]??null;
@@ -42,6 +42,8 @@ function dom(t) {
     const details=get(id);details.tagName='DETAILS';details.dataset.value=value;
     details.append(new Node(document,'summary'),new Node(document,'div'));
   }
+  const issues=get('#unavailableReports');issues.tagName='DETAILS';
+  issues.append(new Node(document,'summary'),new Node(document,'div'));
   return {root,get,document};
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
@@ -191,7 +193,7 @@ test('automatic refresh recovers from temporary failures and externally removed 
   h.fetch=async()=>{throw new Error('temporarily disconnected');};await h.tick();assert.equal(h.errors.length,0);
   h.get('#reportFolder').dataset.value='removed-folder';h.reports[0].title='Recovered';
   h.fetch=async args=>{if(args.folder==='removed-folder')throw new Error('Unknown folder');return h.result(args);};
-  await h.tick();assert.equal(h.get('#reportFolder').dataset.value,'all');assert.equal(h.get('#reportList').children[0].children[0].title,'Recovered');
+  t.mock.timers.tick(10000);await settle();assert.equal(h.get('#reportFolder').dataset.value,'all');assert.equal(h.get('#reportList').children[0].children[0].title,'Recovered');
 });
 
 test('partial discovery keeps available rows, warns without claiming an empty library and clears on recovery',async t=>{

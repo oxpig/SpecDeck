@@ -1,3 +1,4 @@
+import {showErrorNotice} from './error-notice.mjs';
 import {subscribeTheme, thumbnailImage} from './theme.mjs';
 const number = value => value.toLocaleString();
 export function diamondTier(count) { return count >= 10000 ? 3 : count >= 100 ? 2 : 1; }
@@ -13,7 +14,7 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
   let active=false, refreshing=false, refreshTimer, returnScroll=null;
   const search=$('#reportSearch'), more=$('#moreReports'), container=$('#reportList');
   const folder=$('#reportFolder'), sort=$('#reportSort'), dialog=$('#libraryDialog');
-  let generation=0, offset=0, timer, folders=[], submission, saving=false, opening=false, renderedReports=[];
+  let generation=0, offset=0, timer, folders=[], submission, saving=false, opening=false, renderedReports=[], unavailableSignature=null, refreshFailures=0;
   const query=()=>({query:search.value.trim(),folder:folder.dataset.value,sort:sort.dataset.value});
   const options=(select, values, value)=>{
     select.replaceChildren(...values.map(([id,name])=>{const option=el('option','',name);option.value=id;return option;}));
@@ -214,8 +215,9 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
     }
     text.append(counts);
     if (report.contents.length) text.append(contentTitles(report.contents));
-    const date=new Date(report.updated_at),time=el('time','library-row-date',new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short',...(date.getFullYear()!==new Date().getFullYear()?{year:'numeric'}:{})}).format(date));
-    time.dateTime=report.updated_at;time.title=`Updated ${date.toLocaleString()}`;
+    const date=report.updated_at?new Date(report.updated_at):null,time=el('time','library-row-date',date?new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short',...(date.getFullYear()!==new Date().getFullYear()?{year:'numeric'}:{})}).format(date):'Date unknown');
+    if(report.updated_at)time.dateTime=report.updated_at;
+    time.title=[report.created_at?'Created '+new Date(report.created_at).toLocaleString():'Created: unknown',date?'Updated '+date.toLocaleString():'Updated: unknown'].join('\n');
     if(thumbnail) {
       const img=el('img','library-thumbnail');img.alt='';img.setAttribute('aria-hidden','true');img.style.visibility='hidden';
       previews.set(img,report);button.append(img);observer.observe(img);
@@ -235,7 +237,22 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
     }
     const stats=$('#libraryStatistics');
     for(const [key,label] of [['reports','reports'],['sources','sources'],['observations','observations'],['molecules','molecules']])stats.querySelector(`[data-stat-count="${key}"]`).textContent=`${number(result.statistics[key])} ${label}`;
+    refreshFailures=0;
     const unavailable=result.unavailable_reports?.length ?? 0;
+    const issues=$('#unavailableReports'), issueSignature=JSON.stringify(result.unavailable_reports??[]);
+    if(issues && unavailableSignature!==issueSignature) {
+      unavailableSignature=issueSignature;issues.hidden=!unavailable;
+      issues.querySelector('summary').textContent=number(unavailable)+(unavailable===1?' report needs attention':' reports need attention');
+      const items=issues.querySelector('div');items.replaceChildren();
+      for(const problem of result.unavailable_reports??[]) {
+        const item=el('div','library-unavailable-item'), title=el('strong','',problem.title||'Saved report'), notice=el('div','');
+        item.append(title,notice);
+        showErrorNotice(notice, {code:problem.code,diagnostic:problem.diagnostic||problem.reason}, {
+          message:problem.reason, retry:async()=>{if(opening)return;opening=true;try{await open(problem.report_id);}finally{opening=false;}}
+        });
+        items.append(item);
+      }
+    }
     stats.title='Totals across available saved reports, excluding Trash. Sources are provenance records, not unique files or experiments. Observations include those with integral measurements. Molecules are records, not unique structures.';
     const diamond=$('#libraryDiamond');diamond.dataset.tier=diamondTier(result.statistics.observations);
     diamond.title=`${number(result.statistics.observations)} saved observations`;diamond.setAttribute('aria-label',diamond.title);
@@ -268,7 +285,7 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
   }
   function scheduleRefresh() {
     clearTimeout(refreshTimer);
-    if(active && !document.hidden) refreshTimer=setTimeout(refresh,5000);
+    if(active && !document.hidden) refreshTimer=setTimeout(refresh,Math.min(30000,5000*2**refreshFailures));
   }
   async function loadedReports(parameters) {
     const count=Math.max(50,offset), reports=[];
@@ -312,7 +329,11 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
         if(removedFolder) folder.dataset.value='all';
         renderInPlace(result);
       }
-    } catch { /* Retry background failures quietly; manual refresh still reports errors. */ }
+    } catch(error) {
+      refreshFailures=Math.min(refreshFailures+1,3);
+      // Retain the last successful listing; identify a refresh failure without stealing focus.
+      if(request===generation && active) $('#nativeStatus').textContent='Could not refresh reports. Showing the last loaded list; use Refresh to retry.';
+    }
     finally {refreshing=false;scheduleRefresh();}
   }
   function resume() {clearTimeout(refreshTimer);void refresh();}
@@ -347,6 +368,6 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, addT
       menu.open=false;menu.querySelector('summary').focus();event.preventDefault();
     }
   });
-  root.addEventListener('click',event=>{for(const menu of root.querySelectorAll('details[open]'))if(!menu.contains(event.target))menu.open=false;});
+  root.addEventListener('click',event=>{for(const menu of root.querySelectorAll('details[open]'))if(!event.composedPath().includes(menu))menu.open=false;});
   return {show,hide,dispose};
 }

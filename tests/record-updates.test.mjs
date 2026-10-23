@@ -175,7 +175,9 @@ test('bounded batches edit 1000 records through inline and file inputs; invalid 
   assert.equal(result.changes.datasets.upserted_ids.length,100);
   assert.equal(result.changes.datasets.ids_truncated,true);
   assert.ok(response.content[0].text.length<10000);
-  assert.deepEqual(await read(),{...before,datasets:before.datasets.map((d,i)=>i<1000?{...d,details:updates[i].set.details}:d)});
+  const actual=await read();
+  assert.ok(Date.parse(actual.updated_at)>=Date.parse(before.updated_at));
+  assert.deepEqual(actual,{...before,updated_at:actual.updated_at,datasets:before.datasets.map((d,i)=>i<1000?{...d,details:updates[i].set.details}:d)});
   const saved=await fs.readFile(filename,'utf8');
   const reject=async batch=>{
    const failed=await submit(batch,file);
@@ -220,7 +222,8 @@ test('view observation_ids preserves evidence and curves across inline/file edit
  const before=await read();
  await patch([update('views','trace',{observation_ids:['point']})]);
  const selected=await read();
- assert.deepEqual(selected,{...before,views:[{...before.views[0],observation_ids:['point']}]});
+ assert.ok(Date.parse(selected.updated_at)>=Date.parse(before.updated_at));
+ assert.deepEqual(selected,{...before,updated_at:selected.updated_at,views:[{...before.views[0],observation_ids:['point']}]});
  const evidence=await call('inspect_report',{report_id:ref.report_id,section:'annotations',view_id:'trace',fields:['id']});
  assert.deepEqual(evidence.records.map(r=>r.id),['area','point']);
  const file=path.join(home,'selection.json');
@@ -245,12 +248,16 @@ test('view observation_ids preserves evidence and curves across inline/file edit
  assert.deepEqual((await reopened.inspect(ref.report_id,{section:'views'})).records[0].observation_ids,['area']);
  assert.deepEqual((await read()).annotations,before.annotations);
  await patch([update('views','trace',null,['observation_ids'])]);
- assert.deepEqual(await read(),before);
+ {const restored=await read();
+ assert.ok(Date.parse(restored.updated_at)>=Date.parse(before.updated_at));
+ assert.deepEqual(restored,{...before,updated_at:restored.updated_at});}
  // Complete view replacement obeys the same contract, including restoring default by omission.
  ref.revision=(await call('update_views',{report_id:ref.report_id,expected_revision:ref.revision,views:[{...before.views[0],observation_ids:[]}]})).revision;
  assert.deepEqual((await read()).views[0].observation_ids,[]);
  ref.revision=(await call('update_views',{report_id:ref.report_id,expected_revision:ref.revision,views:before.views})).revision;
- assert.deepEqual(await read(),before);
+ {const restored=await read();
+ assert.ok(Date.parse(restored.updated_at)>=Date.parse(before.updated_at));
+ assert.deepEqual(restored,{...before,updated_at:restored.updated_at});}
 });
 
 

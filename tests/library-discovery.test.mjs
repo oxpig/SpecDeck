@@ -28,7 +28,8 @@ async function setup(t, ids = ['healthy','unavailable']) {
 function assertUnavailable(result, ids, root) {
   assert.deepEqual(result.unavailable_reports?.map(record => record.report_id).sort(), [...ids].sort());
   for (const record of result.unavailable_reports) {
-    assert.deepEqual(Object.keys(record).sort(), ['reason','report_id']);
+    assert.ok(Object.keys(record).every(k=>['reason','report_id','title','code','diagnostic'].includes(k)));
+    assert.equal(typeof record.code,'string');
     assert.equal(typeof record.reason,'string');
     assert.ok(record.reason.length > 0 && record.reason.length <= 200);
     assert.ok(!record.reason.includes(root),'diagnostics must not expose local paths');
@@ -158,4 +159,70 @@ test('folder and trash searches avoid unrelated unavailable reports; explicit sc
   assert.deepEqual(await fs.readFile(filename(broken)),original);
   await fs.unlink(filename(broken,'server.lock.guard'));
   assert.equal((await library.search({query:'Sample'})).unavailable_reports,undefined);
+});
+
+test('incompatible metadata is explained and cached across instances without rereading arrays', async t => {
+  const {root,refs:[healthy,broken],filename}=await setup(t);
+  const doc=fixture('unavailable');doc.views[0].label=doc.views[0].title;delete doc.views[0].title;
+  await fs.writeFile(filename(broken),JSON.stringify(doc));
+  const before=await fs.readFile(filename(broken));const read=fs.readFile;let reads=0;
+  fs.readFile=async function(file,...args){if(String(file)===filename(broken))reads++;return read.call(this,file,...args);};
+  try {
+    let library=new ReportLibrary(root);const cold=await library.list();
+    assert.equal(cold.total,1);assert.equal(cold.unavailable_reports[0].title,'Sample unavailable');
+    assert.equal(cold.unavailable_reports[0].code,'invalid_report');
+    assert.match(cold.unavailable_reports[0].diagnostic,/views\[0\].title/);
+    assert.equal(reads,1);
+    await library.list();library=new ReportLibrary(root);await library.list();
+    assert.equal(reads,1,'warm failure must not reread the report, even after restart');
+    const cache=JSON.parse(await read(filename(broken,'catalogue.json')));cache.failureVersion='obsolete-implementation';
+    await fs.writeFile(filename(broken,'catalogue.json'),JSON.stringify(cache));
+    await new ReportLibrary(root).list();assert.equal(reads,2,'code changes must retry failures');
+    assert.deepEqual(await read(filename(broken)),before);
+    await fs.writeFile(filename(broken),JSON.stringify(fixture('unavailable')));
+    const recovered=await library.list();assert.equal(recovered.total,2);assert.equal(recovered.unavailable_reports,undefined);
+  } finally {fs.readFile=read;}
+});
+
+test('unsupported format fails before touching absent external data and recovers on explicit open', async t=>{
+  const {root,library,refs:[ref],filename}=await setup(t,['format']);
+  const doc=fixture('format');doc.format='specdeck-viewer-future';
+  doc.datasets[0].data.y={file:'does-not-exist.bin',dtype:'float64-le',length:3};
+  await fs.writeFile(filename(ref),JSON.stringify(doc));
+  const result=await library.list();assert.equal(result.unavailable_reports[0].code,'unsupported_report_format');
+  await assert.rejects(library.inspect(ref.report_id,{section:'report'}),e=>e.code==='unsupported_report_format');
+  await fs.writeFile(filename(ref),JSON.stringify(fixture('format')));
+  await library.inspect(ref.report_id,{section:'report'});
+  assert.equal((await library.list()).total,1);
+});
+
+test('unexpected indexing failures are temporary and explicit load bypasses them', async t=>{
+  const {root,refs:[ref],filename}=await setup(t,['retry']);await fs.rm(filename(ref,'catalogue.json'));
+  const library=new ReportLibrary(root),save=library.saveSummary.bind(library);let attempts=0;
+  library.saveSummary=async(...args)=>{attempts++;if(attempts===1)throw new Error('unexpected private implementation failure');return save(...args);};
+  const first=await library.list();assert.equal(first.unavailable_reports[0].code,'operation_failed');
+  assert.equal(first.unavailable_reports[0].diagnostic,undefined);
+  await library.list();assert.equal(attempts,1);
+  await library.inspect(ref.report_id,{section:'report'});
+  assert.equal((await library.list()).total,1);assert.equal(attempts,2);
+});
+
+test('cached malformed JSON is retried after repair without modifying the original', async t=>{
+  const {root,refs:[ref],filename}=await setup(t,['json']);await fs.writeFile(filename(ref),'{broken');
+  const first=await new ReportLibrary(root).list();assert.equal(first.unavailable_reports[0].code,'invalid_report_json');
+  assert.equal(await fs.readFile(filename(ref),'utf8'),'{broken');
+  await fs.writeFile(filename(ref),JSON.stringify(fixture('json')));
+  assert.equal((await new ReportLibrary(root).list()).total,1);
+});
+
+
+test('explicit opening repairs discovery after a transient failure with a warm package cache',async t=>{
+ const {root,refs:[ref],filename}=await setup(t,['warm-retry']);
+ const library=new ReportLibrary(root);await library.inspect(ref.report_id,{section:'report'});
+ library.catalogue.clear();await fs.rm(filename(ref,'catalogue.json'));
+ const save=library.saveSummary.bind(library);let attempts=0;
+ library.saveSummary=async(...args)=>{if(++attempts===1)throw new Error('temporary');return save(...args);};
+ assert.equal((await library.list()).unavailable_reports[0].code,'operation_failed');
+ await library.inspect(ref.report_id,{section:'report'});
+ assert.equal((await library.list()).total,1);assert.equal(attempts,2);
 });

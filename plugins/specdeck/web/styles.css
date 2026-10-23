@@ -412,3 +412,6 @@ button {
 .group-menu-chevron {color:var(--muted);font-size:12px;}
 .group-menu-choice:focus-visible {outline:1px solid var(--muted);outline-offset:-2px;}
 @media print {.view-group-breadcrumbs,.view-group-menu {display:none!important;}}
+
+#errorBanner pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto;font:inherit;}
+#errorBanner button {margin:6px 6px 0 0;}

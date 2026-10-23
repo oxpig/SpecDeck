@@ -60,7 +60,7 @@ test("running viewer retains its frontend after plugin cache replacement", async
   f.setRunning(running);
   const routes = [
     "",
-    "app.mjs", "table-view.mjs", "table-model.mjs",
+    "error-notice.mjs", "app.mjs", "table-view.mjs", "table-model.mjs",
     "image-view.mjs",
     "series-display.mjs",
     "spectral-selection.mjs",

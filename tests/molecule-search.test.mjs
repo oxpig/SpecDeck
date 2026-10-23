@@ -149,7 +149,7 @@ test('molecule discovery scopes before reading reports and exposes skipped repor
   const contents=JSON.parse(await fs.readFile(export_path));
   assert.deepEqual(contents.unavailable_reports,broad.unavailable_reports);
   assert.equal(contents.records.length,3);
-  await assert.rejects(()=>fresh.listMolecules({report_id:second.report_id}),e=>e instanceof SyntaxError);
+  await assert.rejects(()=>fresh.listMolecules({report_id:second.report_id}),e=>e.code==='invalid_report_json');
   assert.deepEqual(await fs.readFile(file),bytes);
 });
 

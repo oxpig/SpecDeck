@@ -121,6 +121,7 @@ export function errorDetails(error) {
   return {
     error: validationMessage(error) ?? error.message ?? String(error),
     code,
+    ...(error.diagnostic ? {diagnostic:error.diagnostic} : {}),
     ...(error.molecule_id !== undefined ? { molecule_id: error.molecule_id } : {}),
     ...(error.atom_id !== undefined ? { atom_id: error.atom_id } : {}),
     ...(error.path ? { path: error.path } : {}),

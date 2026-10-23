@@ -2,6 +2,8 @@
 
 Use this reference when authoring custom arrays or view settings. The package is UTF-8 JSON; opening and updates validate it automatically.
 
+Report-level `created_at` and `updated_at` are runtime-managed UTC timestamps. Creation sets both; saved content changes update only `updated_at`. Reads and unchanged saves preserve them. Omit them when authoring; returned null dates are unknown.
+
 ## Minimal signed trace
 
 ```json

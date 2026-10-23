@@ -632,8 +632,8 @@ test("file updates match inline updates; receipts and inspection stay bounded an
     await fs.writeFile(data_path, JSON.stringify(payload));
     const inline = await call(client, tool, { ...args(0), ...payload });
     const fromFile = await call(client, tool, { ...args(1), data_path });
-    assert.deepEqual(fromFile, inline);
-    for (const report of opened) report.revision = inline.revision;
+    assert.deepEqual({...fromFile,revision:inline.revision},inline);
+    opened[0].revision=inline.revision;opened[1].revision=fromFile.revision;
     assert.ok(JSON.stringify(inline).length < 3000, "compact receipt independent of annotation text");
     assert.equal(inline.annotations, undefined);
     if (tool === "write_annotations") {
@@ -642,10 +642,10 @@ test("file updates match inline updates; receipts and inspection stay bounded an
       assert.equal(inline.changes.annotations.ids_truncated, true);
     }
   }
-  assert.deepEqual(
-    JSON.parse(await fs.readFile(path.join(dir,"library",opened[1].report_id,"current.json"), "utf8")),
-    JSON.parse(await fs.readFile(path.join(dir,"library",opened[0].report_id,"current.json"), "utf8")),
-  );
+  const savedReports=await Promise.all(opened.map(async report=>JSON.parse(await fs.readFile(path.join(dir,'library',report.report_id,'current.json'),'utf8'))));
+  for(const saved of savedReports){assert.ok(saved.created_at);assert.ok(saved.updated_at);}
+  const withoutDates=({created_at,updated_at,...content})=>content;
+  assert.deepEqual(...savedReports.map(withoutDates));
   const inspect = (options = {}) => call(client, "inspect_report", { report_id: opened[1].report_id, ...options });
   const overview = await inspect();
   assert.equal(overview.counts.annotations, 102);
@@ -743,7 +743,7 @@ test('library MCP returns compact partial results and recovers without changing 
     const result=await call(client,name,{});
     assert.equal(result.total,1);
     assert.equal(result.reports[0].report_id,good.report_id);
-    assert.deepEqual(result.unavailable_reports,[{report_id:blocked.report_id,reason:'Report lock unavailable'}]);
+    assert.deepEqual(result.unavailable_reports,[{report_id:blocked.report_id,reason:'Report lock unavailable',code:'invalid_viewer_lock'}]);
   }
   const molecules=await call(client,'list_molecules',{});
   assert.equal(molecules.total,0);
@@ -2281,7 +2281,10 @@ test('MCP details updates preserve records and survive reopen; invalid updates a
       ref.revision=result.revision;
       const record=targetRecord(expected,target);
       if(details===null)delete record.details;else record.details=details;
-      assert.deepEqual(await readDisk(),expected);
+      const actual=await readDisk();
+      assert.ok(Date.parse(actual.updated_at)>=Date.parse(expected.updated_at));
+      expected.updated_at=actual.updated_at;
+      assert.deepEqual(actual,expected);
       const read=await call(client,'inspect_report',{report_id:ref.report_id,section:target.section,...(target.id?{ids:[target.id]}:{}),fields:['details']});
       assert.deepEqual(read.records[0].details,details??undefined);
       assert.ok(Object.keys(read.records[0]).every(k=>['id','details'].includes(k)));
@@ -2296,6 +2299,10 @@ test('MCP details updates preserve records and survive reopen; invalid updates a
   const oldRevision=ref.revision;
   ref.revision=(await call(client,'update_records',{report_id:ref.report_id,expected_revision:ref.revision,updates:[{target:{section:'report'},set:{details:'Persistent handover'}}]})).revision;
   expected.details='Persistent handover';
+  const persisted=await readDisk();
+  assert.ok(Date.parse(persisted.updated_at)>=Date.parse(expected.updated_at));
+  expected.updated_at=persisted.updated_at;
+  assert.deepEqual(persisted,expected);
   const before=await fs.readFile(filename,'utf8');
   const args={report_id:ref.report_id,expected_revision:ref.revision,target:{section:'report'},details:'New'};
   for(const patch of [

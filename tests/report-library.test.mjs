@@ -38,7 +38,9 @@ test('search and pagination cover the whole library; totals remain unfiltered an
   const lib = new ReportLibrary(root);
   const first = await lib.open({report:doc});
   const second = await lib.open({report:{...doc,id:'second',title:'Geraniol',views:[{...doc.views[0],title:'IR film'}]}});
-  await fs.utimes(path.join(root,first.report_id,'current.json'),new Date('2020-01-01'),new Date('2020-01-01'));
+  const datedFile=path.join(root,first.report_id,'current.json');
+  const datedDoc=JSON.parse(await fs.readFile(datedFile,'utf8'));
+  await fs.writeFile(datedFile,JSON.stringify({...datedDoc,created_at:'2020-01-01T00:00:00.000Z',updated_at:'2020-01-01T00:00:00.000Z'}));
   let listing = await lib.list({limit:1});
   assert.equal(listing.reports[0].report_id,second.report_id);
   assert.equal(listing.total,2);

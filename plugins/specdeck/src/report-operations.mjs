@@ -1,3 +1,4 @@
+import {reportDates} from './report-dates.mjs';
 import {depictionWarnings} from './depiction-warnings.mjs';
 import {detailsSearchValues} from './details-value.mjs';
 import {applyRecordUpdates} from './record-updates.mjs';
@@ -574,6 +575,7 @@ export function inspectPage(pkg, options = {}) {
   return {
     id: pkg.doc.id,
     title: pkg.doc.title,
+    ...reportDates(pkg.doc),
     revision: pkg.revision,
     counts: {
       ...countsFor(pkg),

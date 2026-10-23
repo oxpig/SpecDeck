@@ -76,7 +76,9 @@ test('search count/date filters, Trash and pagination have explicit complete res
   assert.deepEqual((await lib.search({datasets_max:0})).reports.map(r=>r.report_id),[empty.report_id]);
   assert.equal((await lib.search({datasets_min:1,datasets_max:1})).total,12);
   const date='2020-01-02T00:00:00.000Z';
-  await fs.utimes(path.join(root,refs[0].report_id,'current.json'),new Date(date),new Date(date));
+  const datedFile=path.join(root,refs[0].report_id,'current.json');
+  const datedDoc=JSON.parse(await fs.readFile(datedFile,'utf8'));
+  await fs.writeFile(datedFile,JSON.stringify({...datedDoc,created_at:date,updated_at:date}));
   assert.equal((await lib.search({updated_since:date,updated_until:'2020-01-02T01:00:00+01:00'})).reports[0].report_id,refs[0].report_id);
   assert.equal((await lib.search({updated_until:'2019-01-01T00:00:00Z'})).total,0);
   await lib.organize({action:'trash_reports',report_ids:[refs[0].report_id]});

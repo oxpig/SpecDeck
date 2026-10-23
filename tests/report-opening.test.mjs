@@ -39,20 +39,24 @@ const compiled = await build({
 
 async function harness(initialContext = {}) {
   const nodes = new Map();
+  const element = () => ({ownerDocument:document,children:[],hidden:true,_text:'',
+    get textContent(){return this._text+this.children.map(n=>n.textContent).join('');},
+    set textContent(value){this._text=value;this.children=[];},
+    append(...nodes){this.children.push(...nodes);},replaceChildren(){this.children=[];this._text='';},
+    setAttribute(){},focus(){}
+  });
   const node = id => {
-    if (!nodes.has(id)) nodes.set(id, {
-      hidden: true, textContent: '', setAttribute() {}, focus() {},
-    });
+    if (!nodes.has(id)) nodes.set(id, element());
     return nodes.get(id);
   };
-  const document = {getElementById: node, querySelector: node};
+  const document = {getElementById: node, querySelector: node, createElement:element};
   const home = node('nativeHome'), shell = node('.app-shell');
   const fixture = {
-    initialLoad: deferred(), phase: null, loads: 0, loaded: 'old', focused:[], activations:[],
+    connections:0, initialLoad: deferred(), phase: null, loads: 0, loaded: 'old', focused:[], activations:[],
     async focusDestination(value,current) {if(current()) fixture.focused.push(value);},
     app: {
       getHostCapabilities: () => ({serverResources: {}, serverTools: {}, updateModelContext: {}}),
-      getHostContext: () => initialContext, connect: async () => {},
+      getHostContext: () => initialContext, connect: async () => {if(++fixture.connections>1)throw new Error('Already connected');},
     },
     transport: {activate: async id => {fixture.activations.push(id);fixture.transport.reportId=id;fixture.transport.closed=false;}, pause: async () => {fixture.transport.closed=true;}, hostContext() {}},
     async reloadReport() {
@@ -219,4 +223,14 @@ test('current link errors remain visible and a later valid link recovers', async
   await settle();
   assert.equal(h.error.hidden, true);
   assert.equal(h.fixture.focused.at(-1).view_id, 'ir');
+});
+
+
+test('file open Retry repeats the file operation without reconnecting the host',async()=>{
+ const h=await harness();let calls=0;h.fixture.initialLoad.resolve();
+ h.fixture.app.callServerTool=async()=>++calls===1?{isError:true,content:[{type:'text',text:'{"error":"Temporary file read failure"}'}]}:{structuredContent:{result:{report_id:reportId}}};
+ h.fixture.app.ontoolresult({structuredContent:{result:{file:{name:'sample'}}}});
+ await settle();assert.equal(h.error.hidden,false);assert.equal(calls,1);
+ await h.error.children.find(n=>n.textContent==='Retry').onclick();
+ assert.equal(calls,2);assert.equal(h.fixture.connections,1);assert.equal(h.shell.hidden,false);assert.equal(h.error.hidden,true);
 });

@@ -285,6 +285,8 @@ const viewContent = z.object(viewBase).pick({title:true, summary:true, explanati
 const report = z
   .strictObject({
     format: z.literal("specdeck-viewer-v1"),
+    created_at: z.iso.datetime().nullable().optional().describe("Runtime-managed report creation time in UTC; null if unknown."),
+    updated_at: z.iso.datetime().nullable().optional().describe("Runtime-managed time of the last saved content change in UTC; null if unknown."),
     details: details.optional(),
   assets: z.array(reportAsset).max(100).optional(),
     id,

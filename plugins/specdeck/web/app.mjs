@@ -1,3 +1,4 @@
+import {showErrorNotice} from './error-notice.mjs';
 import {getTheme, initializeTheme, subscribeTheme} from './theme.mjs';
 import {createTableView} from './table-view.mjs';
 import {tableSelectionPreview} from './table-model.mjs';
@@ -143,11 +144,11 @@ const C = {
   selection: "#0f766e",
 };
 function fail(e) {
-  $("errorBanner").textContent = e.message || String(e);
-  $("errorBanner").hidden = false;
+  showErrorNotice($("errorBanner"),e,{message:'Could not display this view.',retry:()=>reloadReport(),
+    back:document.getElementById('nativeHome')?()=>document.getElementById('reportLibraryButton').click():undefined});
   console.error(e);
 }
-$("errorBanner").onclick = () => ($("errorBanner").hidden = true);
+
 const api = (route, options = {}) => transport.request(route, options);
 const isGrid = () => ["contour", "heatmap"].includes(state.view?.kind);
 const isImage = () => state.view?.kind === 'image';
@@ -1236,7 +1237,7 @@ for (const type of ['pointerdown', 'pointermove', 'pointerup', 'wheel'])
   }, {capture: true, passive: true});
 async function refresh() {
   const next = await api("session");
-  if ($("plotStatus").textContent === "Viewer disconnected")
+  if ($("plotStatus").textContent === "Could not refresh this view.")
     $("plotStatus").textContent = state.loaded.length
       ? ""
       : "Could not load spectrum";
@@ -1279,7 +1280,7 @@ setInterval(async () => {
   try {
     await refresh();
   } catch (e) {
-    $("plotStatus").textContent = "Viewer disconnected";
+    $("plotStatus").textContent = "Could not refresh this view.";
   } finally {
     refreshing = false;
   }

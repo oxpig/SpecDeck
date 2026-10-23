@@ -1,3 +1,4 @@
+import {preserveReportDates} from './report-dates.mjs';
 // Shared persistence and reference integrity for browser and MCP access.
 import fs from 'node:fs/promises';
 import crypto from 'node:crypto';
@@ -25,13 +26,14 @@ export async function readJSON(filename, fallback) {
 }
 export async function acceptReport(pkg, body, base, edit) {
   requireValue(body.base_revision === pkg.revision, 'Revision conflict; inspect the current report before publishing');
-  const next = await loadDocument(edit ? applyEdits(pkg, body.edit) : body.package, {base});
+  const next = await loadDocument(preserveReportDates(edit ? applyEdits(pkg, body.edit) : body.package, pkg.doc), {base});
   requireValue(next.doc.id === pkg.doc.id, 'Publish must retain package id');
   checkMoleculeIdentity(pkg, next);
   checkAssetIdentity(pkg, next);
   const document = materializedDocument(next);
   if (isDeepStrictEqual(document, materializedDocument(pkg)))
     return {document, accepted:pkg, receipt:mutationReceipt(pkg, pkg, edit ? body.edit : undefined)};
+  document.updated_at=new Date(Math.max(Date.now(),Date.parse(pkg.doc.updated_at)||0,Date.parse(pkg.doc.created_at)||0)).toISOString();
   const accepted = await loadDocument(document, {base});
   return {document, accepted, receipt: mutationReceipt(pkg, accepted, edit ? body.edit : undefined)};
 }

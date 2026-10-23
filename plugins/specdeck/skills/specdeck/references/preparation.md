@@ -2,7 +2,7 @@
 
 Read this for raw/image inputs or preparation failures. Select the processing version explicitly.
 
-For raw-only inputs, choose suitable processing and record its parameters and limitations; a labelled FID view is acceptable while processing continues. For image/PDF-only spectra, retain PNG, WebP or static SVG in an [image view](contract.md#image-views); render PDF pages first. Numerical plotting requires arrays or explicitly labelled approximate digitization. Do not invent format semantics or undertake unbounded reverse-engineering.
+For raw-only inputs, choose suitable processing and record its parameters and limitations; a labelled FID view is acceptable while processing continues. For image/PDF-only spectra, retain PNG, WebP or static SVG in an [image view](contract.md#image-views); render PDF pages first. Visually check and orient image/PDF display copies upright before analysis and annotation; preserve source files. Numerical plotting requires arrays or explicitly labelled approximate digitization. Do not invent format semantics or undertake unbounded reverse-engineering.
 
 A returned batch is `ready` when all selected inputs load, `partial` when some load, and `failed` with `package_path: null` when none load. Report each omitted input’s reason; never describe partial as complete. Per-source failures include `code` and `message`. Unsupported formats should normally go straight to external preparation, without probing this tool.
 

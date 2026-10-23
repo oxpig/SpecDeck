@@ -130,6 +130,8 @@ const mutationResult = z.object({
   warnings: z.array(z.string()),
 });
 const inspectionResult = z.object({
+  created_at:z.iso.datetime().nullable(),
+  updated_at:z.iso.datetime().nullable(),
   id: z.string(),
   title: z.string(),
   revision: z.string(),
@@ -336,7 +338,7 @@ const edit = (args, changes) =>
     base_revision: args.expected_revision,
     edit: changes,
   });
-const unavailableReports = z.array(z.object({report_id:z.string(),reason:z.string()})).optional()
+const unavailableReports = z.array(z.object({report_id:z.string(),reason:z.string(),title:z.string().optional(),code:z.string().optional(),diagnostic:z.string().optional()})).optional()
   .describe("Unavailable reports; when present, results and counts cover available reports only.");
 const libraryResult = z.object({
       reports: z.array(
@@ -345,7 +347,8 @@ const libraryResult = z.object({
           id: z.string(),
           title: z.string(),
           revision: z.string(),
-          updated_at: z.string(),
+          created_at: z.iso.datetime().nullable(),
+          updated_at: z.iso.datetime().nullable(),
           folder_id: z.string().nullable(),
           deleted_at: z.string().nullable(),
           contents: z.array(z.string()).describe("Top-level groups and report-level view titles, in authored order."),
@@ -393,7 +396,7 @@ tool(
   args=>library.search(args),
   {read:true,resultSchema:z.object({
     reports:z.array(z.object({
-      report_id:z.string(),title:z.string(),updated_at:z.string(),folder_id:z.string().nullable(),folder_name:z.string().nullable(),
+      report_id:z.string(),title:z.string(),created_at:z.iso.datetime().nullable(),updated_at:z.iso.datetime().nullable(),folder_id:z.string().nullable(),folder_name:z.string().nullable(),
       counts:z.object({sources:z.number(),datasets:z.number(),observations:z.number(),molecules:z.number()}),
       matches:z.array(z.object({field:z.enum(["title","view","group","molecule","source","folder"]),text:z.string()})),
     })),
@@ -450,6 +453,8 @@ tool(
       id: z.string(),
       title: z.string(),
       revision: z.string(),
+      created_at:z.iso.datetime().nullable(),
+      updated_at:z.iso.datetime().nullable(),
       reused: z.boolean(),
       warnings: z.array(z.string()),
     }),

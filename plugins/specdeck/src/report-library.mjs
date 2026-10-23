@@ -1,3 +1,5 @@
+import {reportDates,initializeReportDates,validateReportDates} from './report-dates.mjs';
+import {checkReportMetadata} from './report-compatibility.mjs';
 import {depictionWarnings} from './depiction-warnings.mjs';
 import {inspectTable} from './table-data.mjs';
 // Durable report access does not require a browser or detached server. Each
@@ -45,11 +47,20 @@ async function writeNewJSON(filename, value) {
   await handle.close();
 }
 
+// Computed once per process, not per report. A code/schema change retries cached failures.
+const failureVersion = crypto.createHash('sha256');
+for (const file of ['report-dates.mjs','report-compatibility.mjs','report-schema-bundle.mjs','package.mjs','report-library.mjs','library-discovery.mjs','molecule-search.mjs'])
+  failureVersion.update(await fs.readFile(new URL(file,import.meta.url)));
+const failureKey = failureVersion.digest('hex');
+const validFailure = value => value?.failureVersion===failureKey && typeof value.stamp==='string' &&
+  value.failure && ['report_id','reason','code'].every(k=>typeof value.failure[k]==='string') &&
+  [value.failure.title,value.failure.diagnostic].every(v=>v===undefined||typeof v==='string') &&
+  (!value.retryAt || Number.isFinite(value.retryAt));
 const validCatalogue = value => {
   const row = value?.row;
   return typeof value?.stamp === 'string' && row &&
-    ['report_id','id','title','revision','updated_at','search_text'].every(key => typeof row[key] === 'string') &&
-    Number.isFinite(Date.parse(row.updated_at)) &&
+    ['report_id','id','title','revision','search_text'].every(key => typeof row[key] === 'string') &&
+    ['created_at','updated_at'].every(key=>row[key]===null||typeof row[key]==='string'&&Number.isFinite(Date.parse(row[key]))) &&
     ['sources','datasets','observations','molecules'].every(key => Number.isSafeInteger(row.counts?.[key]) && row.counts[key] >= 0) &&
     Array.isArray(row.contents) && row.contents.every(v => typeof v === 'string') &&
     Array.isArray(row.search_fields) && row.search_fields.every(v => v && Object.hasOwn(searchWeights,v.field) && typeof v.text === 'string') &&
@@ -61,7 +72,7 @@ const validThumbnail = value => typeof value?.key === 'string' && (value.preview
 
 export const MAX_ARRAY_CHUNK = 65536;
 // Bump the catalogue stamp when its derived metadata contract changes.
-const fileStamp = stat => `7:${stat.ino}:${stat.mtimeMs}:${stat.size}`;
+const fileStamp = stat => `8:${stat.ino}:${stat.mtimeMs}:${stat.size}`;
 const searchText = text => text.normalize("NFKC").toLocaleLowerCase();
 
 const searchWeights = {title:10, molecule:6, view:4, group:4, folder:4, source:2};
@@ -103,7 +114,7 @@ function rankReport(row, query, terms, folderName) {
     const start=text.length<=160 ? 0 : Math.max(0,normalized.indexOf(terms[0])-30);
     return {field,text:(start ? "…" : "") + text.slice(start,start+160) + (text.length>start+160 ? "…" : "")};
   });
-  return {score,report:{report_id:row.report_id,title:row.title,updated_at:row.updated_at,
+  return {score,report:{report_id:row.report_id,title:row.title,...reportDates(row),
     folder_id:row.folder_id,folder_name:folderName ?? null,counts:row.counts,matches:excerpts}};
 }
 
@@ -174,7 +185,7 @@ export class ReportLibrary {
         !saved || saved.id === requested.doc.id,
         "Report identity conflict",
       );
-      if (!saved) await atomic(current, materializedDocument(requested));
+      if (!saved) await atomic(current, initializeReportDates(materializedDocument(requested)));
       const state = await this.load(id);
       const result = this.reference(id, state);
       await atomic(path.join(dir, "info.json"), result);
@@ -186,6 +197,7 @@ export class ReportLibrary {
       report_id: id,
       id: pkg.doc.id,
       title: pkg.doc.title,
+      ...reportDates(pkg.doc),
       revision: pkg.revision,
     };
   }
@@ -204,7 +216,7 @@ export class ReportLibrary {
     requireValue(["all", "unfiled", "trash"].includes(folder) || Object.hasOwn(organization.folders, folder), "Unknown folder");
     const {rows, unavailable_reports} = await this.catalogueRows(organization);
     rows.sort((a, b) => (sort === "title" ? a.title.localeCompare(b.title, undefined, {numeric:true, sensitivity:"base"})
-      : sort === "oldest" ? a.updated_at.localeCompare(b.updated_at) : b.updated_at.localeCompare(a.updated_at)) || a.report_id.localeCompare(b.report_id));
+      : sort === "oldest" ? (a.updated_at??'').localeCompare(b.updated_at??'') : (b.updated_at??'').localeCompare(a.updated_at??'')) || a.report_id.localeCompare(b.report_id));
     const active = rows.filter(row => !row.deleted_at);
     const statistics = active.reduce((sum, row) => {
       for (const key of ["sources", "datasets", "observations", "molecules"]) sum[key] += row.counts[key];
@@ -237,11 +249,12 @@ export class ReportLibrary {
     for (const row of rows) {
       if (folder==="trash" ? !row.deleted_at : row.deleted_at || !(folder==="all" || (folder==="unfiled" ? !row.folder_id : row.folder_id===folder))) continue;
       const count=row.counts.datasets, modified=Date.parse(row.updated_at);
+      if ((since!==undefined || until!==undefined) && !Number.isFinite(modified)) continue;
       if (datasets_min!==undefined && count<datasets_min || datasets_max!==undefined && count>datasets_max || since!==undefined && modified<since || until!==undefined && modified>until) continue;
       const match=rankReport(row,terms.join(" "),terms,organization.folders[row.folder_id]);
       if (match) results.push(match);
     }
-    results.sort((a,b) => b.score-a.score || b.report.updated_at.localeCompare(a.report.updated_at) || a.report.report_id.localeCompare(b.report.report_id));
+    results.sort((a,b) => b.score-a.score || (b.report.updated_at??'').localeCompare(a.report.updated_at??'') || a.report.report_id.localeCompare(b.report.report_id));
     const reports=results.slice(offset,offset+limit).map(value=>value.report);
     return {reports,total:results.length,offset,limit,next_offset:offset+reports.length<results.length ? offset+reports.length : null,...withUnavailable(unavailable_reports)};
   }
@@ -259,35 +272,51 @@ export class ReportLibrary {
     for (const id of this.catalogue.keys()) if (!names.includes(id)) this.catalogue.delete(id);
     for (const id of ids) {
       if (folder !== undefined && !inFolder(organization,id,folder)) continue;
+      let info;
       try {
         const row = await this.locked(id, async dir => {
-          const info = await readJSON(path.join(dir, "info.json"), null);
+          info = await readJSON(path.join(dir, "info.json"), null);
           requireValue(info?.report_id === id && ['id','title','revision'].every(key => typeof info[key] === 'string'), "Invalid report metadata");
           const filename = path.join(dir, "current.json");
           const stat = await fs.stat(filename);
           const stamp = fileStamp(stat);
           const cached = await this.readCatalogue(id);
+          if (validFailure(cached) && cached.stamp===stamp && (!cached.retryAt || cached.retryAt>Date.now())) {
+            this.rememberSummary(id,cached);
+            if(report_id!==undefined)throw Object.assign(new Error(cached.failure.diagnostic||cached.failure.reason),{code:cached.failure.code,diagnostic:cached.failure.diagnostic});
+            unavailable_reports.push({...cached.failure, title:info.title});
+            return null;
+          }
           if (cached?.stamp === stamp && cached.molecule_index?.version === MOLECULE_METHOD.version && cached.molecule_index?.rdkit_version === MOLECULE_METHOD.rdkit_version) {
             this.rememberSummary(id, cached);
             return cached.row;
           }
           // Index older or externally changed reports once. Subsequent browsing
           // uses the small saved summary, without parsing spectral arrays.
-          return this.saveSummary(id, info, await readJSON(filename), stat);
+          try {
+            return await this.saveSummary(id, info, await readJSON(filename), stat);
+          } catch(error) {
+            const failure=unavailableReport(id,error,info.title);
+            const permanent=['invalid_report','unsupported_report_format','invalid_report_json'].includes(failure.code);
+            const value={stamp,failureVersion:failureKey,failure,...(!permanent?{retryAt:Date.now()+30000}:{})};
+            this.rememberSummary(id,value);
+            if(permanent) await atomic(path.join(dir,'catalogue.json'),value).catch(()=>{});
+            throw error;
+          }
         }, report_id === undefined ? {timeoutMs:250} : undefined);
         if (row) rows.push({...row, folder_id: organization.reports[id]?.folder_id ?? null, deleted_at: organization.reports[id]?.deleted_at ?? null});
       } catch (error) {
         if (report_id !== undefined) throw error;
-        unavailable_reports.push(unavailableReport(id,error));
+        unavailable_reports.push(unavailableReport(id,error,info?.title));
       }
     }
     return {rows, unavailable_reports};
   }
   async readCatalogue(id) {
     const cached = this.catalogue.get(id);
-    if (validCatalogue(cached) && cached.row.report_id === id) return cached;
+    if (validCatalogue(cached) && cached.row.report_id === id || validFailure(cached) && cached.failure.report_id===id) return cached;
     this.catalogue.delete(id);
-    return readDerivedCache(path.join(this.directory(id),'catalogue.json'), value => validCatalogue(value) && value.row.report_id === id);
+    return readDerivedCache(path.join(this.directory(id),'catalogue.json'), value => validCatalogue(value) && value.row.report_id === id || validFailure(value) && value.failure.report_id===id);
   }
   rememberSummary(id, value) {
     this.catalogue.set(id, value);
@@ -296,6 +325,8 @@ export class ReportLibrary {
   async saveSummary(id, info, doc, stat) {
     const dir = this.directory(id);
     stat ??= await fs.stat(path.join(dir, "current.json"));
+    checkReportMetadata(doc);
+    validateReportDates(doc);
     const views = doc.views ?? [];
     const molecules = Object.values(doc.molecules ?? {});
     const contents = views.map(v => v.group_path?.[0] ?? v.title);
@@ -304,7 +335,7 @@ export class ReportLibrary {
     const terms = [doc.title, ...views.flatMap(v => [v.title, ...(v.group_path ?? [])]),
       ...molecules.map(m => m.title).filter(Boolean), ...contents];
     const row = {
-      ...info, report_id:id, title:doc.title, updated_at:stat.mtime.toISOString(),
+      ...info, report_id:id, title:doc.title, ...reportDates(doc),
       counts: {
         sources:(doc.sources ?? []).length,
         datasets:(doc.datasets ?? []).length,
@@ -360,7 +391,7 @@ export class ReportLibrary {
         if(fileStamp(await fs.stat(current))!==stamp)return null; // A newer edit won.
         await atomic(filename,result);
         const summary=await readJSON(path.join(dir,"catalogue.json"),null);
-        if(summary?.stamp===stamp){summary.row.has_thumbnail=Boolean(result.preview);await atomic(path.join(dir,"catalogue.json"),summary);}
+        if(summary?.stamp===stamp && summary.row){summary.row.has_thumbnail=Boolean(result.preview);await atomic(path.join(dir,"catalogue.json"),summary);}
         this.catalogue.delete(id);
         return result.preview;
       });
@@ -439,11 +470,16 @@ export class ReportLibrary {
     let cached = this.cache.get(id);
     if (!cached || cached.stamp !== stamp) {
       cached = { stamp, pkg: await loadPackage(filename) };
+      // Opening bypasses discovery failures; saveThumbnail also refreshes the catalogue.
       await this.saveThumbnail(id, cached.pkg);
       this.cache.delete(id);
       this.cache.set(id, cached);
       while (this.cache.size > 3)
         this.cache.delete(this.cache.keys().next().value);
+    }
+    else if(this.catalogue.get(id)?.failure) {
+      // Explicit opening can recover an indexing failure even with a warm package.
+      await this.saveThumbnail(id,cached.pkg);
     }
     return cached;
   }

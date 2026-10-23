@@ -1,3 +1,5 @@
+import {validateReportDates} from './report-dates.mjs';
+import {checkReportMetadata} from './report-compatibility.mjs';
 import {tableDataset, tableAnchor, viewContent, annotationContent} from './report-schema-bundle.mjs';
 import {validateTableLocation} from '../web/table-model.mjs';
 import {assertRecordDetails} from './details-value.mjs';
@@ -337,10 +339,8 @@ export async function loadDocument(
     doc && typeof doc === "object" && !Array.isArray(doc),
     "Package must be a JSON object",
   );
-  requireValue(
-    doc.format === "specdeck-viewer-v1",
-    "format must be specdeck-viewer-v1",
-  );
+  checkReportMetadata(doc);
+  validateReportDates(doc);
   requireValue(idOK(doc.id), "Package needs a stable id");
   requireValue(
     typeof doc.title === "string" && doc.title.trim(),
@@ -350,6 +350,8 @@ export async function loadDocument(
   for (const section of ['sources', 'datasets', 'views', 'annotations', 'entities', 'assignment_alternatives', 'assets']) {
     if (Array.isArray(doc[section])) doc[section].forEach((record, index) => assertRecordDetails(record, section + '[' + index + ']'));
   }
+  // Reject invalid view metadata before rendering molecules or loading arrays.
+  for (const view of doc.views) viewContent.parse(view);
   const sources = unique(doc.sources ?? [], "sources");
   unique(doc.datasets ?? [], "datasets");
   unique(doc.views ?? [], "views");
@@ -365,7 +367,6 @@ export async function loadDocument(
   for (const record of doc.datasets ?? [])
     datasets.set(record.id, await loadDataset(record, sources, doc, base));
   for (const view of requestedViews) {
-    viewContent.parse(view);
     const selectionError = observationSelectionError(view, doc.annotations ?? []);
     requireValue(!selectionError, view.id + ": " + selectionError);
     requireValue(validGroupPath(view.group_path), view.id + ": group_path must be an array of at most 8 nonblank, trimmed labels of at most 120 characters");

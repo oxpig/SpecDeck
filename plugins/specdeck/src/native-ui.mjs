@@ -47,7 +47,14 @@ export function registerNativeUI(server, mutationResult, libraryResult) {
       'openai/ui': {preferredDisplayMode: 'fullscreen', availableDisplayModes: ['inline','fullscreen']}},
   }]}));
   for(const [name,uri] of [['report-state','specdeck://reports/{report_id}/state'],['report-changes','specdeck://reports/{report_id}/state/{known}']]) server.registerResource(name, new ResourceTemplate(uri, {list: undefined}),
-    {mimeType: 'application/json'}, async (uri, v) => ({contents: [{uri: uri.href, mimeType: 'application/json', text: JSON.stringify(await library.state(v.report_id, v.known))}]}));
+    {mimeType: 'application/json'}, async (uri, v) => {
+      try {
+        return {contents: [{uri: uri.href, mimeType: 'application/json', text: JSON.stringify(await library.state(v.report_id, v.known))}]};
+      } catch(error) {
+        // Resource errors carry the same safe diagnostic envelope as tool errors.
+        throw new Error(JSON.stringify(errorDetails(error)));
+      }
+    });
   server.registerResource('report-table',new ResourceTemplate('specdeck://reports/{report_id}/tables/{dataset_id}/{revision}/{offset}',{list:undefined}),
     {mimeType:'application/json'},async(uri,v)=>({contents:[{uri:uri.href,mimeType:'application/json',text:JSON.stringify(await library.table(v.report_id,{dataset_id:v.dataset_id,expected_revision:v.revision,offset:Number(v.offset),limit:100},{maxBytes:2097152}))}]}));
   server.registerResource('report-array', new ResourceTemplate('specdeck://reports/{report_id}/arrays/{dataset_id}/{axis}/{revision}/{offset}/{count}', {list: undefined}),

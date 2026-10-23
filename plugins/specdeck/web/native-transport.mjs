@@ -1,3 +1,4 @@
+import {decodeError} from './error-notice.mjs';
 import {selectionPayload, backgroundContext} from './selection-evidence.mjs';
 // Only this adapter knows about MCP Apps. No localhost, cross-origin fetches,
 // global OpenAI object or host-name branching is used by the viewer.
@@ -9,7 +10,7 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
   const ownContextUpdates = new Set();
   async function tool(name, args) {
     const result = await app.callServerTool({name, arguments: args});
-    if(result.isError) throw new Error(result.content?.find(c => c.type === 'text')?.text || 'SpecDeck operation failed');
+    if(result.isError) throw decodeError(new Error(result.content?.find(c => c.type === 'text')?.text || 'SpecDeck operation failed'));
     return result.structuredContent.result;
   }
   async function resource(uri, signal) {

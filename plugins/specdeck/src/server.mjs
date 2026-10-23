@@ -1,3 +1,4 @@
+import {initializeReportDates} from './report-dates.mjs';
 import {inspectTable} from './table-data.mjs';
 import { createViewerLifecycle } from "./viewer-lifecycle.mjs";
 import { errorDetails } from "./errors.mjs";
@@ -28,6 +29,7 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
       Object.entries({
         "/": "index.html",
         "/app.mjs": "app.mjs",
+        "/error-notice.mjs": "error-notice.mjs",
         "/image-view.mjs": "image-view.mjs",
         "/plot-style.mjs": "plot-style.mjs",
         "/series-display.mjs": "series-display.mjs",
@@ -206,7 +208,7 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
         const b = await body(req);
         return await serial(async () => {
           const {document, accepted, receipt} = await acceptReport(pkg, b, stateDir, route === '/api/edit');
-          await atomic(path.join(stateDir, 'current.json'), document);
+          if(accepted!==pkg)await atomic(path.join(stateDir, 'current.json'), document);
           pkg = accepted;
           json(200, receipt);
         });
@@ -266,7 +268,7 @@ export async function startServer({ packagePath, stateDir, port = 0, lifecycleOp
   let createdSnapshot = false;
   try {
     if (!(await readJSON(path.join(stateDir, "current.json"), null))) {
-      const snapshot = materializedDocument(pkg);
+      const snapshot = initializeReportDates(materializedDocument(pkg));
       pkg = await loadDocument(snapshot, { base: stateDir });
       info.revision = pkg.revision;
       await atomic(path.join(stateDir, "current.json"), snapshot);

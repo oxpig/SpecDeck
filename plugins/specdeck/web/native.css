@@ -93,3 +93,10 @@
 [data-native] body {padding:var(--native-inset-top,0px) var(--native-inset-right,0px) var(--native-inset-bottom,0px) var(--native-inset-left,0px);}
 [data-native] .app-shell, [data-native] #nativeHome {height:calc(var(--native-height,100dvh) - var(--native-inset-top,0px) - var(--native-inset-bottom,0px));}
 .native-expand {flex:none;align-self:center;}
+
+.library-unavailable {margin:12px 0;color:var(--muted);font-size:12px;}
+.library-unavailable>summary {cursor:pointer;}
+.library-unavailable-item {padding:10px 0;border-bottom:1px solid var(--border);}
+.library-unavailable-item strong {display:block;margin-bottom:4px;color:var(--text);}
+#nativeError pre, .library-unavailable pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto;font:inherit;}
+#nativeError button, .library-unavailable button {margin:6px 6px 0 0;}
