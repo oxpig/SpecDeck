@@ -1,4 +1,6 @@
+import {readRegularFile} from './file-input.mjs';
 import {isBlobRef} from './blob-store.mjs';
+import {readArrayFile} from './array-files.mjs';
 import {validateReportDates} from './report-dates.mjs';
 import {checkReportMetadata} from './report-compatibility.mjs';
 import {tableDataset, tableAnchor, viewContent, annotationContent} from './report-schema-bundle.mjs';
@@ -56,44 +58,17 @@ export function extent(values) {
 }
 async function readArray(value, base, field) {
   if (Array.isArray(value)) return value;
-  requireValue(
-    value && typeof value.file === "string",
-    `${field}: expected numerical array or {file,dtype,length}`,
-  );
-  base=await fs.realpath(base);
-  const filename = await fs.realpath(path.resolve(base, value.file));
-  const relative = path.relative(base, filename);
-  requireValue(
-    relative &&
-      relative !== ".." &&
-      !relative.startsWith(".." + path.sep) &&
-      !path.isAbsolute(relative),
-    `${field}: array file must stay inside package directory`,
-  );
-  requireValue(
-    ["float64-le", "float32-le"].includes(value.dtype),
-    `${field}: dtype must be float64-le or float32-le`,
-  );
-  requireValue(
-    Number.isSafeInteger(value.length) && value.length > 0,
-    `${field}: positive array length required`,
-  );
-  const width = value.dtype === "float64-le" ? 8 : 4;
-  const bytes = await fs.readFile(filename);
-  requireValue(
-    bytes.length === value.length * width,
-    `${field}: byte length does not match descriptor`,
-  );
-  if (value.sha256)
-    requireValue(hash(bytes) === value.sha256, `${field}: checksum mismatch`);
-  const result = new Array(value.length);
-  for (let i = 0; i < result.length; i++)
-    result[i] =
-      width === 8
-        ? bytes.readDoubleLE(i * width)
-        : bytes.readFloatLE(i * width);
+  const {bytes,dtype,mask}=await readArrayFile(value,base,field),width=dtype==='float64-le'?8:4;
+  const result=new Array(value.length);
+  for(let i=0;i<result.length;i++){
+    const sample=width===8?bytes.readDoubleLE(i*width):bytes.readFloatLE(i*width);
+    // Missing samples still carry finite source bytes; a mask cannot conceal NaN.
+    requireValue(Number.isFinite(sample),field+': expected finite numbers');
+    result[i]=mask&&(mask[i>>3]&(1<<(i&7)))?null:sample;
+  }
   return result;
 }
+
 function numbers(a, field, gaps = false) {
   requireValue(
     a.length > 0 &&
@@ -301,7 +276,7 @@ function validateView(v, datasets) {
 export async function loadPackage(filename, options = {}) {
   filename = await fs.realpath(filename);
   const base = path.dirname(filename);
-  const raw = await fs.readFile(filename, "utf8");
+  const raw = await readRegularFile(filename,{field:'Report JSON',encoding:'utf8'});
   return loadDocument(JSON.parse(raw), { ...options, base, filename });
 }
 

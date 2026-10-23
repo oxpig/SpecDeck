@@ -39,7 +39,7 @@ Any array can instead be a file descriptor:
 {"file": "arrays/signal.f64", "dtype": "float64-le", "length": 32768, "sha256": "actual-sha256"}
 ```
 
-Supported binary types are little-endian float64 and float32 (`float64-le`, `float32-le`). Files must be inside the package directory, with exact byte lengths. The checksum is optional but verified when present. Binary NaNs are rejected; use inline nulls to encode trace gaps. Large arrays should use files to keep authoring manageable. Ship the JSON and its array files together.
+Supported binary types are little-endian float64 and float32 (`float64-le`, `float32-le`). Files must be inside the package directory, with exact byte lengths. The checksum is optional but verified when present. Trace y binary files may include `nulls: {file, sha256?}`. The mask uses one bit per sample, least-significant bit first; 1 means missing. Its length is `ceil(length/8)` bytes, with unused bits zero. Numerical files remain finite. Export preserves numerical bytes, dtype and mask bytes. Large arrays should use files to keep authoring manageable. Ship the JSON and its array files together.
 
 ## Scientific text fields
 

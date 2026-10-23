@@ -7,6 +7,8 @@ The product is in plugins/specdeck. The official MCP SDK is bundled for agent tr
 | src/report-library.mjs | Persistent report IDs, short cross-process transactions, bounded array resources |
 | src/report-state.mjs | Shared persistence and report publication validation |
 | src/blob-store.mjs | Immutable content-addressed arrays/images, integrity metadata, bounded caches and ranged reads |
+| src/file-input.mjs | Guarded regular-file reads for report/update JSON, arrays, masks and image inputs |
+| src/array-files.mjs | Portable numerical file and gap-mask validation shared by import paths |
 | src/report-storage.mjs | Portable exports and conservative collection of unreferenced objects |
 | src/assets.mjs, asset-schema.mjs | Shared retained-image ingestion, inert SVG validation, provenance and anchored-asset identity |
 | src/native-ui.mjs | MCP App resource, OpenAI entrypoints and human-interface tools |
@@ -118,4 +120,4 @@ and views. Both update routes validate the complete candidate before saving.
 
 `scripts/migrate-shared-storage.mjs --library ABSOLUTE_LIBRARY --backup NEW_ABSOLUTE_BACKUP` explicitly converts existing reports. It backs up each original report outside the library, validates the retained-reference roundtrip, preserves IDs/dates/views/evidence and atomically publishes each manifest. It does not rewrite original experiment files or delete backup files. Report-owned old array files remain after conversion; this small residual is retained conservatively. Restart pre-change MCP connections after migration.
 
-Objects retain float32 or float64 source precision and exact samples, with a separate bitmask for trace gaps; there is no scientific thinning or lossy compression. Metadata caches are derived and tied to object identity. Portable exports copy shared bytes once per package; gapped channels are streamed as JSON nulls. An interrupted export has no valid report.json, but its partial directory may need removal or a new export destination.
+Objects retain float32 or float64 source precision and exact samples, with a separate bitmask for trace gaps; there is no scientific thinning or lossy compression. Metadata caches are derived and tied to object identity. Portable exports hash and copy shared bytes once per package with at most four concurrent copies and at most 1 MiB per copy, including exact dtype and gap-mask files. They do not populate the interactive data cache. An interrupted export has no valid report.json, but its partial directory may need removal or a new export destination.

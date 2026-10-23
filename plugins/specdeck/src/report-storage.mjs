@@ -3,12 +3,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {isBlobRef,blobPattern} from './blob-store.mjs';
 export function referencedBlobs(doc){const refs=new Set();for(const d of doc.datasets??[])for(const value of Object.values(d.data??{}))if(isBlobRef(value)){refs.add(value.blob);if(value.nulls)refs.add(value.nulls);}for(const a of doc.assets??[])if(a.blob)refs.add(a.blob);return refs;}
-const streamedJSON=Symbol('streamed JSON');
 async function writeJSON(filename,value){
   const file=await fs.open(filename,'wx',0o600);let pending='';
   const emit=async text=>{pending+=text;if(pending.length>=65536){await file.writeFile(pending);pending='';}};
   async function write(value){
-    if(value?.[streamedJSON]){for await(const part of value[streamedJSON]())await emit(part);return;}
     if(Array.isArray(value)){await emit('[');for(let i=0;i<value.length;i++){if(i)await emit(',');await write(value[i]);}await emit(']');return;}
     if(value&&typeof value==='object'){await emit('{');let first=true;for(const [key,item]of Object.entries(value)){if(item===undefined)continue;if(!first)await emit(',');first=false;await emit(JSON.stringify(key)+':');await write(item);}await emit('}');return;}
     await emit(JSON.stringify(value)??'null');
@@ -18,15 +16,37 @@ async function writeJSON(filename,value){
 export async function exportStoredReport(pkg,store,output){
   if(!path.isAbsolute(output))throw new Error('output_dir must be absolute');
   await fs.mkdir(output,{mode:0o700}); // Must be new; never modify an existing export.
+  const owned=await fs.lstat(output);
+  const stillOwned=async()=>{const current=await fs.lstat(output).catch(e=>{if(e.code!=='ENOENT')throw e;});return current?.dev===owned.dev&&current?.ino===owned.ino;};
   try{
     await fs.mkdir(path.join(output,'data'));
-    const written=new Set();
-    const copy=async blob=>{if(!blobPattern.test(blob))throw new Error('Invalid stored-data reference');const relative='data/'+blob.slice(7);if(!written.has(blob)){await fs.writeFile(path.join(output,relative),await store.readBytes({blob}),{flag:'wx',mode:0o600});written.add(blob);}return relative;};
+    const written=new Set(),controller=new AbortController();
+    const copy=async (blob,buffer)=>{if(!blobPattern.test(blob))throw new Error('Invalid stored-data reference');const relative='data/'+blob.slice(7);if(!written.has(blob)){await store.copyTo(blob,path.join(output,relative),{signal:controller.signal,buffer});written.add(blob);}return relative;};
+    // A small fixed queue avoids serial metadata latency for reports with many
+    // tiny objects. Drain every worker before cleanup; never leave copies running.
+    const blobs=[...referencedBlobs(pkg.doc)];let next=0,failure;
+    await Promise.all(Array.from({length:Math.min(4,blobs.length)},async()=>{
+      const buffer=Buffer.allocUnsafe(1024*1024);
+      while(!controller.signal.aborted&&next<blobs.length){
+        const blob=blobs[next++];
+        try{await copy(blob,buffer);}catch(error){failure??=error;controller.abort(error);}
+      }
+    }));
+    if(failure)throw failure;
     const doc={...pkg.doc,datasets:[],...(pkg.doc.assets?{assets:[]}: {})};
-    for(const dataset of pkg.doc.datasets??[]){if(dataset.kind==='table'){doc.datasets.push(dataset);continue;}const data={};for(const [axis,ref] of Object.entries(dataset.data)){if(!isBlobRef(ref)){data[axis]=ref;continue;}if(ref.nulls){data[axis]={[streamedJSON]:async function*(){yield '[';for(let offset=0;offset<ref.length;offset+=65536){const bytes=await store.arrayChunk(ref,offset,65536),values=Array.from({length:bytes.length/8},(_,i)=>bytes.readDoubleLE(i*8));yield (offset?',':'')+values.map(v=>Number.isNaN(v)?'null':Object.is(v,-0)?'-0':String(v)).join(',');}yield ']';}};continue;}data[axis]={file:await copy(ref.blob),dtype:ref.dtype,length:ref.length,sha256:ref.blob.slice(7)};}doc.datasets.push({...dataset,data});}
+    for(const dataset of pkg.doc.datasets??[]){
+      if(dataset.kind==='table'){doc.datasets.push(dataset);continue;}
+      const data={};
+      for(const [axis,ref] of Object.entries(dataset.data)){
+        if(!isBlobRef(ref)){data[axis]=ref;continue;}
+        data[axis]={file:await copy(ref.blob),dtype:ref.dtype,length:ref.length,sha256:ref.blob.slice(7)};
+        if(ref.nulls)data[axis].nulls={file:await copy(ref.nulls),sha256:ref.nulls.slice(7)};
+      }
+      doc.datasets.push({...dataset,data});
+    }
     for(const asset of pkg.doc.assets??[]){if(!asset.blob){doc.assets.push(asset);continue;}const {blob,mime_type,width,height,sha256,...metadata}=asset;doc.assets.push({...metadata,file:await copy(blob)});}
-    const filename=path.join(output,'report.json'),temporary=path.join(output,'.report.json.tmp');await writeJSON(temporary,doc);await fs.rename(temporary,filename);return filename;
-  }catch(e){await fs.rm(output,{recursive:true,force:true});throw e;}
+    const filename=path.join(output,'report.json'),temporary=path.join(output,'.report.json.tmp');await writeJSON(temporary,doc);if(!await stillOwned())throw new Error('Export directory changed during export');await fs.rename(temporary,filename);return filename;
+  }catch(e){if(await stillOwned())await fs.rm(output,{recursive:true,force:true});throw e;}
 }
 // A batch is committed by organization.json only after every directory is staged.
 // Recover under the library lock: restore an interrupted batch, or finish its purge.

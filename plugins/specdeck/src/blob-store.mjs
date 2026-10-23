@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import {readArrayFile} from './array-files.mjs';
 const check=(ok,message)=>{if(!ok)throw new Error(message);};
 export const blobPattern=/^sha256:[a-f0-9]{64}$/;
 export const isBlobRef=value=>value && typeof value==='object' && blobPattern.test(value.blob);
@@ -16,6 +17,50 @@ export class ObjectStore {
   verify(blob){const identity=this.identity(blob);if(this.verified.get(blob)===identity)return identity;const h=crypto.createHash('sha256'),b=Buffer.allocUnsafe(65536),fd=fs.openSync(this.filename(blob),'r');try{let n;while((n=fs.readSync(fd,b,0,b.length,null)))h.update(b.subarray(0,n));}finally{fs.closeSync(fd);}check(h.digest('hex')===blob.slice(7),'Stored data checksum mismatch: '+blob);this.verified.set(blob,identity);if(this.verified.size>10000)this.verified.delete(this.verified.keys().next().value);return identity;}
   readBytesSync(ref){const blob=typeof ref==='string'?ref:ref.blob;const identity=this.identity(blob),cached=this.cache.get(blob);if(cached?.identity===identity){this.cache.delete(blob);this.cache.set(blob,cached);return cached.value;}const bytes=fs.readFileSync(this.filename(blob));check(digest(bytes)===blob.slice(7),'Stored data checksum mismatch: '+blob);this.remember(blob,bytes,bytes.length,identity);return bytes;}
   async readBytes(ref){return this.readBytesSync(ref);}
+  // Hash and copy the same open file; never populate the interactive data cache.
+  async copyTo(blob,destination,{signal,buffer}={}){
+    const filename=this.filename(blob),before=await fsp.lstat(filename);
+    check(before.isFile()&&!before.isSymbolicLink(),'Stored data must be a regular file');
+    let input,output,owned,complete=false;
+    try{
+      signal?.throwIfAborted();
+      input=await fsp.open(filename,fs.constants.O_RDONLY|(fs.constants.O_NOFOLLOW??0)|(fs.constants.O_NONBLOCK??0));
+      const opened=await input.stat();
+      check(opened.isFile()&&stamp(opened)===stamp(before),'Stored data changed before export');
+      output=await fsp.open(destination,'wx',0o600);owned=await output.stat();
+      // Export workers reuse one buffer across sequential files, never concurrently.
+      buffer??=Buffer.allocUnsafe(Math.max(1,Math.min(opened.size,1024*1024)));
+      check(Buffer.isBuffer(buffer)&&buffer.length>0&&buffer.length<=1024*1024,'Invalid copy buffer');
+      const hash=crypto.createHash('sha256');
+      let total=0;
+      for(;;){
+        signal?.throwIfAborted();
+        const {bytesRead}=await input.read(buffer,0,buffer.length,null);
+        if(!bytesRead)break;
+        total+=bytesRead;check(total<=opened.size,'Stored data changed during export');
+        hash.update(buffer.subarray(0,bytesRead));
+        for(let offset=0;offset<bytesRead;){
+          signal?.throwIfAborted();
+          const {bytesWritten}=await output.write(buffer,offset,bytesRead-offset,null);
+          check(bytesWritten>0,'Incomplete export write');offset+=bytesWritten;
+        }
+      }
+      check(total===opened.size&&stamp(await input.stat())===stamp(opened),'Stored data changed during export');
+      check(hash.digest('hex')===blob.slice(7),'Stored data checksum mismatch: '+blob);
+      signal?.throwIfAborted();
+      const destinationStat=await fsp.lstat(destination);
+      check(destinationStat.dev===owned.dev&&destinationStat.ino===owned.ino,'Export destination changed during copy');
+      await output.close();output=undefined;
+      await input.close();input=undefined;
+      complete=true;
+    }finally{
+      try{await Promise.all([input?.close(),output?.close()]);}
+      finally{if(owned&&!complete){
+        const current=await fsp.lstat(destination).catch(e=>{if(e.code!=='ENOENT')throw e;});
+        if(current?.dev===owned.dev&&current?.ino===owned.ino)await fsp.rm(destination,{force:true});
+      }}
+    }
+  }
   async publish(filename,bytes){await fsp.mkdir(this.root,{recursive:true,mode:0o700});const temp=path.join(this.root,'.import-'+crypto.randomUUID());try{await fsp.writeFile(temp,bytes,{flag:'wx',mode:0o600});try{await fsp.link(temp,filename);}catch(e){if(e.code!=='EEXIST')throw e;}}finally{await fsp.rm(temp,{force:true});}}
   async putBytes(bytes){const blob='sha256:'+digest(bytes);await this.publish(this.filename(blob),bytes);const saved=this.readBytesSync({blob});check(saved.equals(bytes),'Stored data collision');return {blob};}
   validateRef(ref){check(isBlobRef(ref),'Expected stored array reference');check(['float64-le','float32-le'].includes(ref.dtype),'Invalid array dtype');check(Number.isSafeInteger(ref.length)&&ref.length>0,'Invalid array length');check(ref.nulls===undefined||blobPattern.test(ref.nulls),'Invalid null mask reference');return ref.dtype==='float64-le'?8:4;}
@@ -24,8 +69,8 @@ export class ObjectStore {
     if(isBlobRef(input)){const stats=await this.describeArray(input);check(gaps||!stats.hasNulls,field+': null gaps only allowed in trace y');return {...input};}
     let bytes,dtype='float64-le',mask;
     if(Array.isArray(input)){check(input.length>0,field+': empty array');bytes=Buffer.allocUnsafe(input.length*8);for(let i=0;i<input.length;i++){const v=input[i];check(Number.isFinite(v)||(gaps&&v===null),field+': expected finite numbers'+(gaps?' or null gaps':''));if(v===null){mask??=Buffer.alloc(Math.ceil(input.length/8));mask[i>>3]|=1<<(i&7);}bytes.writeDoubleLE(v??0,i*8);}}
-    else {check(input&&typeof input.file==='string',field+': expected numerical array or file reference');check(['float64-le','float32-le'].includes(input.dtype),field+': invalid dtype');dtype=input.dtype;const dir=await fsp.realpath(base),file=await fsp.realpath(path.resolve(dir,input.file)),relative=path.relative(dir,file);check(relative&&!relative.startsWith('..'+path.sep)&&relative!=='..'&&!path.isAbsolute(relative),field+': array file must stay inside package directory');bytes=await fsp.readFile(file);check(Number.isSafeInteger(input.length)&&input.length>0&&bytes.length===input.length*(dtype==='float64-le'?8:4),field+': byte length does not match descriptor');check(!input.sha256||digest(bytes)===input.sha256,field+': checksum mismatch');
-}
+    else ({bytes,dtype,mask}=await readArrayFile(input,base,field));
+    check(gaps||!mask?.some(v=>v!==0),field+': null gaps only allowed in trace y');
     const stats=this.arrayStats(bytes,dtype),ref={...await this.putBytes(bytes),dtype,length:stats.length};
     if(mask){check(mask.length===Math.ceil(stats.length/8),'Invalid null mask length');ref.nulls=(await this.putBytes(mask)).blob;}
     await this.writeStats(ref,stats);await this.describeArray(ref);return ref;

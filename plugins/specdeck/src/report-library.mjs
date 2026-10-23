@@ -5,6 +5,7 @@ import {reportDates,initializeReportDates,validateReportDates} from './report-da
 import {checkReportMetadata} from './report-compatibility.mjs';
 import {depictionWarnings} from './depiction-warnings.mjs';
 import {inspectTable} from './table-data.mjs';
+const hasStoredEvidence=doc=>(doc.datasets??[]).every(d=>d.kind==='table'||Object.values(d.data??{}).every(isBlobRef))&&(doc.assets??[]).every(a=>a.blob);
 // Durable report access does not require a browser or detached server. Each
 // transaction holds a short cross-process lock; caches are checked against disk.
 import fs from "node:fs/promises";
@@ -195,7 +196,8 @@ export class ReportLibrary {
   async export(id,output_dir,expected_revision) {
     return this.storageTransaction(()=>this.access(id,async ({pkg})=>{
       requireValue(expected_revision===undefined||expected_revision===pkg.revision,'Revision conflict; inspect the report again');
-      const retained=await loadDocument(pkg.doc,{base:this.directory(id),store:this.store,previous:pkg});
+      // Already admitted stored reports need only byte verification during export.
+      const retained=hasStoredEvidence(pkg.doc)?pkg:await loadDocument(pkg.doc,{base:this.directory(id),store:this.store,previous:pkg});
       const package_path=await exportStoredReport(retained,this.store,output_dir);
       return {report_id:id,revision:pkg.revision,package_path};
     }));
@@ -536,7 +538,7 @@ export class ReportLibrary {
     let cached = this.cache.get(id);
     if (!cached || cached.stamp !== stamp) {
       const doc=await readJSON(filename);
-      const managed=(doc.datasets??[]).every(d=>d.kind==='table'||Object.values(d.data??{}).every(isBlobRef))&&(doc.assets??[]).every(a=>a.blob);
+      const managed=hasStoredEvidence(doc);
       const pkg=await loadDocument(doc,{base:dir,filename,...(managed?{store:this.store}:{})});
       pkg.store=this.store; // Subsequent writes retain evidence under the storage lock.
       cached={stamp,pkg};

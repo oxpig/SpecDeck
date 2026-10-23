@@ -1,3 +1,4 @@
+import {readRegularFile} from './file-input.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -89,7 +90,7 @@ export async function resolveAssets(records=[],base=process.cwd(),store){
       }catch(e){if(e.code!=='ENOENT')throw e;}
     }
     if(a.blob){check(store,'Stored images require their report library');bytes=await store.readBytes(a);}
-    else if(a.file){const filename=path.resolve(base,a.file);check((await fs.stat(filename)).size<=8*1024*1024,'Asset exceeds 8 MiB');bytes=await fs.readFile(filename);}
+    else if(a.file){const filename=await fs.realpath(path.resolve(base,a.file));bytes=await readRegularFile(filename,{field:'Asset',maxBytes:8*1024*1024});}
     else {check(a.data.length<=12*1024*1024&&/^[A-Za-z0-9+/]*={0,2}$/.test(a.data),'Invalid asset data');bytes=Buffer.from(a.data,'base64');}
     total+=bytes.length;check(bytes.length<=8*1024*1024&&total<=32*1024*1024,'Assets exceed size limit');
     let mime_type,width,height;

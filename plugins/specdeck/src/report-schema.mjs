@@ -28,6 +28,7 @@ const array = z.union([
     dtype: z.enum(["float64-le", "float32-le"]),
     length: z.number().int().positive(),
     sha256: z.string().optional(),
+    nulls: z.strictObject({file: z.string(), sha256: z.string().optional()}).optional(),
   }),
 ]);
 const spectralDataset = z

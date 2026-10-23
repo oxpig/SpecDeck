@@ -1,3 +1,4 @@
+import {readRegularFile} from './file-input.mjs';
 import {tableQuery} from './report-schema-bundle.mjs';
 import {recordUpdates, datasetPayload, z, id, molecule, moleculeUpdate, entity, assignmentAlternative, annotation, view, report, assetInput} from './report-schema-bundle.mjs';
 import {resolveAssets} from './assets.mjs';
@@ -191,7 +192,7 @@ async function readUpdate(args, schema, { preparedReport = false } = {}) {
       "Supply data_path OR inline records, not both",
     );
     requireValue(path.isAbsolute(args.data_path), "data_path must be absolute");
-    payload = JSON.parse(await fs.readFile(args.data_path, "utf8"));
+    payload = JSON.parse(await readRegularFile(await fs.realpath(args.data_path),{field:'Update JSON',encoding:'utf8'}));
     // prepare_spectra returns a complete package; add_datasets consumes only its
     // datasets, sources and views, as with the corresponding inline fragment.
     if (preparedReport && payload?.format !== undefined) {

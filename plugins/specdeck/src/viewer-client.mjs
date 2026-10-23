@@ -1,3 +1,4 @@
+import {readRegularFile} from './file-input.mjs';
 import {report as reportSchema} from './report-schema-bundle.mjs';
 import fs from "node:fs/promises";
 import { applicationDataRoot } from "./paths.mjs";
@@ -57,7 +58,7 @@ export async function readReportSource({ package_path, report, base_dir }) {
       "package_path must be absolute",
     );
     const filename = await fs.realpath(package_path);
-    const doc = reportSchema.parse(JSON.parse(await fs.readFile(filename, 'utf8')));
+    const doc = reportSchema.parse(JSON.parse(await readRegularFile(filename,{field:'Report JSON',encoding:'utf8'})));
     return {doc,base:path.dirname(filename),filename};
   }
   requireValue(

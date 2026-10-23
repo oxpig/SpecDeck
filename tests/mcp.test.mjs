@@ -1,4 +1,5 @@
 import test from "node:test";
+import {execFileSync} from "node:child_process";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -2541,4 +2542,39 @@ test('fractional SVG metadata roundtrips through the full MCP report contract',a
  const report={format:'specdeck-viewer-v1',id:'fractional-mcp',title:'Figure',datasets:[],assets:[{id:'figure',data:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10.5 20.25"/>').toString('base64'),mime_type:'image/svg+xml',width:10.5,height:20.25}],views:[{id:'image',kind:'image',title:'Figure',asset_id:'figure',alt:'Figure'}]};
  const ref=await call(client,'open_report',{report});assert.equal((await call(client,'open_report',{report_id:ref.report_id})).revision,ref.revision);
  const changed=await call(client,'replace_report',{report_id:ref.report_id,expected_revision:ref.revision,report:{...report,title:'Updated'}});assert.notEqual(changed.revision,ref.revision);
+});
+
+
+test('special-file report, image and update inputs reject promptly without retaining library locks', {skip:process.platform==='win32'}, async t => {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-special-input-'));
+  const home=path.join(dir,'library'),pipe=path.join(dir,'pipe');
+  execFileSync('mkfifo',[pipe]);
+  const {client}=await clientAt(plugin,{SPECDECK_LIBRARY_HOME:home});
+  t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
+  const opened=await call(client,'open_report',{report:fixture});
+  const scope={report_id:opened.report_id,expected_revision:opened.revision};
+  const original=await call(client,'inspect_report',{report_id:opened.report_id});
+  const imageReport={...fixture,assets:[{id:'picture',file:pipe}]};
+  for(const [name,args] of [
+    ['validate_report',{package_path:pipe}],
+    ['open_report',{package_path:pipe}],
+    ['replace_report',{...scope,package_path:pipe}],
+    ['open_report',{report:imageReport,base_dir:dir}],
+    ['replace_report',{...scope,report:imageReport,base_dir:dir}],
+    ['update_views',{...scope,data_path:pipe}],
+  ]){
+    // The request deadline plus client shutdown bounds regressions that block readFile.
+    const response=await client.callTool({name,arguments:args},undefined,{timeout:5000});
+    assert.equal(response.isError,true,JSON.stringify(response));
+    assert.match(response.content[0].text,/expected regular file/);
+    await assert.rejects(fs.access(path.join(home,'server.lock')),{code:'ENOENT'});
+    assert.deepEqual(await call(client,'inspect_report',{report_id:opened.report_id}),original);
+  }
+  // Ordinary UTF-8 files and resolved symlinks must still work through the same readers.
+  const packageFile=path.join(dir,'report.json'),alias=path.join(dir,'linked.json');
+  await fs.writeFile(packageFile,JSON.stringify({...fixture,title:'μ — intact'}));await fs.symlink(packageFile,alias);
+  const valid=await call(client,'open_report',{package_path:alias});assert.ok(valid.report_id);
+  const edits=path.join(dir,'edits.json');await fs.writeFile(edits,JSON.stringify({views:[{...view,title:'μ — updated'}]}));
+  const updated=await call(client,'update_views',{...scope,data_path:edits});assert.notEqual(updated.revision,opened.revision);
+  await call(client,'export_report',{report_id:opened.report_id,expected_revision:updated.revision,output_dir:path.join(dir,'export')});
 });
