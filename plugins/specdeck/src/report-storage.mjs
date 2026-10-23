@@ -1,0 +1,59 @@
+// Portable export and conservative garbage collection of immutable evidence.
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {isBlobRef,blobPattern} from './blob-store.mjs';
+export function referencedBlobs(doc){const refs=new Set();for(const d of doc.datasets??[])for(const value of Object.values(d.data??{}))if(isBlobRef(value)){refs.add(value.blob);if(value.nulls)refs.add(value.nulls);}for(const a of doc.assets??[])if(a.blob)refs.add(a.blob);return refs;}
+const streamedJSON=Symbol('streamed JSON');
+async function writeJSON(filename,value){
+  const file=await fs.open(filename,'wx',0o600);let pending='';
+  const emit=async text=>{pending+=text;if(pending.length>=65536){await file.writeFile(pending);pending='';}};
+  async function write(value){
+    if(value?.[streamedJSON]){for await(const part of value[streamedJSON]())await emit(part);return;}
+    if(Array.isArray(value)){await emit('[');for(let i=0;i<value.length;i++){if(i)await emit(',');await write(value[i]);}await emit(']');return;}
+    if(value&&typeof value==='object'){await emit('{');let first=true;for(const [key,item]of Object.entries(value)){if(item===undefined)continue;if(!first)await emit(',');first=false;await emit(JSON.stringify(key)+':');await write(item);}await emit('}');return;}
+    await emit(JSON.stringify(value)??'null');
+  }
+  try{await write(value);if(pending)await file.writeFile(pending);await file.sync();}finally{await file.close();}
+}
+export async function exportStoredReport(pkg,store,output){
+  if(!path.isAbsolute(output))throw new Error('output_dir must be absolute');
+  await fs.mkdir(output,{mode:0o700}); // Must be new; never modify an existing export.
+  try{
+    await fs.mkdir(path.join(output,'data'));
+    const written=new Set();
+    const copy=async blob=>{if(!blobPattern.test(blob))throw new Error('Invalid stored-data reference');const relative='data/'+blob.slice(7);if(!written.has(blob)){await fs.writeFile(path.join(output,relative),await store.readBytes({blob}),{flag:'wx',mode:0o600});written.add(blob);}return relative;};
+    const doc={...pkg.doc,datasets:[],...(pkg.doc.assets?{assets:[]}: {})};
+    for(const dataset of pkg.doc.datasets??[]){if(dataset.kind==='table'){doc.datasets.push(dataset);continue;}const data={};for(const [axis,ref] of Object.entries(dataset.data)){if(!isBlobRef(ref)){data[axis]=ref;continue;}if(ref.nulls){data[axis]={[streamedJSON]:async function*(){yield '[';for(let offset=0;offset<ref.length;offset+=65536){const bytes=await store.arrayChunk(ref,offset,65536),values=Array.from({length:bytes.length/8},(_,i)=>bytes.readDoubleLE(i*8));yield (offset?',':'')+values.map(v=>Number.isNaN(v)?'null':Object.is(v,-0)?'-0':String(v)).join(',');}yield ']';}};continue;}data[axis]={file:await copy(ref.blob),dtype:ref.dtype,length:ref.length,sha256:ref.blob.slice(7)};}doc.datasets.push({...dataset,data});}
+    for(const asset of pkg.doc.assets??[]){if(!asset.blob){doc.assets.push(asset);continue;}const {blob,mime_type,width,height,sha256,...metadata}=asset;doc.assets.push({...metadata,file:await copy(blob)});}
+    const filename=path.join(output,'report.json'),temporary=path.join(output,'.report.json.tmp');await writeJSON(temporary,doc);await fs.rename(temporary,filename);return filename;
+  }catch(e){await fs.rm(output,{recursive:true,force:true});throw e;}
+}
+// A batch is committed by organization.json only after every directory is staged.
+// Recover under the library lock: restore an interrupted batch, or finish its purge.
+export async function recoverPendingDeletions(root){
+  const names=(await fs.readdir(root)).filter(name=>/^\.deleting-[a-f0-9]{24}-[a-f0-9-]+$/.test(name));
+  if(!names.length)return;
+  const organization=JSON.parse(await fs.readFile(path.join(root,'organization.json'),'utf8'));
+  for(const name of names){
+    const id=name.slice(10,34),staged=path.join(root,name);
+    if(organization.reports[id]?.deleted_at){
+      const destination=path.join(root,id);
+      try{await fs.access(destination);throw new Error('Interrupted deletion conflicts with an existing report: '+id);}catch(error){if(error.code!=='ENOENT')throw error;}
+      await fs.rename(staged,destination);
+    }else await fs.rm(staged,{recursive:true,force:true});
+  }
+}
+export async function collectUnusedObjects(root,store,{graceMs=3600000}={}){
+  if(!Number.isFinite(graceMs)||graceMs<0)throw new Error('Invalid cleanup grace period');
+  const live=new Set();
+  // Fail closed on unreadable manifests. Trash is intentionally included.
+  for(const name of await fs.readdir(root))if(/^[a-f0-9]{24}$/.test(name)){
+    const doc=JSON.parse(await fs.readFile(path.join(root,name,'current.json'),'utf8'));
+    for(const blob of referencedBlobs(doc))live.add(blob.slice(7));
+  }
+  let removed=0,bytes=0;const cutoff=Date.now()-graceMs;
+  let entries;try{entries=await fs.readdir(store.root);}catch(e){if(e.code==='ENOENT')entries=[];else throw e;}
+  for(const name of entries){const hash=name.slice(0,64);if(live.has(hash)||!(/^[a-f0-9]{64}(?:\.[a-zA-Z0-9.-]+\.json)?$/.test(name)||/^\.import-[a-f0-9-]+$/.test(name)))continue;const file=path.join(store.root,name),stat=await fs.lstat(file);if(!stat.isFile()||stat.mtimeMs>cutoff)continue;await fs.unlink(file);if(/^[a-f0-9]{64}$/.test(name))removed++;bytes+=stat.size;}
+  for(const name of await fs.readdir(root))if(/^(?:\.deleted-[a-f0-9]{24}-|\.import-report-)[a-f0-9-]+$/.test(name)){const file=path.join(root,name),stat=await fs.lstat(file);if(stat.isDirectory()&&stat.mtimeMs<=cutoff)await fs.rm(file,{recursive:true,force:true});}
+  if(removed)store.clear();return {removed,bytes};
+}

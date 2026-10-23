@@ -1,3 +1,6 @@
+import {isBlobRef,ObjectStore} from './blob-store.mjs';
+import {exportStoredReport, collectUnusedObjects, recoverPendingDeletions} from './report-storage.mjs';
+import {readReportSource} from './viewer-client.mjs';
 import {reportDates,initializeReportDates,validateReportDates} from './report-dates.mjs';
 import {checkReportMetadata} from './report-compatibility.mjs';
 import {depictionWarnings} from './depiction-warnings.mjs';
@@ -13,8 +16,9 @@ import { applicationDataRoot } from "./paths.mjs";
 import { acquireSessionLock } from "./session-lock.mjs";
 import { readReportInput } from "./viewer-client.mjs";
 import {
-  loadPackage,
+  loadPackage, loadDocument, reportRevision,
   materializedDocument,
+  storedReportRevision,
   summary,
   hash,
   requireValue,
@@ -124,6 +128,9 @@ export class ReportLibrary {
       path.join(applicationDataRoot(), "library"),
   ) {
     this.root = root;
+    this.store=new ObjectStore(path.join(root,"objects"));
+    this.cleanupTimer=null;
+    this.scheduleCleanup(3600000);
     this.cache = new Map();
     this.catalogue = new Map();
     this.thumbnailJobs = new Map();
@@ -173,25 +180,65 @@ export class ReportLibrary {
       await release();
     }
   }
-  async open(input) {
-    const requested = await readReportInput(input);
-    const id = hash(requested.filename || requested.doc.id).slice(0, 24),
-      dir = this.directory(id);
-    await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-    return this.locked(id, async () => {
-      const current = path.join(dir, "current.json");
-      const saved = await readJSON(current, null);
-      requireValue(
-        !saved || saved.id === requested.doc.id,
-        "Report identity conflict",
-      );
-      if (!saved) await atomic(current, initializeReportDates(materializedDocument(requested)));
-      const state = await this.load(id);
-      const result = this.reference(id, state);
-      await atomic(path.join(dir, "info.json"), result);
-      return { ...result, reused: Boolean(saved), warnings: depictionWarnings(state.pkg) };
+  async storageTransaction(action) {
+    await fs.mkdir(this.root,{recursive:true,mode:0o700});
+    return this.lockDirectory(this.root,async()=>{await recoverPendingDeletions(this.root);return action();},{timeoutMs:60000});
+  }
+  scheduleCleanup(delay=30000) {
+    if(this.cleanupTimer)return;
+    this.cleanupTimer=setTimeout(()=>{this.cleanupTimer=null;this.cleanup().catch(error=>console.error("SpecDeck cleanup deferred:",error.code??error.message)).finally(()=>this.scheduleCleanup(3600000));},delay);
+    this.cleanupTimer.unref();
+  }
+  async cleanup({graceMs=3600000}={}) {
+    return this.storageTransaction(()=>collectUnusedObjects(this.root,this.store,{graceMs}));
+  }
+  async export(id,output_dir,expected_revision) {
+    return this.storageTransaction(()=>this.access(id,async ({pkg})=>{
+      requireValue(expected_revision===undefined||expected_revision===pkg.revision,'Revision conflict; inspect the report again');
+      const retained=await loadDocument(pkg.doc,{base:this.directory(id),store:this.store,previous:pkg});
+      const package_path=await exportStoredReport(retained,this.store,output_dir);
+      return {report_id:id,revision:pkg.revision,package_path};
+    }));
+  }
+  async replace(id,input,expected_revision) {
+    return this.storageTransaction(async()=>{
+      const {doc,base}=await readReportSource(input);
+      return this.mutateLocked(id,{base_revision:expected_revision,package:doc},false,{base});
     });
   }
+  async open(input) {
+    return this.storageTransaction(()=>this.openLocked(input));
+  }
+  async openLocked(input) {
+    const requested = await readReportInput(input,{store:this.store});
+    const id = hash(requested.filename || requested.doc.id).slice(0, 24),
+      dir = this.directory(id);
+    let saved=await readJSON(path.join(dir,'current.json'),null);
+    requireValue(!saved||saved.id===requested.doc.id,'Report identity conflict');
+    if(!saved){
+      // Publish a complete directory; an interrupted initial import is not a report.
+      const staging=path.join(this.root,'.import-report-'+crypto.randomUUID());
+      await fs.mkdir(staging,{mode:0o700});
+      try{
+        requested.doc=initializeReportDates(materializedDocument(requested));requested.revision=reportRevision(requested);
+        await atomic(path.join(staging,'current.json'),requested.doc);
+        await atomic(path.join(staging,'info.json'),this.reference(id,{pkg:requested}));
+        await fs.rename(staging,dir);
+      }finally{await fs.rm(staging,{recursive:true,force:true});}
+    }
+    return this.locked(id,async()=>{
+      if(!saved){
+        const stat=await fs.stat(path.join(dir,"current.json"));
+        await this.saveThumbnail(id,requested);
+        this.cache.set(id,{stamp:`${stat.ino}:${stat.mtimeMs}:${stat.size}`,pkg:requested});
+        while(this.cache.size>3)this.cache.delete(this.cache.keys().next().value);
+      }
+      const state=await this.load(id),result=this.reference(id,state);
+      await atomic(path.join(dir,'info.json'),result);
+      return {...result,reused:Boolean(saved),warnings:depictionWarnings(state.pkg)};
+    });
+  }
+
   reference(id, { pkg }) {
     return {
       report_id: id,
@@ -262,6 +309,7 @@ export class ReportLibrary {
     let names;
     try {
       names = await fs.readdir(this.root);
+      if(names.some(name=>name.startsWith(".deleting-"))){await this.storageTransaction(()=>{});names=await fs.readdir(this.root);}
     } catch (e) {
       if (e.code !== "ENOENT") throw e;
       names = [];
@@ -294,7 +342,9 @@ export class ReportLibrary {
           // Index older or externally changed reports once. Subsequent browsing
           // uses the small saved summary, without parsing spectral arrays.
           try {
-            return await this.saveSummary(id, info, await readJSON(filename), stat);
+            const doc=await readJSON(filename),revision=storedReportRevision(doc);
+            if(revision&&revision!==info.revision){info={...info,revision};await atomic(path.join(dir,'info.json'),info);}
+            return await this.saveSummary(id, info, doc, stat);
           } catch(error) {
             const failure=unavailableReport(id,error,info.title);
             const permanent=['invalid_report','unsupported_report_format','invalid_report_json'].includes(failure.code);
@@ -412,9 +462,9 @@ export class ReportLibrary {
       requireValue(typeof expected_revision === "string", "Report revision required");
       return this.mutate(report_id, {base_revision:expected_revision, edit:{title:name}});
     }
-    requireValue(["create_folder", "rename_folder", "delete_folder", "move_reports", "trash_reports", "restore_reports"].includes(action), "Unknown library action");
+    requireValue(["create_folder", "rename_folder", "delete_folder", "move_reports", "trash_reports", "restore_reports", "delete_reports"].includes(action), "Unknown library action");
     await fs.mkdir(this.root, {recursive:true, mode:0o700});
-    return this.lockDirectory(this.root, async () => {
+    return this.storageTransaction(async () => {
       const data = await this.organization();
       if (action.endsWith("_reports")) {
         requireValue(Array.isArray(report_ids) && report_ids.length >= 1 && report_ids.length <= 100, "Provide 1–100 report_ids");
@@ -423,9 +473,25 @@ export class ReportLibrary {
         if (action === "move_reports") requireValue(folder_id === null || (typeof folder_id === "string" && Object.hasOwn(data.folders, folder_id)), "Unknown folder");
         for (const id of ids) {
           requireValue(await readJSON(path.join(this.directory(id), "info.json"), null), `Unknown report: ${id}`);
+          if(action === "delete_reports")requireValue(data.reports[id]?.deleted_at,"Move the report to Trash before permanent deletion: "+id);
           if (action === "move_reports") requireValue(!data.reports[id]?.deleted_at, `Restore the report before moving it: ${id}`);
         }
         let changed = 0;
+        if(action==='delete_reports'){
+          // Acquire every report lock before making any change to the batch.
+          const ordered=[...ids].sort(),staged=[];
+          const withLocks=(index,action)=>index===ordered.length?action():this.locked(ordered[index],()=>withLocks(index+1,action));
+          return withLocks(0,async()=>{
+            try{
+              for(const id of ordered){const from=this.directory(id),to=path.join(this.root,'.deleting-'+id+'-'+crypto.randomUUID());await fs.rename(from,to);staged.push({id,from,to});delete data.reports[id];}
+              await atomic(path.join(this.root,'organization.json'),data);
+            }catch(error){for(const entry of [...staged].reverse())await fs.rename(entry.to,entry.from);throw error;}
+            for(const entry of staged){this.cache.delete(entry.id);this.catalogue.delete(entry.id);}
+            // The batch is committed. Interrupted physical cleanup is recoverable.
+            await recoverPendingDeletions(this.root).catch(()=>{});
+            this.scheduleCleanup();return {ok:true,changed:ids.length,unchanged:0};
+          });
+        }
         const deletedAt = new Date().toISOString();
         for (const id of ids) {
           const record = data.reports[id] ?? {};
@@ -469,7 +535,11 @@ export class ReportLibrary {
     const stamp = `${stat.ino}:${stat.mtimeMs}:${stat.size}`;
     let cached = this.cache.get(id);
     if (!cached || cached.stamp !== stamp) {
-      cached = { stamp, pkg: await loadPackage(filename) };
+      const doc=await readJSON(filename);
+      const managed=(doc.datasets??[]).every(d=>d.kind==='table'||Object.values(d.data??{}).every(isBlobRef))&&(doc.assets??[]).every(a=>a.blob);
+      const pkg=await loadDocument(doc,{base:dir,filename,...(managed?{store:this.store}:{})});
+      pkg.store=this.store; // Subsequent writes retain evidence under the storage lock.
+      cached={stamp,pkg};
       // Opening bypasses discovery failures; saveThumbnail also refreshes the catalogue.
       await this.saveThumbnail(id, cached.pkg);
       this.cache.delete(id);
@@ -541,6 +611,9 @@ export class ReportLibrary {
     });
   }
   async mutate(id, body, edit = true, options = {}) {
+    return this.storageTransaction(()=>this.mutateLocked(id,body,edit,options));
+  }
+  async mutateLocked(id, body, edit = true, options = {}) {
     if (options.export_path !== undefined) {
       requireValue(path.isAbsolute(options.export_path), 'export_path must be absolute');
       requireValue(edit && body.edit?.molecules, 'Molecule export requires submitted molecules');
@@ -549,12 +622,14 @@ export class ReportLibrary {
       const { document, accepted, receipt } = await acceptReport(
         s.pkg,
         body,
-        dir,
+        options.base ?? dir,
         edit,
       );
       if (accepted !== s.pkg) {
         await atomic(path.join(dir, "current.json"), document);
-        this.cache.delete(id);
+        const stat=await fs.stat(path.join(dir,"current.json"));
+        this.cache.set(id,{stamp:stat.ino+":"+stat.mtimeMs+":"+stat.size,pkg:accepted});
+        this.scheduleCleanup();
         try {
           await atomic(path.join(dir, "info.json"), this.reference(id, {pkg:accepted}));
           await this.saveThumbnail(id, accepted);
@@ -577,6 +652,13 @@ export class ReportLibrary {
     });
   }
   async table(id, query, options) {return this.access(id,s=>inspectTable(s.pkg,query,options));}
+  async asset(id,assetId,revision) {
+    return this.access(id,({pkg})=>{
+      requireValue(revision===pkg.revision,'Report changed while loading data; refresh the view');
+      const asset=pkg.assets.find(a=>a.id===assetId);requireValue(asset,'Unknown report asset');
+      return {mime_type:asset.mime_type,data:asset.data};
+    });
+  }
   async array(id, datasetId, axis, revision, offset, count) {
     requireValue(
       Number.isSafeInteger(offset) &&
@@ -592,7 +674,9 @@ export class ReportLibrary {
         "Report changed while loading data; refresh the view",
       );
       requireValue(["x", "y", "z"].includes(axis), "Unknown array axis");
-      const values = s.pkg.datasets.get(datasetId)?.data[axis];
+      const dataset=s.pkg.datasets.get(datasetId);
+      if(dataset?.data_ref?.[axis])return this.store.arrayChunk(dataset.data_ref[axis],offset,count);
+      const values = dataset?.data[axis];
       requireValue(values && offset < values.length, "Unknown array or offset");
       const length = Math.min(count, values.length - offset),
         bytes = Buffer.allocUnsafe(length * 8);

@@ -1,3 +1,4 @@
+import {ObjectStore,isBlobRef} from './blob-store.mjs';
 // Old reports are indexed off the MCP event loop; no report data is changed.
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -17,7 +18,7 @@ try {
     : await loadDocument({format:'specdeck-viewer-v1',id:doc.id,title:doc.title,sources:doc.sources??[],
       datasets:dataset?[dataset]:[],
       views:dataset?[{id:view.id,title:view.title,kind:view.kind,x:view.x,y:view.y,series:[{dataset_id:dataset.id}]}]:[]},
-      {base:path.dirname(filename)});
+      {base:path.dirname(filename),...(dataset&&Object.values(dataset.data??{}).every(isBlobRef)?{store:new ObjectStore(path.join(path.dirname(path.dirname(filename)),"objects"))}:{})});
   const spec=thumbnailSpec(pkg);
   process.send({key:spec.key,preview:spec.create()});
 } catch(error) {process.send({error:error.message});}

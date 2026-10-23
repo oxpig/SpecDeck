@@ -260,6 +260,13 @@ async function select(id, {preserveInspectorHistory = false, selectedAnnotationI
   const generation = ++state.generation;
   dataLoader.cancel();
   state.view = state.session.views.find((v) => v.id === id);
+  // Retained image bytes are requested only for the selected image/scheme.
+  const assetIds=new Set(state.view?.kind==='image'?[state.view.asset_id]:state.view?.kind==='scheme'?(state.view.items??[]).map(item=>item.asset_id).filter(Boolean):[]);
+  if(transport.asset&&assetIds.size){try{await Promise.all([...assetIds].map(async id=>{
+    const asset=state.session.assets?.find(a=>a.id===id);
+    if(asset&&asset.data===undefined){const value=await transport.asset(id,state.session.revision);if(generation===state.generation)asset.data=value.data;}
+  }));}catch(error){if(generation!==state.generation)return;throw error;}
+  if(generation!==state.generation)return;}
   displays = new Map((state.view?.series || []).map(s => [s.dataset_id, s.display]));
   seriesProjections.clear();
   state.loaded = [];

@@ -13,8 +13,6 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { readReportInput } from "./viewer-client.mjs";
 import {
-  materializedDocument,
-  resolveDatasetFiles,
   requireValue,
 } from "./package.mjs";
 import {depictionWarnings} from './depiction-warnings.mjs';
@@ -460,6 +458,11 @@ tool(
     }),
   },
 );
+tool('export_report','Export portable report',
+  'Create a self-contained portable report package in a new absolute output_dir. Includes retained numerical and image data; never overwrites an existing directory.',
+  {...session,output_dir:z.string(),expected_revision:z.string().optional()},
+  a=>library.export(a.report_id,a.output_dir,a.expected_revision),
+  {resultSchema:z.object({report_id:z.string(),revision:z.string(),package_path:z.string()})});
 tool(
   "get_view_link",
   "Link to report view",
@@ -498,7 +501,7 @@ tool(
   "Validate report",
   "Check arrays, axes, references and SMILES without opening a viewer. Returns validity, report identity, revision, record counts and drawing warnings; no report records or arrays. Molecule depiction requires the prepared scientific runtime; missing runtime returns an external setup command.",
   input,
-  async (a) => validationReceipt(await readReportInput(a)),
+  async (a) => library.storageTransaction(async()=>validationReceipt(await readReportInput(a, {store:library.store}))),
   {
     read: true,
     resultSchema: z.object({
@@ -594,15 +597,7 @@ tool(
   "Replace complete report",
   "Replace the complete report atomically from package_path OR inline report; omitted records are removed. Preserve document ID and retained molecules’ exact SMILES and saved graph/hydrogen_reference. Prefer targeted edits.",
   { ...input, ...mutation },
-  async (a) =>
-    library.mutate(
-      a.report_id,
-      {
-        base_revision: a.expected_revision,
-        package: materializedDocument(await readReportInput(a)),
-      },
-      false,
-    ),
+  async (a) => library.replace(a.report_id,a,a.expected_revision),
   { destructive: true, resultSchema: mutationResult },
 );
 tool(
@@ -714,11 +709,11 @@ tool(
     requireValue(!a.base_dir || path.isAbsolute(a.base_dir), "base_dir must be absolute");
     const base = a.data_path ? path.dirname(await fs.realpath(a.data_path)) : a.base_dir ?? process.cwd();
     const changes = {
-      datasets: await resolveDatasetFiles(data.datasets, base),
+      datasets: data.datasets,
     };
     for (const key of ["sources", "views"])
       if (data[key] !== undefined) changes[key] = data[key];
-    return edit(a, changes);
+    return library.mutate(a.report_id,{base_revision:a.expected_revision,edit:changes},true,{base});
   },
   { destructive: true, resultSchema: mutationResult },
 );

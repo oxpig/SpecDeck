@@ -27,6 +27,8 @@ function assetProvenance(asset, base) {
     'Invalid asset provenance');
   return {...value};
 }
+export function assetMetadata(asset){return Object.fromEntries(Object.keys(asset).filter(key=>key!=='data').map(key=>[key,asset[key]]));}
+function storedAsset(metadata,store){const result={...metadata};Object.defineProperty(result,'data',{enumerable:true,get:()=>store.readBytesSync(result).toString('base64')});return result;}
 const tags=new Set(['svg','g','defs','path','rect','circle','ellipse','line','polyline','polygon','text','tspan','linearGradient','radialGradient','stop','clipPath']);
 const attrs=new Set(['xmlns','version','width','height','viewBox','preserveAspectRatio','id','d','x','y','x1','y1','x2','y2','cx','cy','r','rx','ry','points','transform','fill','fill-opacity','fill-rule','stroke','stroke-width','stroke-opacity','stroke-linecap','stroke-linejoin','stroke-dasharray','stroke-dashoffset','opacity','font-family','font-size','font-weight','font-style','text-anchor','dominant-baseline','dx','dy','offset','stop-color','stop-opacity','gradientUnits','gradientTransform','clip-path','clipPathUnits']);
 const escape=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -68,14 +70,26 @@ export function staticSVG(input){
   }
   check(root&&!stack.length&&offset===source.length,'Incomplete SVG');return {text:output,width,height};
 }
-export async function resolveAssets(records=[],base=process.cwd()){
+function validDimensions(mime,width,height){return [width,height].every(n=>Number.isFinite(n)&&n>0&&n<=20000&&(mime==='image/svg+xml'||Number.isInteger(n)));}
+export async function resolveAssets(records=[],base=process.cwd(),store){
   check(Array.isArray(records)&&records.length<=100,'assets must contain at most 100 records');let total=0;
   const ids=new Set();
   return Promise.all(records.map(async a=>{
     check(a&&typeof a.id==='string'&&/^(?!\.{1,2}$)[\w.-]+$/.test(a.id)&&!ids.has(a.id),'Invalid or duplicate asset ID');ids.add(a.id);
-    check((typeof a.file==='string')!==(typeof a.data==='string'),'Asset needs file OR retained base64 data');
+    check([a.file,a.data,a.blob].filter(v=>typeof v==='string').length===1,'Asset needs file, retained base64 data OR a stored reference');
     let bytes;
-    if(a.file){const filename=path.resolve(base,a.file);check((await fs.stat(filename)).size<=8*1024*1024,'Asset exceeds 8 MiB');bytes=await fs.readFile(filename);}
+    if(a.blob&&store){
+      try{
+        const file=store.filename(a.blob)+'.image.json';const saved=JSON.parse(await fs.readFile(file,'utf8'));
+        check(crypto.createHash('sha256').update(JSON.stringify(saved.body)).digest('hex')===saved.checksum,'Stored image metadata checksum mismatch');
+        const meta=saved.body;check(meta.blob===a.blob&&['image/png','image/webp','image/svg+xml'].includes(meta.mime_type)&&validDimensions(meta.mime_type,meta.width,meta.height)&&meta.sha256===a.blob.slice(7),'Invalid stored image metadata');
+        if(meta.identity!==store.identity(a.blob))store.verify(a.blob);
+        total+=meta.bytes;check(meta.bytes>0&&meta.bytes<=8*1024*1024&&total<=32*1024*1024,'Assets exceed size limit');
+        return storedAsset({id:a.id,blob:a.blob,mime_type:meta.mime_type,width:meta.width,height:meta.height,sha256:meta.sha256,...(a.provenance?{provenance:assetProvenance(a,base)}:{}),...(a.context!==undefined?{context:a.context}:{}),...(a.details!==undefined?{details:a.details}:{})},store);
+      }catch(e){if(e.code!=='ENOENT')throw e;}
+    }
+    if(a.blob){check(store,'Stored images require their report library');bytes=await store.readBytes(a);}
+    else if(a.file){const filename=path.resolve(base,a.file);check((await fs.stat(filename)).size<=8*1024*1024,'Asset exceeds 8 MiB');bytes=await fs.readFile(filename);}
     else {check(a.data.length<=12*1024*1024&&/^[A-Za-z0-9+/]*={0,2}$/.test(a.data),'Invalid asset data');bytes=Buffer.from(a.data,'base64');}
     total+=bytes.length;check(bytes.length<=8*1024*1024&&total<=32*1024*1024,'Assets exceed size limit');
     let mime_type,width,height;
@@ -87,9 +101,13 @@ export async function resolveAssets(records=[],base=process.cwd()){
       else if(format==='VP8 '&&bytes.length>=30){check(bytes.subarray(23,26).equals(Buffer.from([157,1,42])),'Invalid WebP');width=bytes.readUInt16LE(26)&0x3fff;height=bytes.readUInt16LE(28)&0x3fff;}
       else throw new Error('Unsupported WebP encoding');
     } else {const svg=staticSVG(bytes.toString('utf8'));bytes=Buffer.from(svg.text);mime_type='image/svg+xml';({width,height}=svg);}
-    check(width>0&&height>0&&width<=20000&&height<=20000,'Invalid or excessive asset dimensions');
+    check(validDimensions(mime_type,width,height),'Invalid or excessive asset dimensions');
     const provenance = assetProvenance(a, base);
-    return {id:a.id,mime_type,width,height,data:bytes.toString('base64'),sha256:crypto.createHash('sha256').update(bytes).digest('hex'),
-      ...(provenance ? {provenance} : {}), ...(a.context !== undefined ? {context:a.context} : {}), ...(a.details !== undefined ? {details:a.details} : {})};
+    const metadata={id:a.id,mime_type,width,height,sha256:crypto.createHash('sha256').update(bytes).digest('hex'),
+      ...(provenance?{provenance}:{}),...(a.context!==undefined?{context:a.context}:{}),...(a.details!==undefined?{details:a.details}:{})};
+    if(!store)return {...metadata,data:bytes.toString('base64')};
+    const {blob}=await store.putBytes(bytes),body={blob,mime_type,width,height,sha256:metadata.sha256,bytes:bytes.length,identity:store.identity(blob)};
+    await store.publish(store.filename(blob)+'.image.json',Buffer.from(JSON.stringify({body,checksum:crypto.createHash('sha256').update(JSON.stringify(body)).digest('hex')})));
+    return storedAsset({...metadata,blob},store);
   }));
 }

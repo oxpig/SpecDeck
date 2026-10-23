@@ -3,7 +3,7 @@ import {preserveReportDates} from './report-dates.mjs';
 import fs from 'node:fs/promises';
 import crypto from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
-import { requireValue, loadDocument, materializedDocument } from './package.mjs';
+import { requireValue, loadDocument, materializedDocument, reportRevision } from './package.mjs';
 import { checkMoleculeIdentity } from './molecules.mjs';
 import { checkAssetIdentity } from './assets.mjs';
 import { applyEdits, mutationReceipt } from './report-operations.mjs';
@@ -24,9 +24,10 @@ export async function readJSON(filename, fallback) {
     throw e;
   }
 }
-export async function acceptReport(pkg, body, base, edit) {
+export async function acceptReport(pkg, body, base, edit, options = {}) {
   requireValue(body.base_revision === pkg.revision, 'Revision conflict; inspect the current report before publishing');
-  const next = await loadDocument(preserveReportDates(edit ? applyEdits(pkg, body.edit) : body.package, pkg.doc), {base});
+  const candidate=preserveReportDates(edit ? applyEdits(pkg, body.edit) : body.package,pkg.doc);
+  const next=await loadDocument(candidate,{base,store:pkg.store,previous:pkg,...options});
   requireValue(next.doc.id === pkg.doc.id, 'Publish must retain package id');
   checkMoleculeIdentity(pkg, next);
   checkAssetIdentity(pkg, next);
@@ -34,6 +35,9 @@ export async function acceptReport(pkg, body, base, edit) {
   if (isDeepStrictEqual(document, materializedDocument(pkg)))
     return {document, accepted:pkg, receipt:mutationReceipt(pkg, pkg, edit ? body.edit : undefined)};
   document.updated_at=new Date(Math.max(Date.now(),Date.parse(pkg.doc.updated_at)||0,Date.parse(pkg.doc.created_at)||0)).toISOString();
-  const accepted = await loadDocument(document, {base});
+  // Date metadata does not change derived scientific state.
+  next.doc=document;
+  next.revision=reportRevision(next);
+  const accepted=next;
   return {document, accepted, receipt: mutationReceipt(pkg, accepted, edit ? body.edit : undefined)};
 }

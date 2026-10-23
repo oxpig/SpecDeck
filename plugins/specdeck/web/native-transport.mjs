@@ -117,6 +117,9 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
       if(route === 'session') return state();
       throw new Error('Unsupported viewer operation: '+route);
     },
+    async asset(asset_id,revision) {
+      return JSON.parse((await resource(`specdeck://reports/${reportId}/assets/${encodeURIComponent(asset_id)}/${revision}`)).text);
+    },
     async table(dataset_id,revision,offset=0) {
       return JSON.parse((await resource(`specdeck://reports/${reportId}/tables/${encodeURIComponent(dataset_id)}/${revision}/${offset}`)).text);
     },

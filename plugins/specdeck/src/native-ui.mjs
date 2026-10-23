@@ -60,6 +60,8 @@ export function registerNativeUI(server, mutationResult, libraryResult) {
   server.registerResource('report-array', new ResourceTemplate('specdeck://reports/{report_id}/arrays/{dataset_id}/{axis}/{revision}/{offset}/{count}', {list: undefined}),
     {mimeType: 'application/octet-stream'}, async (uri, v) => ({contents: [{uri: uri.href, mimeType: 'application/octet-stream',
       blob: (await library.array(v.report_id, v.dataset_id, v.axis, v.revision, Number(v.offset), Number(v.count))).toString('base64')}]}));
+  server.registerResource('report-asset',new ResourceTemplate('specdeck://reports/{report_id}/assets/{asset_id}/{revision}',{list:undefined}),
+    {mimeType:'application/json'},async(uri,v)=>({contents:[{uri:uri.href,mimeType:'application/json',text:JSON.stringify(await library.asset(v.report_id,v.asset_id,v.revision))}]}));
   server.registerResource('report-note', new ResourceTemplate('specdeck://reports/{report_id}/note', {list:undefined}),
     {mimeType:'application/json'}, async (uri, v) => ({contents:[{uri:uri.href,mimeType:'application/json',text:JSON.stringify(await library.note(v.report_id))}]}));
   server.registerResource('report-thumbnail', new ResourceTemplate('specdeck://reports/{report_id}/thumbnail', {list:undefined}),
@@ -71,6 +73,7 @@ export function registerNativeUI(server, mutationResult, libraryResult) {
       z.object({action:z.literal('move_reports'),report_ids:z.array(reportId).min(1).max(100),folder_id:z.string().uuid().nullable()}),
       z.object({action:z.literal('trash_reports'),report_ids:z.array(reportId).min(1).max(100)}),
       z.object({action:z.literal('restore_reports'),report_ids:z.array(reportId).min(1).max(100)}),
+      z.object({action:z.literal('delete_reports'),report_ids:z.array(reportId).min(1).max(100)}),
       z.object({action:z.literal('create_folder'),name:z.string().trim().min(1).max(200)}),
       z.object({action:z.literal('rename_folder'),folder_id:z.string().uuid(),name:z.string().trim().min(1).max(200)}),
       z.object({action:z.literal('delete_folder'),folder_id:z.string().uuid()}),

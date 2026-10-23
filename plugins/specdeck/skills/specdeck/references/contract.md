@@ -29,7 +29,7 @@ Use actual source paths and checksums, not the illustrative checksum above. The 
 
 ## Numerical arrays
 
-`trace`: equal-length `data.x`/`data.y`; arbitrary coordinate order, including repeats, is preserved. Only inline y permits `null` gaps; all other values must be finite.
+`trace`: equal-length `data.x`/`data.y`; arbitrary coordinate order, including repeats, is preserved. Trace y permits `null` gaps (inline or through a retained null mask); all other values must be finite.
 
 `grid` datasets have `data.x`, `data.y`, and flattened `data.z`. Grid axes must each contain at least two strictly monotonic coordinates. `z[j * x.length + i]` is the signal at `(x[i], y[j])`; this remains true for descending axes. Provide labels and units for x, y and z.
 
@@ -168,3 +168,9 @@ Annotate spectra and other plotted measurements directly; do not create tables s
 Columns use `number`, `text` or `boolean`; supply every cell, using `null` for missing values. Put provenance/transformations in `details` and actual sources in `source_ids`. Tables have no axes or spectral processing fields. Retain row/column IDs when reordering. Replace data through `add_datasets`; retrieve values with `inspect_table`.
 
 Observation anchor: `{"kind":"table","dataset_id":"results","areas":[{"row_ids":["C"],"column_ids":["found"]}]}`. Each area selects the row/column intersection; separate areas preserve disjoint cells. `"all"` selects a whole dimension, including future additions. Existing entity/target links and observation cards apply; omit axis-specific links, marker placement and integrals.
+
+## Retained data
+
+Numerical arrays and images are retained in a shared local store. Reuse references returned by inspection within the same library; use export_report to create a self-contained portable package. Moving reports to Trash preserves their data. Permanent deletion removes only data no longer needed by any retained report.
+
+Dataset inspection includes `data_ref`, which can be used as the dataset `data` in an import or update. Each array reference is `{blob: "sha256:<hash>", dtype: "float64-le" | "float32-le", length: number, nulls?: "sha256:<mask-hash>"}`. Image assets may use `blob` instead of `file` or `data`. References identify retained bytes, not scientific entities; preserve dataset IDs and provenance independently.

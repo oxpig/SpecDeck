@@ -1,3 +1,4 @@
+import {assetMetadata} from './assets.mjs';
 import {reportDates} from './report-dates.mjs';
 import {depictionWarnings} from './depiction-warnings.mjs';
 import {detailsSearchValues} from './details-value.mjs';
@@ -528,7 +529,7 @@ export function inspectPage(pkg, options = {}) {
         {image_label:pkg.views.find(v => v.kind === 'image' && v.asset_id === record.anchor.asset_id)?.title ?? record.anchor.asset_id}) };
     }
     if (section === "assets") {
-      const {data, ...metadata} = record; return metadata;
+      return assetMetadata(record);
     }
     if (section === "datasets") {
       const { data, ...metadata } = record;
@@ -536,7 +537,7 @@ export function inspectPage(pkg, options = {}) {
         ...metadata,
         ...datasetCounts.get(record.id),
         ...(record.kind === "table" ? {row_count:data.rows.length} : {lengths: Object.fromEntries(
-          Object.entries(data).map(([key, values]) => [key, values.length]),
+          Object.entries(metadata.lengths ?? {}).map(([key, length]) => [key, length]),
         )}),
       };
     }

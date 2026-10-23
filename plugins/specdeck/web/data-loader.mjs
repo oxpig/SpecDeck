@@ -21,10 +21,10 @@ export function decodeArray(bytes, meta, key) {
   return values;
 }
 
-// One active selection, with a cache scoped to an accepted report revision.
+// One active selection; immutable dataset identity survives interpretation edits.
 // Superseded requests return null even if their transport ignores cancellation.
 export function createDatasetLoader(fetcher = fetch) {
-  let revision,
+  let reportKey, cacheBytes=0,
     controller,
     sequence = 0;
   const cache = new Map();
@@ -38,16 +38,18 @@ export function createDatasetLoader(fetcher = fetch) {
       const active = new AbortController(),
         ticket = ++sequence;
       controller = active;
-      if (revision !== session.revision) {
-        cache.clear();
-        revision = session.revision;
-      }
+      const owner=session.report_id ?? session.id;
+      if(reportKey!==owner){cache.clear();cacheBytes=0;reportKey=owner;}
       try {
+        const pending = new Map();
         const loaded = await Promise.all(
           view.series.map(async ({ dataset_id }) => {
-            if (cache.has(dataset_id)) return cache.get(dataset_id);
             const meta = session.datasets.find((d) => d.id === dataset_id);
             if (!meta) throw new Error("Unknown dataset: " + dataset_id);
+            const key=dataset_id+":"+(meta.fingerprint ?? session.revision);
+            if(cache.has(key)){const saved=cache.get(key);cache.delete(key);cache.set(key,saved);return saved.meta===meta?saved.dataset:{...meta,data:saved.data};}
+            if(pending.has(key))return pending.get(key);
+            const loading=(async()=>{
             const entries = await Promise.all(
               Object.keys(meta.lengths).map(async (key) => {
                 const url =
@@ -67,8 +69,11 @@ export function createDatasetLoader(fetcher = fetch) {
               }),
             );
             const dataset = { ...meta, data: Object.fromEntries(entries) };
-            if (ticket === sequence) cache.set(dataset_id, dataset);
+            if(ticket===sequence){const bytes=Object.values(meta.lengths).reduce((a,n)=>a+n*8,0);if(bytes<=128*1024*1024){const previous=cache.get(key);if(previous)cacheBytes-=previous.bytes;cache.set(key,{data:dataset.data,bytes,meta,dataset});cacheBytes+=bytes;while(cacheBytes>128*1024*1024){const old=cache.keys().next().value;cacheBytes-=cache.get(old).bytes;cache.delete(old);}}}
             return dataset;
+            })();
+            pending.set(key,loading);
+            return loading;
           }),
         );
         return ticket === sequence ? loaded : null;

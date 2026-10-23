@@ -2071,7 +2071,7 @@ test('saved reports reopen and reimport retained images, molecular graphs and ev
   const filename=path.join(home,opened.report_id,'current.json');
   const saved=JSON.parse(await fs.readFile(filename,'utf8'));
   assert.equal(saved.details,doc.details);
-  assert.ok(saved.assets[0].data);
+  assert.match(saved.assets[0].blob,/^sha256:/);assert.equal(saved.assets[0].data,undefined);
   assert.ok(saved.molecules.ethanol.graph);
   await fs.rm(imageFile);
   await fs.rm(arrayFile);
@@ -2128,7 +2128,8 @@ test('trace z is rejected atomically while inline and file-backed grids retain z
     await fs.writeFile(filename,JSON.stringify({datasets:[{...grid,data}],views:[gridView]}));
     ref={...ref,...await call(client,'add_datasets',{report_id:ref.report_id,expected_revision:ref.revision,data_path:filename})};
     const saved=JSON.parse(await fs.readFile(path.join(home,ref.report_id,'current.json'),'utf8'));
-    assert.deepEqual(saved.datasets.find(d=>d.id==='grid').data,grid.data);
+    const retained=saved.datasets.find(d=>d.id==='grid').data;
+    for(const axis of ['x','y','z']){assert.match(retained[axis].blob,/^sha256:/);const bytes=await fs.readFile(path.join(home,'objects',retained[axis].blob.slice(7)));assert.deepEqual(Array.from({length:retained[axis].length},(_,i)=>bytes.readDoubleLE(i*8)),grid.data[axis]);}
     const records=(await call(client,'inspect_report',{report_id:ref.report_id,section:'datasets'})).records;
     const current=records.find(d=>d.id==='grid').fingerprint;
     if(fingerprint) assert.equal(current,fingerprint);
@@ -2522,4 +2523,22 @@ test('update_molecules optionally exports the exact committed records for linkin
   const normal = await call(client,'update_molecules',{...args(),molecules:{last:{smiles:'CCC'}}});
   assert.equal(normal.export_path,undefined);
   assert.deepEqual(normal.warnings,[]);
+});
+
+
+test('validation waits for the shared storage lock before publishing imported evidence',async t=>{
+ const home=await fs.mkdtemp(path.join(os.tmpdir(),'sd-validation-lock-')),{client}=await clientAt(plugin,{SPECDECK_LIBRARY_HOME:home});
+ t.after(async()=>{await client.close();await fs.rm(home,{recursive:true,force:true});});
+ const lock=path.join(home,'server.lock');await fs.writeFile(lock,String(process.pid));let completed=false;
+ const pending=call(client,'validate_report',{report:fixture}).then(value=>{completed=true;return value;});
+ try{await new Promise(resolve=>setTimeout(resolve,250));assert.equal(completed,false);assert.equal(await fs.access(path.join(home,'objects')).then(()=>true,()=>false),false);}
+ finally{await fs.rm(lock,{force:true});}
+ assert.equal((await pending).valid,true);
+});
+
+test('fractional SVG metadata roundtrips through the full MCP report contract',async t=>{
+ const {client}=await clientAt();t.after(()=>client.close());
+ const report={format:'specdeck-viewer-v1',id:'fractional-mcp',title:'Figure',datasets:[],assets:[{id:'figure',data:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10.5 20.25"/>').toString('base64'),mime_type:'image/svg+xml',width:10.5,height:20.25}],views:[{id:'image',kind:'image',title:'Figure',asset_id:'figure',alt:'Figure'}]};
+ const ref=await call(client,'open_report',{report});assert.equal((await call(client,'open_report',{report_id:ref.report_id})).revision,ref.revision);
+ const changed=await call(client,'replace_report',{report_id:ref.report_id,expected_revision:ref.revision,report:{...report,title:'Updated'}});assert.notEqual(changed.revision,ref.revision);
 });

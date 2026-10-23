@@ -103,3 +103,28 @@ test("switching to a non-spectral view cancels pending downloads and ignores lat
   pending.resolve(response([1, 2]));
   assert.equal(await reading, null);
 });
+
+test("metadata publication reuses immutable samples while refreshing metadata and isolating reports", async () => {
+  let calls=0;
+  const loader=createDatasetLoader(async()=>{calls++;return response([1,2]);});
+  const initial={report_id:'one',revision:'first',datasets:[{...meta,fingerprint:'same',title:'Original'}]};
+  const [first]=await loader.load(view,initial);
+  const revised={...initial,revision:'second',datasets:[{...initial.datasets[0],title:'Revised'}]};
+  const [second]=await loader.load(view,revised);
+  assert.equal(calls,2);
+  assert.equal(second.title,'Revised');
+  assert.equal(second.data,first.data);
+  await loader.load(view,{...revised,datasets:[{...revised.datasets[0],fingerprint:'changed'}]});
+  assert.equal(calls,4);
+  await loader.load(view,{...initial,report_id:'different'});
+  assert.equal(calls,6);
+});
+
+
+test('repeated series share one download and decoded dataset without inflating cache accounting',async()=>{
+  let calls=0;const loader=createDatasetLoader(async()=>{calls++;return response([1,2]);});
+  const repeated={series:Array.from({length:9},()=>({dataset_id:'trace'}))};
+  const datasets=await loader.load(repeated,session('first'));
+  assert.equal(calls,2);assert.ok(datasets.every(dataset=>dataset===datasets[0]));
+  assert.equal((await loader.load(view,session('first')))[0],datasets[0]);assert.equal(calls,2);
+});

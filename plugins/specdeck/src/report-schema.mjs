@@ -21,6 +21,7 @@ const axis = z
   })
   .passthrough();
 const array = z.union([
+  z.strictObject({blob:z.string().regex(/^sha256:[a-f0-9]{64}$/),dtype:z.enum(["float64-le","float32-le"]),length:z.number().int().positive(),nulls:z.string().regex(/^sha256:[a-f0-9]{64}$/).optional()}),
   z.array(z.number().nullable()),
   z.strictObject({
     file: z.string(),

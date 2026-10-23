@@ -78,7 +78,7 @@ function providedIntegral(settings, bounds) {
 }
 
 export function measureIntegrals(annotations, datasets) {
-  const results=new Map();
+  const results=new Map(), dataCache=new Map();
   for(const a of annotations) {
     if(a.integral === undefined) continue;
     const d=datasets.get(a.anchor?.dataset_id);
@@ -92,7 +92,8 @@ export function measureIntegrals(annotations, datasets) {
     else {
       check(a.integral.method === undefined || a.integral.method === 'trapezoid', a.id+': use provided mode for another integration method');
       check(a.integral.area === undefined && a.integral.curve === undefined, a.id+': supplied areas and curves require provided mode');
-      const trace=integrateTrace(d.data.x,d.data.y,a.anchor.coordinates.x,a.integral.baseline);
+      let data=dataCache.get(d.id);if(!data){data={x:d.data.x,y:d.data.y};dataCache.set(d.id,data);}
+      const trace=integrateTrace(data.x,data.y,a.anchor.coordinates.x,a.integral.baseline);
       const unit=d.axes.x.unit === null || d.axes.y.unit === null ? null : [d.axes.y.unit,d.axes.x.unit].filter(Boolean).join(' · ');
       result={...trace,area_unit:unit,origin:'computed',method:'Signed trapezoidal integration'};
     }

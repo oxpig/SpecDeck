@@ -12,7 +12,7 @@ export function checkReportMetadata(doc) {
   const content = reportContent.safeParse(doc);
   if (!content.success) {
     const issue = content.error.issues[0];
-    throw reportProblem('invalid_report', (issue.path.join('.') || 'report') + ': ' + issue.message);
+    throw reportProblem('invalid_report', 'report.' + (issue.path.join('.') || 'content') + ': ' + issue.message);
   }
   check(Array.isArray(doc.views) && doc.views.length,'views','at least one view is required');
   for(const [i,v] of doc.views.entries()) {

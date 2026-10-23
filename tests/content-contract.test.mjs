@@ -20,7 +20,7 @@ test('all note surfaces share names, retain limits and reject retired fields',as
  const doc={format:'specdeck-viewer-v1',id:'contract',title:'Report',datasets:[trace],views:[spectral],annotations:[point]};
  for(const fields of [{label:'Old'},{text:'Old'}])await assert.rejects(loadDocument({...doc,views:[{...spectral,...fields}]}),/Removed field/);
  await assert.rejects(loadDocument({...doc,annotations:[{...point,text:'Old'}]}),/Removed field/);
- assert.equal(report.shape.summary,undefined);assert.equal(report.shape.explanation,undefined);assert.equal(report.shape.context,undefined);
+ assert.ok(report.safeParse({...doc,summary:'Report takeaway',explanation:'Report reasoning',context:'Agent background'}).success);
 });
 test('context is typed on every supporting record without reserving arbitrary details keys',()=>{
  for(const [schema,value] of [[record,{id:'s'}],[dataset,trace],[dataset,{id:'t',kind:'table',source_ids:[],columns:[{id:'c',label:'Value',type:'text'}],data:{rows:[]}}],[entity,{id:'e',label:'Resonance'}],[assignmentAlternative,{id:'alt',label:'Alternatives',alternatives:[[{entity_id:'e',target:{molecule_id:'m'}}],[{entity_id:'e',target:{molecule_id:'n'}}]]}],[reportAsset,{id:'i',file:'/figure.svg'}]]){

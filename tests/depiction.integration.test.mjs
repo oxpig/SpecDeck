@@ -56,14 +56,12 @@ test('molecule depiction survives library edits, reopen and materialized export 
  const reopened=await new ReportLibrary(s.home).load(s.ref.report_id);
  assert.equal(reopened.pkg.revision,s.ref.revision);
  assert.deepEqual(drawing(reopened.pkg.molecules.get('m')),drawing(m));
- const exported=materializedDocument(after);
- const exportPath=path.join(s.home,'export.json');
- await fs.writeFile(exportPath,JSON.stringify(exported));
- const roundtrip=await loadDocument(JSON.parse(await fs.readFile(exportPath,'utf8')));
+ const {package_path:exportPath}=await s.library.export(s.ref.report_id,path.join(s.home,'portable'));
+ const roundtrip=await loadDocument(JSON.parse(await fs.readFile(exportPath,'utf8')),{base:path.dirname(exportPath)});
  assert.deepEqual(roundtrip.molecules.get('m').depiction,depiction);
  assert.deepEqual(drawing(roundtrip.molecules.get('m')),drawing(m));
  const imported=new ReportLibrary(path.join(s.home,'imported'));
- const created=await imported.open({report:exported});
+ const created=await imported.open({package_path:exportPath});
  assert.deepEqual(drawing((await imported.load(created.report_id)).pkg.molecules.get('m')),drawing(m));
  await s.mutate({updates:[update('molecules','m',null,['depiction'])]});
  const restored=await s.read();

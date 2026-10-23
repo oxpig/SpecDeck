@@ -45,7 +45,7 @@ export async function requestViewer(viewerUrl, route, body, query = {}) {
   }
   return result;
 }
-export async function readReportInput({ package_path, report, base_dir }) {
+export async function readReportSource({ package_path, report, base_dir }) {
   requireValue(
     Boolean(package_path) !== Boolean(report),
     "Supply exactly one of package_path or report",
@@ -58,14 +58,18 @@ export async function readReportInput({ package_path, report, base_dir }) {
     );
     const filename = await fs.realpath(package_path);
     const doc = reportSchema.parse(JSON.parse(await fs.readFile(filename, 'utf8')));
-    return loadDocument(doc, {base: path.dirname(filename), filename});
+    return {doc,base:path.dirname(filename),filename};
   }
   requireValue(
     !base_dir || path.isAbsolute(base_dir),
     "base_dir must be absolute",
   );
   const base = base_dir ? await fs.realpath(base_dir) : process.cwd();
-  return loadDocument(reportSchema.parse(report), { base });
+  return {doc:reportSchema.parse(report),base};
+}
+export async function readReportInput(input,options={}) {
+  const {doc,...location}=await readReportSource(input);
+  return loadDocument(doc,{...options,...location});
 }
 function defaultState(key) {
   const home = process.env.SPECDECK_STATE_HOME || path.join(applicationDataRoot(), "reports");
