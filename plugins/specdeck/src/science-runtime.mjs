@@ -51,6 +51,7 @@ export async function scienceEnvironment(home, original = process.env) {
     UV_PYTHON_INSTALL_DIR: path.join(home, "python"),
     UV_CACHE_DIR: path.join(home, "downloads"),
     MPLCONFIGDIR: original.MPLCONFIGDIR || await matplotlibCacheDirectory(home),
+    MPL_IGNORE_SYSTEM_FONTS: original.MPL_IGNORE_SYSTEM_FONTS ?? "1",
   };
 }
 

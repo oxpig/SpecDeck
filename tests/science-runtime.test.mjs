@@ -35,6 +35,7 @@ test("science environment isolates ambient Python and uv settings without losing
   assert.equal(env.PATH, "/bin");
   assert.equal(env.HTTPS_PROXY, "https://proxy.invalid");
   assert.equal(env.PYTHONNOUSERSITE, "1");
+  assert.equal(env.MPL_IGNORE_SYSTEM_FONTS, "1");
   assert.equal(runtimeHome({ SPECDECK_SCIENCE_HOME: "/separate" }), path.resolve("/separate"));
 });
 
@@ -42,6 +43,9 @@ test("plot cache honours explicit settings and reuses a writable default", async
   const home = await temporary(t);
   const explicit = path.join(home, "chosen-cache");
   assert.equal((await scienceEnvironment(home, { MPLCONFIGDIR: explicit })).MPLCONFIGDIR, explicit);
+  // Matplotlib treats any nonempty value (including "0") as enabled.
+  // An explicit empty string opts back into system-font discovery.
+  assert.equal((await scienceEnvironment(home, { MPL_IGNORE_SYSTEM_FONTS: "" })).MPL_IGNORE_SYSTEM_FONTS, "");
   const first = (await scienceEnvironment(home, {})).MPLCONFIGDIR;
   assert.equal(first, path.join(home, "matplotlib"));
   await fs.writeFile(path.join(first, "cached-fonts"), "retained");
