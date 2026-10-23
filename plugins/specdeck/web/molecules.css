@@ -28,7 +28,7 @@
 .molecule-caption-size { display: grid; visibility: hidden; pointer-events: none; }
 .molecule-caption-size > .molecule-name { grid-area: 1 / 1; }
 .compact button.molecule-name:hover,
-.compact button.molecule-name[aria-expanded="true"] { background: var(--tab-highlight); }
+.compact button.molecule-name[aria-expanded="true"] { background: color-mix(in srgb, var(--tab-highlight) 40%, var(--panel)); }
 .compact button.molecule-name:focus-visible { outline: 2px solid var(--teal, #0f766e); outline-offset: 2px; }
 .compact button.molecule-name { width: 100%; border-radius: 8px; }
 .molecule-chooser-menu {

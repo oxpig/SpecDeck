@@ -287,8 +287,8 @@ button:focus-visible {
   text-align: center;
   cursor: pointer;
 }
-.view-note-trigger:hover { background: color-mix(in srgb, var(--tab-highlight) 50%, var(--panel)); }
+.view-note-trigger:hover { background: color-mix(in srgb, var(--tab-highlight) 40%, var(--panel)); }
 .view-note-trigger .spectrum-inspector-empty-title { display: flex; align-items: center; gap: 6px; }
 .view-note-trigger svg { width: 14px; height: 14px; flex: none; color: var(--muted); }
 
-.view-note-trigger:hover svg { color: var(--text); }
+.view-note-trigger:hover svg { color: var(--muted); }
