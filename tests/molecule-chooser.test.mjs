@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createMoleculeChooser} from '../plugins/specdeck/web/molecules.mjs';
 
-function harness() {
+function harness(ids = ['a', 'b']) {
   const previous = {document: globalThis.document, ResizeObserver: globalThis.ResizeObserver};
   const node = () => ({
     children: [], attributes: {}, listeners: {}, style: {}, inert: false,
@@ -27,7 +27,7 @@ function harness() {
   };
   globalThis.document = {createElement: node, createElementNS: node, getElementById: () => panel};
   const previews = [], choices = [], button = node();
-  const menu = createMoleculeChooser({a: {title: 'A'}, b: {title: 'B'}}, ['a', 'b'], 'a', id => choices.push(id), id => previews.push(id), button);
+  const menu = createMoleculeChooser({a: {title: 'A'}, b: {title: 'B'}}, ids, 'a', id => choices.push(id), id => previews.push(id), button);
   return {button, menu, panel, observer, previews, choices, restore() {menu.hidePopover(); Object.assign(globalThis, previous);}};
 }
 const event = key => ({key, preventDefault(){}, stopPropagation(){}});
@@ -169,6 +169,19 @@ test('caption handles only unmodified picker keys and isolates them from spectru
     assert.equal(h.menu.open, false);
     assert.equal(escape.prevented, true);
     assert.equal(escape.stopped, true);
+    assert.equal(h.panel.inert, false);
+  } finally {h.restore();}
+});
+
+test('single-molecule picker opens, selects and restores panel accessibility', () => {
+  const h = harness(['a']);
+  try {
+    h.button.onclick(event());
+    assert.equal(h.menu.children.length, 1);
+    assert.equal(h.menu.open, true);
+    h.menu.children[0].onclick();
+    assert.deepEqual(h.choices, ['a']);
+    assert.equal(h.menu.open, false);
     assert.equal(h.panel.inert, false);
   } finally {h.restore();}
 });

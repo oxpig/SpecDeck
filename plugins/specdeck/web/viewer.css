@@ -271,3 +271,24 @@ button:focus-visible {
 .spectrum-inspector-empty.view-note-open { display: block; text-align: left; }
 .view-note-card { width: 100%; box-sizing: border-box; }
 .spectrum-inspector-empty > [hidden] { display: none; }
+
+/* One quiet, keyboard-accessible target for the complete view-note prompt. */
+.view-note-trigger {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  padding: 16px 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+.view-note-trigger:hover { background: color-mix(in srgb, var(--tab-highlight) 50%, var(--panel)); }
+.view-note-trigger .spectrum-inspector-empty-title { display: flex; align-items: center; gap: 6px; }
+.view-note-trigger svg { width: 14px; height: 14px; flex: none; color: var(--muted); }
+
+.view-note-trigger:hover svg { color: var(--text); }

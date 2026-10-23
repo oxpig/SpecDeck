@@ -28,9 +28,9 @@
 .molecule-caption-size { display: grid; visibility: hidden; pointer-events: none; }
 .molecule-caption-size > .molecule-name { grid-area: 1 / 1; }
 .compact button.molecule-name:hover,
-.compact button.molecule-name[aria-expanded="true"] { background: var(--panel-muted); }
+.compact button.molecule-name[aria-expanded="true"] { background: var(--tab-highlight); }
 .compact button.molecule-name:focus-visible { outline: 2px solid var(--teal, #0f766e); outline-offset: 2px; }
-.compact span.molecule-name { cursor: default; }
+.compact button.molecule-name { width: 100%; border-radius: 8px; }
 .molecule-chooser-menu {
   box-sizing: border-box;
   max-width: none;
@@ -88,7 +88,7 @@
   overflow-wrap: anywhere;
   flex-shrink: 0;
 }
-.compact button.molecule-name, .compact .molecule-caption-size > .molecule-name { box-sizing: border-box; min-height: 26px; padding: 2px 0; }
+.compact .molecule-name { box-sizing: border-box; min-height: 26px; padding: 2px 0; }
 .compact .molecule-drawing {
   flex: 1;
   min-height: 0;

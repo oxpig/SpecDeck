@@ -51,8 +51,10 @@ export function evidenceSummary(document, {title, prompt, summary, summaryTitle,
     if (text !== undefined) node.textContent = text;
     return node;
   };
+  const hasNote = !!(view?.summary?.trim() || view?.explanation?.trim());
+  const textTag = hasNote ? 'span' : 'div';
   const empty = element('section', 'spectrum-inspector-empty');
-  const note = element('div', 'spectrum-inspector-empty-note spectrum-inspector-empty-status');
+  const note = element(textTag, 'spectrum-inspector-empty-note spectrum-inspector-empty-status');
   const instruction = element('span', '', prompt);
   note.append(instruction);
   if (!visible) {
@@ -61,10 +63,10 @@ export function evidenceSummary(document, {title, prompt, summary, summaryTitle,
     instruction.setAttribute('aria-hidden', 'true');
     note.append(element('span', '', 'Annotations are currently hidden from view.'));
   }
-  const footer = element('div', 'spectrum-inspector-empty-footer');
+  const footer = element(hasNote && visible ? 'span' : 'div', 'spectrum-inspector-empty-footer');
   if (visible) {
     if (summary) {
-      const count = element('div', 'spectrum-inspector-empty-count', summary);
+      const count = element(textTag, 'spectrum-inspector-empty-count', summary);
       if (summaryTitle) count.title = summaryTitle;
       footer.append(count);
     }
@@ -74,10 +76,16 @@ export function evidenceSummary(document, {title, prompt, summary, summaryTitle,
     show.onclick = onShow;
     footer.append(show);
   }
-  const heading = element('div', 'spectrum-inspector-empty-title', title);
-  empty.append(heading, note, footer);
-  if (view?.summary?.trim() || view?.explanation?.trim()) {
-    const button = infoButton(document);
+  const heading = element(textTag, 'spectrum-inspector-empty-title', title);
+  if (hasNote) {
+    const button = element('button', 'view-note-trigger');
+    button.type = 'button';
+    heading.append(infoIcon(document));
+    button.append(heading, note);
+    // Keep the independent Show annotations action outside the note button.
+    if (visible) button.append(footer);
+    empty.append(button);
+    if (!visible) empty.append(footer);
     button.title = 'View explanation';
     button.setAttribute('aria-label', 'View explanation: ' + view.title);
     const card = element('section', 'spectrum-detail-view spectrum-compact-inspector observation-card view-note-card');
@@ -89,7 +97,7 @@ export function evidenceSummary(document, {title, prompt, summary, summaryTitle,
     button.setAttribute('aria-controls', card.id);
     button.setAttribute('aria-expanded', 'false');
     const show = open => {
-      heading.hidden = note.hidden = footer.hidden = open;
+      button.hidden = footer.hidden = open;
       card.hidden = !open;
       empty.classList.toggle('view-note-open', open);
       button.setAttribute('aria-expanded', String(open));
@@ -103,28 +111,33 @@ export function evidenceSummary(document, {title, prompt, summary, summaryTitle,
       else activate(event);
     };
     button.onclick = () => show(true);
-    heading.append(button);
     empty.append(card);
+  } else {
+    empty.append(heading, note, footer);
   }
   return empty;
 }
 
 // Shared Circle Info control for molecule and view notes.
 export function infoButton(document) {
+  const button = document.createElement('button');
+  button.className = 'molecule-info-button';
+  button.type = 'button';
+  button.append(infoIcon(document));
+  return button;
+}
+
+function infoIcon(document) {
   const svgElement = (tag, attributes) => {
     const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
     for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
     return node;
   };
-  const button = document.createElement('button');
-  button.className = 'molecule-info-button';
-  button.type = 'button';
   const icon = svgElement('svg', {
     viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
     'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
     'aria-hidden': 'true', focusable: 'false',
   });
   icon.append(svgElement('circle', {cx: 12, cy: 12, r: 10}), svgElement('path', {d: 'M12 16v-4 M12 8h.01'}));
-  button.append(icon);
-  return button;
+  return icon;
 }

@@ -668,14 +668,14 @@ export function createMoleculeViewer({
     const molecule = session.molecules[id];
     const box = element("section", "molecule-card" + (small ? " compact" : ""));
     box.dataset.moleculeId = id;
-    const title = element(small && choices.length < 2 ? "span" : "button", "molecule-name", molecule.title);
+    const title = element("button", "molecule-name", molecule.title);
     if (!small) title.onclick = event => pick(id, undefined, event.shiftKey);
     const representation =
       occurrence?.representation ?? view.representation ?? "2d";
     const header = small ? element("div", "molecule-header") : box;
     header.append(title);
     if (small) box.append(header);
-    if (small && choices.length > 1) {
+    if (small && choices.length > 0) {
       // Overlapping hidden captions reserve the tallest wrapped label at this width.
       // This keeps both previews and committed choices in the same drawing viewport.
       const captionSize = element("div", "molecule-caption-size");
