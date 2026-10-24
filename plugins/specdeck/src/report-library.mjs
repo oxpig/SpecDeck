@@ -7,6 +7,7 @@ import {readReportSource} from './viewer-client.mjs';
 import {reportDates,initializeReportDates,validateReportDates} from './report-dates.mjs';
 import {checkReportMetadata} from './report-compatibility.mjs';
 import {depictionWarnings} from './depiction-warnings.mjs';
+import {moleculePNG} from './molecule-preview.mjs';
 import {inspectTable} from './table-data.mjs';
 import {inspectDataset} from './dataset-inspection.mjs';
 const hasStoredEvidence=doc=>(doc.datasets??[]).every(d=>d.kind==='table'||Object.values(d.data??{}).every(isBlobRef))&&(doc.assets??[]).every(a=>a.blob);
@@ -638,6 +639,9 @@ export class ReportLibrary {
         });
       const record = molecularRecord(molecule);
       const result = { revision: s.pkg.revision, molecule: record };
+      // Render the same saved artwork/revision as the inspected graph. Render
+      // before exporting so a failed preview cannot leave a half-successful call.
+      const previewPNG = options.preview ? await moleculePNG(molecule.svg) : undefined;
       if (options.export_path !== undefined) {
         requireValue(
           path.isAbsolute(options.export_path),
@@ -650,9 +654,10 @@ export class ReportLibrary {
           molecule_id: moleculeId,
           atom_count: record.atoms.length,
           fingerprint: record.fingerprint,
+          ...(previewPNG ? {previewPNG} : {}),
         };
       }
-      return result;
+      return previewPNG ? {...result, previewPNG} : result;
     });
   }
   async mutate(id, body, edit = true, options = {}) {

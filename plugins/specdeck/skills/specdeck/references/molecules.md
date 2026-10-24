@@ -64,6 +64,7 @@ viewer and hashed away. Other bonds render automatically. Metal depth cues illus
 geometry; they do not establish coordination stereochemistry.
 
 Set the molecule's `depiction` with `update_records`; remove it with `unset:["depiction"]`.
+After changing a custom 2D depiction, call inspect_molecule with preview:true to check the saved drawing.
 A scheme occurrence may override the complete depiction without changing its molecule
 or evidence links. Occurrence overrides require 2D. Depictions do not alter 3D geometry.
 

@@ -141,11 +141,78 @@ async function call(client, name, args) {
   return r.structuredContent.result;
 }
 const moleculeEdits = molecules => ({updates:Object.entries(molecules).map(([id,set]) => ({target:{section:'molecules',id},set}))});
+for(const host of ['codex','claude']) test('inspect_molecule returns the saved PNG only on request in '+host,async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-preview-mcp-'));
+  const home=path.join(root,'library');
+  const {client}=await clientAt(plugin,{SPECDECK_HOST:host,SPECDECK_LIBRARY_HOME:home});
+  t.after(async()=>{await client.close();await fs.rm(root,{recursive:true,force:true});});
+  const definition=(await client.listTools()).tools.find(tool=>tool.name==='inspect_molecule');
+  assert.equal(definition.inputSchema.properties.preview.type,'boolean');
+  assert.equal(definition.inputSchema.properties.preview.default,false);
+  assert.ok(!definition.inputSchema.required.includes('preview'));
+  const opened=await call(client,'open_report',{report:{...fixture,molecules:{m:{smiles:'CCO'}}}});
+  const args={report_id:opened.report_id,molecule_id:'m',expected_revision:opened.revision};
+  const inspect=extra=>client.callTool({name:'inspect_molecule',arguments:{...args,...extra}});
+  const plain=await inspect({}), explicit=await inspect({preview:false});
+  assert.deepEqual(explicit,plain);assert.deepEqual(plain.content.map(c=>c.type),['text']);
+  const current=path.join(home,opened.report_id,'current.json'),before=await fs.readFile(current);
+  const filesBefore=await fs.readdir(path.dirname(current),{recursive:true});
+  function png(response){
+    assert.ok(!response.isError,JSON.stringify(response));
+    assert.deepEqual(response.content.map(c=>c.type),['text','image']);
+    assert.equal(response.content[1].mimeType,'image/png');
+    const bytes=Buffer.from(response.content[1].data,'base64');
+    assert.equal(bytes.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+    assert.equal(bytes.readUInt32BE(16),1080);assert.equal(bytes.readUInt32BE(20),660);
+    assert.doesNotMatch(JSON.stringify(response.structuredContent),/previewPNG|iVBOR/);
+    return bytes;
+  }
+  const preview=await inspect({preview:true}),original=png(preview);
+  assert.deepEqual(preview.structuredContent,plain.structuredContent);
+  assert.deepEqual(preview.content[0],plain.content[0]);
+  assert.deepEqual(await fs.readFile(current),before);
+  assert.deepEqual(await fs.readdir(path.dirname(current),{recursive:true}),filesBefore);
+  const export_path=path.join(root,'molecule.json'),exported=await inspect({preview:true,export_path});
+  assert.deepEqual(png(exported),original);
+  assert.deepEqual(JSON.parse(await fs.readFile(export_path,'utf8')),plain.structuredContent.result);
+  await bad(client,'inspect_molecule',{...args,preview:'true'},/boolean/);
+  await bad(client,'inspect_molecule',{...args,preview:true,molecule_id:'missing'},/unknown_molecule/);
+  await bad(client,'inspect_molecule',{...args,preview:true,expected_revision:'stale'},/Revision conflict/);
+  const updated=await call(client,'update_records',{report_id:opened.report_id,expected_revision:opened.revision,
+    updates:[{target:{section:'molecules',id:'m'},set:{depiction:{coordinates:{a1:[0,0],a2:[1,1],a3:[2,0]},bonds:[{from:'a1',to:'a2',style:'wedge'}]}}}]});
+  args.expected_revision=updated.revision;
+  const custom=await inspect({preview:true});assert.notDeepEqual(png(custom),original);
+  assert.deepEqual(custom.structuredContent.result.molecule.graph,plain.structuredContent.result.molecule.graph);
+  assert.equal(custom.structuredContent.result.revision,updated.revision);
+  for(const response of await Promise.all(Array.from({length:5},()=>inspect({preview:true})))) assert.deepEqual(png(response),png(custom));
+});
 async function bad(client, name, args, pattern) {
   const r = await client.callTool({ name, arguments: args });
   assert.equal(r.isError, true);
   assert.match(r.content[0].text, pattern);
 }
+
+test('packaged molecule previews work without node_modules and failed previews do not affect normal inspection',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-preview-package-')),copy=path.join(root,'plugin');
+  await fs.cp(plugin,copy,{recursive:true});
+  const {client}=await clientAt(copy,{SPECDECK_HOST:'claude'});
+  t.after(async()=>{await client.close();await fs.rm(root,{recursive:true,force:true});});
+  await assert.rejects(fs.access(path.join(copy,'node_modules')));
+  const opened=await call(client,'open_report',{report:{...fixture,molecules:{m:{smiles:'CCO'}}}});
+  const args={report_id:opened.report_id,molecule_id:'m'};
+  const plain=await call(client,'inspect_molecule',args);
+  const wasm=path.join(copy,'src/resvg.wasm');
+  await fs.rename(wasm,wasm+'.hidden');
+  assert.deepEqual(await call(client,'inspect_molecule',args),plain);
+  const output=path.join(root,'export.json');
+  await bad(client,'inspect_molecule',{...args,preview:true,export_path:output},/molecule_preview_failed/);
+  await assert.rejects(fs.access(output));
+  assert.deepEqual(await call(client,'inspect_molecule',args),plain);
+  await fs.rename(wasm+'.hidden',wasm);
+  const preview=await client.callTool({name:'inspect_molecule',arguments:{...args,preview:true}});
+  assert.ok(!preview.isError,JSON.stringify(preview));assert.equal(preview.content[1].type,'image');
+  assert.deepEqual(preview.structuredContent.result,plain);
+});
 
 test('semantic diagnostics identify records and fields across inline/file inputs without applying failed edits', async t => {
   const {client} = await clientAt();

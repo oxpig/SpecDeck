@@ -589,31 +589,37 @@ tool('inspect_table','Inspect table values',
  'Read table values by dataset ID, optionally selecting exact row/column areas. Returns typed columns and paginated rows, without opening a viewer. Areas form a union; unselected cells are omitted. Use expected_revision from selection context for consistent reads.',
  {...session,...tableQuery.shape}, ({report_id,...query})=>library.table(report_id,query),
  {read:true,resultSchema:z.object({id:z.string(),dataset_id:z.string(),revision:z.string(),columns:z.array(z.object({id:z.string(),label:z.string(),type:z.enum(['number','text','boolean']),unit:z.string().nullable().optional()})),rows:z.array(z.object({id:z.string(),values:z.record(z.string(),z.union([z.number(),z.string(),z.boolean(),z.null()]))})),total:z.number().int(),offset:z.number().int(),limit:z.number().int(),next_offset:z.number().int().nullable()})});
-tool(
-  "inspect_molecule",
-  "Inspect molecule",
-  "Retrieve the stored explicit-atom graph with stable atom IDs, groups, stereochemistry and optional depiction/geometry. For computation set export_path to a new absolute JSON file containing {revision, molecule}. Molecular fields are nested under molecule; the response stays compact. Atom IDs are scoped to this molecule and are not SMILES indices. Structural input is SMILES/CXSMILES, not an authored graph.",
-  {
+server.registerTool("inspect_molecule", {
+  title: "Inspect molecule",
+  description: "Retrieve the stored explicit-atom graph with stable atom IDs, groups, stereochemistry and optional depiction/geometry. For computation set export_path to a new absolute JSON file containing {revision, molecule}. Molecular fields are nested under molecule; the response stays compact. Atom IDs are scoped to this molecule and are not SMILES indices. Structural input is SMILES/CXSMILES, not an authored graph. Set preview:true to receive a PNG of the molecule’s current saved 2D depiction.",
+  inputSchema: withCompactValidation(z.strictObject({
     ...session,
     molecule_id: id,
     export_path: z.string().optional(),
     expected_revision: z.string().optional(),
-  },
-  (a) => library.molecule(a.report_id, a.molecule_id, a),
-  {
-    // Optional export creates a local file, though the report stays unchanged.
-    read: false,
-    idempotent: false,
-    resultSchema: z.object({
+    preview: z.boolean().default(false).describe('Include a PNG of the molecule’s current saved 2D depiction. Default false.'),
+  })),
+  // Optional export creates a local file, though the report stays unchanged.
+  annotations: {readOnlyHint:false, destructiveHint:false, idempotentHint:false, openWorldHint:false},
+  outputSchema: z.object({result: z.object({
       revision: z.string(),
       molecule: moleculeResult.optional(),
       export_path: z.string().optional(),
       molecule_id: id.optional(),
       atom_count: z.number().optional(),
       fingerprint: z.string().optional(),
-    }),
-  },
-);
+  })}),
+}, async args => {
+  try {
+    const {previewPNG, ...result} = await library.molecule(args.report_id, args.molecule_id, args);
+    return {
+      structuredContent: {result},
+      content: [{type:'text',text:JSON.stringify(result)}, ...(previewPNG ? [{type:'image',mimeType:'image/png',data:previewPNG.toString('base64')}] : [])],
+    };
+  } catch (error) {
+    return {isError:true,content:[{type:'text',text:JSON.stringify(errorDetails(error))}]};
+  }
+});
 tool(
   "replace_report",
   "Replace complete report",
