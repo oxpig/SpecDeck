@@ -35,7 +35,12 @@ test('Codex and Claude shipped launchers share schema, persistent reports and co
  const bytes=Buffer.from(resource.contents[0].blob,'base64');assert.equal(bytes.readDoubleLE(16),-3);assert(Number.isNaN(bytes.readDoubleLE(8)));
  const linkArgs={report_id:opened.report_id,view_id:'v'};
  assert.match((await call(codex,'get_view_link',linkArgs)).url,/^codex:/);
- assert.equal((await claude.callTool({name:'get_view_link',arguments:linkArgs})).isError,true);
+ const browserLink=await call(claude,'get_view_link',linkArgs);
+ assert.match(browserLink.url,/^http:\/\/127\.0\.0\.1:/);
+ const browserBase=new URL('.',browserLink.url);
+ const browserState=async()=> (await fetch(new URL('api/state?report_id='+opened.report_id,browserBase))).json();
+ assert.equal((await browserState()).revision,fresh.revision);
+ assert.equal(new URL((await call(claude,'get_view_link',linkArgs)).url).origin,new URL(browserLink.url).origin);
  const home=catalogs[1].tools.find(t=>t.name==='specdeck_home');assert.equal(home._meta?.['openai/ui'],undefined);
  let revision=fresh.revision;
  for(const [index,client] of [codex,claude].entries()){
@@ -47,4 +52,6 @@ test('Codex and Claude shipped launchers share schema, persistent reports and co
   ])revision=(await call(client,name,{report_id:opened.report_id,expected_revision:revision,...payload})).revision;
  }
  assert.equal((await call(codex,'open_report',{report_id:opened.report_id})).title,'Renamed by host 1');
+ assert.equal((await browserState()).title,'Renamed by host 1');
+ assert.equal((await browserState()).revision,revision);
 });

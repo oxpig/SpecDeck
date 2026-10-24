@@ -1315,12 +1315,12 @@ test('series display round-trips through inline and file MCP edits without movin
  assert.equal((await call(client,'open_report',{report_id:opened.report_id})).revision,opened.revision);
 });
 
-test('evidence link tool is read-only, validates targets and returns a prose-ready encoded URL', async t => {
+test('evidence links preserve Codex navigation and validate targets without changing reports', async t => {
  const {client:c}=await clientAt(plugin,{SPECDECK_APP_LINK_BASE:'codex://plugins/specdeck@personal/app/specdeck_home'});t.after(()=>c.close());
  const tools=(await c.listTools()).tools, tool=tools.find(t=>t.name==='get_view_link');
- assert.equal(tool.annotations.readOnlyHint,true);assert.equal(tool._meta?.ui?.resourceUri,undefined);
+ assert.equal(tool.annotations.readOnlyHint,false);assert.equal(tool._meta?.ui?.resourceUri,undefined);
  assert.equal(tool.annotations.destructiveHint,false);assert.equal(tool.annotations.openWorldHint,false);
- assert.match(tool.description,/global SpecDeck app/);
+ assert.match(tool.description,/native app link/);
  for (const axis of ['x', 'y']) {
   const schema=tool.inputSchema.properties.bounds.properties[axis];
   assert.equal(schema.type,'array');
@@ -1347,10 +1347,15 @@ test('evidence link tool is read-only, validates targets and returns a prose-rea
 });
 
 
-test('evidence links fail clearly on installations without a configured Codex URL', async t => {
+test('evidence links use the shared browser viewer without a configured Codex URL', async t => {
  const {client:c}=await clientAt(plugin,{SPECDECK_APP_LINK_BASE:''});t.after(()=>c.close());
  const ref=await call(c,'open_report',{report:fixture});
- await bad(c,'get_view_link',{report_id:ref.report_id,view_id:'proton'},/not configured/);
+ const link=await call(c,'get_view_link',{report_id:ref.report_id,view_id:'proton'});
+ assert.match(link.url,/^http:\/\/127\.0\.0\.1:/);
+ assert.equal((await fetch(link.url)).status,200);
+ const base=new URL('.',link.url);
+ const state=await (await fetch(new URL('api/state?report_id='+ref.report_id,base))).json();
+ assert.equal(state.revision,ref.revision);assert.equal(state.report_id,ref.report_id);
  assert.equal((await call(c,'inspect_report',{report_id:ref.report_id})).revision,ref.revision);
 });
 

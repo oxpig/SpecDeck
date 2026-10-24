@@ -57,7 +57,3 @@ export function parseDestination(path) {
   validateDestination(value);
   return value;
 }
-export function viewLink(base, destination) {
-  check(typeof base === 'string' && /^codex:\/\/plugins\/[^/?#]+\/app\/specdeck_home$/.test(base), 'Codex evidence links are not configured for this installation');
-  return base + '?path=' + encodeURIComponent(destinationPath(destination));
-}

@@ -4,7 +4,7 @@ import {tableQuery} from './report-schema-bundle.mjs';
 import {recordUpdates, datasetPayload, z, id, molecule, moleculeUpdate, entity, assignmentAlternative, annotation, view, report, reportInput, assetInput} from './report-schema-bundle.mjs';
 import {resolveAssets} from './assets.mjs';
 import {renderSchemeSVG} from '../web/scheme-svg.mjs';
-import { validateDestination, viewLink } from '../web/view-links.mjs';
+import {createViewLinker} from './view-navigation.mjs';
 import { specdeckIcon } from "./branding.mjs";
 import { library, registerNativeUI, renderMetadata } from "./native-ui.mjs";
 import { errorDetails, withCompactValidation } from "./errors.mjs";
@@ -469,7 +469,7 @@ tool('export_report','Export portable report',
 tool(
   "get_view_link",
   "Link to report view",
-  "Return a validated link that opens a saved report view in the Codex global SpecDeck app. Use the returned URL in Markdown explanations. Does not open a viewer or change the report. Optional annotation_id highlights one observation; optional bounds override automatic observation framing in displayed axis units (before logarithms). Links address the current saved report, not a frozen revision, and require a configured Codex installation.",
+  "Return a validated link to a saved report view. Uses a native app link when available; otherwise starts or reuses a local browser viewer reading the shared library. Optional annotation_id highlights an observation; bounds set the visible axis ranges in displayed units. Links open the current report, not a frozen revision.",
   {
     ...session,
     view_id: id,
@@ -479,21 +479,9 @@ tool(
       y: z.array(z.number()).length(2).optional(),
     }).strict().optional(),
   },
-  async (args) => library.access(args.report_id, ({pkg}) => {
-    validateDestination(args, {
-      views: pkg.views,
-      datasets: [...pkg.datasets.values()],
-      annotations: pkg.doc.annotations || [],
-    });
-    return {
-      url: viewLink(process.env.SPECDECK_APP_LINK_BASE, args),
-      report_id: args.report_id,
-      view_id: args.view_id,
-      revision: pkg.revision,
-    };
-  }),
+  createViewLinker(library),
   {
-    read: true,
+    read: false,
     resultSchema: z.object({
       url: z.string(), report_id: z.string(), view_id: z.string(), revision: z.string(),
     }),
