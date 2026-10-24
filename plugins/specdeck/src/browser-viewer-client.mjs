@@ -1,7 +1,7 @@
 import {fork} from 'node:child_process';
 
 // One lazy viewer per MCP connection, shared across its links. The process owns
-// no report copies and survives the requesting chat until its pages disconnect.
+// no report copies and stays alive while this connection or its pages own it.
 export function createBrowserViewer(libraryRoot) {
   let pending, child;
   return {
@@ -24,7 +24,13 @@ export function createBrowserViewer(libraryRoot) {
         launched.once('message', result => {
           clearTimeout(timer);
           if (result.error) {launched.kill(); reject(Object.assign(new Error(result.error), result));}
-          else {launched.disconnect(); launched.unref(); resolve(result.url);}
+          else {
+            // Retain ownership IPC without keeping the MCP process alive.
+            // Parent exit (including a crash) closes the channel automatically.
+            launched.channel?.unref();
+            launched.unref();
+            resolve(result.url);
+          }
         });
       }).catch(error => {
         if (child === launched) {pending = undefined; child = undefined;}

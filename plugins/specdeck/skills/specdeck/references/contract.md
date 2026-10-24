@@ -65,7 +65,7 @@ Views appear in package order with the supplied `title`. Titles may contain Unic
 
 `group_path: ["Small molecules", "Compound 8"]` lists outermost group first: at most 8 trimmed, nonblank labels, each ≤120 characters. Tabs appear only in their group; omitted/empty paths appear under Overview in grouped reports. Grouping affects navigation only across all view kinds. Group names are free text. Groups follow first appearance; tabs retain `views` order. `view_order` must list every resulting view ID exactly once. Parent groups may contain views and subgroups. Set/unset `group_path` with `update_records`; overview reads include paths.
 
-Spectrum views use `series: [{dataset_id, label?, style?, display?}]`; `label` names the legend entry. Line/stick overlays require matching units; otherwise separate views or explicitly convert and document values. Grid views take one dataset.
+Spectrum views use `series: [{dataset_id, label?, style?, display?}]`; `label` names the legend entry. Line/stick overlays require matching units; otherwise separate views or explicitly convert and document values. Contour and heatmap views require exactly one series entry: `series: [{"dataset_id":"grid-id"}]`.
 
 Stack line/stick series with `display: {y_scale, y_offset}`: displayed y = source y × scale + offset; defaults 1, 0. Scale must be positive and finite, offset finite. Requires linear y and each dataset once. Reuse original datasets/annotations: coordinates, measurements and evidence stay in source units. No automatic normalization.
 

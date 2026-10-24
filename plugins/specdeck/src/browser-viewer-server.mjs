@@ -66,7 +66,8 @@ export async function startBrowserViewer(library, lifecycleOptions = {}) {
   });
   await new Promise((resolve, reject) => {server.once('error', reject); server.listen(0, '127.0.0.1', resolve);});
   origin = 'http://127.0.0.1:' + server.address().port;
-  server.on('close', () => lifecycle.dispose());
+  const closed = new Promise(resolve => server.once('close', () => {lifecycle.dispose(); resolve();}));
   lifecycle.start();
-  return {url:origin + prefix + '/', close:() => lifecycle.shutdown()};
+  return {url:origin + prefix + '/', close:() => lifecycle.shutdown(),
+    releaseOwner:() => lifecycle.releaseOwner(), closed};
 }

@@ -1,4 +1,4 @@
-// A viewer is owned by its loaded pages, not by the lifetime of an MCP chat.
+// Loaded pages and an optional originating MCP connection own the viewer.
 // EventSource uses ordinary HTTP: no host bridge or additional dependency.
 export function createViewerLifecycle({
   stop,
@@ -7,9 +7,10 @@ export function createViewerLifecycle({
   unopenedMs = 600_000,
   heartbeatMs = 15_000,
   resumeMs = 90_000,
+  ownerConnected = false,
 } = {}) {
   const clients = new Map();
-  let active = 0, connected = false, emptySince = now(), lastTick = now();
+  let active = 0, connected = ownerConnected, emptySince = now(), lastTick = now();
   let resumeUntil = 0, timer, stopping = false, stopped = false;
   function finishStop() {
     if (!stopping || stopped || active) return;
@@ -41,11 +42,16 @@ export function createViewerLifecycle({
       if (res.writableLength > 65536) res.destroy();
       else res.write(': heartbeat\n\n');
     }
-    if (!stopping && !clients.size && !active && time >= resumeUntil &&
+    if (!stopping && !ownerConnected && !clients.size && !active && time >= resumeUntil &&
         time - emptySince >= (connected ? disconnectMs : unopenedMs)) shutdown();
   }
   return {
     get stopping() { return stopping; },
+    releaseOwner() {
+      if (!ownerConnected) return;
+      ownerConnected = false;
+      emptySince = now();
+    },
     begin() {
       active++;
       let ended = false;

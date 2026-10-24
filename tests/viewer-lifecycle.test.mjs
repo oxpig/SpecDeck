@@ -9,10 +9,10 @@ import { randomUUID } from 'node:crypto';
 import { createViewerLifecycle } from '../plugins/specdeck/src/viewer-lifecycle.mjs';
 import { startServer } from '../plugins/specdeck/src/server.mjs';
 
-function clock() {
+function clock(options = {}) {
   let time = 0, stopped = 0;
   const life = createViewerLifecycle({ stop: () => stopped++, now: () => time,
-    heartbeatMs: 10, disconnectMs: 50, unopenedMs: 100, resumeMs: 50 });
+    heartbeatMs: 10, disconnectMs: 50, unopenedMs: 100, resumeMs: 50, ...options });
   function advance(n) { for (let i = 0; i < n; i += 10) { time += 10; life.tick(); } }
   function page(id = randomUUID()) {
     const res = new EventEmitter();
@@ -35,6 +35,30 @@ test('loaded pages do not expire; last disconnection owns cleanup', () => {
   assert.equal(c.stopped(), 0);
   c.advance(10);
   assert.equal(c.stopped(), 1);
+});
+test('MCP ownership keeps unopened and disconnected viewers alive; release starts the disconnect grace',()=>{
+  for(const opened of [false,true]) {
+    const c=clock({ownerConnected:true});
+    if(opened)c.page().end();
+    c.advance(10000);assert.equal(c.stopped(),0);
+    c.life.releaseOwner();c.advance(40);assert.equal(c.stopped(),0);
+    c.life.releaseOwner(); // Releasing twice must not renew the deadline.
+    c.advance(10);assert.equal(c.stopped(),1);
+  }
+});
+test('owner release preserves pages, reconnects, in-flight work and sleep protection',()=>{
+  const c=clock({ownerConnected:true}),page=c.page();
+  c.life.releaseOwner();c.advance(10000);assert.equal(c.stopped(),0);
+  page.end();c.advance(40);
+  const next=c.page();c.advance(100);assert.equal(c.stopped(),0);
+  next.end();const finish=c.life.begin();c.advance(10000);assert.equal(c.stopped(),0);
+  finish();c.advance(40);c.jump(86400000);assert.equal(c.stopped(),0);
+  c.advance(40);assert.equal(c.stopped(),0);c.advance(10);assert.equal(c.stopped(),1);
+});
+test('explicit shutdown overrides ownership but still drains active work',()=>{
+  const c=clock({ownerConnected:true}),finish=c.life.begin();
+  c.page();c.life.shutdown();assert.equal(c.stopped(),0);
+  finish();assert.equal(c.stopped(),1);
 });
 test('refresh/reconnection cancels cleanup and replacement connections keep ownership', () => {
   const c = clock(), first = c.page('same');

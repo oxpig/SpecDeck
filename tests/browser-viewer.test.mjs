@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
+import {spawn} from 'node:child_process';
 import {ReportLibrary} from '../plugins/specdeck/src/report-library.mjs';
 import {startBrowserViewer} from '../plugins/specdeck/src/browser-viewer-server.mjs';
 import {createBrowserViewer} from '../plugins/specdeck/src/browser-viewer-client.mjs';
@@ -164,4 +165,76 @@ test('an unused browser server retires automatically',async t=>{
   const running=await startBrowserViewer(library,{unopenedMs:10,heartbeatMs:5});t.after(()=>running.close());
   await new Promise(resolve=>setTimeout(resolve,50));
   await assert.rejects(fetch(running.url));
+});
+
+test('browser owner release keeps connected pages alive and closes the listening socket afterward',async t=>{
+  const {library}=await setup(t);
+  const running=await startBrowserViewer(library,{ownerConnected:true,disconnectMs:80,unopenedMs:10,heartbeatMs:10});
+  t.after(()=>running.close());
+  await new Promise(r=>setTimeout(r,150));
+  assert.equal((await fetch(running.url)).status,200);
+  const page=await new Promise((resolve,reject)=>{
+    const req=http.get(new URL('api/presence?client='+crypto.randomUUID(),running.url),res=>{
+      res.once('data',()=>resolve(req));res.resume();
+    });req.on('error',reject);
+  });
+  t.after(()=>page.destroy());
+  running.releaseOwner();await new Promise(r=>setTimeout(r,150));
+  assert.equal((await fetch(running.url)).status,200);
+  page.destroy();
+  let expired=false;
+  const deadline=setTimeout(()=>{expired=true;running.close();},3000);
+  try {await running.closed;assert.equal(expired,false);}
+  finally {clearTimeout(deadline);}
+  await assert.rejects(fetch(running.url));
+});
+
+test('crashed viewers restart and retained IPC does not keep their parent alive',async t=>{
+  const {library}=await setup(t);
+  // Observe the real fork in the disposable owner without exposing process IDs
+  // in the production client API or changing its startup/cleanup behavior.
+  const owner=spawn(process.execPath,['--input-type=module','-e',`
+    import cp from 'node:child_process';
+    import {syncBuiltinESMExports} from 'node:module';
+    process.execArgv=[]; // Do not pass this eval fixture's --input-type to a file.
+    const fork=cp.fork,children=[];
+    cp.fork=(...args)=>{const child=fork(...args);children.push(child);console.log(JSON.stringify({pid:child.pid}));return child;};
+    syncBuiltinESMExports();
+    const {createBrowserViewer}=await import(${JSON.stringify(new URL('../plugins/specdeck/src/browser-viewer-client.mjs',import.meta.url).href)});
+    const browser=createBrowserViewer(${JSON.stringify(library.root)});
+    for(let i=0;i<5;i++){
+      await browser.open();
+      const child=children.at(-1);
+      child.ref(); // Keep this standalone fixture alive while awaiting exit.
+      await new Promise(resolve=>{child.once('exit',resolve);child.kill('SIGKILL');});
+    }
+    console.log(JSON.stringify({url:await browser.open()}));
+  `],{stdio:['ignore','pipe','pipe']});
+  let stdout='',stderr='',viewer;
+  owner.stdout.on('data',chunk=>{stdout+=chunk;});
+  owner.stderr.on('data',chunk=>{stderr+=chunk;});
+  const exit=new Promise(resolve=>owner.once('exit',(code,signal)=>resolve({code,signal})));
+  const timer=setTimeout(()=>owner.kill('SIGKILL'),10000);
+  t.after(async()=>{
+    clearTimeout(timer);owner.kill();
+    viewer??=stdout.trim().split('\n').filter(Boolean).map(line=>JSON.parse(line)).filter(value=>value.pid).at(-1)?.pid;
+    if(viewer){
+      try{process.kill(viewer,'SIGTERM');}catch(error){if(error.code!=='ESRCH')throw error;}
+      const deadline=Date.now()+3000;
+      while(true){
+        try{process.kill(viewer,0);}catch(error){if(error.code==='ESRCH')break;throw error;}
+        assert.ok(Date.now()<deadline,'viewer process did not exit after termination');
+        await new Promise(resolve=>setTimeout(resolve,20));
+      }
+    }
+  });
+  assert.deepEqual(await exit,{code:0,signal:null},stderr);
+  clearTimeout(timer);
+  const messages=stdout.trim().split('\n').map(line=>JSON.parse(line));
+  const children=messages.filter(value=>value.pid);
+  assert.equal(children.length,6);
+  for(const child of children.slice(0,-1))assert.throws(()=>process.kill(child.pid,0),{code:'ESRCH'});
+  viewer=children.at(-1).pid;
+  const url=messages.find(value=>value.url).url;
+  assert.equal((await fetch(url)).status,200,'parent exit preserves the viewer during its grace period');
 });
