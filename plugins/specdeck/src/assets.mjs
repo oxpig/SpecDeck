@@ -72,12 +72,27 @@ export function staticSVG(input){
   check(root&&!stack.length&&offset===source.length,'Incomplete SVG');return {text:output,width,height};
 }
 function validDimensions(mime,width,height){return [width,height].every(n=>Number.isFinite(n)&&n>0&&n<=20000&&(mime==='image/svg+xml'||Number.isInteger(n)));}
-export async function resolveAssets(records=[],base=process.cwd(),store){
+export async function resolveAssets(records=[],base=process.cwd(),store,{packageRoot}={}){
   check(Array.isArray(records)&&records.length<=100,'assets must contain at most 100 records');let total=0;
   const ids=new Set();
-  return Promise.all(records.map(async a=>{
+  for(const a of records){
     check(a&&typeof a.id==='string'&&/^(?!\.{1,2}$)[\w.-]+$/.test(a.id)&&!ids.has(a.id),'Invalid or duplicate asset ID');ids.add(a.id);
     check([a.file,a.data,a.blob].filter(v=>typeof v==='string').length===1,'Asset needs file, retained base64 data OR a stored reference');
+  }
+  // Package paths have less authority than explicitly selected authoring paths.
+  // Resolve every file boundary before any image content is read or retained.
+  const root=packageRoot===undefined?null:await fs.realpath(packageRoot);
+  const files=await Promise.all(records.map(async a=>{
+    if(!a.file)return null;
+    const filename=await fs.realpath(path.resolve(base,a.file));
+    if(root!==null){
+      const relative=path.relative(root,filename);
+      check(relative&&relative!=='..'&&!relative.startsWith('..'+path.sep)&&!path.isAbsolute(relative),
+        'Image "'+a.id+'" points outside the report package. Copy the image into the package folder and update its file reference.');
+    }
+    return filename;
+  }));
+  return Promise.all(records.map(async (a,index)=>{
     let bytes;
     if(a.blob&&store){
       try{
@@ -90,7 +105,7 @@ export async function resolveAssets(records=[],base=process.cwd(),store){
       }catch(e){if(e.code!=='ENOENT')throw e;}
     }
     if(a.blob){check(store,'Stored images require their report library');bytes=await store.readBytes(a);}
-    else if(a.file){const filename=await fs.realpath(path.resolve(base,a.file));bytes=await readRegularFile(filename,{field:'Asset',maxBytes:8*1024*1024});}
+    else if(a.file){bytes=await readRegularFile(files[index],{field:'Asset',maxBytes:8*1024*1024});}
     else {check(a.data.length<=12*1024*1024&&/^[A-Za-z0-9+/]*={0,2}$/.test(a.data),'Invalid asset data');bytes=Buffer.from(a.data,'base64');}
     total+=bytes.length;check(bytes.length<=8*1024*1024&&total<=32*1024*1024,'Assets exceed size limit');
     let mime_type,width,height;

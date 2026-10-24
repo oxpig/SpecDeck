@@ -72,7 +72,7 @@ export async function readReportSource({ package_path, report, base_dir }) {
     const filename = await fs.realpath(package_path);
     const input = JSON.parse(await readRegularFile(filename,{field:'Report JSON',encoding:'utf8'}));
     const doc = parseReportInput(input);
-    return {doc,base:path.dirname(filename),filename};
+    return {doc,base:path.dirname(filename),filename,packageRoot:path.dirname(filename)};
   }
   requireValue(
     !base_dir || path.isAbsolute(base_dir),

@@ -282,12 +282,12 @@ export async function loadPackage(filename, options = {}) {
   filename = await fs.realpath(filename);
   const base = path.dirname(filename);
   const raw = await readRegularFile(filename,{field:'Report JSON',encoding:'utf8'});
-  return loadDocument(JSON.parse(raw), { ...options, base, filename });
+  return loadDocument(JSON.parse(raw), { ...options, base, filename, packageRoot: base });
 }
 
 export async function loadDocument(
   doc,
-  { base = process.cwd(), filename = null, store, previous } = {},
+  { base = process.cwd(), filename = null, store, previous, packageRoot } = {},
 ) {
   requireValue(
     doc && typeof doc === "object" && !Array.isArray(doc),
@@ -311,7 +311,7 @@ export async function loadDocument(
   unique(doc.views ?? [], "views");
   unique(doc.annotations ?? [], "annotations");
   const molecules = await loadMolecules(doc.molecules);
-  const assets = await resolveAssets(doc.assets, base, store);
+  const assets = await resolveAssets(doc.assets, base, store, {packageRoot});
   const requestedViews = doc.views ?? [];
   requireValue(
     requestedViews.length > 0,

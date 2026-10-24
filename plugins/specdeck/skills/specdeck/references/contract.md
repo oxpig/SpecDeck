@@ -175,3 +175,5 @@ Observation anchor: `{"kind":"table","dataset_id":"results","areas":[{"row_ids":
 Numerical arrays and images are retained in a shared local store. Reuse references returned by inspection within the same library; use export_report to create a self-contained portable package. Moving reports to Trash preserves their data. Permanent deletion removes only data no longer needed by any retained report.
 
 Dataset inspection includes `data_ref`, which can be used as the dataset `data` in an import or update. Each array reference is `{blob: "sha256:<hash>", dtype: "float64-le" | "float32-le", length: number, nulls?: "sha256:<mask-hash>"}`. Image assets may use `blob` instead of `file` or `data`. References identify retained bytes, not scientific entities; preserve dataset IDs and provenance independently.
+
+When importing a report from `package_path`, image files must resolve inside the folder containing the report JSON. Inline authoring may reference explicitly selected external image files; SpecDeck retains their contents automatically.

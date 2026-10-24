@@ -219,8 +219,8 @@ export class ReportLibrary {
   }
   async replace(id,input,expected_revision) {
     return this.storageTransaction(async()=>{
-      const {doc,base}=await readReportSource(input);
-      return this.mutateLocked(id,{base_revision:expected_revision,package:doc},false,{base});
+      const {doc,base,packageRoot}=await readReportSource(input);
+      return this.mutateLocked(id,{base_revision:expected_revision,package:doc},false,{base,packageRoot});
     });
   }
   async open(input) {
@@ -648,6 +648,7 @@ export class ReportLibrary {
         body,
         options.base ?? dir,
         edit,
+        {packageRoot:options.packageRoot},
       );
       if (accepted !== s.pkg) {
         await atomic(path.join(dir, "current.json"), document);
