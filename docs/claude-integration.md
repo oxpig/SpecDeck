@@ -36,7 +36,7 @@ npm run package:claude
 This generates `artifacts/specdeck.mcpb` with the pinned official MCPB packer.
 Install that file using Claude Desktop's extension installer. The bundle includes
 only shipped plugin files and license notices, not repository data or reports.
-Claude Desktop supplies Node; the manifest requires Node 20+.
+Claude Desktop supplies Node; the manifest requires Node 22+.
 
 For development, the same packaged server can be connected through
 `claude_desktop_config.json` using an absolute Node executable and the installed

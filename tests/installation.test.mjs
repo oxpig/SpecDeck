@@ -46,7 +46,7 @@ console.log(JSON.stringify({args:process.argv.slice(2),input,cwd:process.cwd(),n
 test('launcher reports missing Node and ignores relative executable overrides', async t => {
   const dir = await temporary(t);
   const result = await call(path.join(plugin,'scripts/launch-node'), ['--version'],isolatedEnv(dir,{CODEX_MCP_NODE_PATH:'node'}),dir);
-  assert.equal(result.code,127,result.stderr);assert.equal(result.stdout,'');assert.match(result.stderr,/Node 20\+/);
+  assert.equal(result.code,127,result.stderr);assert.equal(result.stdout,'');assert.match(result.stderr,/Node 22\+/);
 });
 
 test('Codex resources and absolute PATH fallback resolve Node', async t => {

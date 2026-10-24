@@ -44,7 +44,7 @@ test("cold plugin installation, real science checks, offline reuse and Python pa
   const info = JSON.parse(diagnosis.stdout);
   assert.equal(info.python, interpreter);
   assert.equal(info.checks, "scientific");
-  assert.deepEqual(Object.keys(info.versions).sort(), ["matplotlib", "msgpack", "nmrespy", "nmrglue", "numpy", "rdkit", "scipy"]);
+  assert.deepEqual(Object.keys(info.versions).sort(), ["matplotlib", "msgpack", "nmrespy", "nmrglue", "numpy", "pillow", "rdkit", "scipy"]);
   const literal = "spaces ; $(literal) ' argument";
   const output = await call(["python", "--", "-c", "import sys, os, json; print(json.dumps([sys.argv[1],sys.stdin.read(),os.getcwd()])); sys.exit(23)", literal], env, "input\n");
   assert.equal(output.code, 23, output.stderr);

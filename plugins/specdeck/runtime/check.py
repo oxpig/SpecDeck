@@ -14,7 +14,7 @@ if sys.version.split()[0] != expected_python:
     raise RuntimeError(f"Expected Python {expected_python}, got {sys.version}")
 locked = {p["name"]: p["version"] for p in tomllib.loads((root / "uv.lock").read_text())["package"]}
 versions = {}
-for name in ("numpy", "scipy", "nmrglue", "nmrespy", "rdkit", "matplotlib", "msgpack"):
+for name in ("numpy", "scipy", "nmrglue", "nmrespy", "rdkit", "matplotlib", "msgpack", "pillow"):
     versions[name] = importlib.metadata.version(name)
     if versions[name] != locked[name]:
         raise RuntimeError(f"{name}: expected {locked[name]}, got {versions[name]}")
@@ -29,6 +29,10 @@ if "--versions" not in sys.argv:
     import nmrespy
     from rdkit import Chem
     from rdkit.Chem import AllChem
+    try:
+        from rdkit.Chem.Draw import rdMolDraw2D
+    except ImportError as exc:
+        raise RuntimeError("RDKit drawing libraries are unavailable. On Debian/Ubuntu, install libxrender1 and libxext6, then retry setup.") from exc
     from matplotlib.figure import Figure
     from matplotlib.backends.backend_agg import FigureCanvasAgg
 
@@ -40,6 +44,12 @@ if "--versions" not in sys.argv:
         raise RuntimeError("RDKit 3D embedding failed")
     if "@" not in Chem.MolToSmiles(Chem.RemoveHs(molecule)):
         raise RuntimeError("RDKit stereochemistry roundtrip failed")
+
+    drawer = rdMolDraw2D.MolDraw2DSVG(200, 150)
+    drawer.DrawMolecule(Chem.RemoveHs(molecule))
+    drawer.FinishDrawing()
+    if "<svg" not in drawer.GetDrawingText():
+        raise RuntimeError("RDKit SVG depiction failed")
 
     # A native-format write/read exercises NMRGlue independently of SpecDeck.
     data = np.array([0., 1., -2., 3.], dtype=np.float32)

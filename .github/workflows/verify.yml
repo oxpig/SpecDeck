@@ -10,7 +10,7 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04
-            node: '20'
+            node: '24'
           - os: ubuntu-24.04-arm
             node: '22'
           - os: windows-latest

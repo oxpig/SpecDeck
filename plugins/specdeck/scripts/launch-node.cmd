@@ -44,7 +44,7 @@ for %%D in ("%node_search_path:;=" "%") do (
   call :select_node
   if defined node_path goto launch
 )
-echo SpecDeck requires Node 20+. Update Codex or install a supported Node on PATH. 1>&2
+echo SpecDeck requires Node 22+. Update Codex or install a supported Node on PATH. 1>&2
 exit /b 127
 
 :launch
@@ -56,7 +56,7 @@ call :is_absolute
 if errorlevel 1 exit /b 1
 if not exist "%node_candidate%" exit /b 1
 if exist "%node_candidate%\" exit /b 1
-"%node_candidate%" -e "process.exit(Number(process.versions.node.split('.')[0]) >= 20 ? 0 : 1)" >nul 2>&1
+"%node_candidate%" -e "process.exit(Number(process.versions.node.split('.')[0]) >= 22 ? 0 : 1)" >nul 2>&1
 if errorlevel 1 exit /b 1
 set "node_path=%node_candidate%"
 exit /b 0

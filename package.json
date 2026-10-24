@@ -9,12 +9,13 @@
     "package:claude": "node scripts/package-claude.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "2.0.3",
-    "@modelcontextprotocol/server": "2.2.0",
-    "zod": "4.6.5"
+    "@modelcontextprotocol/server": "2.3.0",
+    "zod": "4.6.7",
+    "@modelcontextprotocol/client": "2.3.0"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.32.1",

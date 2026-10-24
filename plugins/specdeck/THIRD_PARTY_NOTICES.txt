@@ -1,4 +1,4 @@
-@modelcontextprotocol/client 2.2.0 (MIT)
+@modelcontextprotocol/client 2.3.0 (Apache-2.0)
 The MCP project is undergoing a licensing transition from the MIT License to the Apache License, Version 2.0 ("Apache-2.0"). All new code and specification contributions to the project are licensed under Apache-2.0. Documentation contributions (excluding specifications) are licensed under CC-BY-4.0.
 
 Contributions for which relicensing consent has been obtained are licensed under Apache-2.0. Contributions made by authors who originally licensed their work under the MIT License and who have not yet granted explicit permission to relicense remain licensed under the MIT License.
@@ -219,7 +219,7 @@ the full license text.
 
 --------
 
-@modelcontextprotocol/core 2.2.0 (MIT)
+@modelcontextprotocol/core 2.3.0 (Apache-2.0)
 The MCP project is undergoing a licensing transition from the MIT License to the Apache License, Version 2.0 ("Apache-2.0"). All new code and specification contributions to the project are licensed under Apache-2.0. Documentation contributions (excluding specifications) are licensed under CC-BY-4.0.
 
 Contributions for which relicensing consent has been obtained are licensed under Apache-2.0. Contributions made by authors who originally licensed their work under the MIT License and who have not yet granted explicit permission to relicense remain licensed under the MIT License.
@@ -661,7 +661,7 @@ the full license text.
 
 --------
 
-@modelcontextprotocol/server 2.2.0 (MIT)
+@modelcontextprotocol/server 2.3.0 (Apache-2.0)
 The MCP project is undergoing a licensing transition from the MIT License to the Apache License, Version 2.0 ("Apache-2.0"). All new code and specification contributions to the project are licensed under Apache-2.0. Documentation contributions (excluding specifications) are licensed under CC-BY-4.0.
 
 Contributions for which relicensing consent has been obtained are licensed under Apache-2.0. Contributions made by authors who originally licensed their work under the MIT License and who have not yet granted explicit permission to relicense remain licensed under the MIT License.
@@ -987,7 +987,7 @@ SOFTWARE.
 
 --------
 
-zod 4.6.5 (MIT)
+zod 4.6.7 (MIT)
 MIT License
 
 Copyright (c) 2025 Colin McDonnell

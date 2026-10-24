@@ -10,7 +10,7 @@ sh "<plugin-root>/scripts/science" runtime setup
 sh "<plugin-root>/scripts/science" runtime doctor
 ```
 
-In Windows PowerShell, use `& "<plugin-root>\scripts\science.cmd"` with the same arguments. The launcher checks known Codex Node locations, then Node 20+ on PATH.
+In Windows PowerShell, use `& "<plugin-root>\scripts\science.cmd"` with the same arguments. The launcher checks known Codex Node locations, then Node 22+ on PATH.
 
 `python` automatically prepares the locked runtime before executing ordinary Python arguments. It preserves the working directory, stdin, stdout, stderr and exit status; `python -- ...` is also accepted. Quote paths containing spaces. Use this for preparation, analysis and plotting with the supplied libraries. No activation, global Python, old SpecDeck installation, pip or npm installation is needed.
 

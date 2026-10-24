@@ -11,7 +11,7 @@ sh plugins/specdeck/scripts/science runtime doctor
 sh plugins/specdeck/scripts/science runtime repair
 ```
 
-On Windows PowerShell, use `& "plugins/specdeck/scripts/science.cmd"` with the same arguments. Both wrappers check known Codex Node locations before looking for Node 20+ on PATH. These locations are implementation conventions, not a documented stable host interface; native Windows validation is still required. No system Python is needed.
+On Windows PowerShell, use `& "plugins/specdeck/scripts/science.cmd"` with the same arguments. Both wrappers check known Codex Node locations before looking for Node 22+ on PATH. These locations are implementation conventions, not a documented stable host interface; native Windows validation is still required. No system Python is needed.
 
 Native `prepare_spectra` and molecule rendering use the prepared runtime through fixed packaged workers; MCP does not expose arbitrary Python execution.
 
@@ -33,6 +33,11 @@ MCP server, mandatory SessionStart hook or unsupported dependency manifest field
 The concise skill links conditional setup details, following
 [OpenAI's skill guidance](https://developers.openai.com/plugins/build/skills).
 
+On minimal Debian/Ubuntu installations, RDKit drawing requires the system libraries
+`libxrender1` and `libxext6`. Install these using the system package manager before
+setup; SpecDeck does not elevate privileges or install system packages itself.
+The scientific setup check verifies SVG drawing as well as molecular operations.
+
 ## Definition and activation
 
 The plugin's `runtime/` directory contains:
@@ -42,14 +47,14 @@ The plugin's `runtime/` directory contains:
 - `bootstrap.json`: pinned uv release archives and their upstream SHA-256 hashes.
 - `check.py`: offline version and numerical/scientific checks.
 
-The initial stack uses Python 3.12.13, NumPy 2.4.6, SciPy 1.18.0, NMRGlue 0.11,
-NMR-ESPy 2.1.0, RDKit 2026.3.4, Matplotlib 3.11.0 and MessagePack 1.1.2. The six original scientific library pins
+The current stack uses Python 3.12.15, NumPy 2.4.6, SciPy 1.18.0, NMRGlue 0.11,
+NMR-ESPy 2.1.0, RDKit 2026.3.4, Matplotlib 3.11.0, MessagePack 1.2.1 and Pillow 13.0.0. The six original scientific library pins
 were selected from the working original SpecDeck environment; transitive versions
 are resolved and tested independently here. Neither code nor runtime from that
 repository is imported. The lock is the authoritative complete list.
 
-The launcher downloads uv 0.11.19 directly from its
-[official release](https://github.com/astral-sh/uv/releases/tag/0.11.19), verifies
+The launcher downloads uv 0.13.4 directly from its
+[official release](https://github.com/astral-sh/uv/releases/tag/0.13.4), verifies
 its checksum before extracting or executing it, and uses managed Python with
 `uv sync --locked --no-build --no-install-project`. Wheels and Python are installed
 under SpecDeck's durable user-owned science directory. No shell installer, shell
@@ -85,10 +90,10 @@ Native preparation and molecule depiction require a ready runtime and never inst
 
 | Target | Bootstrap prerequisites | Native verification in this change |
 | --- | --- | --- |
-| Apple Silicon macOS | macOS 12+, Node 20+, system tar | Cold install, science checks and CLI integration passed |
-| Linux arm64 | glibc 2.28+, Node 20+, tar | Docker runtime doctor, offline native reading and Luna viewer trials passed using a preprovisioned runtime |
-| Linux x64 | glibc 2.28+, Node 20+, tar | Release archives configured; native execution not yet tested |
-| Windows x64 | Windows 10/11, Node 20+, tar.exe | Release archive configured; native execution not yet tested |
+| Apple Silicon macOS | macOS 12+, Node 22+, system tar | Cold install, science checks and CLI integration passed |
+| Linux arm64 | glibc 2.28+, Node 22+, tar, libXrender/libXext | Cold Docker install, scientific checks, all 763 tests and offline reuse passed |
+| Linux x64 | glibc 2.28+, Node 22+, tar, libXrender/libXext | Release archives configured; native execution not yet tested |
+| Windows x64 | Windows 10/11, Node 22+, tar.exe | Release archive configured; native execution not yet tested |
 
 The pinned scientific stack has wheels for these targets. An unsupported platform
 fails clearly; installation does not silently substitute a system Python or compile
@@ -132,6 +137,6 @@ for arbitrary experiments.
 To change dependencies deliberately, edit the pins, regenerate the lock with the
 pinned uv version, review the diff, run the regular suite and cold integration test
 on each intended release platform. `uv lock --directory plugins/specdeck/runtime
---no-config --python 3.12.13` regenerates this definition. Never resolve or upgrade
+--no-config --python 3.12.15` regenerates this definition. Never resolve or upgrade
 packages during ordinary viewer use. A changed definition gets a separate runtime;
 the existing environment remains available to older plugin versions.
