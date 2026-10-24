@@ -13,6 +13,37 @@ export const library = new ReportLibrary();
 const uiHTML = await fs.readFile(new URL('../web/native.html', import.meta.url), 'utf8');
 export const UI_URI = 'ui://specdeck/viewer-' + crypto.createHash('sha256').update(uiHTML).digest('hex').slice(0,16) + '.html';
 const reportId = z.string().regex(/^[a-f0-9]{24}$/);
+const libraryFields = {
+  report_id: reportId.describe('Report to rename.'),
+  report_ids: z.array(reportId).min(1).max(100).describe('Reports to move, trash, restore or permanently delete.'),
+  folder_id: z.string().uuid().nullable().describe('Destination for move_reports (null means Unfiled); folder to rename or delete (UUID required).'),
+  name: z.string().trim().min(1).max(200).describe('New name for rename_report, create_folder or rename_folder.'),
+  expected_revision: z.string().describe('Current report revision, required for rename_report.'),
+};
+const libraryRequiredFields = {
+  rename_report: ['report_id', 'expected_revision', 'name'],
+  move_reports: ['report_ids', 'folder_id'],
+  trash_reports: ['report_ids'],
+  restore_reports: ['report_ids'],
+  delete_reports: ['report_ids'],
+  create_folder: ['name'],
+  rename_folder: ['folder_id', 'name'],
+  delete_folder: ['folder_id'],
+};
+// Publish fields at the root for hosts that cannot expose top-level unions.
+const libraryInput = z.object({
+  action: z.enum(Object.keys(libraryRequiredFields)),
+  ...Object.fromEntries(Object.entries(libraryFields).map(([key, schema]) => [key, schema.optional()])),
+}).superRefine((value, context) => {
+  for (const key of libraryRequiredFields[value.action]) {
+    const schema = key === 'folder_id' && value.action !== 'move_reports'
+      ? libraryFields.folder_id.unwrap() : libraryFields[key];
+    const result = schema.safeParse(value[key]);
+    if (!result.success) for (const issue of result.error.issues) {
+      context.addIssue({...issue, path: [key, ...issue.path]});
+    }
+  }
+});
 export const renderMetadata = {ui: {resourceUri: UI_URI}};
 const safe = handler => async (args, context) => {
   try { return {structuredContent: {result: await handler(args, context)}, content: []}; }
@@ -84,16 +115,7 @@ export function registerNativeUI(server, mutationResult, libraryResult) {
     {mimeType:'application/json'}, async (uri, v) => ({contents:[{uri:uri.href,mimeType:'application/json',text:JSON.stringify(await library.thumbnail(v.report_id))}]}));
   server.registerTool('manage_library', {
     title: 'Manage library', description: 'Rename reports and organize folders. Move, trash or restore 1–100 report IDs per call; duplicates count once. Batches validate all IDs before saving; retries leave matching reports unchanged. Use folder_id:null for Unfiled. Trash is recoverable; folder removal keeps reports and originals are unchanged.',
-    inputSchema: z.discriminatedUnion('action', [
-      z.object({action:z.literal('rename_report'),report_id:reportId,expected_revision:z.string(),name:z.string().trim().min(1).max(200)}),
-      z.object({action:z.literal('move_reports'),report_ids:z.array(reportId).min(1).max(100),folder_id:z.string().uuid().nullable()}),
-      z.object({action:z.literal('trash_reports'),report_ids:z.array(reportId).min(1).max(100)}),
-      z.object({action:z.literal('restore_reports'),report_ids:z.array(reportId).min(1).max(100)}),
-      z.object({action:z.literal('delete_reports'),report_ids:z.array(reportId).min(1).max(100)}),
-      z.object({action:z.literal('create_folder'),name:z.string().trim().min(1).max(200)}),
-      z.object({action:z.literal('rename_folder'),folder_id:z.string().uuid(),name:z.string().trim().min(1).max(200)}),
-      z.object({action:z.literal('delete_folder'),folder_id:z.string().uuid()}),
-    ]),
+    inputSchema: libraryInput,
     outputSchema:z.object({result:z.union([mutationResult,z.object({ok:z.literal(true),changed:z.number().int().nonnegative(),unchanged:z.number().int().nonnegative()}),z.object({ok:z.literal(true),folder_id:z.string().uuid().optional()})])}),
     _meta:{ui:{visibility:['app','model']}}, annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:false},
   }, safe(value => library.organize(value)));

@@ -1152,6 +1152,86 @@ test('rename and publish receipts support follow-up writes; unchanged edits pres
   assert.equal((await call(client,'inspect_report',{report_id:opened.report_id})).revision,revision);
 });
 
+for (const host of ['codex', 'claude']) test('published tool inputs expose their arguments in '+host, async t => {
+  const {client}=await clientAt(plugin,{SPECDECK_HOST:host});t.after(()=>client.close());
+  const {tools}=await client.listTools();
+  const noArguments=new Set(['viewer_migration_status','specdeck_home','specdeck_panel']);
+  for(const tool of tools){
+    assert.equal(tool.inputSchema.type,'object',tool.name);
+    assert.equal(tool.inputSchema.oneOf,undefined,tool.name);
+    assert.equal(tool.inputSchema.anyOf,undefined,tool.name);
+    assert.equal(Object.keys(tool.inputSchema.properties??{}).length>0,!noArguments.has(tool.name),tool.name);
+  }
+  const schema=tools.find(tool=>tool.name==='manage_library').inputSchema;
+  assert.deepEqual(Object.keys(schema.properties).sort(),['action','expected_revision','folder_id','name','report_id','report_ids']);
+  assert.deepEqual(schema.required,['action']);
+  assert.deepEqual(schema.properties.action.enum,['rename_report','move_reports','trash_reports','restore_reports','delete_reports','create_folder','rename_folder','delete_folder']);
+  for(const key of ['report_id','report_ids','folder_id','name','expected_revision']) assert.ok(schema.properties[key].description,key);
+  assert.equal(schema.properties.report_ids.minItems,1);assert.equal(schema.properties.report_ids.maxItems,100);
+  assert.equal(schema.properties.name.minLength,1);assert.equal(schema.properties.name.maxLength,200);
+});
+
+for (const host of ['codex', 'claude']) test('all eight library actions retain validation and deletion safeguards in '+host, async t => {
+  const {client}=await clientAt(plugin,{SPECDECK_HOST:host});t.after(()=>client.close());
+  const organize=args=>call(client,'manage_library',args);
+  const list=()=>call(client,'list_reports',{});
+  const first=await call(client,'open_report',{report:fixture});
+  const second=await call(client,'open_report',{report:{...fixture,id:'retained-report',title:'Retained'}});
+  const folder=await organize({action:'create_folder',name:'  Project  '});
+  assert.equal((await list()).folders[0].name,'Project');
+  const valid={
+    rename_report:{report_id:first.report_id,expected_revision:first.revision,name:'Renamed'},
+    move_reports:{report_ids:[first.report_id],folder_id:folder.folder_id},
+    trash_reports:{report_ids:[first.report_id]},restore_reports:{report_ids:[first.report_id]},
+    delete_reports:{report_ids:[first.report_id]},create_folder:{name:'Another'},
+    rename_folder:{folder_id:folder.folder_id,name:'Renamed folder'},delete_folder:{folder_id:folder.folder_id},
+  };
+  const before=await list();
+  for(const [action,fields] of Object.entries(valid)) for(const key of Object.keys(fields)){
+    const args={action,...fields};delete args[key];
+    await bad(client,'manage_library',args,new RegExp(key));
+  }
+  for(const args of [
+    {action:'rename_folder',folder_id:null,name:'Invalid'},
+    {action:'delete_folder',folder_id:null},
+    {action:'move_reports',report_ids:[first.report_id],folder_id:'invalid'},
+    {action:'rename_report',...valid.rename_report,report_id:'invalid'},
+    {action:'create_folder',name:'  '},{action:'create_folder',name:'x'.repeat(201)},
+    {action:'trash_reports',report_ids:[]},{action:'trash_reports',report_ids:Array(101).fill(first.report_id)},
+    {action:'restore_reports',report_ids:['invalid']},{action:'delete_reports',report_ids:['invalid']},
+    {action:'unknown'},
+  ]) await bad(client,'manage_library',args,/invalid|small|big|expected|option/i);
+  await bad(client,'manage_library',{action:'rename_report',...valid.rename_report,expected_revision:'stale'},/Revision conflict/);
+  await bad(client,'manage_library',{action:'delete_reports',report_ids:[first.report_id]},/Trash before permanent deletion/);
+  assert.deepEqual(await list(),before);
+
+  await organize({action:'rename_report',...valid.rename_report});
+  assert.equal((await list()).reports.find(r=>r.report_id===first.report_id).title,'Renamed');
+  await organize({action:'rename_folder',...valid.rename_folder});
+  assert.equal((await list()).folders[0].name,'Renamed folder');
+  const ids=[first.report_id,second.report_id];
+  assert.deepEqual(await organize({action:'move_reports',report_ids:[...ids,first.report_id],folder_id:folder.folder_id}),{ok:true,changed:2,unchanged:0});
+  assert.deepEqual(await organize({action:'move_reports',report_ids:ids,folder_id:folder.folder_id}),{ok:true,changed:0,unchanged:2});
+  assert.deepEqual(await organize({action:'move_reports',report_ids:[second.report_id],folder_id:null}),{ok:true,changed:1,unchanged:0});
+  await organize({action:'trash_reports',report_ids:[first.report_id]});
+  assert.equal((await call(client,'list_reports',{folder:'trash'})).total,1);
+  await organize({action:'restore_reports',report_ids:[first.report_id]});
+  assert.equal((await call(client,'list_reports',{folder:folder.folder_id})).total,1);
+  await organize({action:'move_reports',report_ids:[second.report_id],folder_id:folder.folder_id});
+  await organize({action:'trash_reports',report_ids:[first.report_id]});
+  await bad(client,'manage_library',{action:'delete_reports',report_ids:ids},/Trash before permanent deletion/);
+  assert.equal((await call(client,'list_reports',{folder:'trash'})).total,1);
+  assert.deepEqual(await organize({action:'delete_reports',report_ids:[first.report_id]}),{ok:true,changed:1,unchanged:0});
+  assert.equal((await call(client,'list_reports',{folder:'trash'})).total,0);
+  await organize({action:'delete_folder',folder_id:folder.folder_id});
+  assert.equal((await list()).folders.length,0);
+  const remaining=await call(client,'list_reports',{folder:'unfiled'});
+  assert.equal(remaining.total,1);assert.equal(remaining.reports[0].report_id,second.report_id);
+  assert.equal((await call(client,'inspect_report',{report_id:second.report_id})).revision,second.revision);
+  const data=await call(client,'inspect_dataset',{report_id:second.report_id,dataset_id:'proton'});
+  assert.deepEqual(data.data,trace.data);
+});
+
 test('agents and native library controls organize reports through MCP and keep deletion recoverable', async t => {
   const {client}=await clientAt();
   t.after(()=>client.close());
