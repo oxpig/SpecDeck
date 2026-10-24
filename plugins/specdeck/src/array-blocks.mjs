@@ -58,7 +58,9 @@ export function* arrayBlocks(store, ref) {
         check(Number.isFinite(value), 'Stored arrays require finite numbers');
         values[i] = missing && (missing[i >> 3] & (1 << (i & 7))) ? NaN : value;
       }
-      yield {offset, values: values.subarray(0, count)};
+      yield {offset, values: values.subarray(0, count),
+        bytes: bytes.subarray(0, count * width),
+        missing: missing?.subarray(0, Math.ceil(count / 8))};
     }
     finish(store, input);
     if (mask) finish(store, mask);

@@ -520,7 +520,7 @@ tool(
 tool(
   "inspect_report",
   "Inspect report contents",
-  "Inspect a saved report’s overview or records by section. For observations, select section annotations and narrow results using query, dataset_id, view_id, entity_ids or molecule_id as appropriate. For views displaying a dataset, use section views with dataset_id. Results include report identity, revision, counts and paginated records. Filters intersect before pagination and field selection, preserving report order. Use fields to select returned record fields and expected_revision for consistent reads. Spectral observation_count and integral_count cover whole datasets, not peak counts or completeness scores. Dataset sample arrays, asset data and molecular graph, depiction, geometry, SVG and atom tables are excluded. Use inspect_molecule for full molecular inspection. Inspection records may omit fields; do not use them as complete replacement payloads. Use inspect_table for table values.",
+  "Inspect a saved report’s overview or records by section. For observations, select section annotations and narrow results using query, dataset_id, view_id, entity_ids or molecule_id as appropriate. For views displaying a dataset, use section views with dataset_id. Results include report identity, revision, counts and paginated records. Filters intersect before pagination and field selection, preserving report order. Use fields to select returned record fields and expected_revision for consistent reads. Spectral observation_count and integral_count cover whole datasets, not peak counts or completeness scores. Dataset sample arrays, asset data and molecular graph, depiction, geometry, SVG and atom tables are excluded. Use inspect_molecule for full molecular inspection. Inspection records may omit fields; do not use them as complete replacement payloads. Use inspect_table for table values. Use inspect_dataset for retained numerical values.",
   {
     ...session,
     section: z
@@ -566,6 +566,27 @@ tool(
   ({ report_id, ...query }) => library.inspect(report_id, query),
   { read: true, resultSchema: inspectionResult },
 );
+const datasetInterval = z.array(z.number()).length(2).refine(([low,high])=>low<=high,'Bounds must be increasing.');
+const datasetBounds = z.strictObject({x:datasetInterval.optional(),y:datasetInterval.optional()});
+const retainedArray = z.object({blob:z.string(),dtype:z.enum(['float32-le','float64-le']),length:z.number().int().positive(),nulls:z.string().optional()});
+const datasetInspection = {
+  report_id:z.string(),revision:z.string(),dataset_id:id,kind:z.enum(['trace','grid']),
+  axes:z.record(z.string(),z.unknown()),source_ids:z.array(id),
+  selection:z.object({bounds:datasetBounds,original_shape:z.array(z.number().int().positive()),returned_shape:z.array(z.number().int().positive()),complete:z.boolean()}),
+  source_arrays:z.object({x:retainedArray,y:retainedArray,z:retainedArray.optional()}),
+};
+tool('inspect_dataset','Inspect dataset values',
+ 'Read retained numerical values from a saved trace or grid. Returns exact samples in stored order, with units and revision; no processing or downsampling. Small selections return inline. Set output_dir for binary files and a metadata manifest in a new directory. Use inspect_table for tables. Does not modify the report.',
+ {...session,dataset_id:id,
+   expected_revision:z.string().optional().describe('Reject if the report has changed since this revision.'),
+   bounds:datasetBounds.optional().describe('Inclusive bounds in stored dataset units. Trace: x only. Grid: x and/or y. Omit for all samples; preserves original coordinate order.'),
+   output_dir:z.string().min(1).optional().describe('New absolute scratch directory; never overwritten. Writes binary arrays, masks and dataset.json. Omit for inline values, limited to 2,000 samples/cells and a 128 KiB response.'),
+ },
+ ({report_id,...query})=>library.dataset(report_id,query),
+ {read:false,idempotent:false,resultSchema:z.union([
+   z.object({...datasetInspection,data:z.object({x:z.array(z.number()),y:z.array(z.number().nullable()),z:z.array(z.number()).optional()})}),
+   z.object({...datasetInspection,output_dir:z.string(),manifest_path:z.string()}),
+ ])});
 tool('inspect_table','Inspect table values',
  'Read table values by dataset ID, optionally selecting exact row/column areas. Returns typed columns and paginated rows, without opening a viewer. Areas form a union; unselected cells are omitted. Use expected_revision from selection context for consistent reads.',
  {...session,...tableQuery.shape}, ({report_id,...query})=>library.table(report_id,query),

@@ -42,6 +42,8 @@ Any array can instead be a file descriptor:
 
 Supported binary types are little-endian float64 and float32 (`float64-le`, `float32-le`). Files must be inside the package directory, with exact byte lengths. The checksum is optional but verified when present. Trace y binary files may include `nulls: {file, sha256?}`. The mask uses one bit per sample, least-significant bit first; 1 means missing. Its length is `ceil(length/8)` bytes, with unused bits zero. Numerical files remain finite. Export preserves numerical bytes, dtype and mask bytes. Large arrays should use files to keep authoring manageable. Ship the JSON and its array files together.
 
+Use `inspect_dataset` to read retained trace or grid values. Optional `bounds` selects exact samples in dataset coordinates, preserving order and missing values. Small selections return inline; set `output_dir` for a new directory containing a metadata manifest and binary arrays. Full-array file output preserves stored dtype and bytes. Use the returned revision for subsequent edits.
+
 ## Scientific text fields
 
 Reports, molecules, views and observations use `title` for the name or headline, `summary` for the brief finding or key measurements, and `explanation` for fuller interpretation and caveats. Their existing field requirements and limits are described below and in the molecule and observation references.

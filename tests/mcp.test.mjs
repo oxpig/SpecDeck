@@ -33,6 +33,32 @@ const fixture = {
   datasets: [trace],
   views: [view],
 };
+for (const host of ['codex','claude']) test('inspect_dataset exposes exact reads and compact scratch files in '+host,async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-dataset-mcp-'));
+  const {client}=await clientAt(plugin,{SPECDECK_HOST:host});
+  t.after(async()=>{await client.close();await fs.rm(root,{recursive:true,force:true});});
+  const definition=(await client.listTools()).tools.find(tool=>tool.name==='inspect_dataset');
+  assert.ok(definition);assert.equal(definition.annotations.readOnlyHint,false);
+  assert.equal(definition.annotations.destructiveHint,false);assert.equal(definition.annotations.idempotentHint,false);
+  const opened=await call(client,'open_report',{report:fixture});
+  const query={report_id:opened.report_id,dataset_id:'proton',expected_revision:opened.revision};
+  const inline=await call(client,'inspect_dataset',{...query,bounds:{x:[1,2]}});
+  assert.deepEqual(inline.data,{x:[2,1],y:[-2,3]});assert.equal(inline.revision,opened.revision);
+  assert.equal(inline.report_id,opened.report_id);
+  const output_dir=path.join(root,'values'),out=await call(client,'inspect_dataset',{...query,output_dir});
+  assert.equal(out.data,undefined);assert.ok(JSON.stringify(out).length<2048);
+  const m=JSON.parse(await fs.readFile(out.manifest_path,'utf8'));
+  assert.equal(m.data.y.dtype,'float64-le');assert.equal(m.data.y.length,3);
+  const bytes=await fs.readFile(path.join(output_dir,m.data.y.file));assert.equal(bytes.readDoubleLE(8),-2);
+  await bad(client,'inspect_dataset',{...query,expected_revision:'stale'},/Revision conflict/);
+  await bad(client,'inspect_dataset',{...query,bounds:{x:[2,1]}},/increasing/);
+  await bad(client,'inspect_dataset',{...query,bounds:{y:[1,2]}},/invalid_selection/);
+  await bad(client,'inspect_dataset',{...query,output_dir},/EEXIST/);
+  const large={...fixture,datasets:[{...trace,data:{x:Array.from({length:2001},(_,i)=>i),y:Array(2001).fill(1)}}]};
+  const updated=await call(client,'replace_report',{report_id:opened.report_id,expected_revision:opened.revision,report:large});
+  await bad(client,'inspect_dataset',{...query,expected_revision:updated.revision},/dataset_too_large/);
+  const overview=await call(client,'inspect_report',{report_id:opened.report_id});assert.equal(overview.revision,updated.revision);
+});
 async function clientAt(root = plugin, env = {}) {
   const ephemeral = !env.SPECDECK_LIBRARY_HOME;
   const libraryHome = env.SPECDECK_LIBRARY_HOME || await fs.mkdtemp(path.join(os.tmpdir(), 'sd-library-'));

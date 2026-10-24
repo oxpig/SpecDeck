@@ -8,6 +8,7 @@ import {reportDates,initializeReportDates,validateReportDates} from './report-da
 import {checkReportMetadata} from './report-compatibility.mjs';
 import {depictionWarnings} from './depiction-warnings.mjs';
 import {inspectTable} from './table-data.mjs';
+import {inspectDataset} from './dataset-inspection.mjs';
 const hasStoredEvidence=doc=>(doc.datasets??[]).every(d=>d.kind==='table'||Object.values(d.data??{}).every(isBlobRef))&&(doc.assets??[]).every(a=>a.blob);
 // Durable report access does not require a browser or detached server. Each
 // transaction holds a short cross-process lock; caches are checked against disk.
@@ -197,17 +198,33 @@ export class ReportLibrary {
   async cleanup({graceMs=3600000}={}) {
     return this.storageTransaction(()=>collectUnusedObjects(this.root,this.store,{graceMs}));
   }
-  async export(id,output_dir,expected_revision) {
+  async snapshot(id,expected_revision,select=doc=>doc) {
     // Snapshot the accepted manifest without loading arrays, integrals or drawings.
-    const snapshot=await this.storageTransaction(()=>this.locked(id,async dir=>{
+    return this.storageTransaction(()=>this.locked(id,async dir=>{
       const doc=await readJSON(path.join(dir,'current.json'));
       checkedReportBlobs(doc);validateReportDates(doc);
       const revision=storedReportRevision(doc);
       requireValue(revision!==null,'Export requires a stored report');
       requireValue(expected_revision===undefined||expected_revision===revision,'Revision conflict; inspect the report again');
-      const release=await pinExport(this.root,doc);
-      return {doc,revision,release};
+      const selected=select(doc);
+      const release=await pinExport(this.root,selected);
+      return {doc:selected,revision,release};
     }));
+  }
+  async dataset(id,{dataset_id,expected_revision,...options}) {
+    const snapshot=await this.snapshot(id,expected_revision,doc=>{
+      const dataset=(doc.datasets??[]).find(value=>value.id===dataset_id);
+      requireValue(dataset,'Unknown dataset_id: '+dataset_id);
+      return {datasets:[dataset]};
+    });
+    try {
+      return await inspectDataset(snapshot.doc.datasets[0],this.store,{report_id:id,revision:snapshot.revision},options);
+    } finally {
+      await snapshot.release().catch(error=>console.error('Dataset protection cleanup deferred:',error.message));
+    }
+  }
+  async export(id,output_dir,expected_revision) {
+    const snapshot=await this.snapshot(id,expected_revision);
     try{
       const package_path=await exportStoredReport(snapshot,this.store,output_dir);
       return {report_id:id,revision:snapshot.revision,package_path};

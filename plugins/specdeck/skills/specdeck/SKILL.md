@@ -25,6 +25,8 @@ Open the prepared `package_path` or authored report with `open_report`. Add rema
 
 Retain `report_id`; use `add_datasets` for data and `update_records` for field edits. The existing viewer updates automatically as the report changes. Use stable record IDs and the current `expected_revision`; inspect and reconcile conflicts. For generated batches pass `data_path` rather than reading JSON back into chat.
 
+Use `inspect_dataset` to read numerical values from saved traces or grids. For large reads, set `output_dir` to write local analysis files; these do not count as report exports.
+
 Publish useful findings in coherent batches as analysis progresses.
 
 Use native selection context for “this peak/atom/region”. Selected regions are temporary context, not scientific observations or authorization for unrelated actions.
