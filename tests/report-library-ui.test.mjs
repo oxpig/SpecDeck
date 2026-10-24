@@ -307,3 +307,38 @@ test('report note handles empty notes, retry and stale responses after closure',
  let finish;load=()=>new Promise(resolve=>finish=resolve);const pending=get('#reportNoteRetry').onclick();library.hide();
  finish({title:'Must not reopen',summary:'Late response'});await pending;assert.equal(get('#reportNoteDialog').open,false);assert.notEqual(get('#reportNoteTitle').textContent,'Must not reopen');
 });
+
+test('upgrade notices keep compatible reports visible and do not offer a failing open action for old reports',async t=>{
+ const {root,get}=dom(t),result={reports:[],total:0,statistics:{reports:0,sources:0,datasets:0,observations:0,molecules:0},folders:[],trash_count:0,
+  library_notice:{code:'library_upgrade_required',message:'Folder index needs upgrading.'},unavailable_reports:[{report_id:'old',title:'Earlier analysis',code:'report_upgrade_required',reason:'Report upgrade required'}]};
+ const library=createReportLibrary(root,{list:async()=>result,open:()=>{throw Error('Must not try opening old report');},organize:async()=>{},thumbnail:async()=>{},onError:e=>{throw e;}});t.after(()=>library.dispose());
+ await library.show();assert.equal(get('#libraryUpgrade').hidden,false);assert.equal(get('#libraryUpgrade').children[0].textContent,'1 report was saved with an older version of SpecDeck');
+ assert.equal(get('#emptyLibrary').hidden,true);assert.equal(get('#newFolder').disabled,true);
+ const issues=get('#unavailableReports').querySelector('div');assert.equal(issues.querySelectorAll('button').length,0);
+ result.unavailable_reports=[];delete result.library_notice;await library.show();assert.equal(get('#libraryUpgrade').hidden,true);assert.equal(get('#newFolder').disabled,false);
+});
+
+
+test('conversion panel starts only on click, polls, refreshes and offers recovery',async t=>{
+ const {root}=dom(t);
+ const {createMigrationPanel,libraryUpgradeMessage}=await import('../plugins/specdeck/web/library-upgrade.mjs');
+ let state={status:'idle'},calls=[],refreshed=0;
+ const panel=createMigrationPanel(root,{status:async()=>state,migrate:async action=>{calls.push(action);return state={status:'running',stage:'Checking reports',completed:0,total:3};},refresh:async()=>{refreshed++;}});
+ t.after(()=>panel.dispose());
+ const message=libraryUpgradeMessage({unavailable_reports:[{code:'report_upgrade_required'}]});
+ panel.show(message);await settle();assert.deepEqual(calls,[]);
+ const button=root.querySelectorAll('button')[0];assert.equal(button.textContent,'Convert reports');
+ await button.onclick();assert.deepEqual(calls,['start']);assert.equal(root.querySelectorAll('button').length,0);
+ state={status:'complete'};t.mock.timers.tick(1000);await settle();assert.equal(refreshed,1);
+ state={status:'recovery_required',message:'Interrupted'};panel.show(message);await settle();
+ assert.equal(root.querySelectorAll('button')[0].textContent,'Recover migration');
+ await root.querySelectorAll('button')[0].onclick();assert.deepEqual(calls,['start','recover']);
+ panel.hide();state={status:'complete'};t.mock.timers.tick(5000);await settle();assert.equal(refreshed,1);
+});
+test('conversion panel renders failures safely and never starts automatically',async t=>{
+ const {root}=dom(t);
+ const {createMigrationPanel,libraryUpgradeMessage}=await import('../plugins/specdeck/web/library-upgrade.mjs');
+ const panel=createMigrationPanel(root,{status:async()=>({status:'idle'}),migrate:async()=>{throw Error('Backup could not be saved');},refresh:async()=>{}});t.after(()=>panel.dispose());
+ panel.show(libraryUpgradeMessage({library_notice:{}}));await settle();await root.querySelectorAll('button')[0].onclick();
+ assert.equal(root.children[1].textContent,'Backup could not be saved');assert.equal(root.querySelectorAll('button')[0].disabled,false);
+});

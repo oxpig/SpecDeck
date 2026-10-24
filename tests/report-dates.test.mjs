@@ -12,7 +12,8 @@ test('dates are persisted, runtime-owned and independent of file modification ti
  const {root,lib}=await setup(t);t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-01-01T00:00:00Z')});
  const ref=await lib.open({report:{...doc,created_at:'2000-01-01T00:00:00Z',updated_at:'2000-01-01T00:00:00Z'}}),file=path.join(root,ref.report_id,'current.json');
  const saved=JSON.parse(await fs.readFile(file));assert.equal(saved.created_at,'2026-01-01T00:00:00.000Z');assert.equal(saved.updated_at,saved.created_at);
- const writes=[],write=fs.writeFile;fs.writeFile=async(...args)=>{writes.push(String(args[0]));return write(...args);};t.after(()=>{fs.writeFile=write;});
+ // Count persisted report metadata, excluding ephemeral lock bookkeeping.
+ const writes=[],write=fs.writeFile;fs.writeFile=async(...args)=>{if(!/\.lock-owner-|server\.lock\.guard/.test(String(args[0])))writes.push(String(args[0]));return write(...args);};t.after(()=>{fs.writeFile=write;});
  t.mock.timers.tick(10000);
  const noChange=await lib.mutate(ref.report_id,{base_revision:ref.revision,edit:{title:doc.title}});
  assert.equal(noChange.revision,ref.revision);assert.equal(writes.length,0);

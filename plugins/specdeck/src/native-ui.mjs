@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import {migrationStatus,startMigration} from './migration-job.mjs';
 import { fileFormats, createFileOpener } from './file-opening.mjs';
 import { specdeckNavigationIcon } from './branding.mjs';
 import crypto from 'node:crypto';
@@ -17,6 +18,20 @@ const safe = handler => async (args, context) => {
   catch(e) { return {isError: true, content: [{type: 'text', text: JSON.stringify(errorDetails(e))}]}; }
 };
 export function registerNativeUI(server, mutationResult, libraryResult) {
+  const migrationResult=z.object({result:z.object({
+    status:z.enum(['idle','running','complete','failed','recovery_required']),
+    stage:z.string().optional(),completed:z.number().int().nonnegative().optional(),total:z.number().int().nonnegative().optional(),
+    backup:z.string().optional(),message:z.string().optional(),
+  })});
+  server.registerTool('viewer_migration_status',{
+    title:'Report conversion status',description:'Check conversion progress for the connected library.',inputSchema:{},outputSchema:migrationResult,
+    _meta:{ui:{visibility:['app']}},annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false},
+  },safe(()=>migrationStatus(library.root)));
+  server.registerTool('viewer_migration',{
+    title:'Convert saved reports',description:'Start or recover a deterministic conversion of the connected library, preserving a backup.',
+    inputSchema:{action:z.enum(['start','recover'])},outputSchema:migrationResult,
+    _meta:{ui:{visibility:['app']}},annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:false},
+  },safe(({action})=>startMigration(library.root,action)));
   const fileSchema = z.object({name:z.string().min(1),resourceUri:z.string().min(1)});
   const openFile = createFileOpener(library);
   server.registerTool('specdeck_file', {
@@ -35,10 +50,10 @@ export function registerNativeUI(server, mutationResult, libraryResult) {
   for (const [name, title, type] of [['specdeck_home','SpecDeck','global'],['specdeck_panel','Spectra and molecules','thread']]) {
     server.registerTool(name, {
       title, description: 'Open the SpecDeck report library.', inputSchema: {}, icons: [specdeckNavigationIcon],
-      outputSchema: z.object({result:libraryResult}),
+      outputSchema: z.object({result:z.union([libraryResult,z.object({status:z.literal('loading')})])}),
       annotations: {readOnlyHint: true, destructiveHint: false, openWorldHint: false},
       _meta: {ui: {resourceUri: UI_URI, visibility: type === 'global' ? ['app','model'] : ['app']}, 'openai/ui': {entrypoints: [{type}]}},
-    }, safe(() => library.list()));
+    }, safe(() => ({status: 'loading'})));
   }
   server.registerResource('specdeck-viewer', UI_URI, {title: 'SpecDeck', mimeType: 'text/html;profile=mcp-app'}, async () => ({contents: [{
     uri: UI_URI, mimeType: 'text/html;profile=mcp-app',

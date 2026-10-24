@@ -9,7 +9,7 @@ import {ReportLibrary} from '../plugins/specdeck/src/report-library.mjs';
 import {ObjectStore} from '../plugins/specdeck/src/blob-store.mjs';
 import {loadDocument, loadPackage, storedReportRevision} from '../plugins/specdeck/src/package.mjs';
 import {readMetadata} from '../plugins/specdeck/src/derived-metadata.mjs';
-import {migrateLibrary} from '../scripts/migrate-data-contract.mjs';
+import {migrateLibrary,recoverLibrary} from '../scripts/migrate-data-contract.mjs';
 const hash = b => crypto.createHash('sha256').update(b).digest('hex');
 const fixture = (id='sample') => ({format:'specdeck-report',schema_version:'1.0.0',id,title:id,
  summary:'Preserve this finding.',explanation:'Preserve the scientific reasoning.',context:'Agent context',details:{custom:[1,'two']},
@@ -32,7 +32,7 @@ test('only the explicitly supported report version is readable; normal reads nev
   assert.deepEqual(await fs.readFile(file),before);
  }
  const doc=fixture();delete doc.schema_version;doc.format='specdeck-viewer-v1';await put(file,doc);
- await assert.rejects(()=>libAt(library).state(ref.report_id),{code:'unsupported_report_format'});
+ await assert.rejects(()=>libAt(library).state(ref.report_id),{code:'report_upgrade_required'});
 });
 
 test('unsupported or malformed report references prevent the entire object sweep, including orphans',async t=>{
@@ -129,7 +129,8 @@ test('a process interruption leaves exact backups sufficient for offline recover
  const child=spawnSync(process.execPath,['--input-type=module','-e',script],{encoding:'utf8',timeout:30000});
  assert.equal(child.status,73,child.stderr);assert.equal((await json(file)).format,'specdeck-report');assert.deepEqual(await fs.readFile(infoFile),beforeInfo);
  const journal=await json(path.join(backup,'migration.json'));assert.equal(journal.status,'prepared');
- for(const entry of journal.files){const saved=await fs.readFile(path.join(backup,entry.relative));assert.equal(hash(saved),entry.before);await fs.writeFile(path.join(library,entry.relative),saved);}
+ await assert.rejects(()=>libAt(library).state(ref.report_id),{code:'library_upgrade_incomplete'});
+ assert.equal((await recoverLibrary({library,offline:true})).status,'recovered');
  assert.deepEqual(await fs.readFile(file),before);assert.deepEqual(await fs.readFile(infoFile),beforeInfo);assert.deepEqual(await evidenceHashes(library),objects);
  assert.equal((await migrateLibrary({library,backup:path.join(root,'retry-backup'),offline:true})).changed,1);
 });
@@ -156,4 +157,104 @@ test('a failure after atomic replacement still restores the original report',asy
  try{await assert.rejects(()=>migrateLibrary({library,backup,offline:true}),/Injected post-rename cleanup failure/);}finally{fs.rm=rm;}
  assert.ok(injected);assert.deepEqual(await fs.readFile(file),original);assert.deepEqual(await evidenceHashes(library),objects);
  assert.equal((await json(path.join(backup,'migration.json'))).status,'rolled-back');
+});
+
+test('mixed libraries list compatible reports and identify upgrades without converting authoritative files',async t=>{
+ const {library,lib,ref,file}=await setup(t),old=await lib.open({report:fixture('old')}),oldFile=path.join(library,old.report_id,'current.json');
+ await oldHeader(oldFile);
+ const org=path.join(library,'organization.json');await put(org,{folders:{},reports:{}});
+ const before=await fs.readFile(org),oldBytes=await fs.readFile(oldFile),good=await fs.readFile(file);
+ const result=await libAt(library).list();assert.equal(result.total,1);assert.equal(result.reports[0].report_id,ref.report_id);
+ assert.equal(result.unavailable_reports[0].code,'report_upgrade_required');assert.equal(result.library_notice.code,'library_upgrade_required');
+ assert.equal((await libAt(library).state(ref.report_id)).title,'sample');
+ await assert.rejects(()=>libAt(library).organize({action:'create_folder',name:'Blocked'}),{code:'library_upgrade_required'});
+ assert.deepEqual(await fs.readFile(org),before);assert.deepEqual(await fs.readFile(oldFile),oldBytes);assert.deepEqual(await fs.readFile(file),good);
+});
+
+test('malformed and future folder indexes are not treated as migratable legacy indexes',async t=>{
+ const {library}=await setup(t);
+ for(const value of [{folders:{},reports:{},unexpected:'x'},{folders:[],reports:{}},{format_version:2,folders:{},reports:{}}]) {
+  await put(path.join(library,'organization.json'),value);await assert.rejects(()=>libAt(library).list());
+ }
+});
+
+test('explicit migration paths support skipped versions and reject missing, ambiguous or cyclic routes before conversion',async()=>{
+ const {applyMigrationPath}=await import('../plugins/specdeck/src/data-migrations.mjs');
+ const doc={version:1,context:'Keep'},versionOf=x=>x.version;let converted=0;
+ const steps=[{from:1,to:2,convert:x=>{converted++;return {...x,version:2,title:'Title'};}},{from:2,to:3,convert:x=>({...x,version:3})}];
+ assert.deepEqual(applyMigrationPath(doc,{versionOf,target:3,steps}),{version:3,context:'Keep',title:'Title'});assert.equal(doc.version,1);
+ for(const candidates of [steps.slice(0,1),[...steps,steps[0]],[steps[0],{from:2,to:1,convert:x=>x}]]) {
+  converted=0;assert.throws(()=>applyMigrationPath(doc,{versionOf,target:3,steps:candidates}));assert.equal(converted,0);
+ }
+ assert.deepEqual(applyMigrationPath({version:3},{versionOf,target:3,steps}),{version:3});
+});
+
+async function interruptUpgrade(t,stop='current.json') {
+ const state=await setup(t);await oldHeader(state.file);const backup=path.join(state.root,'backup');
+ const script=`import fs from 'node:fs/promises';import {migrateLibrary} from ${JSON.stringify(new URL('../scripts/migrate-data-contract.mjs',import.meta.url).href)};
+ const rename=fs.rename;fs.rename=async(from,to)=>{await rename(from,to);if(to.endsWith(${JSON.stringify('/'+stop)}))process.exit(73);};
+ await migrateLibrary(${JSON.stringify({library:state.library,backup,offline:true})});`;
+ const result=spawnSync(process.execPath,['--input-type=module','-e',script],{encoding:'utf8',timeout:30000});assert.equal(result.status,73,result.stderr);
+ return {...state,backup};
+}
+
+test('interrupted-upgrade gate blocks reads, new reports, edits and cleanup, and blocks a second migration',async t=>{
+ const {library,root,lib,ref}=await interruptUpgrade(t);
+ for(const action of [()=>lib.list(),()=>lib.thumbnail(ref.report_id),()=>lib.state(ref.report_id),()=>lib.note(ref.report_id),()=>lib.open({report:fixture('new')}),()=>lib.organize({action:'create_folder',name:'New'}),()=>lib.cleanup(),()=>migrateLibrary({library,backup:path.join(root,'second'),offline:true})])
+  await assert.rejects(action,{code:'library_upgrade_incomplete'});
+ await recoverLibrary({library,offline:true});await fs.access(path.join(library,ref.report_id,'current.json'));
+});
+
+test('recovery refuses altered backups, edited reports and path traversal without restoring any file',async t=>{
+ const {library,backup,file}=await interruptUpgrade(t),journalFile=path.join(backup,'migration.json'),journal=await json(journalFile);
+ const saved=path.join(backup,journal.files.find(x=>x.relative.endsWith('current.json')).relative),original=await fs.readFile(saved),current=await fs.readFile(file);
+ await fs.writeFile(saved,'tampered');await assert.rejects(()=>recoverLibrary({library,offline:true}),/checksum/);assert.deepEqual(await fs.readFile(file),current);await fs.writeFile(saved,original);
+ const changed={...await json(file),title:'Later edit'};await put(file,changed);await assert.rejects(()=>recoverLibrary({library,offline:true}),/changed after/);assert.deepEqual(await json(file),changed);await fs.writeFile(file,current);
+ await put(journalFile,{...journal,files:[{...journal.files[0],relative:'../outside.json'},...journal.files.slice(1)]});
+ await assert.rejects(()=>recoverLibrary({library,offline:true}),/Invalid migration journal entry/);assert.deepEqual(await fs.readFile(file),current);
+ await put(journalFile,journal);assert.equal((await recoverLibrary({library,offline:true})).status,'recovered');
+});
+
+test('recovery after a completed commit only clears the gate and never restores old reports',async t=>{
+ const {library,file,root}=await setup(t);await oldHeader(file);const backup=path.join(root,'backup');
+ const unlink=fs.unlink;fs.unlink=async filename=>{if(String(filename).endsWith('/.upgrade.json'))throw new Error('Injected final cleanup failure');return unlink(filename);};
+ try{await assert.rejects(()=>migrateLibrary({library,backup,offline:true}),/cleanup failure/);}finally{fs.unlink=unlink;}
+ const current=await fs.readFile(file);assert.equal((await json(file)).schema_version,'1.0.0');
+ const result=await recoverLibrary({library,offline:true});assert.equal(result.status,'complete');assert.equal(result.restored,0);assert.deepEqual(await fs.readFile(file),current);
+ assert.equal((await libAt(library).list()).total,1);
+});
+
+test('migration refuses a concurrently owned library before creating its backup',async t=>{
+ const {library,file,root}=await setup(t);await oldHeader(file);const before=await fs.readFile(file);
+ const {acquireSessionLock}=await import('../plugins/specdeck/src/session-lock.mjs');const release=await acquireSessionLock(library),backup=path.join(root,'blocked');
+ try{await assert.rejects(()=>migrateLibrary({library,backup,offline:true}),{code:'viewer_state_locked'});await assert.rejects(()=>fs.stat(backup),{code:'ENOENT'});}finally{await release();}
+ assert.deepEqual(await fs.readFile(file),before);
+});
+
+test('offline recovery can resume after the recovery process itself is interrupted',async t=>{
+ const {library,backup,file,ref}=await interruptUpgrade(t),original=await fs.readFile(path.join(backup,ref.report_id,'current.json'));
+ const script=`import fs from 'node:fs/promises';import {recoverLibrary} from ${JSON.stringify(new URL('../plugins/specdeck/src/library-migration.mjs',import.meta.url).href)};
+ const rename=fs.rename;fs.rename=async(from,to)=>{await rename(from,to);if(to.endsWith('/current.json'))process.exit(74);};
+ await recoverLibrary(${JSON.stringify({library,offline:true})});`;
+ const child=spawnSync(process.execPath,['--input-type=module','-e',script],{encoding:'utf8',timeout:30000});assert.equal(child.status,74,child.stderr);
+ assert.equal((await json(path.join(backup,'migration.json'))).status,'recovering');
+ await assert.rejects(()=>libAt(library).list(),{code:'library_upgrade_incomplete'});
+ assert.equal((await recoverLibrary({library,offline:true})).status,'recovered');
+ assert.deepEqual(await fs.readFile(file),original);
+});
+
+test('failed rollback retains the access gate until checked recovery succeeds',async t=>{
+ const {root,library,file,ref}=await setup(t);await oldHeader(file);
+ const original=await fs.readFile(file),backup=path.join(root,'backup'),rename=fs.rename;let publishingFailed=false;
+ fs.rename=async(from,to)=>{
+  if(path.basename(path.dirname(to))===ref.report_id) {
+   if(path.basename(to)==='info.json'&&!publishingFailed){publishingFailed=true;throw new Error('Injected publish failure');}
+   if(path.basename(to)==='current.json'&&publishingFailed)throw new Error('Injected rollback failure');
+  }
+  return rename(from,to);
+ };
+ try {await assert.rejects(()=>migrateLibrary({library,backup,offline:true}),/publish failure/);}finally{fs.rename=rename;}
+ const journal=await json(path.join(backup,'migration.json'));assert.equal(journal.status,'recovery-required');assert.match(journal.rollback_errors[0],/rollback failure/);
+ await assert.rejects(()=>libAt(library).list(),{code:'library_upgrade_incomplete'});
+ assert.equal((await recoverLibrary({library,offline:true})).status,'recovered');assert.deepEqual(await fs.readFile(file),original);
 });

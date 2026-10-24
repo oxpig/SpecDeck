@@ -1,4 +1,5 @@
 import {readOrganization} from './organization.mjs';
+import {assertNoUpgrade} from './upgrade-state.mjs';
 import {isBlobRef,ObjectStore} from './blob-store.mjs';
 import {exportStoredReport, pinExport, collectUnusedObjects, recoverPendingDeletions, checkedReportBlobs} from './report-storage.mjs';
 import {readReportSource} from './viewer-client.mjs';
@@ -148,7 +149,7 @@ export class ReportLibrary {
   async locked(id, action, options) {
     const dir = this.directory(id);
     try {
-      return await this.lockDirectory(dir, action, options);
+      return await this.lockDirectory(dir, async directory => {await assertNoUpgrade(this.root);return action(directory);}, options);
     } catch (error) {
       if (error.code === "ENOENT") {
         // Missing files inside an existing report retain their original errors.
@@ -273,7 +274,9 @@ export class ReportLibrary {
     );
     requireValue(typeof query === "string" && query.length <= 256, "Invalid search query");
     requireValue(["updated", "oldest", "title"].includes(sort), "Invalid sort order");
-    const organization = await this.organization();
+    const organization = await readOrganization(this.root,{allowLegacyRead:true});
+    const library_notice = organization.format_version === undefined
+      ? {code:'library_upgrade_required',message:'The library folder index needs upgrading before changes can be saved. Compatible reports can still be read.'} : undefined;
     requireValue(["all", "unfiled", "trash"].includes(folder) || Object.hasOwn(organization.folders, folder), "Unknown folder");
     const {rows, unavailable_reports} = await this.catalogueRows(organization);
     rows.sort((a, b) => (sort === "title" ? a.title.localeCompare(b.title, undefined, {numeric:true, sensitivity:"base"})
@@ -289,7 +292,7 @@ export class ReportLibrary {
       (!search || row.search_text.includes(search)));
     const folders = Object.entries(organization.folders).map(([id, name]) => ({id, name,
       count: active.filter(row => row.folder_id === id).length})).sort((a,b) => a.name.localeCompare(b.name));
-    return {reports: matches.slice(offset, offset + limit).map(({search_text, search_fields, ...row}) => row), total: matches.length, statistics, folders, trash_count: rows.length - active.length, ...withUnavailable(unavailable_reports)};
+    return {reports: matches.slice(offset, offset + limit).map(({search_text, search_fields, ...row}) => row), total: matches.length, statistics, folders, trash_count: rows.length - active.length, ...withUnavailable(unavailable_reports), ...(library_notice ? {library_notice} : {})};
   }
   async search({query="",folder="all",updated_since,updated_until,datasets_min,datasets_max,offset=0,limit=10} = {}) {
     requireValue(typeof query === "string" && query.length <= 256, "Invalid search query");
@@ -361,7 +364,7 @@ export class ReportLibrary {
             return await this.saveSummary(id, info, doc, stat);
           } catch(error) {
             const failure=unavailableReport(id,error,info.title);
-            const permanent=['invalid_report','unsupported_report_format','unsupported_report_schema','invalid_report_json'].includes(failure.code);
+            const permanent=['report_upgrade_required','invalid_report','unsupported_report_format','unsupported_report_schema','invalid_report_json'].includes(failure.code);
             const value={stamp,failureVersion:failureKey,failure,...(!permanent?{retryAt:Date.now()+30000}:{})};
             this.rememberSummary(id,value);
             if(permanent) await atomic(path.join(dir,'catalogue.json'),value).catch(()=>{});
@@ -370,7 +373,7 @@ export class ReportLibrary {
         }, report_id === undefined ? {timeoutMs:250} : undefined);
         if (row) rows.push({...row, folder_id: organization.reports[id]?.folder_id ?? null, deleted_at: organization.reports[id]?.deleted_at ?? null});
       } catch (error) {
-        if (report_id !== undefined) throw error;
+        if (report_id !== undefined || error.code === 'library_upgrade_incomplete') throw error;
         unavailable_reports.push(unavailableReport(id,error,info?.title));
       }
     }
@@ -431,6 +434,7 @@ export class ReportLibrary {
     }
   }
   async thumbnail(id) {
+    await assertNoUpgrade(this.root);
     const dir=this.directory(id),filename=path.join(dir,"thumbnail.json");
     const saved=await readDerivedCache(filename,validThumbnail);
     if(saved?.preview)return saved.preview;
@@ -438,6 +442,7 @@ export class ReportLibrary {
     // One background renderer per server. Visible rows request first; repeat
     // requests share the job. Large old JSON files never block the MCP loop.
     const job=this.thumbnailQueue.then(async()=>{
+      await assertNoUpgrade(this.root);
       const existing=await readDerivedCache(filename,validThumbnail);
       if(existing?.preview)return existing.preview;
       const current=path.join(dir,"current.json"),stamp=fileStamp(await fs.stat(current));

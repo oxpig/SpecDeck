@@ -714,12 +714,12 @@ test('native entrypoints expose icons and a self-contained versioned MCP App', a
     assert.deepEqual(tool._meta['openai/ui'].entrypoints, [{type}]);
     assert.deepEqual(tool._meta.ui.visibility, type === 'global' ? ['app','model'] : ['app']);
     assert.equal(tool._meta.ui.resourceUri, uri);
-    assert.ok(tool.outputSchema.properties.result.properties.unavailable_reports);
+    assert.ok(tool.outputSchema.properties.result.anyOf.some(s=>s.properties?.status));
     assert.equal(tool.icons[0].mimeType, 'image/svg+xml');
     const svg = decodeURIComponent(tool.icons[0].src.split(',')[1]);
     assert.match(svg, /fill="#0F766E"/);
     assert.doesNotMatch(svg, /<rect/);
-    assert.deepEqual((await call(client, name, {})).reports, []);
+    assert.deepEqual(await call(client, name, {}), {status:'loading'});
   }
   const resource = (await client.readResource({uri})).contents[0];
   assert.equal(resource.mimeType, 'text/html;profile=mcp-app');
@@ -740,7 +740,7 @@ test('library MCP returns compact partial results and recovers without changing 
   const original=await fs.readFile(filename);
   const guard=path.join(root,blocked.report_id,'server.lock.guard');
   await fs.writeFile(guard,'invalid-owner');
-  for(const name of ['list_reports','search_reports','specdeck_home','specdeck_panel']) {
+  for(const name of ['list_reports','search_reports']) {
     const result=await call(client,name,{});
     assert.equal(result.total,1);
     assert.equal(result.reports[0].report_id,good.report_id);
@@ -2577,4 +2577,65 @@ test('special-file report, image and update inputs reject promptly without retai
   const edits=path.join(dir,'edits.json');await fs.writeFile(edits,JSON.stringify({views:[{...view,title:'μ — updated'}]}));
   const updated=await call(client,'update_views',{...scope,data_path:edits});assert.notEqual(updated.revision,opened.revision);
   await call(client,'export_report',{report_id:opened.report_id,expected_revision:updated.revision,output_dir:path.join(dir,'export')});
+});
+
+test('library entry points boot independently of old, damaged or interrupted libraries',async t=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-upgrade-entry-'));
+ const {client}=await clientAt(plugin,{SPECDECK_LIBRARY_HOME:root});
+ t.after(async()=>{await client.close();await fs.rm(root,{recursive:true,force:true});});
+ const good=await call(client,'open_report',{report:fixture});
+ const old=await call(client,'open_report',{report:{...fixture,id:'old'}});
+ const file=path.join(root,old.report_id,'current.json'),legacy=JSON.parse(await fs.readFile(file,'utf8'));
+ delete legacy.schema_version;legacy.format='specdeck-viewer-v1';await fs.writeFile(file,JSON.stringify(legacy));
+ for(const [organization,code] of [[JSON.stringify({folders:{},reports:{}}),null],['{broken','invalid_organization'],[JSON.stringify({format_version:99,folders:{},reports:{}}),'unsupported_organization_format']]) {
+  await fs.writeFile(path.join(root,'organization.json'),organization);
+  for(const name of ['specdeck_home','specdeck_panel'])assert.deepEqual(await call(client,name,{}),{status:'loading'});
+  if(code)await bad(client,'list_reports',{},new RegExp(code));
+  else {
+   const result=await call(client,'list_reports',{});assert.equal(result.total,1);assert.equal(result.reports[0].report_id,good.report_id);
+   assert.equal(result.library_notice.code,'library_upgrade_required');assert.equal(result.unavailable_reports[0].code,'report_upgrade_required');
+  }
+ }
+ await fs.writeFile(path.join(root,'.upgrade.json'),JSON.stringify({version:1,backup:'/unused'}));
+ assert.deepEqual(await call(client,'specdeck_home',{}),{status:'loading'});await bad(client,'list_reports',{},/library_upgrade_incomplete/);
+ const tools=(await client.listTools()).tools;const entry=tools.find(x=>x.name==='specdeck_home');
+ const resource=(await client.readResource({uri:entry._meta.ui.resourceUri})).contents[0];assert.match(resource.text,/libraryUpgrade/);
+ assert.deepEqual(JSON.parse(await fs.readFile(file,'utf8')),legacy);
+});
+
+test('bundled migration guide is discoverable and readable through MCP',async()=>{
+ const {client}=await clientAt();
+ try {
+  const resources=await client.listResources();assert.ok(resources.resources.some(r=>r.uri==='specdeck://docs/migration'));
+  const result=await client.readResource({uri:'specdeck://docs/migration'});
+  const guide=await fs.readFile(path.join(plugin,'skills/specdeck/references/migration.md'),'utf8');
+  assert.equal(result.contents[0].text,guide);assert.match(guide,/Convert reports/);assert.match(guide,/Recover migration/);assert.doesNotMatch(guide,/--offline|.mjs/);
+  assert.match(await fs.readFile(path.join(plugin,'skills/specdeck/SKILL.md'),'utf8'),/references\/migration\.md/);
+ } finally {await client.close();}
+});
+
+test('app-only conversion survives closing its MCP connection and reopens intact reports',async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-mcp-conversion-')),root=path.join(dir,'library');
+ let first,second;
+ t.after(async()=>{await first?.close();await second?.close();await fs.rm(dir,{recursive:true,force:true});});
+ ({client:first}=await clientAt(plugin,{SPECDECK_LIBRARY_HOME:root}));
+ const ref=await call(first,'open_report',{report:fixture});
+ const file=path.join(root,ref.report_id,'current.json'),doc=JSON.parse(await fs.readFile(file));
+ doc.format='specdeck-viewer-v1';delete doc.schema_version;await fs.writeFile(file,JSON.stringify(doc));
+ const {acquireSessionLock}=await import('../plugins/specdeck/src/session-lock.mjs');
+ const release=await acquireSessionLock(root);
+ try {
+   const tools=await first.listTools();
+   for(const name of ['viewer_migration','viewer_migration_status'])assert.deepEqual(tools.tools.find(t=>t.name===name)._meta.ui.visibility,['app']);
+   assert.equal((await call(first,'viewer_migration',{action:'start'})).status,'running');
+   await first.close();first=null;
+   ({client:second}=await clientAt(plugin,{SPECDECK_LIBRARY_HOME:root}));
+   assert.equal((await call(second,'viewer_migration_status',{})).status,'running');
+ } finally {await release();}
+ let status;
+ for(let i=0;i<200;i++) {status=await call(second,'viewer_migration_status',{});if(status.status!=='running')break;await new Promise(r=>setTimeout(r,25));}
+ assert.equal(status.status,'complete',JSON.stringify(status));
+ assert.equal((await call(second,'list_reports',{})).reports[0].report_id,ref.report_id);
+ assert.deepEqual(JSON.parse(await fs.readFile(file)),{...doc,format:'specdeck-report',schema_version:'1.0.0'});
+ const state=await second.readResource({uri:`specdeck://reports/${ref.report_id}/state`});assert.ok(state.contents[0].text.includes('Signed trace'));
 });

@@ -67,7 +67,7 @@ async function harness(initialContext = {}) {
     },
   };
   if (initialContext['openai/deepLink']) fixture.initialLoad.resolve();
-  await runInNewContext(`(async () => {${compiled.outputFiles[0].text}\n})()`, {fixture, document, URL, URLSearchParams});
+  await runInNewContext(`(async () => {${compiled.outputFiles[0].text}\n})()`, {fixture, document, URL, URLSearchParams, setTimeout, clearTimeout});
   home.hidden = false;
   return {
     fixture, home, shell, error: node('nativeError'),

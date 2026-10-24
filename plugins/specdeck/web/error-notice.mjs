@@ -11,7 +11,10 @@ export function decodeError(value) {
 }
 export function errorMessage(error, fallback='SpecDeck could not complete this action.') {
   const e=decodeError(error);
-  return ({unsupported_report_format:'This report requires a format migration before it can be opened.',
+  return ({report_upgrade_required:'This report needs upgrading before it can be opened.',
+    library_upgrade_required:'The library folder index needs upgrading before changes can be saved.',
+    library_upgrade_incomplete:'A library upgrade is in progress or needs recovery.',
+    unsupported_report_format:'This report requires a format migration before it can be opened.',
     unsupported_report_schema:'This report uses an unsupported schema. Update SpecDeck or migrate the report.',
     unsupported_organization_format:'This library requires an update or migration before it can be used.',
     invalid_organization:'Library organisation could not be read safely. No changes were made.',

@@ -116,3 +116,17 @@
 .report-note-section:not([hidden]) + .report-note-section:not([hidden]) {margin-top:18px;padding-top:16px;border-top:1px solid var(--border);}
 #reportNoteStatus {margin:0;color:var(--muted);}
 #reportNoteRetry {margin-top:12px;}
+
+.library-upgrade {margin:18px 0;padding:16px 18px;border:1px solid var(--border-strong);border-radius:8px;background:var(--panel-muted);color:var(--text);font-size:12px;line-height:1.6;}
+.library-upgrade h2 {font-size:14px;font-weight:600;margin:0 0 6px;}
+.library-upgrade p {margin:0 0 10px;color:var(--muted);}
+.library-upgrade summary {cursor:pointer;font-weight:500;}
+.library-upgrade button {margin-top:10px;}
+#nativeHome[data-library-blocked="true"] .library-stats,
+#nativeHome[data-library-blocked="true"] .library-toolbar,
+#nativeHome[data-library-blocked="true"] .library-filters,
+#nativeHome[data-library-blocked="true"] #reportList,
+#nativeHome[data-library-blocked="true"] #emptyLibrary,
+#nativeHome[data-library-blocked="true"] #unavailableReports,
+#nativeHome[data-library-blocked="true"] #moreReports {display:none;}
+.library-upgrade p:empty {display:none;}

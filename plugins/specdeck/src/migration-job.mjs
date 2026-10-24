@@ -1,0 +1,86 @@
+// The UI owns no filesystem paths. Jobs are bound to one library and survive
+// closing its tab or MCP connection. The existing engine owns data recovery.
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import {fork} from 'node:child_process';
+import {acquireSessionLock,recoverMigrationGuard} from './session-lock.mjs';
+import {readRegularFile} from './file-input.mjs';
+import {UPGRADE_MARKER} from './upgrade-state.mjs';
+const JOB='.migration-job.json';
+export async function readJob(root) {
+  try {
+    root=await fs.realpath(root);
+    let raw;
+    for(let attempt=0;;attempt++) {
+      try {raw=await readRegularFile(path.join(root,JOB),{encoding:'utf8',maxBytes:65536});break;}
+      catch(error) {
+        // Status is atomically replaced during progress; retry a racing snapshot.
+        if(attempt>=4||!/^File: file changed (before|during) import$/.test(error.message))throw error;
+      }
+    }
+    const job=JSON.parse(raw);
+    if(job.version!==1 || !['running','complete','failed','recovery_required'].includes(job.status) ||
+       !Number.isSafeInteger(job.pid) || job.pid<=0 || typeof job.token!=='string')throw Error('Invalid migration status file.');
+    return job;
+  } catch(error) {if(error.code==='ENOENT')return null;throw error;}
+}
+export async function writeJob(root,job) {
+  const target=path.join(root,JOB),temporary=target+'.'+crypto.randomUUID()+'.tmp';
+  try {await fs.writeFile(temporary,JSON.stringify(job),{flag:'wx',mode:0o600});await fs.rename(temporary,target);}
+  finally {await fs.rm(temporary,{force:true});}
+}
+function alive(pid) {
+  try {process.kill(pid,0);return true;}
+  catch(error){if(error.code==='ESRCH')return false;throw error;}
+}
+async function gated(root) {
+  try {await fs.lstat(path.join(root,UPGRADE_MARKER));return true;}
+  catch(error){if(error.code==='ENOENT')return false;throw error;}
+}
+const publicStatus=job=>Object.fromEntries(['status','stage','completed','total','backup','message'].filter(k=>job[k]!==undefined).map(k=>[k,job[k]]));
+export async function migrationStatus(root) {
+  const job=await readJob(root);
+  if(job?.status==='running' && alive(job.pid))return publicStatus(job);
+  if(await gated(root))return {status:'recovery_required',backup:job?.backup,message:'Conversion was interrupted. Recover the saved reports before trying again.'};
+  if(job?.status==='running')return {status:'failed',backup:job.backup,message:'Conversion stopped before completing. You can try again.'};
+  return job?publicStatus(job):{status:'idle'};
+}
+export async function startMigration(root,action) {
+  if(!['start','recover'].includes(action))throw Error('Unknown migration action');
+  root=await fs.realpath(root);
+  const control=path.join(root,'.migration-control');
+  await fs.mkdir(control,{recursive:true,mode:0o700});
+  let release;
+  // Only the short launch handshake holds this lock, never the conversion.
+  for(let attempt=0;!release;attempt++) {
+    try {release=await acquireSessionLock(control);}
+    catch(error){if(error.code!=='viewer_state_locked'||attempt>=100)throw error;await new Promise(r=>setTimeout(r,20));}
+  }
+  try {
+    const state=await migrationStatus(root);
+    const previous=await readJob(root);
+    if(previous && !alive(previous.pid)) {
+      await recoverMigrationGuard(root,previous.pid);
+      for(const id of (await fs.readdir(root)).filter(id=>/^[a-f0-9]{24}$/.test(id)))
+        await recoverMigrationGuard(path.join(root,id),previous.pid);
+    }
+    if(state.status==='running')return state;
+    if(action==='start' && state.status==='recovery_required')return state;
+    if(action==='recover' && !await gated(root))return state;
+    const backups=path.join(path.dirname(root),path.basename(root)+'-migration-backups');
+    await fs.mkdir(backups,{recursive:true,mode:0o700});
+    const backup=action==='start'?path.join(backups,new Date().toISOString().replaceAll(':','-')+'-'+crypto.randomUUID()):state.backup;
+    const child=fork(new URL('./migration-worker.mjs',import.meta.url),[],{detached:true,stdio:['ignore','ignore','ignore','ipc'],execArgv:[]});
+    // IPC prevents a worker whose parent dies before recording its PID from
+    // starting an untracked conversion. No shell or user-provided command.
+    await new Promise((resolve,reject)=>{child.once('spawn',resolve);child.once('error',reject);});
+    const job={version:1,token:crypto.randomUUID(),pid:child.pid,status:'running',stage:action==='recover'?'Recovering reports':'Waiting for current operations',backup};
+    try {
+      await writeJob(root,job);
+      await new Promise((resolve,reject)=>child.send({root,action,job},error=>error?reject(error):resolve()));
+      child.disconnect();child.unref();
+    } catch(error){child.kill();throw error;}
+    return publicStatus(job);
+  } finally {await release();}
+}

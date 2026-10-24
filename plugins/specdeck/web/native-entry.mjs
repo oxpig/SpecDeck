@@ -1,3 +1,4 @@
+import {libraryProblem,createMigrationPanel} from './library-upgrade.mjs';
 import {RELEASE_VERSION} from '../src/release-version.mjs';
 import {showErrorNotice, decodeError} from './error-notice.mjs';
 import {initializeTheme, updateHostTheme} from './theme.mjs';
@@ -13,6 +14,15 @@ const app = new App({name:'SpecDeck',version:RELEASE_VERSION}, {availableDisplay
 let viewer, initial, connected = false, ready = false, selecting = Promise.resolve();
 let pendingLink, retryAction;
 function fail(error) {
+  const problem=libraryProblem(decodeError(error));
+  if(problem) {
+    reportLibrary.hide();
+    $('nativeHome').hidden=false;$('nativeHome').dataset.libraryBlocked='true';
+    document.querySelector('.app-shell').hidden=true;
+    $('nativeError').hidden=true;$('nativeStatus').textContent='';
+    migrationPanel.show(problem);
+    return;
+  }
   const notice = $('nativeError');
   if(document.querySelector('.app-shell').hidden) {
     $('nativeHome').hidden=false;
@@ -49,12 +59,16 @@ app.ontoolresult=result => {
   const value = initial;
   if(ready && !pendingLink) void navigate(() => display(value)).catch(fail);
 };
-app.onteardown=async () => {reportLibrary.dispose();await transport.dispose();return {};};
+app.onteardown=async () => {migrationPanel.dispose();reportLibrary.dispose();await transport.dispose();return {};};
 function navigate(action) {
   selecting = selecting.catch(() => {}).then(action);
   return selecting;
 }
+const migrationPanel=createMigrationPanel($('libraryUpgrade'),{
+  status:()=>transport.migrationStatus(),migrate:action=>transport.migrate(action),refresh:()=>showReports().catch(fail),
+});
 const reportLibrary = createReportLibrary($('nativeHome'), {
+  showUpgrade: value => migrationPanel.show(value),
   list: args => transport.list(args),
   organize: args => transport.organize(args),
   thumbnail: id => transport.thumbnail(id),
@@ -87,7 +101,7 @@ async function activate(id, destination, current = () => true) {
       await viewer.initialLoad;
     }
     if (destination) await viewer.focusDestination(destination, current);
-    if (current()) showViewer();
+    if (current()) {migrationPanel.hide();showViewer();}
   } catch(error) {await transport.pause();throw error;}
 }
 function showViewer() {

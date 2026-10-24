@@ -6,8 +6,10 @@ export function contractError(code, message) {
   return Object.assign(new Error(message), {code, diagnostic: message});
 }
 export function checkReportHeader(doc) {
+  if (doc.format === 'specdeck-viewer-v1' && doc.schema_version === undefined)
+    throw contractError('report_upgrade_required', 'This report needs upgrading to the current saved-report format.');
   if (doc.format !== REPORT_FORMAT)
-    throw contractError('unsupported_report_format', 'Unsupported report format. Existing specdeck-viewer-v1 reports require explicit migration; do not overwrite them.');
+    throw contractError('unsupported_report_format', 'Unknown report format. Update SpecDeck or restore a supported report; do not overwrite it.');
   if (doc.schema_version !== REPORT_SCHEMA_VERSION)
     throw contractError('unsupported_report_schema', 'Unsupported report schema ' + String(doc.schema_version) + '. This installation supports ' + REPORT_SCHEMA_VERSION + '; update SpecDeck or use an explicit migration.');
 }

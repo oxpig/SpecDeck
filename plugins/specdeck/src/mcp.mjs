@@ -360,6 +360,7 @@ const libraryResult = z.object({
       folders: z.array(z.object({id:z.string(),name:z.string(),count:z.number()})),
       trash_count: z.number(),
       statistics: z.object({reports: z.number(), sources: z.number(), datasets: z.number(), observations: z.number(), molecules: z.number()}),
+      library_notice:z.object({code:z.literal('library_upgrade_required'),message:z.string()}).optional(),
       unavailable_reports: unavailableReports,
     });
 tool(
@@ -741,6 +742,7 @@ tool(
 );
 registerNativeUI(server, mutationResult, libraryResult);
 for (const [name, title] of Object.entries({
+  migration: "Saved-report migration and recovery",
   contract: "Array and view contract",
   observations: "Observation fields, anchors and markers",
   preparation: "Native preparation and external fallback",

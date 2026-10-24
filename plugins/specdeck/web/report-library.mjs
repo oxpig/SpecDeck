@@ -1,9 +1,10 @@
+import {libraryUpgradeMessage,renderLibraryUpgrade,needsReportUpgrade} from './library-upgrade.mjs';
 import {showErrorNotice} from './error-notice.mjs';
 import {subscribeTheme, thumbnailImage} from './theme.mjs';
 const number = value => value.toLocaleString();
 export function diamondTier(count) { return count >= 10000 ? 3 : count >= 100 ? 2 : 1; }
 
-export function createReportLibrary(root, {list, open, organize, thumbnail, note, addToChat, canAddToChat = () => Boolean(addToChat), onError}) {
+export function createReportLibrary(root, {list, open, organize, thumbnail, note, showUpgrade, addToChat, canAddToChat = () => Boolean(addToChat), onError}) {
   const $ = selector => root.querySelector(selector);
   const el = (tag, className, text) => {
     const node=root.ownerDocument.createElement(tag);node.className=className;
@@ -285,16 +286,23 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, note
     const stats=$('#libraryStatistics');
     for(const [key,label] of [['reports','reports'],['sources','sources'],['observations','observations'],['molecules','molecules']])stats.querySelector(`[data-stat-count="${key}"]`).textContent=`${number(result.statistics[key])} ${label}`;
     refreshFailures=0;
+    delete root.dataset.libraryBlocked;
+    const upgrade=libraryUpgradeMessage(result);
+    if(showUpgrade)showUpgrade(upgrade);else renderLibraryUpgrade($('#libraryUpgrade'),upgrade);
+    const sharedUpgrade=Boolean(result.library_notice);
+    for(const id of ['newFolder','renameFolder','deleteFolder'])$("#"+id).disabled=sharedUpgrade;
+    const upgradeCount=(result.unavailable_reports??[]).filter(needsReportUpgrade).length;
     const unavailable=result.unavailable_reports?.length ?? 0;
     const issues=$('#unavailableReports'), issueSignature=JSON.stringify(result.unavailable_reports??[]);
     if(issues && unavailableSignature!==issueSignature) {
       unavailableSignature=issueSignature;issues.hidden=!unavailable;
-      issues.querySelector('summary').textContent=number(unavailable)+(unavailable===1?' report needs attention':' reports need attention');
+      issues.querySelector('summary').textContent=upgradeCount===unavailable ? 'Reports from an older version' : number(unavailable)+(unavailable===1?' report needs attention':' reports need attention');
       const items=issues.querySelector('div');items.replaceChildren();
       for(const problem of result.unavailable_reports??[]) {
         const item=el('div','library-unavailable-item'), title=el('strong','',problem.title||'Saved report'), notice=el('div','');
         item.append(title,notice);
-        showErrorNotice(notice, {code:problem.code,diagnostic:problem.diagnostic||problem.reason}, {
+        if(needsReportUpgrade(problem))notice.textContent='Saved with an older version of SpecDeck. Convert it to the current format to open it.';
+        else showErrorNotice(notice, {code:problem.code,diagnostic:problem.diagnostic||problem.reason}, {
           message:problem.reason, retry:async()=>{if(opening)return;opening=true;try{await open(problem.report_id);}finally{opening=false;}}
         });
         items.append(item);
@@ -309,7 +317,7 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, note
     $('#folderActions').hidden=!folders.some(f=>f.id===folder.dataset.value);
     more.hidden=offset>=result.total;
     $('#emptyLibrary').hidden=result.statistics.reports>0 || unavailable>0 || folder.dataset.value==='trash';
-    $('#nativeStatus').textContent=unavailable ? `${number(unavailable)} ${unavailable===1?'report':'reports'} unavailable. Counts exclude ${unavailable===1?'it':'them'}.`
+    $('#nativeStatus').textContent=upgradeCount===unavailable && upgradeCount>0 ? '' : unavailable ? `${number(unavailable)} ${unavailable===1?'report':'reports'} unavailable. Counts exclude ${unavailable===1?'it':'them'}.`
       :result.total?(search.value.trim()?`${number(result.total)} ${result.total===1?'report':'reports'} found`:'')
       :search.value.trim()?'No matching reports.':folder.dataset.value==='trash'?'Trash is empty.':folder.dataset.value==='all'?'Your library is ready.':'No reports in this folder.';
   }
