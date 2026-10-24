@@ -107,10 +107,11 @@ test('Claude installers resolve the same shipped entrypoint and keep portable me
   const configPath=path.join(temp,'claude.json');
   await installDesktop({configPath,pluginRoot:base});
   const configured=JSON.parse(await fs.readFile(configPath,'utf8')).mcpServers.specdeck;
-  const codeEntry=configured.args[0];
+  const codeEntry=path.join(base,'hosts/claude/launch.mjs');
+  assert.ok(configured.args.some(arg=>arg.includes(codeEntry)));
   const desktopEntry=desktop.server.mcp_config.args[0].replace('${__dirname}',base);
   assert.equal(codeEntry,desktopEntry);await fs.access(codeEntry);
-  assert.equal(configured.command,process.execPath);
+  assert.ok(configured.args.some(arg=>arg.includes('launch-node')));
   assert.equal(desktop.server.type,'node');
   assert.equal('extensions' in plugin,false);
 });

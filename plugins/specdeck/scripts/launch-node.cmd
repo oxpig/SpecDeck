@@ -1,6 +1,13 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 set "node_path="
+set "node_home=%SPECDECK_NODE_HOME%"
+if not defined node_home set "node_home=%LOCALAPPDATA%\SpecDeck2\node"
+if exist "%node_home%\selected-node" (
+  set /p node_candidate=<"%node_home%\selected-node"
+  call :select_node
+)
+if defined node_path goto launch
 set "node_candidate=%CODEX_MCP_NODE_PATH%"
 call :select_node
 if defined node_path goto launch
@@ -44,7 +51,8 @@ for %%D in ("%node_search_path:;=" "%") do (
   call :select_node
   if defined node_path goto launch
 )
-echo SpecDeck requires Node 22+. Update Codex or install a supported Node on PATH. 1>&2
+for /f "delims=" %%N in ('""%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%~dp0setup-node.ps1""') do set "node_path=%%N"
+if defined node_path goto launch
 exit /b 127
 
 :launch
@@ -56,9 +64,8 @@ call :is_absolute
 if errorlevel 1 exit /b 1
 if not exist "%node_candidate%" exit /b 1
 if exist "%node_candidate%\" exit /b 1
-"%node_candidate%" -e "process.exit(Number(process.versions.node.split('.')[0]) >= 22 ? 0 : 1)" >nul 2>&1
-if errorlevel 1 exit /b 1
-set "node_path=%node_candidate%"
+for /f "delims=" %%N in ('""%node_candidate%" "%~dp0node-selection.mjs" "%node_home%""') do set "node_path=%%N"
+if not defined node_path exit /b 1
 exit /b 0
 
 :is_absolute

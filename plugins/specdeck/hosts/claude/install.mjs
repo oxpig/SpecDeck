@@ -11,12 +11,16 @@ export function desktopConfigPath(platform = process.platform, home = os.homedir
 }
 
 // Only our marked registration can be updated. Other servers and settings survive.
-export async function installDesktop({configPath = desktopConfigPath(), pluginRoot = fileURLToPath(new URL('../../', import.meta.url)), node = process.execPath, env = {}} = {}) {
+export async function installDesktop({configPath = desktopConfigPath(), pluginRoot = fileURLToPath(new URL('../../', import.meta.url)), env = {}} = {}) {
   if (Number(process.versions.node.split('.')[0]) < 22) throw Error('SpecDeck requires Node 22 or newer.');
-  if (!path.isAbsolute(node) || !path.isAbsolute(pluginRoot)) throw Error('Node and plugin paths must be absolute.');
+  if (!path.isAbsolute(pluginRoot)) throw Error('Plugin path must be absolute.');
   const launch = path.join(pluginRoot, 'hosts/claude/launch.mjs');
-  await fs.access(node); await fs.access(launch);
-  const entry = {command:node, args:[launch], env:{...env, SPECDECK_CLAUDE_MANAGED:'1'}};
+  const launcher = path.join(pluginRoot, 'scripts', process.platform === 'win32' ? 'launch-node.cmd' : 'launch-node');
+  await fs.access(launcher); await fs.access(launch);
+  // Resolve Node afresh through exactly the same entry point as scientific commands.
+  const command = process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'cmd.exe') : '/bin/sh';
+  const args = process.platform === 'win32' ? ['/d', '/s', '/c', '\"\"' + launcher + '\" \"' + launch + '\"\"'] : [launcher, launch];
+  const entry = {command, args, env:{...env, SPECDECK_CLAUDE_MANAGED:'1'}};
   let original = null;
   try {original = await fs.readFile(configPath, 'utf8');} catch (error) {if (error.code !== 'ENOENT') throw error;}
   const config = original === null ? {} : JSON.parse(original);

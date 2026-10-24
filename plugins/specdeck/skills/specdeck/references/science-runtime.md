@@ -10,7 +10,7 @@ sh "<plugin-root>/scripts/science" runtime setup
 sh "<plugin-root>/scripts/science" runtime doctor
 ```
 
-In Windows PowerShell, use `& "<plugin-root>\scripts\science.cmd"` with the same arguments. The launcher checks known Codex Node locations, then Node 22+ on PATH.
+In Windows PowerShell, use `& "<plugin-root>\scripts\science.cmd"` with the same arguments. Both MCP and scientific commands use the packaged Node launcher. It reuses a saved compatible Node selection or discovers Codex’s bundled Node / Node 22+ on PATH; if none is available, it installs a pinned, checksum-verified private Node runtime automatically. No global Node installation or shell-profile edits are needed.
 
 `python` automatically prepares the locked runtime before executing ordinary Python arguments. It preserves the working directory, stdin, stdout, stderr and exit status; `python -- ...` is also accepted. Quote paths containing spaces. Use this for preparation, analysis and plotting with the supplied libraries. No activation, global Python, old SpecDeck installation, pip or npm installation is needed.
 

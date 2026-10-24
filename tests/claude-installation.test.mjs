@@ -15,7 +15,8 @@ test('Claude setup preserves other connections and settings, backs up originals 
   const config=JSON.parse(await fs.readFile(configPath,'utf8'));
   assert.equal(config.preferences.theme,'dark');assert.equal(config.mcpServers.other.env.TOKEN,'test-only');
   assert.deepEqual(config.mcpServers.specdeck.env,{SPECDECK_CLAUDE_MANAGED:'1'});
-  assert.equal(config.mcpServers.specdeck.command,process.execPath);
+  assert.ok(config.mcpServers.specdeck.args.some(arg=>arg.includes('launch-node')));
+  if(process.platform!=='win32') assert.equal(config.mcpServers.specdeck.command,'/bin/sh');
   assert.equal((await installDesktop({configPath,pluginRoot})).changed,false);
   if(process.platform!=='win32') assert.equal((await fs.stat(configPath)).mode & 0o777,0o600);
 });
@@ -28,10 +29,10 @@ test('Claude setup refuses unknown registration and malformed config without rep
 });
 test('Claude setup updates owned paths and clears test overrides without touching reports',async t=>{
  const configPath=await fixture(t);await installDesktop({configPath,pluginRoot,env:{SPECDECK_LIBRARY_HOME:'/test/library'}});
- const next=path.join(path.dirname(configPath),'updated plugin');await fs.mkdir(path.join(next,'hosts/claude'),{recursive:true});await fs.writeFile(path.join(next,'hosts/claude/launch.mjs'),'');
+ const next=path.join(path.dirname(configPath),'updated plugin');await fs.mkdir(path.join(next,'hosts/claude'),{recursive:true});await fs.writeFile(path.join(next,'hosts/claude/launch.mjs'),'');await fs.cp(path.join(pluginRoot,'scripts'),path.join(next,'scripts'),{recursive:true});
  await installDesktop({configPath,pluginRoot:next});
  const entry=JSON.parse(await fs.readFile(configPath,'utf8')).mcpServers.specdeck;
- assert.equal(entry.args[0],path.join(next,'hosts/claude/launch.mjs'));assert.equal(entry.env.SPECDECK_LIBRARY_HOME,undefined);
+ assert.ok(entry.args.some(arg=>arg.includes(path.join(next,'hosts/claude/launch.mjs'))));assert.equal(entry.env.SPECDECK_LIBRARY_HOME,undefined);
 });
 test('Desktop path selection does not assume Linux supports Claude Desktop',()=>{
  assert.match(desktopConfigPath('darwin','/home/test',{}),/Library\/Application Support\/Claude\/claude_desktop_config.json$/);

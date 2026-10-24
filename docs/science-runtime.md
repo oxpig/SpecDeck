@@ -11,7 +11,7 @@ sh plugins/specdeck/scripts/science runtime doctor
 sh plugins/specdeck/scripts/science runtime repair
 ```
 
-On Windows PowerShell, use `& "plugins/specdeck/scripts/science.cmd"` with the same arguments. Both wrappers check known Codex Node locations before looking for Node 22+ on PATH. These locations are implementation conventions, not a documented stable host interface; native Windows validation is still required. No system Python is needed.
+On Windows PowerShell, use `& "plugins/specdeck/scripts/science.cmd"` with the same arguments. Both wrappers and the Claude MCP registration use the shared Node launcher. It remembers a compatible Node selection, checks Codex locations and PATH, then provisions a private pinned Node if needed. No shell-profile or global Node installation is required. Native Windows validation is still required. No system Python is needed.
 
 Native `prepare_spectra` and molecule rendering use the prepared runtime through fixed packaged workers; MCP does not expose arbitrary Python execution.
 
@@ -140,3 +140,21 @@ on each intended release platform. `uv lock --directory plugins/specdeck/runtime
 --no-config --python 3.12.15` regenerates this definition. Never resolve or upgrade
 packages during ordinary viewer use. A changed definition gets a separate runtime;
 the existing environment remains available to older plugin versions.
+
+## Node bootstrap
+
+The shared resolver saves its selection in the application-data directory
+`SpecDeck2/node/selected-node`, outside plugin caches. The fallback downloads an official archive pinned in
+`plugins/specdeck/runtime/node-releases.txt`, verifies its SHA-256 before
+execution, retains only Node and its licence, then publishes the version directory
+atomically. Failed downloads leave no active selection. Concurrent setup reuses
+the first valid selection. A changed private-runtime pin takes effect on the next
+launch; already-running processes are not stopped. Previously selected external
+Node installations are reused while compatible.
+
+`SPECDECK_NODE_HOME` selects an absolute runtime directory for isolation.
+`SPECDECK_NODE_OFFLINE=1` (or `SPECDECK_SCIENCE_OFFLINE=1`) prohibits a Node download;
+an existing selection still works. The shell bootstrap needs curl, tar and
+sha256sum or shasum. Windows uses built-in PowerShell. Bootstrap messages go to
+stderr so MCP stdout remains a clean JSON-RPC stream. The setup workflow prepares
+the runtime before opening a new agent session.

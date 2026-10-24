@@ -16,18 +16,19 @@ it is private. For **Claude Code inside the Desktop app**, the installing agent:
 2. Reads `claude plugin list --json` to find the actual installed plugin path
    (`readFromFolder` for directory marketplaces, otherwise `installPath`).
    Do not guess a versioned cache directory or point at a temporary checkout.
-3. Uses Node 22+ to run `<plugin>/hosts/claude/install.mjs`. This registers
+3. Runs `sh "<plugin>/scripts/launch-node" "<plugin>/hosts/claude/install.mjs"`
+   (Windows: `& "<plugin>\scripts\launch-node.cmd" "<plugin>\hosts\claude\install.mjs"`). This registers
    the same bundled MCP server in Claude Desktop. It preserves unrelated
    configuration, saves a private backup before changes, refuses to overwrite
    an unmanaged server named `specdeck`, and is a no-op when already correct.
-   Node must already be available; use an official Node distribution if needed.
+   The shared launcher automatically provisions verified Node if needed.
    This does not install npm packages or change scientific dependencies.
 4. Runs the existing plugin setup workflow to prepare/verify scientific Python.
    Restart Claude and start a fresh **local Code** session after setup or update.
    If setup detects a concurrent configuration edit, quit Claude and rerun it.
 
 Repeat the registration step after plugin updates: the installed plugin path or
-Node executable can change. Keep the installed plugin directory; the registration
+launcher location can change. Keep the installed plugin directory; the registration
 points there. Local development can use a retained checkout instead.
 
 The plugin supplies the shared skills and a Claude selection-context mod. The
@@ -50,10 +51,11 @@ is not read by the standalone CLI. If using the terminal instead of Desktop,
 register the installed server with:
 
 ```sh
-claude mcp add --transport stdio --scope user specdeck -- /absolute/path/to/node /absolute/path/to/plugin/hosts/claude/launch.mjs
+claude mcp add --transport stdio --scope user specdeck -- /bin/sh /absolute/path/to/plugin/scripts/launch-node /absolute/path/to/plugin/hosts/claude/launch.mjs
 ```
 
-Use real installed paths and Node 22+. Terminal sessions can author and inspect
+Use real installed paths. On Windows, use `cmd.exe /d /s /c` with the quoted
+`launch-node.cmd` and `launch.mjs` paths. Terminal sessions can author and inspect
 reports; the terminal does not render MCP Apps. Avoid enabling that additional
 CLI registration in Desktop projects that already inherit the Desktop server.
 
