@@ -12,7 +12,7 @@ async function fixture(t,{dtype='float32-le',length=4*1024*1024/4+9,gaps=true}={
  const width=dtype==='float32-le'?4:8,bytes=Buffer.alloc(length*width),mask=Buffer.alloc(Math.ceil(length/8));for(let i=0;i<length;i++)width===4?bytes.writeFloatLE(i,i*width):bytes.writeDoubleLE(i,i*width);
  if(gaps)for(const i of [0,7,8,length-1])mask[i>>3]|=1<<(i&7);
  await fs.writeFile(path.join(root,'values'),bytes);await fs.writeFile(path.join(root,'mask'),mask);
- const value={file:'values',dtype,length,sha256:hash(bytes)},doc={format:'specdeck-viewer-v1',id:'stream',title:'Stream',datasets:[{id:'d',kind:'trace',source_ids:[],axes:{x:{label:'x',unit:null},y:{label:'y',unit:null}},data:{x:value,y:{...value,...(gaps?{nulls:{file:'mask',sha256:hash(mask)}}:{})}}}],views:[{id:'v',kind:'line',title:'Trace',series:[{dataset_id:'d'}]}]};
+ const value={file:'values',dtype,length,sha256:hash(bytes)},doc={format:"specdeck-report", "schema_version": "1.0.0",id:'stream',title:'Stream',datasets:[{id:'d',kind:'trace',source_ids:[],axes:{x:{label:'x',unit:null},y:{label:'y',unit:null}},data:{x:value,y:{...value,...(gaps?{nulls:{file:'mask',sha256:hash(mask)}}:{})}}}],views:[{id:'v',kind:'line',title:'Trace',series:[{dataset_id:'d'}]}]};
  const lib=new ReportLibrary(path.join(root,'library'));lib.saveThumbnail=async()=>{};return {root,lib,doc,bytes,mask};
 }
 for(const dtype of ['float32-le','float64-le'])test('streaming '+dtype+' admission preserves chunk boundary bytes without materializing arrays or masks',async t=>{

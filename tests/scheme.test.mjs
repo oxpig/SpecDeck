@@ -48,7 +48,7 @@ test('static assets reject active content and survive source removal without lea
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-scheme-'));try{
  const file=path.join(dir,'art.svg');await fs.writeFile(file,'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 80"><text x="3" y="20">A &amp; B</text></svg>');
  const assets=await resolveAssets([{id:'art',file}]);assert.equal(assets[0].width,100);
- const report={format:'specdeck-viewer-v1',id:'asset-report',title:'Assets',assets,views:[{id:'image',kind:'scheme',title:'Image',items:[{id:'i',kind:'image',asset_id:'art',alt:'Artwork'}]}]};
+ const report={format:"specdeck-report", "schema_version": "1.0.0",id:'asset-report',title:'Assets',assets,views:[{id:'image',kind:'scheme',title:'Image',items:[{id:'i',kind:'image',asset_id:'art',alt:'Artwork'}]}]};
  const pkg=await loadDocument(report);await fs.unlink(file);const reloaded=await loadDocument(materializedDocument(pkg));assert.equal(reloaded.assets[0].sha256,assets[0].sha256);
  assert.equal(inspectPage(reloaded,{section:'assets'}).records[0].data,undefined);
  await assert.rejects(loadDocument(applyEdits(reloaded,{remove:{assets:['art']}})),/Unknown image asset/);

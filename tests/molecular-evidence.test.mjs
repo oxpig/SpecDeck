@@ -14,7 +14,7 @@ import { ReportLibrary } from "../plugins/specdeck/src/report-library.mjs";
 import { projectConformer } from "../plugins/specdeck/web/conformer.mjs";
 const exec = promisify(execFile);
 const fixture = {
-  format: "specdeck-viewer-v1",
+  format: "specdeck-report", "schema_version": "1.0.0",
   id: "identity-proof",
   title: "Molecular evidence",
   molecules: { product: { smiles: "C[C@H](O)CC", title: "Product" } },

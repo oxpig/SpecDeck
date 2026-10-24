@@ -15,7 +15,7 @@ try {
   // and unrelated missing sources must not prevent a library thumbnail.
   const pkg=molecule
     ? {molecules:await loadMolecules(Object.fromEntries([molecule]))}
-    : await loadDocument({format:'specdeck-viewer-v1',id:doc.id,title:doc.title,sources:doc.sources??[],
+    : await loadDocument({format:"specdeck-report", "schema_version": "1.0.0",id:doc.id,title:doc.title,sources:doc.sources??[],
       datasets:dataset?[dataset]:[],
       views:dataset?[{id:view.id,title:view.title,kind:view.kind,x:view.x,y:view.y,series:[{dataset_id:dataset.id}]}]:[]},
       {base:path.dirname(filename),...(dataset&&Object.values(dataset.data??{}).every(isBlobRef)?{store:new ObjectStore(path.join(path.dirname(path.dirname(filename)),"objects"))}:{})});

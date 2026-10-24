@@ -1,3 +1,4 @@
+import {RELEASE_VERSION} from './release-version.mjs';
 import {readRegularFile} from './file-input.mjs';
 import {tableQuery} from './report-schema-bundle.mjs';
 import {recordUpdates, datasetPayload, z, id, molecule, moleculeUpdate, entity, assignmentAlternative, annotation, view, report, assetInput} from './report-schema-bundle.mjs';
@@ -207,7 +208,7 @@ const server = new McpServer(
   {
     name: "specdeck",
     title: "SpecDeck",
-    version: "0.1.0",
+    version: RELEASE_VERSION,
     icons: [specdeckIcon],
   },
   {

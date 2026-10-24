@@ -91,7 +91,7 @@ test('small and negative reference areas remain valid without an absolute size c
 test('package inspection exposes computed integrals without curves and does not change dataset fingerprints',async()=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'integral-test-'));
  try {
-   const file=path.join(dir,'p.json'),doc={format:'specdeck-viewer-v1',id:'test',title:'Test',sources:[],datasets:[trace],views:[{id:'v',title:'Generic integral',kind:'line',series:[{dataset_id:'t'}],x:{direction:'descending',scale:'linear'}}],annotations:[]};
+   const file=path.join(dir,'p.json'),doc={format:"specdeck-report", "schema_version": "1.0.0",id:'test',title:'Test',sources:[],datasets:[trace],views:[{id:'v',title:'Generic integral',kind:'line',series:[{dataset_id:'t'}],x:{direction:'descending',scale:'linear'}}],annotations:[]};
    await fs.writeFile(file,JSON.stringify(doc));const original=await loadPackage(file);
    doc.annotations=[annotation('area',[.25,2.75])];await fs.writeFile(file,JSON.stringify(doc));const pkg=await loadPackage(file);
    assert.equal(pkg.datasets.get('t').fingerprint,original.datasets.get('t').fingerprint);

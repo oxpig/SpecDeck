@@ -1,9 +1,45 @@
+import {readOrganization} from './organization.mjs';
+import {checkReportMetadata} from './report-compatibility.mjs';
 // Portable export and conservative garbage collection of immutable evidence.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {isBlobRef,blobPattern} from './blob-store.mjs';
 export function referencedBlobs(doc){const refs=new Set();for(const d of doc.datasets??[])for(const value of Object.values(d.data??{}))if(isBlobRef(value)){refs.add(value.blob);if(value.nulls)refs.add(value.nulls);}for(const a of doc.assets??[])if(a.blob)refs.add(a.blob);return refs;}
+
+export function checkedReportBlobs(doc) {
+  checkReportMetadata(doc);
+  const invalid = () => {throw Object.assign(new Error('Invalid stored-data reference structure; cleanup stopped.'), {code:'invalid_report'});};
+  const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  if (!Array.isArray(doc.datasets ?? []) || !Array.isArray(doc.assets ?? [])) invalid();
+  for (const dataset of doc.datasets ?? []) {
+    if (!object(dataset) || !object(dataset.data)) invalid();
+    if (dataset.kind === 'table') {
+      if (!Array.isArray(dataset.data.rows) || Object.keys(dataset.data).some(key => key !== 'rows')) invalid();
+      continue;
+    }
+    const axes = dataset.kind === 'trace' ? ['x','y'] : dataset.kind === 'grid' ? ['x','y','z'] : null;
+    if (!axes || Object.keys(dataset.data).length !== axes.length) invalid();
+    for (const axis of axes) {
+      const ref = dataset.data[axis];
+      if (Array.isArray(ref)) continue; // Inline arrays have no shared objects.
+      if (!object(ref)) invalid();
+      if (Object.hasOwn(ref,'blob')) {
+        if (!blobPattern.test(ref.blob) || !['float64-le','float32-le'].includes(ref.dtype) || !Number.isSafeInteger(ref.length) || ref.length <= 0 ||
+            Object.keys(ref).some(key => !['blob','dtype','length','nulls'].includes(key)) ||
+            (ref.nulls !== undefined && (!blobPattern.test(ref.nulls) || dataset.kind !== 'trace' || axis !== 'y'))) invalid();
+      } else if (typeof ref.file !== 'string' || !ref.file || Object.keys(ref).some(key => !['file','dtype','length','sha256','nulls'].includes(key)) ||
+          (ref.nulls !== undefined && (!object(ref.nulls) || typeof ref.nulls.file !== 'string' || Object.keys(ref.nulls).some(key => !['file','sha256'].includes(key))))) invalid();
+    }
+  }
+  for (const asset of doc.assets ?? []) {
+    if (!object(asset)) invalid();
+    if (Object.hasOwn(asset,'blob')) {if (!blobPattern.test(asset.blob)) invalid();}
+    else if (typeof asset.file !== 'string' && typeof asset.data !== 'string') invalid();
+  }
+  return referencedBlobs(doc);
+}
+
 // Created under the library lock before copying; GC treats live exports as owners.
 const pinPattern=/^\.export-pin-[a-f0-9-]+\.json$/;
 export async function pinExport(root,doc){
@@ -77,7 +113,9 @@ export async function exportStoredReport(pkg,store,output){
 export async function recoverPendingDeletions(root){
   const names=(await fs.readdir(root)).filter(name=>/^\.deleting-[a-f0-9]{24}-[a-f0-9-]+$/.test(name));
   if(!names.length)return;
-  const organization=JSON.parse(await fs.readFile(path.join(root,'organization.json'),'utf8'));
+  const organization=await readOrganization(root,{required:true});
+  // Validate every staged manifest before restoring or purging any directory.
+  for(const name of names)checkedReportBlobs(JSON.parse(await fs.readFile(path.join(root,name,'current.json'),'utf8')));
   for(const name of names){
     const id=name.slice(10,34),staged=path.join(root,name);
     if(organization.reports[id]?.deleted_at){
@@ -89,11 +127,12 @@ export async function recoverPendingDeletions(root){
 }
 export async function collectUnusedObjects(root,store,{graceMs=3600000}={}){
   if(!Number.isFinite(graceMs)||graceMs<0)throw new Error('Invalid cleanup grace period');
+  await readOrganization(root);
   const live=await pinnedBlobs(root);
   // Fail closed on unreadable manifests. Trash is intentionally included.
   for(const name of await fs.readdir(root))if(/^[a-f0-9]{24}$/.test(name)){
     const doc=JSON.parse(await fs.readFile(path.join(root,name,'current.json'),'utf8'));
-    for(const blob of referencedBlobs(doc))live.add(blob.slice(7));
+    for(const blob of checkedReportBlobs(doc))live.add(blob.slice(7));
   }
   let removed=0,bytes=0;const cutoff=Date.now()-graceMs;
   let entries;try{entries=await fs.readdir(store.root);}catch(e){if(e.code==='ENOENT')entries=[];else throw e;}

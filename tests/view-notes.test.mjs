@@ -42,7 +42,7 @@ test('all view kinds validate, update and unset visible notes without changing c
 
 test('table runtime admits view notes and preserves them in the loaded package',async()=>{
  const {loadDocument}=await import('../plugins/specdeck/src/package.mjs');
- const doc={format:'specdeck-viewer-v1',id:'notes',title:'Notes',datasets:[{id:'t',kind:'table',source_ids:[],columns:[{id:'c',label:'Value',type:'number'}],data:{rows:[{id:'r',values:{c:1}}]}}],views:[{id:'v',title:'Table',kind:'table',dataset_id:'t',summary:'Takeaway',explanation:'Interpretation',context:'View background',details:{summary:'Supporting metadata'}}],annotations:[]};
+ const doc={format:"specdeck-report", "schema_version": "1.0.0",id:'notes',title:'Notes',datasets:[{id:'t',kind:'table',source_ids:[],columns:[{id:'c',label:'Value',type:'number'}],data:{rows:[{id:'r',values:{c:1}}]}}],views:[{id:'v',title:'Table',kind:'table',dataset_id:'t',summary:'Takeaway',explanation:'Interpretation',context:'View background',details:{summary:'Supporting metadata'}}],annotations:[]};
  const loaded=await loadDocument(doc);assert.equal(loaded.views[0].summary,'Takeaway');assert.equal(loaded.views[0].explanation,'Interpretation');assert.equal(loaded.views[0].context,'View background');assert.equal(loaded.views[0].details.summary,'Supporting metadata');
 });
 

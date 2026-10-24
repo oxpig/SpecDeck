@@ -1,3 +1,4 @@
+import {clearUpdateNotice} from '../plugins/specdeck/web/error-notice.mjs';
 import {selectionEvidence, selectionMolecule} from '../plugins/specdeck/web/selection-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -47,7 +48,7 @@ async function harness({native = true, regionMode = false} = {}) {
     imageRegion,imageContext,
     unproject:(v)=>v,forward:v=>v,records:()=>annotations,displayedRecords:()=>displayedAnnotationsForView({annotations},state.view,state.selected),
     molecules:{targets:[],filter:null,get navigationState(){return structuredClone({targets:this.targets,filter:this.filter});},restoreNavigation(value){this.targets=value.targets;this.filter=value.filter;},selectTargets(targets){this.targets=targets;}},anchorText:a=>String((a.coordinates || a.anchors[0].coordinates).x[0]),viewTitle:v=>v.title,
-    $:id=>{if(!nodes.has(id)){const viewport={scrollTop:0};nodes.set(id,{setAttribute(){},querySelectorAll:()=>[],querySelector:()=>viewport});}return nodes.get(id);},
+    $:id=>{if(!nodes.has(id)){const viewport={scrollTop:0};nodes.set(id,{dataset:{},setAttribute(){},querySelectorAll:()=>[],querySelector:()=>viewport});}return nodes.get(id);},
   };
   const navigation=source.slice(source.indexOf('function inspectorSnapshot('),source.indexOf('function clearSelection('));
   h.select=async id=>{h.state.generation++;h.state.view=h.state.session.views.find(v=>v.id===id);};
@@ -483,7 +484,7 @@ test('evidence reveal uses logarithmic and stacked display coordinates',async()=
 // renderer only projects annotation targets here; it must not become the source
 // of the persistent molecular selection.
 function installViewSwitching(h) {
- Object.assign(h,{dataLoader:{cancel(){},async load(){return [{id:'trace'}];}},seriesProjections:new Map(),
+ Object.assign(h,{clearUpdateNotice,dataLoader:{cancel(){},async load(){return [{id:'trace'}];}},seriesProjections:new Map(),
   document:{body:{classList:{toggle(){}}}},isMolecularView:v=>v.kind==='molecules'||v.kind==='scheme',
   controls(){},renderTabs(){},measureIntegrals:()=>new Map(),reset(){},
   renderInspector(){

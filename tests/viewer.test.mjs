@@ -13,7 +13,7 @@ import {
   visibleTrace,
 } from "../plugins/specdeck/web/geometry.mjs";
 const template = () => ({
-  format: "specdeck-viewer-v1",
+  format: "specdeck-report", "schema_version": "1.0.0",
   id: "test",
   title: "Test",
   sources: [],

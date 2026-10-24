@@ -39,7 +39,7 @@ const compiled = await build({
 
 async function harness(initialContext = {}) {
   const nodes = new Map();
-  const element = () => ({ownerDocument:document,children:[],hidden:true,_text:'',
+  const element = () => ({ownerDocument:document,dataset:{},children:[],hidden:true,_text:'',
     get textContent(){return this._text+this.children.map(n=>n.textContent).join('');},
     set textContent(value){this._text=value;this.children=[];},
     append(...nodes){this.children.push(...nodes);},replaceChildren(){this.children=[];this._text='';},

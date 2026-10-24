@@ -20,7 +20,7 @@ async function load(t, datasets, views) {
   await fs.writeFile(
     file,
     JSON.stringify({
-      format: "specdeck-viewer-v1",
+      format: "specdeck-report", "schema_version": "1.0.0",
       id: "axes",
       title: "Axis conventions",
       sources: [],

@@ -6,7 +6,7 @@ import path from 'node:path';
 import {ReportLibrary} from '../plugins/specdeck/src/report-library.mjs';
 
 const dataset={id:'d',kind:'trace',source_ids:[],axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Intensity',unit:null}},data:{x:[1,2],y:[0,1]}};
-const doc={format:'specdeck-viewer-v1',id:'sample',title:'Sample',datasets:[dataset],views:[{id:'v',kind:'line',title:'¹H NMR',series:[{dataset_id:'d'}]}]};
+const doc={format:"specdeck-report", "schema_version": "1.0.0",id:'sample',title:'Sample',datasets:[dataset],views:[{id:'v',kind:'line',title:'¹H NMR',series:[{dataset_id:'d'}]}]};
 async function setup(t) {
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-search-'));
   t.after(()=>fs.rm(root,{recursive:true,force:true}));

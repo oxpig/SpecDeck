@@ -15,7 +15,7 @@ const asset = (id = 'photo', color = 'white') => ({id,
   provenance:{path:'/original/spectrum.pdf',page:2,note:'Cropped upper panel'},
 });
 const anchor = {asset_id:'photo',kind:'region',coordinates:{x:[0.2,0.4],y:[0.3,0.6]}};
-function fixture() { return {format:'specdeck-viewer-v1',id:'images',title:'Image evidence',
+function fixture() { return {format:"specdeck-report", "schema_version": "1.0.0",id:'images',title:'Image evidence',
   assets:[asset()], views:[{id:'image',kind:'image',asset_id:'photo',title:'Image',alt:'Source image',molecule_ids:[]}],
   annotations:[{id:'band',title:'Broad band',summary:'Visible feature',anchor:structuredClone(anchor),entities:[{entity_id:'feature'}]}],
   entities:[{id:'feature',kind:'visible feature'}],

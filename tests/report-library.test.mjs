@@ -9,7 +9,7 @@ import { diamondTier } from '../plugins/specdeck/web/report-library.mjs';
 const dataset = {id:'a',kind:'trace',source_ids:[],axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Intensity',unit:null}},data:{x:[1,2,3],y:[0,2,0]}};
 const point = {id:'peak',title:"Test observation",summary:'Visible signal',anchor:{dataset_id:'a',kind:'point',coordinates:{x:[2]}}};
 const integral = {id:'area',title:"Test observation",summary:'Area',anchor:{dataset_id:'a',kind:'region',coordinates:{x:[1,3]}},integral:{mode:'computed',baseline:{kind:'none'}}};
-const doc = {format:'specdeck-viewer-v1',id:'first',title:'First sample',datasets:[dataset],views:[{id:'a',kind:'line',title:'¹H NMR',series:[{dataset_id:'a'}]}],annotations:[point,integral]};
+const doc = {format:"specdeck-report", "schema_version": "1.0.0",id:'first',title:'First sample',datasets:[dataset],views:[{id:'a',kind:'line',title:'¹H NMR',series:[{dataset_id:'a'}]}],annotations:[point,integral]};
 
 test('library totals count all saved observations, including integral measurements, once', async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(),'sd-catalogue-'));
@@ -192,7 +192,7 @@ test('library contents follow authored groups and search includes nested views a
   assert.equal((await fresh.list({query:'s5'})).total,0);
   assert.equal((await fresh.list({query:'sample 9'})).reports[0].revision,updated.revision);
   assert.equal((await fresh.list({query:'renamed standard'})).total,1);
-  const molecules = await fresh.open({report:{format:doc.format,id:'molecule-only',title:'Only structures',molecules:{water:{smiles:'O',title:'Water'}},views:[{id:'structures',kind:'molecules',title:'Molecules',molecule_ids:['water']}]}});
+  const molecules = await fresh.open({report:{format:doc.format,schema_version:doc.schema_version,id:'molecule-only',title:'Only structures',molecules:{water:{smiles:'O',title:'Water'}},views:[{id:'structures',kind:'molecules',title:'Molecules',molecule_ids:['water']}]}});
   assert.deepEqual((await fresh.list({query:'Only structures'})).reports[0].contents,['Molecules']);
   assert.equal((await fresh.list({query:'Water'})).reports[0].report_id,molecules.report_id);
 });

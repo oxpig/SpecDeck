@@ -10,7 +10,7 @@ import {loadPackage} from '../plugins/specdeck/src/package.mjs';
 
 const axes={x:{label:'Position',unit:null},y:{label:'Intensity',unit:null}};
 const trace=(id='trace',y=[4,5,6])=>({id,kind:'trace',source_ids:[],axes:structuredClone(axes),data:{x:[1,2,3],y}});
-const report=(id='sample')=>({format:'specdeck-viewer-v1',id,title:id,datasets:[trace()],views:[{id:'line',kind:'line',title:'Trace',series:[{dataset_id:'trace'}]}]});
+const report=(id='sample')=>({format:"specdeck-report", "schema_version": "1.0.0",id,title:id,datasets:[trace()],views:[{id:'line',kind:'line',title:'Trace',series:[{dataset_id:'trace'}]}]});
 async function temporary(t){const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-shared-storage-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));return root;}
 function library(root){const lib=new ReportLibrary(root);lib.saveThumbnail=async()=>{};return lib;}
 const current=(root,id)=>path.join(root,id,'current.json');
@@ -131,7 +131,7 @@ test('exporting a report without images does not introduce metadata or change re
 
 test('fractional SVG dimensions survive cold reopening, edits and portable export',async t=>{
  const root=await temporary(t),home=path.join(root,'library'),lib=library(home),svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10.5 20.25"><rect width="10.5" height="20.25"/></svg>';
- const doc={format:'specdeck-viewer-v1',id:'fractional',title:'Figure',datasets:[],assets:[{id:'figure',data:Buffer.from(svg).toString('base64')}],views:[{id:'image',kind:'image',title:'Figure',asset_id:'figure',alt:'Figure'}]};
+ const doc={format:"specdeck-report", "schema_version": "1.0.0",id:'fractional',title:'Figure',datasets:[],assets:[{id:'figure',data:Buffer.from(svg).toString('base64')}],views:[{id:'image',kind:'image',title:'Figure',asset_id:'figure',alt:'Figure'}]};
  const ref=await lib.open({report:doc}),cold=library(home),state=await cold.state(ref.report_id);
  assert.equal(state.assets[0].width,10.5);assert.equal(state.assets[0].height,20.25);
  const edit=await cold.mutate(ref.report_id,{base_revision:ref.revision,edit:{title:'Updated'}});

@@ -15,7 +15,7 @@ parser.add_argument('--noesy',type=Path,default=Path('/Users/nicholas/data/np-mr
 parser.add_argument('--jeol-reader',type=Path,default=Path('/Users/nicholas/data/specdeck-format-loading-proof/jeol_upstream.py'))
 parser.add_argument('--out',type=Path,required=True)
 args=parser.parse_args();out=args.out.resolve();(out/'arrays').mkdir(parents=True,exist_ok=True)
-doc={'format':'specdeck-viewer-v1','id':'development-gallery','title':'SpecDeck · experimental data gallery','sources':[],'datasets':[],'views':[],'annotations':[]}
+doc={'format':"specdeck-report", "schema_version": "1.0.0",'id':'development-gallery','title':'SpecDeck · experimental data gallery','sources':[],'datasets':[],'views':[],'annotations':[]}
 validation=[]
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def source(id,paths,**meta):

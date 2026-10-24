@@ -5,7 +5,7 @@ import {inspectPage, inspectionSections} from '../plugins/specdeck/src/report-op
 
 async function fixture() {
   const anchor = {dataset_id:'trace',kind:'region',coordinates:{x:[0,2]}};
-  return loadDocument({format:'specdeck-viewer-v1',id:'curve-reads',title:'Curve reads',
+  return loadDocument({format:"specdeck-report", "schema_version": "1.0.0",id:'curve-reads',title:'Curve reads',
     datasets:[{id:'trace',kind:'trace',source_ids:[],axes:{x:{label:'Time',unit:'s'},y:{label:'Signal',unit:'A'}},data:{x:[0,1,2],y:[0,2,0]}}],
     views:[{id:'view',kind:'line',title:'Trace',series:[{dataset_id:'trace'}]}],
     entities:[{id:'signal',kind:'resonance'}],

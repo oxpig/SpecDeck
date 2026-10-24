@@ -7,7 +7,7 @@ import {ReportLibrary} from '../plugins/specdeck/src/report-library.mjs';
 import {acquireSessionLock} from '../plugins/specdeck/src/session-lock.mjs';
 
 const fixture = id => ({
-  format:'specdeck-viewer-v1', id, title:`Sample ${id}`,
+  format:"specdeck-report", "schema_version": "1.0.0", id, title:`Sample ${id}`,
   datasets:[{id:'trace',kind:'trace',source_ids:[],
     axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Intensity',unit:null}},
     data:{x:[1,2,3],y:[0,2,0]}}],

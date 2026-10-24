@@ -9,7 +9,7 @@ import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 import {ReportLibrary} from '../plugins/specdeck/src/report-library.mjs';
 
 const curve={x:Array.from({length:1001},(_,i)=>i/500),cumulative:Array.from({length:1001},(_,i)=>i/500)};
-const fixture={format:'specdeck-viewer-v1',id:'field-updates',title:'Field updates',details:{summary:'Preserve report'},
+const fixture={format:"specdeck-report", "schema_version": "1.0.0",id:'field-updates',title:'Field updates',details:{summary:'Preserve report'},
  sources:[{id:'source',path:'/original',details:{summary:'Acquisition'}}],
  datasets:[{id:'trace',kind:'trace',source_ids:['source'],axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Signal',unit:null}},data:{x:[0,1,2],y:[0,2,0]},details:{summary:'Processing'}}],
  views:[{id:'trace',kind:'line',title:'Trace',series:[{dataset_id:'trace'}]}],

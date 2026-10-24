@@ -4,7 +4,7 @@ Submit structures as **SMILES or CXSMILES**, using `open_report` for a new repor
 or `update_molecules` for an existing report. No spectral data is required:
 
 ```json
-{"format":"specdeck-viewer-v1","id":"structures","title":"Proposed product",
+{"format":"specdeck-report", "schema_version": "1.0.0","id":"structures","title":"Proposed product",
  "molecules":{"product":{"smiles":"CC[C@H](O)[C@H](C)O |o1:2,4|","title":"Relative diol"}},
  "views":[{"id":"structures","kind":"molecules","title":"Proposed product","molecule_ids":["product"]}]}
 ```

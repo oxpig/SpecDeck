@@ -16,12 +16,12 @@ export function unavailableReport(report_id, error, title) {
     viewer_state_locked: 'Report busy', invalid_viewer_lock: 'Report lock unavailable',
     ENOENT: 'Report file missing', EACCES: 'Report unreadable', EPERM: 'Report unreadable',
     molecule_index_failed: 'Molecule index unavailable',
-    invalid_report: 'Invalid report data', unsupported_report_format: 'Unsupported report format',
+    invalid_report: 'Invalid report data', unsupported_report_format: 'Report migration required', unsupported_report_schema: 'Unsupported report schema',
   };
   const code=error instanceof SyntaxError ? 'invalid_report_json' : error.code ?? 'operation_failed';
   // Do not expose arbitrary exceptions, source paths or report content in discovery.
   const diagnostic=code==='invalid_report_json' ? 'Saved report JSON could not be read.'
-    : ['invalid_report','unsupported_report_format'].includes(code) ? error.diagnostic : undefined;
+    : ['invalid_report','unsupported_report_format','unsupported_report_schema'].includes(code) ? error.diagnostic : undefined;
   return {report_id, reason: reasons[code] ?? (code==='invalid_report_json' ? 'Invalid report data' : 'Could not read report'),
     code, ...(typeof title==='string' ? {title} : {}), ...(diagnostic ? {diagnostic:diagnostic.slice(0,500)} : {})};
 }

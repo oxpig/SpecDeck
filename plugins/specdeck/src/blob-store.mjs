@@ -1,3 +1,4 @@
+import {readMetadata, writeMetadata} from './derived-metadata.mjs';
 // Immutable evidence bytes. Reports own references; the store never touches source files.
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -78,18 +79,42 @@ export class ObjectStore {
     if(mask){check(mask.length===Math.ceil(stats.length/8),'Invalid null mask length');ref.nulls=(await this.putBytes(mask)).blob;}
     await this.writeStats(ref,stats);await this.describeArray(ref);return ref;
   }
-  async writeStats(ref,stats){const body={version:1,blob:ref.blob,dtype:ref.dtype,...stats,identity:this.identity(ref.blob)};const text=JSON.stringify(body);await this.publish(this.filename(ref.blob)+'.'+ref.dtype+'.json',Buffer.from(JSON.stringify({body,checksum:digest(text)})));}
-  async describeArray(ref){const width=this.validateRef(ref),identity=this.identity(ref.blob);check(fs.statSync(this.filename(ref.blob)).size===ref.length*width,'Stored array length mismatch');const key=ref.blob+':'+ref.dtype;let entry=this.stats.get(key),stats;
-    if(entry?.identity===identity)stats=entry.stats;
-    else {try{const record=JSON.parse(await fsp.readFile(this.filename(ref.blob)+'.'+ref.dtype+'.json','utf8'));check(digest(JSON.stringify(record.body))===record.checksum,'Stored array metadata checksum mismatch');stats=record.body;if(stats.identity!==identity)this.verify(ref.blob);check(stats.version===1&&stats.blob===ref.blob&&stats.dtype===ref.dtype&&stats.length===ref.length&&Array.isArray(stats.bounds)&&stats.bounds.length===2&&stats.bounds.every(Number.isFinite)&&stats.bounds[0]<=stats.bounds[1]&&typeof stats.monotonic==='boolean','Invalid stored array metadata');}catch(e){if(e.code!=='ENOENT')throw e;stats=scannedStats(this,{...ref,nulls:undefined});await this.writeStats(ref,stats);}this.stats.set(key,{identity,stats});if(this.stats.size>10000)this.stats.delete(this.stats.keys().next().value);}
-    check(stats.length===ref.length,'Stored array length mismatch');let bounds=stats.bounds,hasNulls=false;
-    if(ref.nulls){const mask=await readMaskSummary(this,ref.nulls);check(mask.length===Math.ceil(ref.length/8),'Invalid null mask length');if(ref.length%8)check((mask.lastByte>>(ref.length%8))===0,'Invalid null mask padding');hasNulls=mask.hasNulls;if(hasNulls){
-      const maskIdentity=this.identity(ref.nulls),maskedFile=this.filename(ref.blob)+'.'+ref.dtype+'.'+ref.nulls.slice(7)+'.json';
-      let masked;
-      try{const saved=JSON.parse(await fsp.readFile(maskedFile,'utf8'));check(digest(JSON.stringify(saved.body))===saved.checksum,'Stored null metadata checksum mismatch');masked=saved.body;check(masked.blob===ref.blob&&masked.nulls===ref.nulls&&masked.dtype===ref.dtype&&masked.length===ref.length&&masked.bounds?.length===2&&masked.bounds.every(Number.isFinite),'Invalid null metadata');if(masked.identity!==identity||masked.maskIdentity!==maskIdentity){this.verify(ref.blob);this.verify(ref.nulls);}}
-      catch(e){if(e.code!=='ENOENT')throw e;const {bounds:[lo,hi]}=scannedStats(this,ref);check(Number.isFinite(lo),'Array contains no finite values');masked={blob:ref.blob,nulls:ref.nulls,dtype:ref.dtype,length:ref.length,bounds:[lo,hi],identity,maskIdentity};await this.publish(maskedFile,Buffer.from(JSON.stringify({body:masked,checksum:digest(JSON.stringify(masked))})));}
-      bounds=masked.bounds;
-    }}
+  async writeStats(ref,stats){
+    await writeMetadata(this.filename(ref.blob)+'.'+ref.dtype+'.json', {version:1,blob:ref.blob,dtype:ref.dtype,...stats,identity:this.identity(ref.blob)});
+  }
+  async describeArray(ref){
+    const width=this.validateRef(ref),identity=this.identity(ref.blob);
+    check(fs.statSync(this.filename(ref.blob)).size===ref.length*width,'Stored array length mismatch');
+    const key=ref.blob+':'+ref.dtype,entry=this.stats.get(key);
+    const validBounds=b=>Array.isArray(b)&&b.length===2&&b.every(Number.isFinite)&&b[0]<=b[1];
+    let stats=entry?.identity===identity ? entry.stats : null;
+    if(!stats){
+      stats=await readMetadata(this.filename(ref.blob)+'.'+ref.dtype+'.json',b=>b.version===1&&b.blob===ref.blob&&b.dtype===ref.dtype&&b.length===ref.length&&validBounds(b.bounds)&&typeof b.monotonic==='boolean');
+      if(stats){if(stats.identity!==identity)this.verify(ref.blob);}
+      else {stats=scannedStats(this,{...ref,nulls:undefined});await this.writeStats(ref,stats);}
+      this.stats.set(key,{identity,stats});
+      if(this.stats.size>10000)this.stats.delete(this.stats.keys().next().value);
+    }
+    check(stats.length===ref.length,'Stored array length mismatch');
+    let bounds=stats.bounds,hasNulls=false;
+    if(ref.nulls){
+      const mask=await readMaskSummary(this,ref.nulls);
+      check(mask.length===Math.ceil(ref.length/8),'Invalid null mask length');
+      if(ref.length%8)check((mask.lastByte>>(ref.length%8))===0,'Invalid null mask padding');
+      hasNulls=mask.hasNulls;
+      if(hasNulls){
+        const maskIdentity=this.identity(ref.nulls),filename=this.filename(ref.blob)+'.'+ref.dtype+'.'+ref.nulls.slice(7)+'.json';
+        let masked=await readMetadata(filename,b=>b.version===1&&b.blob===ref.blob&&b.nulls===ref.nulls&&b.dtype===ref.dtype&&b.length===ref.length&&validBounds(b.bounds));
+        if(masked){if(masked.identity!==identity||masked.maskIdentity!==maskIdentity){this.verify(ref.blob);this.verify(ref.nulls);}}
+        else {
+          const {bounds:[lo,hi]}=scannedStats(this,ref);
+          check(Number.isFinite(lo),'Array contains no finite values');
+          masked={version:1,blob:ref.blob,nulls:ref.nulls,dtype:ref.dtype,length:ref.length,bounds:[lo,hi],identity,maskIdentity};
+          await writeMetadata(filename,masked);
+        }
+        bounds=masked.bounds;
+      }
+    }
     return {length:ref.length,bounds,monotonic:stats.monotonic&&!hasNulls,hasNulls};
   }
   readArray(ref){const width=this.validateRef(ref),key='array:'+ref.blob+':'+ref.dtype+':'+ref.length+':'+(ref.nulls??''),identity=this.identity(ref.blob)+':'+(ref.nulls?this.identity(ref.nulls):'');const cached=this.cache.get(key);if(cached?.identity===identity){this.cache.delete(key);this.cache.set(key,cached);return cached.value;}const bytes=this.readBytesSync(ref),mask=ref.nulls?this.readBytesSync({blob:ref.nulls}):null;check(bytes.length===ref.length*width,'Stored array length mismatch');if(mask){check(mask.length===Math.ceil(ref.length/8),'Invalid null mask length');if(ref.length%8)check((mask.at(-1)>>(ref.length%8))===0,'Invalid null mask padding');}const result=new Array(ref.length);for(let i=0;i<result.length;i++)result[i]=mask&&(mask[i>>3]&(1<<(i&7)))?null:width===8?bytes.readDoubleLE(i*width):bytes.readFloatLE(i*width);this.remember(key,result,ref.length*8,identity);return result;}

@@ -11,7 +11,10 @@ export function decodeError(value) {
 }
 export function errorMessage(error, fallback='SpecDeck could not complete this action.') {
   const e=decodeError(error);
-  return ({unsupported_report_format:'This report uses an unsupported format.',
+  return ({unsupported_report_format:'This report requires a format migration before it can be opened.',
+    unsupported_report_schema:'This report uses an unsupported schema. Update SpecDeck or migrate the report.',
+    unsupported_organization_format:'This library requires an update or migration before it can be used.',
+    invalid_organization:'Library organisation could not be read safely. No changes were made.',
     invalid_report:'This report contains invalid data.',invalid_report_json:'This report could not be read.',
     ENOENT:'A required report file is missing.',report_not_found:'This report is no longer available.',
     EACCES:'SpecDeck cannot access this report.',EPERM:'SpecDeck cannot access this report.',

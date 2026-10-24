@@ -22,7 +22,7 @@ async function connect(t) {
   return {client, root, call};
 }
 const fixture = {
-  format: 'specdeck-viewer-v1', id: 'integral-schema', title: 'Integral schema test',
+  format: "specdeck-report", "schema_version": "1.0.0", id: 'integral-schema', title: 'Integral schema test',
   datasets: [{id: 'trace', kind: 'trace', source_ids: [],
     axes: {x: {label: 'Time', unit: 's'}, y: {label: 'Signal', unit: 'A'}},
     data: {x: [0, 1, 2], y: [0, 2, 0]}}],

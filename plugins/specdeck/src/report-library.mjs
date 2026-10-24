@@ -1,5 +1,6 @@
+import {readOrganization} from './organization.mjs';
 import {isBlobRef,ObjectStore} from './blob-store.mjs';
-import {exportStoredReport, pinExport, collectUnusedObjects, recoverPendingDeletions} from './report-storage.mjs';
+import {exportStoredReport, pinExport, collectUnusedObjects, recoverPendingDeletions, checkedReportBlobs} from './report-storage.mjs';
 import {readReportSource} from './viewer-client.mjs';
 import {reportDates,initializeReportDates,validateReportDates} from './report-dates.mjs';
 import {checkReportMetadata} from './report-compatibility.mjs';
@@ -54,7 +55,7 @@ async function writeNewJSON(filename, value) {
 
 // Computed once per process, not per report. A code/schema change retries cached failures.
 const failureVersion = crypto.createHash('sha256');
-for (const file of ['report-dates.mjs','report-compatibility.mjs','report-schema-bundle.mjs','package.mjs','report-library.mjs','library-discovery.mjs','molecule-search.mjs'])
+for (const file of ['data-contract.mjs','report-dates.mjs','report-compatibility.mjs','report-schema-bundle.mjs','package.mjs','report-library.mjs','library-discovery.mjs','molecule-search.mjs'])
   failureVersion.update(await fs.readFile(new URL(file,import.meta.url)));
 const failureKey = failureVersion.digest('hex');
 const validFailure = value => value?.failureVersion===failureKey && typeof value.stamp==='string' &&
@@ -77,7 +78,7 @@ const validThumbnail = value => typeof value?.key === 'string' && (value.preview
 
 export const MAX_ARRAY_CHUNK = 65536;
 // Bump the catalogue stamp when its derived metadata contract changes.
-const fileStamp = stat => `8:${stat.ino}:${stat.mtimeMs}:${stat.size}`;
+const fileStamp = stat => `9:${stat.ino}:${stat.mtimeMs}:${stat.size}`;
 const searchText = text => text.normalize("NFKC").toLocaleLowerCase();
 
 const searchWeights = {title:10, molecule:6, view:4, group:4, folder:4, source:2};
@@ -183,7 +184,7 @@ export class ReportLibrary {
   }
   async storageTransaction(action) {
     await fs.mkdir(this.root,{recursive:true,mode:0o700});
-    return this.lockDirectory(this.root,async()=>{await recoverPendingDeletions(this.root);return action();},{timeoutMs:60000});
+    return this.lockDirectory(this.root,async()=>{await this.organization();await recoverPendingDeletions(this.root);return action();},{timeoutMs:60000});
   }
   scheduleCleanup(delay=30000) {
     if(this.cleanupTimer)return;
@@ -360,7 +361,7 @@ export class ReportLibrary {
             return await this.saveSummary(id, info, doc, stat);
           } catch(error) {
             const failure=unavailableReport(id,error,info.title);
-            const permanent=['invalid_report','unsupported_report_format','invalid_report_json'].includes(failure.code);
+            const permanent=['invalid_report','unsupported_report_format','unsupported_report_schema','invalid_report_json'].includes(failure.code);
             const value={stamp,failureVersion:failureKey,failure,...(!permanent?{retryAt:Date.now()+30000}:{})};
             this.rememberSummary(id,value);
             if(permanent) await atomic(path.join(dir,'catalogue.json'),value).catch(()=>{});
@@ -464,7 +465,7 @@ export class ReportLibrary {
     try {return await job;} finally {this.thumbnailJobs.delete(id);}
   }
   async organization() {
-    return readJSON(path.join(this.root, "organization.json"), {folders:{}, reports:{}});
+    return readOrganization(this.root);
   }
   async organize({action, report_id, report_ids, folder_id, name, expected_revision}) {
     if (["rename_report", "create_folder", "rename_folder"].includes(action)) {
@@ -495,6 +496,8 @@ export class ReportLibrary {
           const ordered=[...ids].sort(),staged=[];
           const withLocks=(index,action)=>index===ordered.length?action():this.locked(ordered[index],()=>withLocks(index+1,action));
           return withLocks(0,async()=>{
+            // Validate the entire batch before moving any report or committing Trash changes.
+            for(const id of ordered)checkedReportBlobs(await readJSON(path.join(this.directory(id),'current.json')));
             try{
               for(const id of ordered){const from=this.directory(id),to=path.join(this.root,'.deleting-'+id+'-'+crypto.randomUUID());await fs.rename(from,to);staged.push({id,from,to});delete data.reports[id];}
               await atomic(path.join(this.root,'organization.json'),data);

@@ -1,3 +1,4 @@
+import {REPORT_FORMAT, REPORT_SCHEMA_VERSION} from './data-contract.mjs';
 import {tableDataset, tableAnchor, tableArea, tableQuery} from './table-schema.mjs';
 export {tableDataset, tableAnchor, tableArea, tableQuery};
 import {z, ZodError} from 'zod';
@@ -286,7 +287,8 @@ const view = viewFields.superRefine(retiredFields(['label', 'text']));
 const viewContent = z.object(viewBase).pick({title:true, summary:true, explanation:true, context:true, details:true}).passthrough().superRefine(retiredFields(['label', 'text']));
 const report = z
   .strictObject({
-    format: z.literal("specdeck-viewer-v1"),
+    format: z.literal(REPORT_FORMAT),
+    schema_version: z.literal(REPORT_SCHEMA_VERSION),
     created_at: z.iso.datetime().nullable().optional().describe("Runtime-managed report creation time in UTC; null if unknown."),
     updated_at: z.iso.datetime().nullable().optional().describe("Runtime-managed time of the last saved content change in UTC; null if unknown."),
     summary: z.string().max(2000).optional().describe('Optional short report-wide finding or answer to the scientific question, intended for human reading.'),

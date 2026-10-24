@@ -68,7 +68,7 @@ test('initial, cached and cold-worker thumbnails stay identical without decoded 
  const values=Array.from({length:131079},(_,i)=>i%100),x=values.map((_,i)=>i);values[65536]=null;values[90000]=-31;
  // File ingestion creates its own integrity metadata without whole-object reads.
  const refs={x:await retained(lib.store,root,x,'float64-le','x'),y:await retained(lib.store,root,values,'float32-le','y')};
- const doc={format:'specdeck-viewer-v1',id:'thumb',title:'Test',datasets:[{id:'d',kind:'trace',source_ids:[],axes:{x:{label:'δ',unit:'ppm',quantity:'nmr_chemical_shift'},y:{label:'Signal',unit:null}},data:refs}],views:[{id:'v',kind:'line',title:'Spectrum',series:[{dataset_id:'d'}]}]};
+ const doc={format:"specdeck-report", "schema_version": "1.0.0",id:'thumb',title:'Test',datasets:[{id:'d',kind:'trace',source_ids:[],axes:{x:{label:'δ',unit:'ppm',quantity:'nmr_chemical_shift'},y:{label:'Signal',unit:null}},data:refs}],views:[{id:'v',kind:'line',title:'Spectrum',series:[{dataset_id:'d'}]}]};
  const opened=await lib.open({report:doc}),preview=await lib.thumbnail(opened.report_id),file=path.join(lib.root,opened.report_id,'thumbnail.json'),before=await fs.readFile(file);
  const saved=JSON.parse(await fs.readFile(path.join(lib.root,opened.report_id,'current.json')));
  let rev=opened.revision;

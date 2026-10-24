@@ -88,7 +88,7 @@ bundle with its source so installed copies need no dependency setup. Tests cover
 numerical integrity, rendering geometry, lifecycle, real stdio MCP transport,
 installation without node_modules, conflicting edits, binary imports, temporary
 region context and restart recovery. Browser-check affected interactions on real data.
-See the [code map](docs/code-map.md).
+See the [code map](docs/code-map.md) and [release and saved-data versioning policy](docs/versioning.md).
 
 The optional gallery builder runs through the science launcher:
 

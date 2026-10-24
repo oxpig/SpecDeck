@@ -1,3 +1,4 @@
+import {RELEASE_VERSION} from '../src/release-version.mjs';
 import {showErrorNotice, decodeError} from './error-notice.mjs';
 import {initializeTheme, updateHostTheme} from './theme.mjs';
 import { parseDestination } from './view-links.mjs';
@@ -8,7 +9,7 @@ import { App, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps';
 import { configureTransport } from './transport.mjs';
 import { createNativeTransport } from './native-transport.mjs';
 const $ = id => document.getElementById(id);
-const app = new App({name:'SpecDeck',version:'0.1.0'}, {availableDisplayModes:['inline','fullscreen']});
+const app = new App({name:'SpecDeck',version:RELEASE_VERSION}, {availableDisplayModes:['inline','fullscreen']});
 let viewer, initial, connected = false, ready = false, selecting = Promise.resolve();
 let pendingLink, retryAction;
 function fail(error) {

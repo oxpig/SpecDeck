@@ -90,7 +90,7 @@ test('installed plugin starts through the configured launcher and preserves save
   async function tool(name,args){const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent.result;}
   client=await connect();
   const tools=await client.listTools();assert.ok(tools.tools.some(t=>t.name==='prepare_spectra'));
-  const opened=await tool('open_report',{report:{format:'specdeck-viewer-v1',id:'install-test',title:'Installation test',
+  const opened=await tool('open_report',{report:{format:"specdeck-report", "schema_version": "1.0.0",id:'install-test',title:'Installation test',
     datasets:[{id:'trace',kind:'trace',source_ids:[],axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Intensity',unit:null}},data:{x:[3,2,1],y:[0,-2,3]}}],
     views:[{id:'trace',title:'Signed trace',kind:'line',series:[{dataset_id:'trace'}]}]}});
   const before=await tool('inspect_report',{report_id:opened.report_id,section:'datasets'});

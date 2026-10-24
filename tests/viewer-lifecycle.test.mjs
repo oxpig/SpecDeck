@@ -81,7 +81,7 @@ test('explicit shutdown closes pages but waits for in-flight operations', () => 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function fixture(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'specdeck-presence-'));
-  const doc = { format: 'specdeck-viewer-v1', id: 'presence', title: 'Presence test',
+  const doc = { format: "specdeck-report", "schema_version": "1.0.0", id: 'presence', title: 'Presence test',
     sources: [], datasets: [{ id: 'trace', kind: 'trace', source_ids: [],
       axes: { x: { label: 'x', unit: null }, y: { label: 'y', unit: null } },
       data: { x: [1, 2, 3], y: [0, 4, 0] } }],

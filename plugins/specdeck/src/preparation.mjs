@@ -64,7 +64,7 @@ export async function prepareSpectra(
     await fs.mkdtemp(path.join(parent, "spectra-")),
   );
   const report = {
-    format: "specdeck-viewer-v1",
+    format: "specdeck-report", "schema_version": "1.0.0",
     id: "prepared-" + randomUUID(),
     title,
     sources: [],

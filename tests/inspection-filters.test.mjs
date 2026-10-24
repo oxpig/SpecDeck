@@ -6,7 +6,7 @@ import {inspectPage} from '../plugins/specdeck/src/report-operations.mjs';
 async function fixture() {
   const dataset=id=>({id,kind:'trace',source_ids:[],axes:{x:{label:'X',unit:null},y:{label:'Y',unit:null}},data:{x:[1,2,3],y:[0,2,0]}});
   const anchor=(dataset_id,region=false)=>({dataset_id,kind:region?'region':'point',coordinates:{x:region?[1,3]:[2]}});
-  return loadDocument({format:'specdeck-viewer-v1',id:'filters',title:'Filters',
+  return loadDocument({format:"specdeck-report", "schema_version": "1.0.0",id:'filters',title:'Filters',
     datasets:[dataset('trace'),dataset('other'),dataset('unused')],
     assets:[{id:'trace',data:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="white"/></svg>').toString('base64')}],
     views:[{id:'single',title:'Spectrum',kind:'line',series:[{dataset_id:'trace'}]},

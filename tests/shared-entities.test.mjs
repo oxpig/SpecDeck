@@ -5,7 +5,7 @@ import {inspectPage, mutationReceipt} from '../plugins/specdeck/src/report-opera
 import {convertResonances} from '../scripts/convert-resonances.mjs';
 const dataset = id => ({id,kind:'trace',source_ids:[],axes:{x:{label:'Position',unit:null},y:{label:'Signal',unit:null}},data:{x:[1,2,3],y:[0,2,0]}});
 const annotation = (id, d, e) => ({id,title: "Test observation", summary:id,anchor:{dataset_id:d,kind:'point',coordinates:{x:[2]}},entities:[{entity_id:e,axis:'x'}]});
-const doc = () => ({format:'specdeck-viewer-v1',id:'generic',title:'Generic',datasets:['a','b'].map(dataset),views:['a','b'].map(id=>({id,title:'Source '+id,kind:'line',series:[{dataset_id:id}]})),entities:[{id:'unknown',kind:'something not anticipated',properties:{conditions:{temperature:300}}},{id:'unused'}],annotations:[annotation('a1','a','unknown'),annotation('b1','b','unknown')]});
+const doc = () => ({format:"specdeck-report", "schema_version": "1.0.0",id:'generic',title:'Generic',datasets:['a','b'].map(dataset),views:['a','b'].map(id=>({id,title:'Source '+id,kind:'line',series:[{dataset_id:id}]})),entities:[{id:'unknown',kind:'something not anticipated',properties:{conditions:{temperature:300}}},{id:'unused'}],annotations:[annotation('a1','a','unknown'),annotation('b1','b','unknown')]});
 test('open kinds link unassigned observations across sources; inspection is bounded and descriptive',async()=>{
  const p=await loadDocument(doc());
  const page=inspectPage(p,{section:'annotations',entity_ids:['unknown'],limit:1});

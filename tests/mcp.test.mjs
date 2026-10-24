@@ -27,7 +27,7 @@ const view = {
   series: [{ dataset_id: "proton" }],
 };
 const fixture = {
-  format: "specdeck-viewer-v1",
+  format: "specdeck-report", "schema_version": "1.0.0",
   id: "protocol-test",
   title: "Protocol test",
   datasets: [trace],
@@ -583,7 +583,7 @@ test("tool annotations describe overwrites and a cold runtime fails promptly wit
   assert.equal(list.find((x) => x.name === "validate_report").annotations.readOnlyHint, true);
   for (const tool of list) assert.equal(tool.annotations.openWorldHint, false, tool.name);
   const before = Date.now();
-  const molecular = await client.callTool({ name: "validate_report", arguments: { report: { format: "specdeck-viewer-v1", id: "cold", title: "Cold", molecules: { ethanol: { smiles: "CCO" } }, views: [{id:"structures",kind:"molecules",title:"Ethanol",molecule_ids:["ethanol"]}] } } });
+  const molecular = await client.callTool({ name: "validate_report", arguments: { report: { format: "specdeck-report", "schema_version": "1.0.0", id: "cold", title: "Cold", molecules: { ethanol: { smiles: "CCO" } }, views: [{id:"structures",kind:"molecules",title:"Ethanol",molecule_ids:["ethanol"]}] } } });
   assert.equal(molecular.isError, true);
   const failure = JSON.parse(molecular.content[0].text);
   assert.equal(failure.code, "runtime_unavailable");
@@ -1487,7 +1487,7 @@ test('full reports require explicit views for inline and file inputs; invalid pu
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-required-view-'));
   t.after(()=>fs.rm(dir,{recursive:true,force:true}));
   const filename=path.join(dir,'report.json');
-  const moleculeReport={format:fixture.format,id:'explicit-molecule',title:'Molecules',molecules:{water:{smiles:'O'}},
+  const moleculeReport={format:fixture.format,schema_version:fixture.schema_version,id:'explicit-molecule',title:'Molecules',molecules:{water:{smiles:'O'}},
     views:[{id:'structures',kind:'molecules',title:'Water',molecule_ids:['water']}]};
   const opened=await call(client,'open_report',{report:moleculeReport});
   assert.equal((await call(client,'inspect_report',{report_id:opened.report_id,section:'views'})).records[0].id,'structures');
@@ -1603,7 +1603,7 @@ test('scheme MCP imports assets atomically and previews retained artwork with re
   const {client}=await clientAt();t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
   const tools=(await client.listTools()).tools;
   assert.equal(tools.find(t=>t.name==='render_view').annotations.readOnlyHint,true);
-  const opened=await call(client,'open_report',{report:{format:'specdeck-viewer-v1',id:'scheme-audit-protocol',title:'Scheme test',views:[{id:'s',kind:'scheme',title:'Reaction',items:[{id:'a',kind:'text',text:'A'},{id:'b',kind:'text',text:'B'}],connections:[{id:'ab',from:{item:'a'},to:{item:'b'}}]}]}});
+  const opened=await call(client,'open_report',{report:{format:"specdeck-report", "schema_version": "1.0.0",id:'scheme-audit-protocol',title:'Scheme test',views:[{id:'s',kind:'scheme',title:'Reaction',items:[{id:'a',kind:'text',text:'A'},{id:'b',kind:'text',text:'B'}],connections:[{id:'ab',from:{item:'a'},to:{item:'b'}}]}]}});
   const file=path.join(dir,'art.svg');await fs.writeFile(file,'<svg viewBox="0 0 100 80"><circle cx="40" cy="40" r="20" fill="teal"/></svg>');
   const view={id:'s',kind:'scheme',title:'Artwork',items:[{id:'art-item',kind:'image',asset_id:'art',alt:'A circle'}]};
   const assetsOnly = {assets:[{id:'art',file}]};
@@ -1629,7 +1629,7 @@ test('scheme explanations round-trip and validate equally through inline and fil
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-explanation-'));
   const {client}=await clientAt();t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
   const scheme={id:'s',kind:'scheme',title:'Tab title',items:[{id:'a',kind:'text',text:'Visible diagram text'}],explanation:'First paragraph.\n\nSecond paragraph.'};
-  const report={format:'specdeck-viewer-v1',id:'explanation-contract',title:'Explanations',views:[scheme]};
+  const report={format:"specdeck-report", "schema_version": "1.0.0",id:'explanation-contract',title:'Explanations',views:[scheme]};
   const opened=await call(client,'open_report',{report});
   const records=await call(client,'inspect_report',{report_id:opened.report_id,section:'views'});
   assert.equal(records.records[0].explanation,scheme.explanation);
@@ -1687,7 +1687,7 @@ test('authored scheme layouts validate consistently across MCP and package input
   t.after(async () => { await client.close(); await fs.rm(dir, {recursive:true, force:true}); });
   const scheme = {id:'s', kind:'scheme', title:'Scheme', items:['a','b','c'].map((id, i) =>
     ({id, kind:'text', text:id, position:[i * 200, 0]}))};
-  const report = {format:'specdeck-viewer-v1', id:'scheme-layout-contract', title:'Scheme', views:[scheme]};
+  const report = {format:"specdeck-report", "schema_version": "1.0.0", id:'scheme-layout-contract', title:'Scheme', views:[scheme]};
   const package_path = path.join(dir, 'report.json');
   for (const layout of [undefined, {kind:'flow'}, {kind:'cycle', order:['a','b','c']}, {kind:'manual'}]) {
     const candidate = {...report, views:[{...scheme, layout}]};
@@ -2539,7 +2539,7 @@ test('validation waits for the shared storage lock before publishing imported ev
 
 test('fractional SVG metadata roundtrips through the full MCP report contract',async t=>{
  const {client}=await clientAt();t.after(()=>client.close());
- const report={format:'specdeck-viewer-v1',id:'fractional-mcp',title:'Figure',datasets:[],assets:[{id:'figure',data:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10.5 20.25"/>').toString('base64'),mime_type:'image/svg+xml',width:10.5,height:20.25}],views:[{id:'image',kind:'image',title:'Figure',asset_id:'figure',alt:'Figure'}]};
+ const report={format:"specdeck-report", "schema_version": "1.0.0",id:'fractional-mcp',title:'Figure',datasets:[],assets:[{id:'figure',data:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10.5 20.25"/>').toString('base64'),mime_type:'image/svg+xml',width:10.5,height:20.25}],views:[{id:'image',kind:'image',title:'Figure',asset_id:'figure',alt:'Figure'}]};
  const ref=await call(client,'open_report',{report});assert.equal((await call(client,'open_report',{report_id:ref.report_id})).revision,ref.revision);
  const changed=await call(client,'replace_report',{report_id:ref.report_id,expected_revision:ref.revision,report:{...report,title:'Updated'}});assert.notEqual(changed.revision,ref.revision);
 });

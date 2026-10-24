@@ -4,7 +4,7 @@ import {loadDocument} from '../plugins/specdeck/src/package.mjs';
 import {inspectPage, inspectionSections} from '../plugins/specdeck/src/report-operations.mjs';
 
 async function fixture() {
-  return loadDocument({format:'specdeck-viewer-v1',id:'fields',title:'Fields',
+  return loadDocument({format:"specdeck-report", "schema_version": "1.0.0",id:'fields',title:'Fields',
     sources:[{id:'source',description:'Original provenance'}],
     datasets:[{id:'trace',kind:'trace',source_ids:['source'],axes:{x:{label:'X',unit:null},y:{label:'Y',unit:null}},data:{x:[1,2,3],y:[0,2,0]}}],
     views:[{id:'view',title:'Trace',kind:'line',series:[{dataset_id:'trace'}]}],

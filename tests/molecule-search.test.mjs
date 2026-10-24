@@ -29,7 +29,7 @@ async function setup(t) {
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-molecular-search-'));
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
   const library=new ReportLibrary(root);
-  const add=(id,molecules)=>library.open({report:{format:'specdeck-viewer-v1',id,title:id,datasets:[],views:[{id:'structures',kind:'molecules',title:'Molecules',molecule_ids:Object.keys(molecules)}],molecules}});
+  const add=(id,molecules)=>library.open({report:{format:"specdeck-report", "schema_version": "1.0.0",id,title:id,datasets:[],views:[{id:'structures',kind:'molecules',title:'Molecules',molecule_ids:Object.keys(molecules)}],molecules}});
   const first=await add('First',{ethanol:{smiles:'CCO',title:'Alcohol'},repeat:{smiles:'OCC'},tautomer:{smiles:a}});
   const second=await add('Second',{ethanol:{smiles:'OCC',title:'Different name'},propanol:{smiles:'CCCO'},benzene:{smiles:'c1ccccc1'},tautomer:{smiles:b}});
   const folder=(await library.organize({action:'create_folder',name:'Chemistry'})).folder_id;
