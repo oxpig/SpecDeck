@@ -118,7 +118,7 @@ test('shipped MCP applies the boundary to open, validate and replace without bre
   const current=path.join(libraryRoot,opened.report_id,'current.json'),original=await fs.readFile(current);
   await reject('replace_report',{report_id:opened.report_id,expected_revision:opened.revision,package_path:f.filename});
   assert.deepEqual(await fs.readFile(current),original);
-  await call('update_views',{report_id:opened.report_id,expected_revision:opened.revision,
+  await call('write_views',{report_id:opened.report_id,expected_revision:opened.revision,
     assets:[{id:'second',file:f.external}],views:[{id:'second',kind:'image',asset_id:'second',title:'Second',alt:'Explicit image'}]});
   await f.write('images/local.svg');
   await call('validate_report',{package_path:f.filename});

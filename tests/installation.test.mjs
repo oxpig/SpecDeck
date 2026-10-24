@@ -99,7 +99,7 @@ test('installed plugin starts through the configured launcher and preserves save
   assert.equal(reopened.report_id,opened.report_id);assert.equal(reopened.revision,opened.revision);
   assert.deepEqual(await tool('inspect_report',{report_id:opened.report_id,section:'datasets'}),before);
   // Runtime recovery must point at the executable the launcher actually selected.
-  const runtime=await client.callTool({name:'update_molecules',arguments:{report_id:opened.report_id,
+  const runtime=await client.callTool({name:'write_molecules',arguments:{report_id:opened.report_id,
     expected_revision:opened.revision,molecules:{ethanol:{smiles:'CCO'}}}});
   assert.equal(runtime.isError,true);
   const error=JSON.parse(runtime.content[0].text);
@@ -163,7 +163,7 @@ test('Claude registration launches MCP with the same saved Node in a fresh envir
     views:[{id:'trace',title:'Signed trace',kind:'line',series:[{dataset_id:'trace'}]}]}}});
   assert.ok(!created.isError,JSON.stringify(created));
   const report=created.structuredContent.result;
-  const opened=await client.callTool({name:'update_molecules',arguments:{report_id:report.report_id,expected_revision:report.revision,molecules:{ethanol:{smiles:'CCO'}}}});
+  const opened=await client.callTool({name:'write_molecules',arguments:{report_id:report.report_id,expected_revision:report.revision,molecules:{ethanol:{smiles:'CCO'}}}});
   // No Python provisioned here: recovery must name the identical Node executable.
   assert.equal(opened.isError,true);
   const failure=JSON.parse(opened.content[0].text);

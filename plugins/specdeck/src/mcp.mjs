@@ -194,7 +194,7 @@ async function readUpdate(args, schema, { preparedReport = false } = {}) {
     );
     requireValue(path.isAbsolute(args.data_path), "data_path must be absolute");
     payload = JSON.parse(await readRegularFile(await fs.realpath(args.data_path),{field:'Update JSON',encoding:'utf8'}));
-    // prepare_spectra returns a complete package; add_datasets consumes only its
+    // prepare_spectra returns a complete package; write_datasets consumes only its
     // datasets, sources and views, as with the corresponding inline fragment.
     if (preparedReport && payload?.format !== undefined) {
       const document = report.parse(payload);
@@ -267,7 +267,7 @@ function tool(
 tool(
   "prepare_spectra",
   "Prepare spectra",
-  "Decode explicitly selected datasets into a prepared report without opening or modifying a viewer. Native formats: bruker-pdata (processed real 1D/2D), spectralworks-swx (supported centroid layout), spectralworks-swrx (supported processed-results layout). Each path names one exact dataset or file; no archive extraction or recursive discovery. One input can yield many datasets and editable suggested views. Other formats return unsupported; consider external preparation. Review every per-source outcome. Open package_path with open_report, or pass it as data_path to add_datasets in an existing report.",
+  "Decode explicitly selected datasets into a prepared report without opening or modifying a viewer. Native formats: bruker-pdata (processed real 1D/2D), spectralworks-swx (supported centroid layout), spectralworks-swrx (supported processed-results layout). Each path names one exact dataset or file; no archive extraction or recursive discovery. One input can yield many datasets and editable suggested views. Other formats return unsupported; consider external preparation. Review every per-source outcome. Open package_path with open_report, or pass it as data_path to write_datasets in an existing report.",
   {
     sources: z
       .array(
@@ -383,7 +383,7 @@ tool(
 tool(
   "search_reports",
   "Search reports",
-  "Find reports by words in titles, tabs/groups, molecule titles, folder names and saved source filenames/paths/titles. All whitespace-separated terms must match at word boundaries; case-insensitive, ranked by relevance. Returns short match excerpts and IDs for inspect_report, open_report or viewer_library. Empty query lists filtered matches by modification time. Excludes Trash unless requested; does not open the viewer or read original files.",
+  "Find reports by words in titles, tabs/groups, molecule titles, folder names and saved source filenames/paths/titles. All whitespace-separated terms must match at word boundaries; case-insensitive, ranked by relevance. Returns short match excerpts and IDs for inspect_report, open_report or manage_library. Empty query lists filtered matches by modification time. Excludes Trash unless requested; does not open the viewer or read original files.",
   {
     query:z.string().max(256).optional(),
     folder:z.string().optional().describe("all (default), unfiled, trash, or a folder ID from list_reports."),
@@ -633,8 +633,8 @@ tool(
   {destructive:true, resultSchema:mutationResult},
 );
 tool(
-  "update_molecules",
-  "Add or update molecules",
+  "write_molecules",
+  "Write molecules",
   "Create or replace complete authored molecule records from SMILES/CXSMILES; atom IDs and the expanded graph are persisted. Use update_records to change individual fields while preserving the rest. Changed structure requires a new molecule ID. Never submit graph or atom tables as structural input. Optional views are upserted in the same transaction. Supply inline molecules and optional views OR data_path containing those fields. Set export_path to write {revision, molecules}, with submitted molecules’ stored records keyed by molecule ID, including atom IDs for linking or computation.",
   {
     ...mutation,
@@ -649,8 +649,8 @@ tool(
   { destructive: true, resultSchema: mutationResult.extend({export_path:z.string().optional()}) },
 );
 tool(
-  "update_views",
-  "Add or update views",
+  "write_views",
+  "Write views",
   "Upsert full view records by ID, preserving other tabs. Agent chooses titles, group_path navigation and presentation. Schemes use items, groups and connections with flow, cycle or manual layout; native 2D/3D molecules retain atom selection. Image views display standalone retained images, including rendered PDF pages, with point or region annotations. Optional assets import static SVG/PNG/WebP files into the report in the same transaction. Inline asset file paths must be absolute; data_path file references resolve beside that JSON. Optional view_order reorders all resulting tabs by ID without resending records. Without it, existing positions stay fixed and new views append. Supply views and/or view_order, optionally with assets, OR data_path containing those fields. Table views reference a table dataset_id.",
   { ...mutation, data_path: dataPath, ...viewPayload.shape },
   async (a) => {
@@ -713,8 +713,8 @@ tool(
   { destructive: true, resultSchema: mutationResult },
 );
 tool(
-  "add_datasets",
-  "Add or update datasets",
+  "write_datasets",
+  "Write datasets",
   "Upsert full prepared dataset, source and optional view records together. Supply data_path (JSON fragment with datasets, sources and views) OR datasets. File descriptors resolve beside data_path, or beneath base_dir for inline inputs. No vendor decoder or scientific processing runs here. Table datasets use typed columns and stable row IDs; null means missing.",
   {
     ...mutation,

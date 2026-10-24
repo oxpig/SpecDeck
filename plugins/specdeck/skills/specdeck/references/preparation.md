@@ -30,4 +30,4 @@ For `partial`, show the loaded spectra and report each omitted input's reason. F
 
 3. Retain the returned `report_id` for updates. When useful, `inspect_report` sections `datasets` and `views` provide numerical bounds and resolved directions. Opening already validates the data; there is no separate mandatory validation call.
 
-For unsupported formats or custom processing, write a document using the [array contract](contract.md) in a separate writable directory with the [scientific launcher](science-runtime.md), then enter the same sequence at `open_report`. Native decoding is an optional convenience. To extend an already open report, use `add_datasets` with the prepared path and current revision instead of opening another viewer.
+For unsupported formats or custom processing, write a document using the [array contract](contract.md) in a separate writable directory with the [scientific launcher](science-runtime.md), then enter the same sequence at `open_report`. Native decoding is an optional convenience. To extend an already open report, use `write_datasets` with the prepared path and current revision instead of opening another viewer.

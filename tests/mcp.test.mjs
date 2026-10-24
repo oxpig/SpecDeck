@@ -107,9 +107,9 @@ test('semantic diagnostics identify records and fields across inline/file inputs
       /Annotation peak-119\.anchor: unknown asset_id "missing-image"/],
     ['write_annotations', {annotations:[{...last,anchor:{...last.anchor,coordinates:{x:[12]}}}]},
       /Annotation peak-119\.anchor: coordinates\.x \[12\] lies outside dataset bounds \[1,3\] for "proton"/],
-    ['update_views', {views:[{...view,series:[{dataset_id:'proton'},{dataset_id:'protn'}]}]},
+    ['write_views', {views:[{...view,series:[{dataset_id:'proton'},{dataset_id:'protn'}]}]},
       /View proton, series\[1\]: unknown dataset_id "protn"/],
-    ['update_views', {views:[{...view,kind:'contour'}]},
+    ['write_views', {views:[{...view,kind:'contour'}]},
       /View proton, series\[0\]: contour requires grid data; "proton" is a trace/],
     ['write_annotations', {annotations:[{...last,targets:[{molecule_id:'ethanol',atom_ids:['a999']}]}]},
       /Annotation peak-119\.targets: ethanol: target atom_ids reference unknown atom a999/, 'unknown_atom'],
@@ -163,7 +163,7 @@ test('image views publish through existing MCP tools and preserve annotation/ent
   const opened = await call(client,'open_report',{report:fixture});
   const scope = {report_id:opened.report_id,expected_revision:opened.revision};
   const imageView = {id:'image',kind:'image',title:'Source image',asset_id:'image',alt:'A source image'};
-  let result = await call(client,'update_views',{...scope,assets:[{id:'image',file,provenance:{path:'/source.pdf',page:1}}],views:[imageView]});
+  let result = await call(client,'write_views',{...scope,assets:[{id:'image',file,provenance:{path:'/source.pdf',page:1}}],views:[imageView]});
   scope.expected_revision = result.revision;
   const annotation = {id:'image-finding',title:'Visible finding',summary:'Read from the image',
     anchor:{asset_id:'image',kind:'point',coordinates:{x:[0.25],y:[0.75]}}};
@@ -207,7 +207,7 @@ test(
       await fs.readFile(path.join(copy, "assets/specdeck-activity-icon.png")),
     );
     const tools = (await c.listTools()).tools;
-    assert.ok(tools.some((v) => v.name === "add_datasets"));
+    assert.ok(tools.some((v) => v.name === "write_datasets"));
     assert.equal(
       tools.find((v) => v.name === "inspect_report").annotations.readOnlyHint,
       true,
@@ -252,7 +252,7 @@ test(
     assert.deepEqual(datasets.records[0].lengths, { x: 3, y: 3 });
     assert.deepEqual(datasets.records[0].bounds, { x: [1, 3], y: [-2, 3] });
     assert.equal(datasets.records[0].axes.x.unit, "ppm");
-    result = await call(c, "update_molecules", {
+    result = await call(c, "write_molecules", {
       ...accepted(),
       molecules: {
         ethanol: {
@@ -306,7 +306,7 @@ test(
     );
     await bad(
       c,
-      "update_molecules",
+      "write_molecules",
       { ...accepted(), molecules: { ethanol: { smiles: "OCC" } } },
       /new molecule ID/,
     );
@@ -347,7 +347,7 @@ test(
         ],
       }),
     );
-    result = await call(c, "add_datasets", {
+    result = await call(c, "write_datasets", {
       ...accepted(),
       data_path: fragment,
     });
@@ -356,11 +356,11 @@ test(
     const stale = current.revision;
     const updates = await Promise.all([
       c.callTool({
-        name: "update_views",
+        name: "write_views",
         arguments: { ...accepted(), views: [{ ...view, title: "Writer A" }] },
       }),
       c.callTool({
-        name: "update_views",
+        name: "write_views",
         arguments: { ...accepted(), views: [{ ...view, title: "Writer B" }] },
       }),
     ]);
@@ -370,7 +370,7 @@ test(
     ).revision;
     await bad(
       c,
-      "update_views",
+      "write_views",
       { ...accepted(), expected_revision: stale, views: [view] },
       /Revision conflict/,
     );
@@ -529,7 +529,7 @@ test("MCP rejects invalid representations and remote viewer URLs", async (t) => 
   );
   await bad(
     client,
-    "update_views",
+    "write_views",
     { report_id: "http://127.0.0.1:1/abc/", views: [view] },
     /expected_revision|validation/i,
   );
@@ -583,7 +583,7 @@ test(
       sources: [{ format: "bruker-pdata", path: selected, title: "Second trace" }],
       output_dir: dir,
     });
-    const added = await call(client, "add_datasets", {
+    const added = await call(client, "write_datasets", {
       report_id: opened.report_id,
       expected_revision: inspected.revision,
       data_path: second.package_path,
@@ -603,7 +603,7 @@ test("tool annotations describe overwrites and a cold runtime fails promptly wit
   let opened;
   t.after(async () => {  await client.close(); await fs.rm(dir, { recursive: true, force: true }); });
   const list = (await client.listTools()).tools;
-  for (const name of ["replace_report", "update_molecules", "update_views", "write_annotations", "add_datasets", "remove_records"]) {
+  for (const name of ["replace_report", "write_molecules", "write_views", "write_annotations", "write_datasets", "remove_records"]) {
     assert.equal(list.find((x) => x.name === name).annotations.destructiveHint, true, name);
   }
   assert.equal(list.find((x) => x.name === "validate_report").annotations.readOnlyHint, true);
@@ -622,12 +622,12 @@ test("tool annotations describe overwrites and a cold runtime fails promptly wit
   await assert.rejects(fs.access(home), (e) => e.code === "ENOENT");
   // The same actionable diagnostic must survive HTTP and detached-child boundaries.
   opened = await call(client, "open_report", {report: fixture});
-  const updated = await client.callTool({name:"update_molecules",arguments:{report_id:opened.report_id,expected_revision:opened.revision,molecules:{ethanol:{smiles:"CCO"}}}});
+  const updated = await client.callTool({name:"write_molecules",arguments:{report_id:opened.report_id,expected_revision:opened.revision,molecules:{ethanol:{smiles:"CCO"}}}});
   assert.equal(updated.isError,true);
   assert.equal(JSON.parse(updated.content[0].text).code,"runtime_unavailable");
   assert.ok(JSON.parse(updated.content[0].text).setup_command);
   assert.equal((await call(client,"inspect_report",{report_id:opened.report_id})).revision,opened.revision);
-  await bad(client,"add_datasets",{report_id:opened.report_id,expected_revision:opened.revision,datasets:[trace],base_dir:"relative"},/base_dir must be absolute/);
+  await bad(client,"write_datasets",{report_id:opened.report_id,expected_revision:opened.revision,datasets:[trace],base_dir:"relative"},/base_dir must be absolute/);
   await bad(client,"validate_report",{package_path:path.join(dir,"unused.json"),base_dir:dir},/base_dir applies only/);
 });
 
@@ -649,8 +649,8 @@ test("file updates match inline updates; receipts and inspection stay bounded an
     anchor: { kind: "point", dataset_id: "proton", coordinates: { x: [1 + i / 102] } },
   }));
   const cases = [
-    ["update_molecules", { molecules: { ethanol: { smiles: "CCO", title: "Ethanol" } } }],
-    ["update_views", { views: [{ ...view, title: "¹H NMR" }] }],
+    ["write_molecules", { molecules: { ethanol: { smiles: "CCO", title: "Ethanol" } } }],
+    ["write_views", { views: [{ ...view, title: "¹H NMR" }] }],
     ["write_annotations", { annotations }],
   ];
   const args = (i) => ({ report_id: opened[i].report_id, expected_revision: opened[i].revision });
@@ -709,8 +709,8 @@ test("file updates match inline updates; receipts and inspection stay bounded an
     ["write_annotations", JSON.stringify({ annotations: [annotations[0]], surprise: true }), {}, /Unrecognized|surprise/],
     ["write_annotations", JSON.stringify({ annotations: [annotations[0]] }), { annotations: [annotations[0]] }, /OR inline/],
     ["write_annotations", JSON.stringify({ annotations: [{ ...annotations[0], anchor: { ...annotations[0].anchor, dataset_id: "missing" } }] }), {}, /dataset/],
-    ["update_views", JSON.stringify({ views: [{ ...view, title: "Changed" }] }), { expected_revision: "stale" }, /Revision conflict/],
-    ["update_molecules", JSON.stringify({ molecules: { ethanol: { smiles: "CCC" } }, views: [{ ...view, title: "Must not apply" }] }), {}, /new molecule ID/],
+    ["write_views", JSON.stringify({ views: [{ ...view, title: "Changed" }] }), { expected_revision: "stale" }, /Revision conflict/],
+    ["write_molecules", JSON.stringify({ molecules: { ethanol: { smiles: "CCC" } }, views: [{ ...view, title: "Must not apply" }] }), {}, /new molecule ID/],
   ];
   for (const [tool, contents, extra, pattern] of failures) {
     await fs.writeFile(file, contents);
@@ -722,7 +722,7 @@ test("file updates match inline updates; receipts and inspection stay bounded an
   await bad(client, "write_annotations", { ...args(1), data_path: path.join(dir, "missing.json") }, /ENOENT/);
   await bad(client, "write_annotations", args(1), /annotations/);
   // A changed report invalidates guarded continuation, without rewriting the accepted annotations.
-  const next = await call(client, "update_views", { ...args(1), views: [{ ...view, title: "New view name" }] });
+  const next = await call(client, "write_views", { ...args(1), views: [{ ...view, title: "New view name" }] });
   opened[1].revision = next.revision;
   await bad(client, "inspect_report", { report_id: opened[1].report_id, section: "annotations", offset: 20, expected_revision: first.revision }, /Revision conflict/);
   assert.equal((await inspect({ section: "annotations", ids: ["peak-100"] })).records[0].summary, annotations[100].summary);
@@ -799,7 +799,7 @@ test('molecule contracts expose view variants, preserve atomicity and report und
   const {client} = await clientAt();
   t.after(() => client.close());
   const tools = (await client.listTools()).tools;
-  const variants = tools.find(t => t.name === 'update_views').inputSchema.properties.views.items.oneOf;
+  const variants = tools.find(t => t.name === 'write_views').inputSchema.properties.views.items.oneOf;
   assert.ok(variants.find(v => v.properties.kind.const === 'molecules').required.includes('molecule_ids'));
   assert.ok(variants.find(v => v.properties.kind.const === 'scheme').properties.items);
   assert.ok(variants.find(v => v.properties.kind.const === 'scheme').properties.steps);
@@ -818,7 +818,7 @@ test('molecule contracts expose view variants, preserve atomicity and report und
   let revision = initial.revision;
   const args = () => ({report_id:initial.report_id,expected_revision:revision});
   const update = async payload => {
-    const receipt = await call(client,'update_molecules',{...args(),...payload});
+    const receipt = await call(client,'write_molecules',{...args(),...payload});
     revision=receipt.revision;
     return receipt;
   };
@@ -838,7 +838,7 @@ test('molecule contracts expose view variants, preserve atomicity and report und
   assert.deepEqual(receipt.warnings,[]);
   // Molecule prose survives metadata patches and inspection, without touching structure.
   const beforeText = await call(client,'inspect_molecule',{report_id:initial.report_id,molecule_id:'ethanol'});
-  const fields = tools.find(t=>t.name==='update_molecules').inputSchema.properties.molecules.additionalProperties.properties;
+  const fields = tools.find(t=>t.name==='write_molecules').inputSchema.properties.molecules.additionalProperties.properties;
   assert.match(fields.title.description,/Short molecule/);
   assert.ok(fields.explanation && fields.details);
   for (const set of [{explanation:'Identity supported',details:'Full reasoning\nAdditional provenance'},{title:'Short label'}])
@@ -850,9 +850,9 @@ test('molecule contracts expose view variants, preserve atomicity and report und
   assert.deepEqual(afterText.molecule.provenance,{source:'test'});
   const inspected=await call(client,'inspect_report',{report_id:initial.report_id,section:'molecules',ids:['ethanol']});
   assert.equal(inspected.records[0].details,afterText.molecule.details);
-  const invalid=await client.callTool({name:'update_molecules',arguments:{...args(),molecules:{ethanol:{explanation:{bad:true}}}}});
+  const invalid=await client.callTool({name:'write_molecules',arguments:{...args(),molecules:{ethanol:{explanation:{bad:true}}}}});
   assert.ok(invalid.isError);
-  await bad(client,'update_molecules',{...args(),molecules:{ethanol:{details:null}}},/details/);
+  await bad(client,'write_molecules',{...args(),molecules:{ethanol:{details:null}}},/details/);
   const cleared = await call(client,'update_records',{...args(),updates:[{target:{section:'molecules',id:'ethanol'},unset:['details']}]});
   revision = cleared.revision;
   assert.equal((await call(client,'inspect_molecule',{report_id:initial.report_id,molecule_id:'ethanol'})).molecule.details,undefined);
@@ -863,9 +863,9 @@ test('molecule contracts expose view variants, preserve atomicity and report und
   assert.equal(molecule.molecule.atoms[0].id,'a1');
   const failures = [
     ['inspect_molecule',{molecule_id:'absent'},'unknown_molecule','absent'],
-    ['update_molecules',{molecules:{bad:{smiles:'C1('}}},'invalid_smiles','bad'],
-    ['update_molecules',{molecules:{ethanol:{smiles:'OCC'}}},'molecule_identity_changed','ethanol'],
-    ['update_views',{views:[{id:'missing',title:'Missing',kind:'molecules',molecule_ids:['absent']}]},'unknown_molecule','absent'],
+    ['write_molecules',{molecules:{bad:{smiles:'C1('}}},'invalid_smiles','bad'],
+    ['write_molecules',{molecules:{ethanol:{smiles:'OCC'}}},'molecule_identity_changed','ethanol'],
+    ['write_views',{views:[{id:'missing',title:'Missing',kind:'molecules',molecule_ids:['absent']}]},'unknown_molecule','absent'],
     ['write_annotations',{annotations:[{id:'wrong',title: "Test observation", summary:'Invalid atom',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},targets:[{molecule_id:'ethanol',atom_ids:['a999']}]}]},'unknown_atom','ethanol'],
   ];
   for (const [name,payload,code,molecule_id] of failures) {
@@ -878,12 +878,12 @@ test('molecule contracts expose view variants, preserve atomicity and report und
     assert.equal((await call(client,'inspect_report',{report_id:initial.report_id})).revision,revision);
   }
   // Both inline and file input enforce scheme requirements before mutation.
-  await bad(client,'update_views',{...args(),views:[{id:'broken',title:'Broken',kind:'scheme'}]},/steps|Invalid input/i);
+  await bad(client,'write_views',{...args(),views:[{id:'broken',title:'Broken',kind:'scheme'}]},/steps|Invalid input/i);
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-molecule-schema-'));
   t.after(()=>fs.rm(dir,{recursive:true,force:true}));
   const data_path=path.join(dir,'update.json');
   await fs.writeFile(data_path,JSON.stringify({molecules:{salt:{smiles:'[Na+].[Cl-]'}},views:[{id:'bad-scheme',title:'Bad scheme',kind:'scheme'}]}));
-  await bad(client,'update_molecules',{...args(),data_path},/steps|Invalid input/i);
+  await bad(client,'write_molecules',{...args(),data_path},/steps|Invalid input/i);
   assert.equal((await call(client,'inspect_report',{report_id:initial.report_id})).revision,revision);
 });
 
@@ -909,7 +909,7 @@ test('MCP exposes persisted CX stereo, groups, file export and atomic entity evi
   const exported=await call(client,'inspect_molecule',{...args(),molecule_id:'product',export_path:output});
   assert.equal(exported.molecule,undefined);assert.equal(JSON.parse(await fs.readFile(output,'utf8')).molecule.graph.atoms.length,m.atoms.length);
   await bad(client,'remove_records',{...args(),remove:{entities:['r1']}},/unknown entity/);
-  await bad(client,'update_molecules',{...args(),molecules:{product:{smiles:m.smiles,graph:m.graph}}},/Structural input/);
+  await bad(client,'write_molecules',{...args(),molecules:{product:{smiles:m.smiles,graph:m.graph}}},/Structural input/);
   const doc=await client.readResource({uri:'specdeck://docs/evidence'});assert.match(doc.contents[0].text,/Alternative assignments/);
   await update('remove_records',{remove:{entities:['r1'],annotations:['multiplet']}});
 });
@@ -1060,7 +1060,7 @@ test('rename and publish receipts support follow-up writes; unchanged edits pres
   const reportAck={upserted_ids:[fixture.id],removed_ids:[],upserted_count:1,removed_count:0,ids_truncated:false};
   let revision=opened.revision;
   for(let i=0;i<2;i++){
-    const r=await call(client,'viewer_library',{action:'rename_report',report_id:opened.report_id,expected_revision:revision,name:fixture.title});
+    const r=await call(client,'manage_library',{action:'rename_report',report_id:opened.report_id,expected_revision:revision,name:fixture.title});
     assert.equal(r.revision,revision);assert.equal(r.id,fixture.id);
     assert.deepEqual(r.changes.report,reportAck);assert.deepEqual(r.warnings,[]);
     assert.equal(await fs.readFile(filename,'utf8'),original);
@@ -1068,9 +1068,9 @@ test('rename and publish receipts support follow-up writes; unchanged edits pres
     assert.equal((await fs.stat(filename)).mtimeMs,stamp);
   }
   // Other collection edits must not insert untouched empty collections either.
-  const sameView=await call(client,'update_views',{report_id:opened.report_id,expected_revision:revision,views:fixture.views});
+  const sameView=await call(client,'write_views',{report_id:opened.report_id,expected_revision:revision,views:fixture.views});
   assert.equal(sameView.revision,revision);assert.equal(await fs.readFile(filename,'utf8'),original);
-  const renamed=await call(client,'viewer_library',{action:'rename_report',report_id:opened.report_id,expected_revision:revision,name:'Renamed'});
+  const renamed=await call(client,'manage_library',{action:'rename_report',report_id:opened.report_id,expected_revision:revision,name:'Renamed'});
   assert.notEqual(renamed.revision,revision);assert.deepEqual(renamed.changes.report,reportAck);
   assert.equal(renamed.counts.datasets,1);revision=renamed.revision;
   const updated=await call(client,'update_records',{report_id:opened.report_id,expected_revision:revision,updates:[{target:{section:'report'},set:{details:{summary:'Follow-up uses rename revision'}}}]});
@@ -1090,35 +1090,35 @@ test('rename and publish receipts support follow-up writes; unchanged edits pres
     assert.equal(retry.revision,published.revision);assert.deepEqual(retry.changes.report,reportAck);
     revision=published.revision;
   }
-  await bad(client,'viewer_library',{action:'rename_report',report_id:opened.report_id,expected_revision:opened.revision,name:'Stale'},/Revision conflict/);
+  await bad(client,'manage_library',{action:'rename_report',report_id:opened.report_id,expected_revision:opened.revision,name:'Stale'},/Revision conflict/);
   assert.equal((await call(client,'inspect_report',{report_id:opened.report_id})).revision,revision);
 });
 
 test('agents and native library controls organize reports through MCP and keep deletion recoverable', async t => {
   const {client}=await clientAt();
   t.after(()=>client.close());
-  const tool=(await client.listTools()).tools.find(tool=>tool.name==='viewer_library');
+  const tool=(await client.listTools()).tools.find(tool=>tool.name==='manage_library');
   assert.deepEqual(tool._meta.ui.visibility,['app','model']);
   const report=await call(client,'open_report',{report:fixture});
   const other=await call(client,'open_report',{report:{...fixture,id:'untouched-report',title:'Untouched'}});
   const datasets=await call(client,'inspect_report',{report_id:report.report_id,section:'datasets'});
   const untouched=(await call(client,'list_reports',{})).reports.find(row=>row.report_id===other.report_id);
-  const folder=await call(client,'viewer_library',{action:'create_folder',name:'Project'});
-  await call(client,'viewer_library',{action:'move_reports',report_ids:[report.report_id],folder_id:folder.folder_id});
+  const folder=await call(client,'manage_library',{action:'create_folder',name:'Project'});
+  await call(client,'manage_library',{action:'move_reports',report_ids:[report.report_id],folder_id:folder.folder_id});
   assert.equal((await call(client,'list_reports',{folder:folder.folder_id})).total,1);
-  await call(client,'viewer_library',{action:'rename_report',report_id:report.report_id,expected_revision:report.revision,name:'Updated title'});
+  await call(client,'manage_library',{action:'rename_report',report_id:report.report_id,expected_revision:report.revision,name:'Updated title'});
   assert.equal((await call(client,'list_reports',{})).reports.find(row=>row.report_id===report.report_id).title,'Updated title');
-  await bad(client,'viewer_library',{action:'rename_report',report_id:report.report_id,expected_revision:report.revision,name:'Stale title'},/Revision conflict/);
-  await call(client,'viewer_library',{action:'rename_folder',folder_id:folder.folder_id,name:'Renamed project'});
+  await bad(client,'manage_library',{action:'rename_report',report_id:report.report_id,expected_revision:report.revision,name:'Stale title'},/Revision conflict/);
+  await call(client,'manage_library',{action:'rename_folder',folder_id:folder.folder_id,name:'Renamed project'});
   assert.equal((await call(client,'list_reports',{})).folders[0].name,'Renamed project');
-  await call(client,'viewer_library',{action:'trash_reports',report_ids:[report.report_id]});
+  await call(client,'manage_library',{action:'trash_reports',report_ids:[report.report_id]});
   assert.equal((await call(client,'list_reports',{})).total,1);
   assert.equal((await call(client,'list_reports',{folder:'trash'})).total,1);
-  await call(client,'viewer_library',{action:'restore_reports',report_ids:[report.report_id]});
+  await call(client,'manage_library',{action:'restore_reports',report_ids:[report.report_id]});
   assert.equal((await call(client,'list_reports',{folder:folder.folder_id})).total,1);
-  await call(client,'viewer_library',{action:'delete_folder',folder_id:folder.folder_id});
+  await call(client,'manage_library',{action:'delete_folder',folder_id:folder.folder_id});
   assert.equal((await call(client,'list_reports',{folder:'unfiled'})).total,2);
-  await bad(client,'viewer_library',{action:'trash_reports',report_ids:['000000000000000000000000']},/Unknown report/);
+  await bad(client,'manage_library',{action:'trash_reports',report_ids:['000000000000000000000000']},/Unknown report/);
   const after=await call(client,'inspect_report',{report_id:report.report_id,section:'datasets'});
   assert.deepEqual(after.records,datasets.records);
   assert.deepEqual((await call(client,'list_reports',{})).reports.find(row=>row.report_id===other.report_id),untouched);
@@ -1218,12 +1218,12 @@ test('view grouping roundtrips through MCP without changing evidence and validat
   assert.deepEqual(overview.records[0].group_path,['Sample A','NMR']);
   const before=await call(client,'inspect_report',{...args,section:'annotations'});
   const beforeEntities=await call(client,'inspect_report',{...args,section:'entities'});
-  const changed=await call(client,'update_views',{...args,expected_revision:opened.revision,views:[{...view,group_path:['Reaction monitoring','5 min']}]});
+  const changed=await call(client,'write_views',{...args,expected_revision:opened.revision,views:[{...view,group_path:['Reaction monitoring','5 min']}]});
   const after=await call(client,'inspect_report',{...args,section:'annotations'});
   assert.deepEqual(after.records,before.records);
   assert.deepEqual((await call(client,'inspect_report',{...args,section:'entities'})).records,beforeEntities.records);
   const json=path.join(dir,'views.json');await fs.writeFile(json,JSON.stringify({views:[{...view,group_path:[' ']}]}));
-  await bad(client,'update_views',{...args,expected_revision:changed.revision,data_path:json},/group_path|nonblank|trimmed/);
+  await bad(client,'write_views',{...args,expected_revision:changed.revision,data_path:json},/group_path|nonblank|trimmed/);
   await bad(client,'open_report',{report:{...report,id:'bad-group-path',views:[{...view,group_path:'NMR'}]}},/Invalid input|group_path|array/);
   const input=path.join(dir,'report.json');await fs.writeFile(input,JSON.stringify({...report,id:'bad-file-path',views:[{...view,group_path:[null]}]}));
   await bad(client,'open_report',{package_path:input},/group_path/);
@@ -1243,11 +1243,11 @@ test('plot styles survive inline/file MCP creation, updates and reopening; inval
   for(const file of [false,true]){
    const changed={...styled,palette:'monochrome',series:[{dataset_id:'proton',style:{color:'#abcdef',line_style:'dotted'}}]};
    const data_path=path.join(dir,'update.json');await fs.writeFile(data_path,JSON.stringify({views:[changed]}));
-   opened={...opened,...await call(client,'update_views',{report_id:opened.report_id,expected_revision:opened.revision,...(file?{data_path}:{views:[changed]})})};
+   opened={...opened,...await call(client,'write_views',{report_id:opened.report_id,expected_revision:opened.revision,...(file?{data_path}:{views:[changed]})})};
    assert.deepEqual((await inspect()).records[0].series,changed.series);
    const invalid={...changed,series:[{dataset_id:'proton',style:{color:'not-a-colour'}}]};
    await fs.writeFile(data_path,JSON.stringify({views:[invalid]}));
-   await bad(client,'update_views',{report_id:opened.report_id,expected_revision:opened.revision,...(file?{data_path}:{views:[invalid]})},/color|Invalid/);
+   await bad(client,'write_views',{report_id:opened.report_id,expected_revision:opened.revision,...(file?{data_path}:{views:[invalid]})},/color|Invalid/);
    assert.equal((await inspect()).revision,opened.revision);
   }
   const reopened=await call(client,'open_report',{report_id:opened.report_id});assert.equal(reopened.revision,opened.revision);
@@ -1271,10 +1271,10 @@ test('heatmap and contour styles survive both MCP input paths and reject inappli
   for(const file of [false,true]){
    const updated={...views[1],color_scale:'purple-green'},data_path=path.join(dir,'update.json');
    await fs.writeFile(data_path,JSON.stringify({views:[updated]}));
-   opened={...opened,...await call(client,'update_views',{report_id:opened.report_id,expected_revision:opened.revision,...(file?{data_path}:{views:[updated]})})};
+   opened={...opened,...await call(client,'write_views',{report_id:opened.report_id,expected_revision:opened.revision,...(file?{data_path}:{views:[updated]})})};
    const invalid={...views[0],color_scale:'teal'};
    await fs.writeFile(data_path,JSON.stringify({views:[invalid]}));
-   await bad(client,'update_views',{report_id:opened.report_id,expected_revision:opened.revision,...(file?{data_path}:{views:[invalid]})},/requires a heatmap/);
+   await bad(client,'write_views',{report_id:opened.report_id,expected_revision:opened.revision,...(file?{data_path}:{views:[invalid]})},/requires a heatmap/);
    const after=await call(client,'inspect_report',{report_id:opened.report_id,section:'views'});
    assert.equal(after.revision,opened.revision);assert.equal(after.records[1].color_scale,'purple-green');
   }
@@ -1292,11 +1292,11 @@ test('series display round-trips through inline and file MCP edits without movin
  for(const file of [false,true]) {
   const updated={...view,series:[{dataset_id:'proton',display:{y_scale:.5,y_offset:10}}]},data_path=path.join(dir,'views.json');
   await fs.writeFile(data_path,JSON.stringify({views:[updated]}));
-  opened={...opened,...await call(client,'update_views',{report_id:opened.report_id,expected_revision:opened.revision,...(file?{data_path}:{views:[updated]})})};
+  opened={...opened,...await call(client,'write_views',{report_id:opened.report_id,expected_revision:opened.revision,...(file?{data_path}:{views:[updated]})})};
   assert.deepEqual((await inspect('views')).records[0].series,updated.series);
   assert.deepEqual((await inspect('annotations')).records,before.records);
   const invalid={...updated,y:{scale:'log'}};await fs.writeFile(data_path,JSON.stringify({views:[invalid]}));
-  await bad(client,'update_views',{report_id:opened.report_id,expected_revision:opened.revision,...(file?{data_path}:{views:[invalid]})},/linear/);
+  await bad(client,'write_views',{report_id:opened.report_id,expected_revision:opened.revision,...(file?{data_path}:{views:[invalid]})},/linear/);
   assert.equal((await inspect('views')).revision,opened.revision);
  }
  assert.equal((await call(client,'open_report',{report_id:opened.report_id})).revision,opened.revision);
@@ -1346,7 +1346,7 @@ test('geometry coordinates advertise numeric triples and preserve strict MCP val
   const {client} = await clientAt();
   t.after(() => client.close());
   const tools = (await client.listTools()).tools;
-  const geometrySchema = tools.find(t => t.name === 'update_molecules').inputSchema
+  const geometrySchema = tools.find(t => t.name === 'write_molecules').inputSchema
     .properties.molecules.additionalProperties.properties.geometry;
   const objectSchema = geometrySchema.anyOf.find(s => s.type === 'object');
   const xyz = objectSchema.properties.coordinates.additionalProperties;
@@ -1409,7 +1409,7 @@ test('list_reports exposes source counts, library contents and searches groups a
   }
 });
 
-test('update_views reorders and regroups atomically without changing evidence or data', async t => {
+test('write_views reorders and regroups atomically without changing evidence or data', async t => {
   const {client} = await clientAt();
   t.after(() => client.close());
   const opened = await call(client, 'open_report', {report: {...fixture,
@@ -1425,7 +1425,7 @@ test('update_views reorders and regroups atomically without changing evidence or
   const unchanged = {};
   for (const section of ['datasets', 'annotations', 'entities']) unchanged[section] = (await inspect(section)).records;
   const update = async fields => {
-    const receipt = await call(client, 'update_views', {report_id, expected_revision: revision, ...fields});
+    const receipt = await call(client, 'write_views', {report_id, expected_revision: revision, ...fields});
     revision = receipt.revision;
     return receipt;
   };
@@ -1448,15 +1448,15 @@ test('update_views reorders and regroups atomically without changing evidence or
     const fields = {views: [{...view, title: 'Must not be saved'}], view_order};
     for (const fromFile of [false, true]) {
       await fs.writeFile(file, JSON.stringify(fields));
-      await bad(client, 'update_views', {report_id, expected_revision: revision,
+      await bad(client, 'write_views', {report_id, expected_revision: revision,
         ...(fromFile ? {data_path: file} : fields)}, /view_order|Invalid input/i);
       assert.equal((await inspect('views')).revision, revision);
       assert.equal((await inspect('views')).records[0].title, view.title);
     }
   }
-  await bad(client, 'update_views', {report_id, expected_revision: opened.revision, view_order: ['third','second','proton']}, /revision|conflict/i);
-  await bad(client, 'update_views', {report_id, expected_revision: revision}, /views or view_order/);
-  await bad(client, 'update_views', {report_id, expected_revision: revision, data_path: file, view_order: ['proton','second','third']}, /OR inline/);
+  await bad(client, 'write_views', {report_id, expected_revision: opened.revision, view_order: ['third','second','proton']}, /revision|conflict/i);
+  await bad(client, 'write_views', {report_id, expected_revision: revision}, /views or view_order/);
+  await bad(client, 'write_views', {report_id, expected_revision: revision, data_path: file, view_order: ['proton','second','third']}, /OR inline/);
   // Omitting ordering preserves positions and appends only new records.
   await update({views: [{...view, title: 'Renamed'}, {...view, id: 'fourth', title: 'Fourth'}]});
   assert.deepEqual(await order(), ['proton', 'second', 'third', 'fourth']);
@@ -1476,10 +1476,10 @@ test('explicit view lifecycle is stable across molecular edits, ordering, remova
   };
   const views = async () => (await call(client,'inspect_report',{report_id:scope.report_id,section:'views'})).records;
   const original = await views();
-  await edit('update_molecules',{molecules:{ethanol:{smiles:'CCO'}}});
+  await edit('write_molecules',{molecules:{ethanol:{smiles:'CCO'}}});
   assert.deepEqual(await views(),original);
   const scheme = {id:'scheme',kind:'scheme',title:'Comparison',steps:[{from:['water'],to:['ethanol']}]};
-  await edit('update_views',{views:[scheme]});
+  await edit('write_views',{views:[scheme]});
   assert.deepEqual((await views()).map(v=>v.id),['proton','structures','scheme']);
   for(const target of [structures,scheme]) {
     await edit('update_records',{updates:[{target:{section:'views',id:target.id},set:{context:'Saved view background',details:{summary:'Supporting metadata'}}}]});
@@ -1487,16 +1487,16 @@ test('explicit view lifecycle is stable across molecular edits, ordering, remova
     assert.equal(saved.context,'Saved view background');assert.deepEqual(saved.details,{summary:'Supporting metadata'});
   }
   const beforeOrder=await views();
-  await edit('update_views',{view_order:['scheme','structures','proton']});
+  await edit('write_views',{view_order:['scheme','structures','proton']});
   assert.deepEqual(await views(),beforeOrder.slice().reverse());
   // Reordering never creates records, including when a spectrum uses the name molecules.
-  await edit('update_views',{views:[{...view,id:'molecules',title:'Another spectrum'}],view_order:['molecules','scheme','structures','proton']});
+  await edit('write_views',{views:[{...view,id:'molecules',title:'Another spectrum'}],view_order:['molecules','scheme','structures','proton']});
   await edit('remove_records',{remove:{views:['scheme','structures']}});
   const remaining=await views();
   assert.deepEqual(remaining.map(v=>v.id),['molecules','proton']);
   await edit('update_records',moleculeEdits({water:{title:'Water'}}));
   assert.deepEqual(await views(),remaining);
-  await bad(client,'update_views',{...scope,view_order:['molecules-overview','molecules','proton']},/view_order/);
+  await bad(client,'write_views',{...scope,view_order:['molecules-overview','molecules','proton']},/view_order/);
   await bad(client,'remove_records',{...scope,remove:{views:['molecules','proton']}},/view|Invalid input/i);
   assert.equal((await call(client,'inspect_report',{report_id:scope.report_id})).revision,scope.expected_revision);
   assert.deepEqual(await views(),remaining);
@@ -1538,7 +1538,7 @@ test('unknown report IDs return recovery guidance through read and update tools'
     ['open_report', {}],
     ['inspect_report', {}],
     ['get_view_link', {view_id: 'proton'}],
-    ['update_views', {expected_revision: 'missing', view_order: ['proton']}],
+    ['write_views', {expected_revision: 'missing', view_order: ['proton']}],
   ]) {
     const response = await client.callTool({name, arguments: {report_id, ...extra}});
     assert.equal(response.isError, true);
@@ -1556,21 +1556,21 @@ test('unknown report IDs return recovery guidance through read and update tools'
 test('saved view ranges roundtrip through MCP and reject invalid edits atomically',async(t)=>{
  const {client}=await clientAt();t.after(()=>client.close());
  const tools=(await client.listTools()).tools;
- assert.match(JSON.stringify(tools.find(t=>t.name==='update_views').inputSchema),/Initial and reset display range/);
+ assert.match(JSON.stringify(tools.find(t=>t.name==='write_views').inputSchema),/Initial and reset display range/);
  const opened=await call(client,'open_report',{report:fixture});
  const region={...view,id:'region',title:'Region',x:{range:[1.2,2.5],direction:'descending'}};
- const saved=await call(client,'update_views',{report_id:opened.report_id,expected_revision:opened.revision,views:[region]});
+ const saved=await call(client,'write_views',{report_id:opened.report_id,expected_revision:opened.revision,views:[region]});
  const inspected=await call(client,'inspect_report',{report_id:opened.report_id,section:'views'});
  assert.deepEqual(inspected.records.find(v=>v.id==='region').x.range,[1.2,2.5]);
  for(const range of [[2,1],[1,1],[9,10],['1',2]]){
-  await bad(client,'update_views',{report_id:opened.report_id,expected_revision:saved.revision,views:[{...region,x:{range}}]},/range|Invalid input/i);
+  await bad(client,'write_views',{report_id:opened.report_id,expected_revision:saved.revision,views:[{...region,x:{range}}]},/range|Invalid input/i);
   assert.equal((await call(client,'inspect_report',{report_id:opened.report_id})).revision,saved.revision);
  }
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-range-edit-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
  const file=path.join(dir,'views.json');await fs.writeFile(file,JSON.stringify({views:[{...region,x:{range:[2,3]}}]}));
- const updated=await call(client,'update_views',{report_id:opened.report_id,expected_revision:saved.revision,data_path:file});
+ const updated=await call(client,'write_views',{report_id:opened.report_id,expected_revision:saved.revision,data_path:file});
  assert.deepEqual((await call(client,'inspect_report',{report_id:opened.report_id,section:'views'})).records.find(v=>v.id==='region').x.range,[2,3]);
- const cleared=await call(client,'update_views',{report_id:opened.report_id,expected_revision:updated.revision,views:[{...region,x:{direction:'descending'}}]});
+ const cleared=await call(client,'write_views',{report_id:opened.report_id,expected_revision:updated.revision,views:[{...region,x:{direction:'descending'}}]});
  assert.ok(cleared.revision!==updated.revision);
  assert.equal((await call(client,'inspect_report',{report_id:opened.report_id,section:'views'})).records.find(v=>v.id==='region').x.range,undefined);
 });
@@ -1634,13 +1634,13 @@ test('scheme MCP imports assets atomically and previews retained artwork with re
   const view={id:'s',kind:'scheme',title:'Artwork',items:[{id:'art-item',kind:'image',asset_id:'art',alt:'A circle'}]};
   const assetsOnly = {assets:[{id:'art',file}]};
   const args = {report_id:opened.report_id,expected_revision:opened.revision};
-  await bad(client,'update_views',{...args,...assetsOnly},/Supply views or view_order/);
+  await bad(client,'write_views',{...args,...assetsOnly},/Supply views or view_order/);
   const data_path = path.join(dir,'assets-only.json');
   await fs.writeFile(data_path,JSON.stringify(assetsOnly));
-  await bad(client,'update_views',{...args,data_path},/Supply views or view_order/);
+  await bad(client,'write_views',{...args,data_path},/Supply views or view_order/);
   assert.equal((await call(client,'inspect_report',{report_id:opened.report_id})).revision,opened.revision);
   assert.equal((await call(client,'inspect_report',{report_id:opened.report_id,section:'assets'})).records.length,0);
-  const edited=await call(client,'update_views',{report_id:opened.report_id,expected_revision:opened.revision,assets:[{id:'art',file}],views:[view]});
+  const edited=await call(client,'write_views',{report_id:opened.report_id,expected_revision:opened.revision,assets:[{id:'art',file}],views:[view]});
   await fs.unlink(file);
   const assetPage=await call(client,'inspect_report',{report_id:opened.report_id,section:'assets'});assert.equal(assetPage.records[0].data,undefined);assert.equal(assetPage.records[0].file,undefined);
   const preview=await client.callTool({name:'render_view',arguments:{report_id:opened.report_id,view_id:'s',expected_revision:edited.revision}});
@@ -1648,7 +1648,7 @@ test('scheme MCP imports assets atomically and previews retained artwork with re
   await bad(client,'render_view',{report_id:opened.report_id,view_id:'s',expected_revision:opened.revision},/Revision conflict/);
   await bad(client,'remove_records',{report_id:opened.report_id,expected_revision:edited.revision,remove:{assets:['art']}},/Unknown image asset/);
   const current=await call(client,'inspect_report',{report_id:opened.report_id});assert.equal(current.revision,edited.revision);
-  await bad(client,'update_views',{report_id:opened.report_id,expected_revision:edited.revision,views:[{...view,items:[{id:'bad',kind:'molecule',molecule_id:'missing',representation:'3d'}]}]},/Unknown scheme molecule/);
+  await bad(client,'write_views',{report_id:opened.report_id,expected_revision:edited.revision,views:[{...view,items:[{id:'bad',kind:'molecule',molecule_id:'missing',representation:'3d'}]}]},/Unknown scheme molecule/);
 });
 
 test('scheme explanations round-trip and validate equally through inline and file inputs', async t => {
@@ -1674,7 +1674,7 @@ test('scheme explanations round-trip and validate equally through inline and fil
     await bad(client,'validate_report',{package_path},/explanation/);
   }
   const changed={...scheme,explanation:'Updated interpretation'};
-  await call(client,'update_views',{report_id:opened.report_id,expected_revision:opened.revision,views:[changed]});
+  await call(client,'write_views',{report_id:opened.report_id,expected_revision:opened.revision,views:[changed]});
   const updated=await call(client,'inspect_report',{report_id:opened.report_id,section:'views'});
   assert.equal(updated.records[0].explanation,changed.explanation);
 });
@@ -1728,10 +1728,10 @@ test('authored scheme layouts validate consistently across MCP and package input
   await bad(client, 'validate_report', {package_path}, /layout/i);
   await bad(client, 'open_report', {package_path}, /layout/i);
   const args = {report_id:opened.report_id, expected_revision:opened.revision};
-  await bad(client, 'update_views', {...args, views:[invalid]}, /layout|Invalid/i);
+  await bad(client, 'write_views', {...args, views:[invalid]}, /layout|Invalid/i);
   const data_path = path.join(dir, 'update.json');
   await fs.writeFile(data_path, JSON.stringify({views:[invalid]}));
-  await bad(client, 'update_views', {...args, data_path}, /layout|Invalid/i);
+  await bad(client, 'write_views', {...args, data_path}, /layout|Invalid/i);
   assert.equal((await call(client, 'inspect_report', {report_id:opened.report_id})).revision, opened.revision);
 });
 
@@ -1836,13 +1836,13 @@ test('nested validation diagnostics preserve alternatives and rejected batches s
 test('MCP bulk library operations validate batches and return compact counts', async t => {
   const {client}=await clientAt();
   t.after(()=>client.close());
-  const tool=(await client.listTools()).tools.find(tool=>tool.name==='viewer_library');
+  const tool=(await client.listTools()).tools.find(tool=>tool.name==='manage_library');
   assert.ok(tool.outputSchema);
   const first=await call(client,'open_report',{report:fixture});
   const second=await call(client,'open_report',{report:{...fixture,id:'bulk-second'}});
   const report_ids=[first.report_id,second.report_id];
-  const folder=await call(client,'viewer_library',{action:'create_folder',name:'Bulk'});
-  const organize=args=>call(client,'viewer_library',args);
+  const folder=await call(client,'manage_library',{action:'create_folder',name:'Bulk'});
+  const organize=args=>call(client,'manage_library',args);
   const missing='000000000000000000000000';
   for(const args of [
     {action:'trash_reports',report_ids:[]},
@@ -1850,13 +1850,13 @@ test('MCP bulk library operations validate batches and return compact counts', a
     {action:'trash_reports',report_ids:[first.report_id,'invalid']},
     {action:'trash_reports',report_ids:[first.report_id,missing]},
     {action:'move_reports',report_ids,folder_id:'00000000-0000-4000-8000-000000000000'},
-  ]) await bad(client,'viewer_library',args,/report|folder|100|small/i);
+  ]) await bad(client,'manage_library',args,/report|folder|100|small/i);
   assert.equal((await call(client,'list_reports',{})).total,2);
   assert.deepEqual(await organize({action:'move_reports',report_ids:[...report_ids,first.report_id],folder_id:folder.folder_id}),{ok:true,changed:2,unchanged:0});
   assert.equal((await call(client,'list_reports',{folder:folder.folder_id})).total,2);
   assert.deepEqual(await organize({action:'trash_reports',report_ids}),{ok:true,changed:2,unchanged:0});
   assert.deepEqual(await organize({action:'trash_reports',report_ids}),{ok:true,changed:0,unchanged:2});
-  await bad(client,'viewer_library',{action:'move_reports',report_ids,folder_id:null},/Restore/);
+  await bad(client,'manage_library',{action:'move_reports',report_ids,folder_id:null},/Restore/);
   assert.deepEqual(await organize({action:'restore_reports',report_ids}),{ok:true,changed:2,unchanged:0});
   assert.deepEqual(await organize({action:'move_reports',report_ids,folder_id:null}),{ok:true,changed:2,unchanged:0});
   assert.equal((await call(client,'list_reports',{folder:'unfiled'})).total,2);
@@ -2047,7 +2047,7 @@ test('whole-report input preserves supported metadata and resolves inline/file a
   assert.deepEqual(results[0],results[1]);
 });
 
-test('add_datasets validates fragments and prepared packages consistently and preserves atomicity', async t => {
+test('write_datasets validates fragments and prepared packages consistently and preserves atomicity', async t => {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-contract-datasets-'));
   const {client}=await clientAt();
   t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
@@ -2058,20 +2058,20 @@ test('add_datasets validates fragments and prepared packages consistently and pr
     const payload={datasets:[trace],views:[v]};
     await fs.writeFile(filename,JSON.stringify(payload));
     for(const input of [payload,{data_path:filename}]) {
-      await bad(client,'add_datasets',{report_id:ref.report_id,expected_revision:ref.revision,...input},/label|note/);
+      await bad(client,'write_datasets',{report_id:ref.report_id,expected_revision:ref.revision,...input},/label|note/);
       assert.equal((await call(client,'inspect_report',{report_id:ref.report_id})).revision,ref.revision);
     }
   }
   for(const payload of [{datasets:[]},{datasets:[trace],typo:'not a fragment field'}]) {
     await fs.writeFile(filename,JSON.stringify(payload));
     for (const input of [payload,{data_path:filename}])
-      await bad(client,'add_datasets',{report_id:ref.report_id,expected_revision:ref.revision,...input},/datasets|typo/);
+      await bad(client,'write_datasets',{report_id:ref.report_id,expected_revision:ref.revision,...input},/datasets|typo/);
   }
   // prepare_spectra returns a complete report, which is a supported data_path input.
   for(const payload of [{datasets:[{...trace,processing:{method:'Recorded'}}],views:[view]},
     {...fixture,datasets:[{...trace,processing:{method:'Recorded'}}]}]) {
     await fs.writeFile(filename,JSON.stringify(payload));
-    ref={...ref,...await call(client,'add_datasets',{report_id:ref.report_id,expected_revision:ref.revision,data_path:filename})};
+    ref={...ref,...await call(client,'write_datasets',{report_id:ref.report_id,expected_revision:ref.revision,data_path:filename})};
     const records=(await call(client,'inspect_report',{report_id:ref.report_id,section:'datasets'})).records;
     assert.equal(records[0].processing.method,'Recorded');
   }
@@ -2137,7 +2137,7 @@ test('trace z is rejected atomically while inline and file-backed grids retain z
     const payload={datasets:[grid,{...trace,data:{...trace.data,z}}],views:[gridView]};
     await fs.writeFile(filename,JSON.stringify(payload));
     for(const input of [{...payload,base_dir:dir},{data_path:filename}]) {
-      await bad(client,'add_datasets',{report_id:ref.report_id,expected_revision:ref.revision,...input},
+      await bad(client,'write_datasets',{report_id:ref.report_id,expected_revision:ref.revision,...input},
         /proton: trace data\.z is not supported; traces use only data\.x and data\.y/);
       assert.equal((await call(client,'inspect_report',{report_id:ref.report_id})).revision,ref.revision);
       const saved=JSON.parse(await fs.readFile(path.join(home,ref.report_id,'current.json'),'utf8'));
@@ -2153,7 +2153,7 @@ test('trace z is rejected atomically while inline and file-backed grids retain z
       assert.equal((await call(client,'validate_report',input)).valid,true);
     }
     await fs.writeFile(filename,JSON.stringify({datasets:[{...grid,data}],views:[gridView]}));
-    ref={...ref,...await call(client,'add_datasets',{report_id:ref.report_id,expected_revision:ref.revision,data_path:filename})};
+    ref={...ref,...await call(client,'write_datasets',{report_id:ref.report_id,expected_revision:ref.revision,data_path:filename})};
     const saved=JSON.parse(await fs.readFile(path.join(home,ref.report_id,'current.json'),'utf8'));
     const retained=saved.datasets.find(d=>d.id==='grid').data;
     for(const axis of ['x','y','z']){assert.match(retained[axis].blob,/^sha256:/);const bytes=await fs.readFile(path.join(home,'objects',retained[axis].blob.slice(7)));assert.deepEqual(Array.from({length:retained[axis].length},(_,i)=>bytes.readDoubleLE(i*8)),grid.data[axis]);}
@@ -2399,7 +2399,7 @@ test('mixed regex ID failures stay compact across inline/file validation and ato
   const state=async()=>(await client.readResource({uri:`specdeck://reports/${opened.report_id}/state`})).contents[0].text;
   const before=await state();
   for(const [name,payload] of [
-    ['update_views',{views:[invalid]}],
+    ['write_views',{views:[invalid]}],
     ['update_records',{updates:[{target:{section:'views',id:'proton'},set:{observation_ids:invalid.observation_ids}}]}],
   ]){
     const data_path=path.join(dir,'edit.json');await fs.writeFile(data_path,JSON.stringify(payload));
@@ -2412,7 +2412,7 @@ test('mixed regex ID failures stay compact across inline/file validation and ato
   }
   const data_path=path.join(dir,'repaired.json');
   await fs.writeFile(data_path,JSON.stringify({views:[{...view,observation_ids:['peak-0','peak-1']}]}));
-  const saved=await call(client,'update_views',{...scope,data_path});
+  const saved=await call(client,'write_views',{...scope,data_path});
   const inspected=await call(client,'inspect_report',{report_id:opened.report_id,section:'views',ids:['proton'],expected_revision:saved.revision});
   assert.deepEqual(inspected.records[0].observation_ids,['peak-0','peak-1']);
 });
@@ -2441,7 +2441,7 @@ test('custom depictions pass through MCP schemas, edits, inspection and scheme e
   const overview=await call(client,'inspect_report',{report_id,section:'molecules'});
   assert.equal(overview.records[0].depiction,undefined);
   const scheme={id:'s',kind:'scheme',title:'Rotamers',items:[{id:'a',kind:'molecule',molecule_id:'m'},{id:'b',kind:'molecule',molecule_id:'m',depiction:{coordinates:{a1:[0,0],a2:[0,1],a3:[1,2]}}}]};
-  ({revision}=await call(client,'update_views',{report_id,expected_revision:revision,views:[scheme]}));
+  ({revision}=await call(client,'write_views',{report_id,expected_revision:revision,views:[scheme]}));
   const views=await call(client,'inspect_report',{report_id,section:'views',ids:['s']});
   assert.deepEqual(views.records[0],scheme);assert.ok(!JSON.stringify(views).includes('_drawing'));
   const rendered=await client.callTool({name:'render_view',arguments:{report_id,view_id:'s'}});
@@ -2482,12 +2482,12 @@ test('drawing overlap warnings reach open, validate, mutations and scheme diagno
   ref = {...ref,...await call(client,'update_records',{report_id:ref.report_id,expected_revision:ref.revision,
     updates:[{target:{section:'molecules',id:'ru'},unset:['depiction']}]})};
   assert.deepEqual(ref.warnings,validated.warnings);
-  ref = {...ref,...await call(client,'update_views',{report_id:ref.report_id,expected_revision:ref.revision,
+  ref = {...ref,...await call(client,'write_views',{report_id:ref.report_id,expected_revision:ref.revision,
     views:[{...scheme,items:[{...scheme.items[0],depiction:ru.depiction}]}]})};
   assert.deepEqual((await call(client,'open_report',{report_id:ref.report_id})).warnings,[]);
 });
 
-test('update_molecules optionally exports the exact committed records for linking', async t => {
+test('write_molecules optionally exports the exact committed records for linking', async t => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sd-mutation-export-'));
   const {client} = await clientAt(plugin, {SPECDECK_LIBRARY_HOME:path.join(dir,'library')});
   t.after(async () => {await client.close(); await fs.rm(dir,{recursive:true,force:true});});
@@ -2496,7 +2496,7 @@ test('update_molecules optionally exports the exact committed records for linkin
   const args = () => ({report_id:opened.report_id,expected_revision:revision});
   const molecules = {product:{smiles:'C[C@H](O)CC'},solvent:{smiles:'CO'}};
   const output = path.join(dir,'molecules.json');
-  const result = await call(client,'update_molecules',{...args(),molecules,export_path:output});
+  const result = await call(client,'write_molecules',{...args(),molecules,export_path:output});
   revision = result.revision;
   assert.equal(result.export_path,output);
   assert.equal(result.molecules,undefined);
@@ -2519,35 +2519,35 @@ test('update_molecules optionally exports the exact committed records for linkin
   const observations = await call(client,'inspect_report',{report_id:opened.report_id,section:'annotations'});
   assert.match(JSON.stringify(observations),new RegExp(oxygen));
   // An unchanged update still exports the requested molecule, not unrelated ones.
-  const unchanged = await call(client,'update_molecules',{...args(),molecules:{solvent:molecules.solvent},export_path:path.join(dir,'unchanged.json')});
+  const unchanged = await call(client,'write_molecules',{...args(),molecules:{solvent:molecules.solvent},export_path:path.join(dir,'unchanged.json')});
   assert.equal(unchanged.revision,revision);
   assert.deepEqual(Object.keys(JSON.parse(await fs.readFile(unchanged.export_path,'utf8')).molecules),['solvent']);
   const input = path.join(dir,'input.json');
   await fs.writeFile(input,JSON.stringify({molecules:{water:{smiles:'O'}}}));
-  const fileResult = await call(client,'update_molecules',{...args(),data_path:input,export_path:path.join(dir,'water.json')});
+  const fileResult = await call(client,'write_molecules',{...args(),data_path:input,export_path:path.join(dir,'water.json')});
   revision = fileResult.revision;
   assert.deepEqual(Object.keys(JSON.parse(await fs.readFile(fileResult.export_path,'utf8')).molecules),['water']);
   // Invalid paths and failed mutations do not create exports or change the report.
-  await bad(client,'update_molecules',{...args(),molecules,export_path:'relative.json'},/absolute/);
+  await bad(client,'write_molecules',{...args(),molecules,export_path:'relative.json'},/absolute/);
   const unused = path.join(dir,'unused.json');
-  await bad(client,'update_molecules',{...args(),expected_revision:opened.revision,molecules,export_path:unused},/Revision conflict/);
-  await bad(client,'update_molecules',{...args(),molecules:{bad:{smiles:'C1('}},export_path:unused},/invalid_smiles/);
+  await bad(client,'write_molecules',{...args(),expected_revision:opened.revision,molecules,export_path:unused},/Revision conflict/);
+  await bad(client,'write_molecules',{...args(),molecules:{bad:{smiles:'C1('}},export_path:unused},/invalid_smiles/);
   await assert.rejects(fs.stat(unused),{code:'ENOENT'});
   assert.equal((await call(client,'inspect_report',{report_id:opened.report_id})).revision,revision);
   // Export failure must not disguise a successful mutation or overwrite files.
   const previous = await fs.readFile(output,'utf8');
-  const failedExport = await call(client,'update_molecules',{...args(),molecules:{added:{smiles:'CC'}},export_path:output});
+  const failedExport = await call(client,'write_molecules',{...args(),molecules:{added:{smiles:'CC'}},export_path:output});
   assert.notEqual(failedExport.revision,revision);
   revision = failedExport.revision;
   assert.equal(failedExport.export_path,undefined);
   assert.match(failedExport.warnings.join(' '),/Molecules saved, but export failed.*do not repeat the update/);
   assert.equal(await fs.readFile(output,'utf8'),previous);
   assert.ok((await call(client,'inspect_molecule',{...args(),molecule_id:'added'})).molecule);
-  const missing = await call(client,'update_molecules',{...args(),molecules:{last:{smiles:'CCC'}},export_path:path.join(dir,'missing','file.json')});
+  const missing = await call(client,'write_molecules',{...args(),molecules:{last:{smiles:'CCC'}},export_path:path.join(dir,'missing','file.json')});
   assert.equal(missing.export_path,undefined);
   assert.match(missing.warnings.join(' '),/Molecules saved, but export failed/);
   revision = missing.revision;
-  const normal = await call(client,'update_molecules',{...args(),molecules:{last:{smiles:'CCC'}}});
+  const normal = await call(client,'write_molecules',{...args(),molecules:{last:{smiles:'CCC'}}});
   assert.equal(normal.export_path,undefined);
   assert.deepEqual(normal.warnings,[]);
 });
@@ -2587,7 +2587,7 @@ test('special-file report, image and update inputs reject promptly without retai
     ['replace_report',{...scope,package_path:pipe}],
     ['open_report',{report:imageReport,base_dir:dir}],
     ['replace_report',{...scope,report:imageReport,base_dir:dir}],
-    ['update_views',{...scope,data_path:pipe}],
+    ['write_views',{...scope,data_path:pipe}],
   ]){
     // The request deadline plus client shutdown bounds regressions that block readFile.
     const response=await client.callTool({name,arguments:args},undefined,{timeout:5000});
@@ -2601,7 +2601,7 @@ test('special-file report, image and update inputs reject promptly without retai
   await fs.writeFile(packageFile,JSON.stringify({...fixture,title:'μ — intact'}));await fs.symlink(packageFile,alias);
   const valid=await call(client,'open_report',{package_path:alias});assert.ok(valid.report_id);
   const edits=path.join(dir,'edits.json');await fs.writeFile(edits,JSON.stringify({views:[{...view,title:'μ — updated'}]}));
-  const updated=await call(client,'update_views',{...scope,data_path:edits});assert.notEqual(updated.revision,opened.revision);
+  const updated=await call(client,'write_views',{...scope,data_path:edits});assert.notEqual(updated.revision,opened.revision);
   await call(client,'export_report',{report_id:opened.report_id,expected_revision:updated.revision,output_dir:path.join(dir,'export')});
 });
 

@@ -82,8 +82,8 @@ export function registerNativeUI(server, mutationResult, libraryResult) {
     {mimeType:'application/json'}, async (uri, v) => ({contents:[{uri:uri.href,mimeType:'application/json',text:JSON.stringify(await library.note(v.report_id))}]}));
   server.registerResource('report-thumbnail', new ResourceTemplate('specdeck://reports/{report_id}/thumbnail', {list:undefined}),
     {mimeType:'application/json'}, async (uri, v) => ({contents:[{uri:uri.href,mimeType:'application/json',text:JSON.stringify(await library.thumbnail(v.report_id))}]}));
-  server.registerTool('viewer_library', {
-    title: 'Organize reports', description: 'Rename reports and organize folders. Move, trash or restore 1–100 report IDs per call; duplicates count once. Batches validate all IDs before saving; retries leave matching reports unchanged. Use folder_id:null for Unfiled. Trash is recoverable; folder removal keeps reports and originals are unchanged.',
+  server.registerTool('manage_library', {
+    title: 'Manage library', description: 'Rename reports and organize folders. Move, trash or restore 1–100 report IDs per call; duplicates count once. Batches validate all IDs before saving; retries leave matching reports unchanged. Use folder_id:null for Unfiled. Trash is recoverable; folder removal keeps reports and originals are unchanged.',
     inputSchema: z.discriminatedUnion('action', [
       z.object({action:z.literal('rename_report'),report_id:reportId,expected_revision:z.string(),name:z.string().trim().min(1).max(200)}),
       z.object({action:z.literal('move_reports'),report_ids:z.array(reportId).min(1).max(100),folder_id:z.string().uuid().nullable()}),

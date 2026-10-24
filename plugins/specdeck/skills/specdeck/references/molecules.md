@@ -1,7 +1,7 @@
 # Molecules, groups and 3D
 
 Submit structures as **SMILES or CXSMILES**, using `open_report` for a new report
-or `update_molecules` for an existing report. No spectral data is required:
+or `write_molecules` for an existing report. No spectral data is required:
 
 ```json
 {"id":"structures","title":"Proposed product",
@@ -22,7 +22,7 @@ not accepted. Reaction SMILES must be split into molecule records and scheme ste
 
 ## Stable atom identities
 
-SpecDeck expands hydrogen atoms once and stores an explicit graph. Retrieve its atom table, graph, stereo notes, groups and any depiction or geometry with `inspect_molecule`, or export the same records when adding molecules with `update_molecules(export_path: …)`. All atom IDs, including hydrogens, are
+SpecDeck expands hydrogen atoms once and stores an explicit graph. Retrieve its atom table, graph, stereo notes, groups and any depiction or geometry with `inspect_molecule`, or export the same records when adding molecules with `write_molecules(export_path: …)`. All atom IDs, including hydrogens, are
 scoped to the molecule. The table includes `bonded_to` and 2D drawing positions;
 those drawing coordinates are not physical 3D coordinates. Hidden 2D hydrogens
 remain separately selectable through the atom inspector and 3D view.
@@ -33,7 +33,7 @@ Do not rebuild from canonical SMILES and assume that atom numbers still match.
 The stored graph preserves tetrahedral configuration relative to its bond order,
 double-bond stereo and enhanced stereo groups; it is produced by the runtime.
 
-To get stored atom IDs when adding molecules, set `update_molecules(export_path: …)`: the new JSON file contains `{revision, molecules}`, keyed by submitted molecule ID. For later inspection or the Python helper below, use `inspect_molecule(export_path: …)` to export `{revision, molecule}`.
+To get stored atom IDs when adding molecules, set `write_molecules(export_path: …)`: the new JSON file contains `{revision, molecules}`, keyed by submitted molecule ID. For later inspection or the Python helper below, use `inspect_molecule(export_path: …)` to export `{revision, molecule}`.
 
 ## Updating a molecule
 

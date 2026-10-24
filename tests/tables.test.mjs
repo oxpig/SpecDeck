@@ -98,16 +98,16 @@ test('MCP create, inspect, edit, references, atomic failure and native resource 
  assert.equal((await call('inspect_report',{...base,section:'annotations',view_id:'v'})).total,1);
  assert.equal((await call('inspect_table',{...base,dataset_id:'t'})).rows[0].values.found,36.49);
  const resource=await client.readResource({uri:'specdeck://reports/'+ref.report_id+'/tables/t/'+revision+'/0'});assert.equal(JSON.parse(resource.contents[0].text).rows.length,2);
- const reordered=structuredClone(table);reordered.data.rows.reverse();reordered.columns.reverse();revision=(await call('add_datasets',{...base,expected_revision:revision,datasets:[reordered]})).revision;
+ const reordered=structuredClone(table);reordered.data.rows.reverse();reordered.columns.reverse();revision=(await call('write_datasets',{...base,expected_revision:revision,datasets:[reordered]})).revision;
  assert.deepEqual((await call('inspect_report',{...base,section:'annotations'})).records[0].anchor,doc.annotations[0].anchor);
  const before=await fs.readFile(path.join(home,ref.report_id,'current.json'),'utf8');reordered.data.rows=reordered.data.rows.filter(r=>r.id!=='C');
- assert.ok((await client.callTool({name:'add_datasets',arguments:{...base,expected_revision:revision,datasets:[reordered]}})).isError);
+ assert.ok((await client.callTool({name:'write_datasets',arguments:{...base,expected_revision:revision,datasets:[reordered]}})).isError);
  assert.equal(await fs.readFile(path.join(home,ref.report_id,'current.json'),'utf8'),before);
  const oversized=structuredClone(table);oversized.data.rows.push(...Array.from({length:99},(_,i)=>({id:'extra'+i,values:{element:'Extra',found:0,accepted:false}})));
- assert.ok((await client.callTool({name:'add_datasets',arguments:{...base,expected_revision:revision,datasets:[oversized]}})).isError);
+ assert.ok((await client.callTool({name:'write_datasets',arguments:{...base,expected_revision:revision,datasets:[oversized]}})).isError);
  assert.equal(await fs.readFile(path.join(home,ref.report_id,'current.json'),'utf8'),before);
  const longText=structuredClone(table);longText.data.rows[0].values.element='x'.repeat(501);
- assert.ok((await client.callTool({name:'add_datasets',arguments:{...base,expected_revision:revision,datasets:[longText]}})).isError);
+ assert.ok((await client.callTool({name:'write_datasets',arguments:{...base,expected_revision:revision,datasets:[longText]}})).isError);
  assert.equal(await fs.readFile(path.join(home,ref.report_id,'current.json'),'utf8'),before);
  revision=(await call('update_records',{...base,expected_revision:revision,updates:[{target:{section:'annotations',id:'a'},set:{title:'Updated'}}]})).revision;
  assert.equal((await call('inspect_report',{...base,section:'annotations'})).records[0].explanation,'Measured value');
@@ -135,5 +135,5 @@ test('bounded tables page faithfully and previews stay bounded; UI resources acc
  const home=await fs.mkdtemp(path.join(os.tmpdir(),'sd-wide-table-'));const client=new Client({name:'wide-table',version:'1'});await client.connect(new StdioClientTransport({command:process.execPath,args:[path.resolve('plugins/specdeck/src/mcp-server.mjs')],env:{...process.env,SPECDECK_LIBRARY_HOME:home},stderr:'pipe'}));t.after(async()=>{await client.close();await fs.rm(home,{recursive:true,force:true});});
  const created=await client.callTool({name:'open_report',arguments:{report:wide}});assert.ok(!created.isError);const ref=created.structuredContent.result;
  const resource=await client.readResource({uri:'specdeck://reports/'+ref.report_id+'/tables/t/'+ref.revision+'/0'});assert.equal(Object.keys(JSON.parse(resource.contents[0].text).rows[0].values).length,8);
- const advertised=await client.listTools();assert.match(JSON.stringify(advertised.tools.find(t=>t.name==='add_datasets').inputSchema),/"table"/);
+ const advertised=await client.listTools();assert.match(JSON.stringify(advertised.tools.find(t=>t.name==='write_datasets').inputSchema),/"table"/);
 });

@@ -180,7 +180,7 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
     migrationStatus: () => tool('viewer_migration_status',{}),
     migrate: action => tool('viewer_migration',{action}),
     list: args => tool('list_reports',args || {}),
-    organize: args => tool('viewer_library',args),
+    organize: args => tool('manage_library',args),
   };
   return transport;
 }

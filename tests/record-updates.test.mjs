@@ -118,7 +118,7 @@ test('molecular edits validate coordinated references together and protect ident
  await patch([update('molecules','water',{title:'Water reference'}),update('assets','figure',{details:false,provenance:{path:'/original.svg',note:'Retained source'}})]);
  for(const field of ['smiles','graph','hydrogen_reference','atoms','formula','fingerprint','svg'])await fail([update('molecules','water',{[field]:original.molecules.water[field]??'forbidden'})]);
  for(const field of ['data','file','width','sha256'])await fail([update('assets','figure',{[field]:'forbidden'})]);
- const replacement=await client.callTool({name:'update_molecules',arguments:{report_id:ref.report_id,expected_revision:ref.revision,molecules:{water:{title:'Missing SMILES'}}}});assert.equal(replacement.isError,true);
+ const replacement=await client.callTool({name:'write_molecules',arguments:{report_id:ref.report_id,expected_revision:ref.revision,molecules:{water:{title:'Missing SMILES'}}}});assert.equal(replacement.isError,true);
  const {molecule}=await call('inspect_molecule',{report_id:ref.report_id,molecule_id:'water'});
  const coordinates=Object.fromEntries(molecule.atoms.map((a,i)=>[a.id,[[0,0,0],[0.9572,0,0],[-0.239,0.927,0]][i]]));
  await patch([update('molecules','water',{geometry:{unit:'angstrom',method:'Test',coordinates}})]);
@@ -126,7 +126,7 @@ test('molecular edits validate coordinated references together and protect ident
  assert.deepEqual(withGeometry.molecules.water.graph,original.molecules.water.graph);
  assert.deepEqual(withGeometry.molecules.water.details,original.molecules.water.details);
  assert.equal(withGeometry.assets[0].data,original.assets[0].data);
- const receipt=await call('update_views',{report_id:ref.report_id,expected_revision:ref.revision,views:[{id:'structure',kind:'molecules',title:'Water 3D',representation:'3d',molecule_ids:['water']}]});ref.revision=receipt.revision;
+ const receipt=await call('write_views',{report_id:ref.report_id,expected_revision:ref.revision,views:[{id:'structure',kind:'molecules',title:'Water 3D',representation:'3d',molecule_ids:['water']}]});ref.revision=receipt.revision;
  await fail([update('molecules','water',{geometry:null})]);
  await patch([update('molecules','water',{geometry:null}),update('views','structure',{representation:'2d'})]);
  assert.deepEqual((await read()).molecules.water.hydrogen_reference,withGeometry.molecules.water.hydrogen_reference);
@@ -252,9 +252,9 @@ test('view observation_ids preserves evidence and curves across inline/file edit
  assert.ok(Date.parse(restored.updated_at)>=Date.parse(before.updated_at));
  assert.deepEqual(restored,{...before,updated_at:restored.updated_at});}
  // Complete view replacement obeys the same contract, including restoring default by omission.
- ref.revision=(await call('update_views',{report_id:ref.report_id,expected_revision:ref.revision,views:[{...before.views[0],observation_ids:[]}]})).revision;
+ ref.revision=(await call('write_views',{report_id:ref.report_id,expected_revision:ref.revision,views:[{...before.views[0],observation_ids:[]}]})).revision;
  assert.deepEqual((await read()).views[0].observation_ids,[]);
- ref.revision=(await call('update_views',{report_id:ref.report_id,expected_revision:ref.revision,views:before.views})).revision;
+ ref.revision=(await call('write_views',{report_id:ref.report_id,expected_revision:ref.revision,views:before.views})).revision;
  {const restored=await read();
  assert.ok(Date.parse(restored.updated_at)>=Date.parse(before.updated_at));
  assert.deepEqual(restored,{...before,updated_at:restored.updated_at});}
@@ -277,7 +277,7 @@ test('mutation receipts confirm saved observation selection through MCP without 
  assert.deepEqual(selection(result),{trace:{mode:'selected',count:0}});
  assert.deepEqual(JSON.parse(response.content[0].text),result);
  assert.deepEqual(selection(await patch([update('views','trace',null,['observation_ids'])])),{trace:{mode:'all'}});
- const replace=async views=>{const r=await call('update_views',{report_id:ref.report_id,expected_revision:ref.revision,views});ref.revision=r.revision;return r;};
+ const replace=async views=>{const r=await call('write_views',{report_id:ref.report_id,expected_revision:ref.revision,views});ref.revision=r.revision;return r;};
  assert.deepEqual(selection(await replace([{...fixture.views[0],observation_ids:['area']} ])),{trace:{mode:'selected',count:1}});
  assert.deepEqual(selection(await replace(fixture.views)),{trace:{mode:'all'}});
  const report=await read();report.views[0].observation_ids=[];
@@ -299,7 +299,7 @@ test('mutation receipts confirm saved observation selection through MCP without 
 test('molecule notes round-trip through MCP creation, inspection, export, edits and reopening',async t=>{
  const {call,client,ref,patch,read,home,filename}=await setup(t);
  const export_path=path.join(home,'molecules.json');
- const created=await call('update_molecules',{report_id:ref.report_id,expected_revision:ref.revision,molecules:{ethanol:{smiles:'CCO',title:'Ethanol',summary:'Ethyl group',explanation:'Illustrative interpretation',context:'Molecule background',details:{summary:'Supporting metadata'}}},export_path});ref.revision=created.revision;
+ const created=await call('write_molecules',{report_id:ref.report_id,expected_revision:ref.revision,molecules:{ethanol:{smiles:'CCO',title:'Ethanol',summary:'Ethyl group',explanation:'Illustrative interpretation',context:'Molecule background',details:{summary:'Supporting metadata'}}},export_path});ref.revision=created.revision;
  const original=(await call('inspect_molecule',{report_id:ref.report_id,molecule_id:'ethanol'})).molecule;
  assert.equal(original.summary,'Ethyl group');assert.equal(original.explanation,'Illustrative interpretation');assert.equal(original.context,'Molecule background');assert.deepEqual(original.details,{summary:'Supporting metadata'});
  assert.match(await fs.readFile(export_path,'utf8'),/Ethyl group/);

@@ -168,7 +168,7 @@ Annotate spectra and other plotted measurements directly; do not create tables s
 }
 ```
 
-Columns use `number`, `text` or `boolean`; supply every cell, using `null` for missing values. Put provenance/transformations in `details` and actual sources in `source_ids`. Tables have no axes or spectral processing fields. Retain row/column IDs when reordering. Replace data through `add_datasets`; retrieve values with `inspect_table`.
+Columns use `number`, `text` or `boolean`; supply every cell, using `null` for missing values. Put provenance/transformations in `details` and actual sources in `source_ids`. Tables have no axes or spectral processing fields. Retain row/column IDs when reordering. Replace data through `write_datasets`; retrieve values with `inspect_table`.
 
 Observation anchor: `{"kind":"table","dataset_id":"results","areas":[{"row_ids":["C"],"column_ids":["found"]}]}`. Each area selects the row/column intersection; separate areas preserve disjoint cells. `"all"` selects a whole dimension, including future additions. Existing entity/target links and observation cards apply; omit axis-specific links, marker placement and integrals.
 

@@ -122,7 +122,7 @@ Whole-report imports accept file-backed or retained image assets. Saved library
 state still loads through `loadPackage`/`loadDocument`, retaining graphs, image bytes,
 arrays and the accepted revision without reinterpreting it as an update payload.
 `update_records` preserves omitted fields; collection upserts replace complete records.
-`add_datasets` accepts a fragment or prepared report, consuming only datasets, sources
+`write_datasets` accepts a fragment or prepared report, consuming only datasets, sources
 and views. Both update routes validate the complete candidate before saving.
 
 ## Shared-storage migration

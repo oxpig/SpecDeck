@@ -19,11 +19,11 @@ Use `prepare_spectra` for supported datasets. Otherwise, inspect and extract the
 
 Use image views for supplied scientific figures or specialised renderings, not agent-drawn substitutes for spectra or native views.
 
-Open the prepared `package_path` or authored report with `open_report`. Add remaining experiments with `add_datasets`. Once opened in this chat, update the same report without reopening unless requested. Use `specdeck_home` when the user requests the library.
+Open the prepared `package_path` or authored report with `open_report`. Add remaining experiments with `write_datasets`. Once opened in this chat, update the same report without reopening unless requested. Use `specdeck_home` when the user requests the library.
 
 ## Update the report
 
-Retain `report_id`; use `add_datasets` for data and `update_records` for field edits. The existing viewer updates automatically as the report changes. Use stable record IDs and the current `expected_revision`; inspect and reconcile conflicts. For generated batches pass `data_path` rather than reading JSON back into chat.
+Retain `report_id`; use `write_datasets` for data and `update_records` for field edits. The existing viewer updates automatically as the report changes. Use stable record IDs and the current `expected_revision`; inspect and reconcile conflicts. For generated batches pass `data_path` rather than reading JSON back into chat.
 
 Use `inspect_dataset` to read numerical values from saved traces or grids. For large reads, set `output_dir` to write local analysis files; these do not count as report exports.
 

@@ -1,7 +1,7 @@
 # Reaction schemes
 
 A scheme is a display composition, not reaction inference, atom mapping, balancing
-or mechanistic validation. Use `update_views` with stable view and occurrence IDs.
+or mechanistic validation. Use `write_views` with stable view and occurrence IDs.
 The same molecule may appear in multiple occurrences; evidence uses molecule and
 atom IDs, never occurrence IDs. Mechanistic electron-flow overlays are unsupported.
 
@@ -81,7 +81,7 @@ may need shorter captions, separate views or explicit positions/routes.
 
 ## Retained artwork and previews
 
-Pass `assets:[{id,file}]` alongside `views` in `update_views`. Inline paths must be
+Pass `assets:[{id,file}]` alongside `views` in `write_views`. Inline paths must be
 absolute; paths in a `data_path` payload resolve beside that JSON. Imports and views
 are validated/published together. SVG, PNG and WebP are retained in the report, so
 later removal of the input file does not break display. Limits: 8 MiB per asset,

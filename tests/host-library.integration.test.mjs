@@ -18,6 +18,11 @@ test('Codex and Claude shipped launchers share schema, persistent reports and co
  const catalogs=await Promise.all([codex,claude].map(c=>c.listTools()));
  const contract=tools=>tools.tools.map(({name,description,inputSchema,outputSchema})=>({name,description,inputSchema,outputSchema}));
  assert.deepEqual(contract(catalogs[0]),contract(catalogs[1]));
+ for(const catalog of catalogs){
+  const names=catalog.tools.map(tool=>tool.name);
+  for(const name of ['write_datasets','write_molecules','write_views','manage_library'])assert(names.includes(name),name);
+  for(const name of ['add_datasets','update_molecules','update_views','viewer_library'])assert(!names.includes(name),name);
+ }
  async function call(c,name,args){const out=await c.callTool({name,arguments:args});assert(!out.isError,JSON.stringify(out));return out.structuredContent.result;}
  const opened=await call(codex,'open_report',{report});
  assert.equal((await call(claude,'open_report',{report_id:opened.report_id})).revision,opened.revision);
@@ -32,4 +37,14 @@ test('Codex and Claude shipped launchers share schema, persistent reports and co
  assert.match((await call(codex,'get_view_link',linkArgs)).url,/^codex:/);
  assert.equal((await claude.callTool({name:'get_view_link',arguments:linkArgs})).isError,true);
  const home=catalogs[1].tools.find(t=>t.name==='specdeck_home');assert.equal(home._meta?.['openai/ui'],undefined);
+ let revision=fresh.revision;
+ for(const [index,client] of [codex,claude].entries()){
+  for(const [name,payload] of [
+   ['write_datasets',{datasets:report.datasets}],
+   ['write_molecules',{molecules:{ethanol:{smiles:'CCO'}}}],
+   ['write_views',{views:report.views}],
+   ['manage_library',{action:'rename_report',name:'Renamed by host '+index}],
+  ])revision=(await call(client,name,{report_id:opened.report_id,expected_revision:revision,...payload})).revision;
+ }
+ assert.equal((await call(codex,'open_report',{report_id:opened.report_id})).title,'Renamed by host 1');
 });

@@ -84,7 +84,7 @@ export async function prepareSpectra(
             status: "unsupported",
             code: "unsupported_format",
             message:
-              `Native formats: ${formats.join(", ")}. Prepare other formats externally and use open_report or add_datasets.`,
+              `Native formats: ${formats.join(", ")}. Prepare other formats externally and use open_report or write_datasets.`,
           });
           continue;
         }
