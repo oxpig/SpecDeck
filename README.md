@@ -22,6 +22,8 @@ The repository is private: installation requires a GitHub account with access. I
 
 The packaged launcher discovers Codex's bundled Node, falling back to Node 20+ on PATH. The MCP server is already bundled: installed users do not run npm or install Python themselves. macOS/Linux use `scripts/launch-node`; Windows uses `scripts/launch-node.cmd` without Bash or WSL. The portable entry points are `plugin.json` and `mcp.json`; Codex presentation metadata is also retained in `.codex-plugin/plugin.json`.
 
+After installing an update, restart Codex or reconnect Claude before opening SpecDeck. An already running connection retains its previous plugin build; refreshing installed files does not hot-update that connection.
+
 Existing personal development installs can continue using their current configuration. When switching marketplace, disable the duplicate plugin entry; reports and scientific runtime are shared outside the plugin cache.
 For Claude Code and the Desktop MCPB bundle, see [Claude integration](docs/claude-integration.md).
 

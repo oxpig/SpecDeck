@@ -19,9 +19,11 @@ export async function readJob(root) {
         if(attempt>=4||!/^File: file changed (before|during) import$/.test(error.message))throw error;
       }
     }
-    const job=JSON.parse(raw);
-    if(job.version!==1 || !['running','complete','failed','recovery_required'].includes(job.status) ||
-       !Number.isSafeInteger(job.pid) || job.pid<=0 || typeof job.token!=='string')throw Error('Invalid migration status file.');
+    let job;
+    try {job=JSON.parse(raw);}
+    catch {throw Object.assign(Error('Invalid migration status file.'),{code:'invalid_migration_status'});}
+    if(!job || job.version!==1 || !['running','complete','failed','recovery_required'].includes(job.status) ||
+       !Number.isSafeInteger(job.pid) || job.pid<=0 || typeof job.token!=='string')throw Object.assign(Error('Invalid migration status file.'),{code:'invalid_migration_status'});
     return job;
   } catch(error) {if(error.code==='ENOENT')return null;throw error;}
 }
@@ -39,10 +41,28 @@ async function gated(root) {
   catch(error){if(error.code==='ENOENT')return false;throw error;}
 }
 const publicStatus=job=>Object.fromEntries(['status','stage','completed','total','backup','message'].filter(k=>job[k]!==undefined).map(k=>[k,job[k]]));
+// Progress is advisory. A malformed record must not hide the durable recovery
+// marker; filesystem/access errors still fail closed. Engine locks serialize a
+// recovery with any worker whose progress record was lost.
+async function statusJob(root) {
+  try {return await readJob(root);}
+  catch(error){if(error.code==='invalid_migration_status')return null;throw error;}
+}
 export async function migrationStatus(root) {
-  const job=await readJob(root);
+  const job=await statusJob(root);
   if(job?.status==='running' && alive(job.pid))return publicStatus(job);
-  if(await gated(root))return {status:'recovery_required',backup:job?.backup,message:'Conversion was interrupted. Recover the saved reports before trying again.'};
+  if(await gated(root)) {
+    // A lost progress record does not mean the library-lock owner has exited.
+    if(!job) {
+      try {
+        const owner=await readRegularFile(path.join(await fs.realpath(root),'server.lock'),{encoding:'utf8',maxBytes:128});
+        const pid=Number(owner);
+        if(Number.isSafeInteger(pid)&&pid>0&&alive(pid))
+          return {status:'running',stage:'Waiting for the current library operation'};
+      } catch(error){if(error.code!=='ENOENT')throw error;}
+    }
+    return {status:'recovery_required',backup:job?.backup,message:'Conversion was interrupted. Recover the saved reports before trying again.'};
+  }
   if(job?.status==='running')return {status:'failed',backup:job.backup,message:'Conversion stopped before completing. You can try again.'};
   return job?publicStatus(job):{status:'idle'};
 }
@@ -59,7 +79,7 @@ export async function startMigration(root,action) {
   }
   try {
     const state=await migrationStatus(root);
-    const previous=await readJob(root);
+    const previous=await statusJob(root);
     if(previous && !alive(previous.pid)) {
       await recoverMigrationGuard(root,previous.pid);
       for(const id of (await fs.readdir(root)).filter(id=>/^[a-f0-9]{24}$/.test(id)))

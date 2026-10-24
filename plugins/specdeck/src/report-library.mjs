@@ -1,4 +1,5 @@
 import {readOrganization} from './organization.mjs';
+import {requireDirectory} from './file-input.mjs';
 import {assertNoUpgrade} from './upgrade-state.mjs';
 import {isBlobRef,ObjectStore} from './blob-store.mjs';
 import {exportStoredReport, pinExport, collectUnusedObjects, recoverPendingDeletions, checkedReportBlobs} from './report-storage.mjs';
@@ -166,6 +167,7 @@ export class ReportLibrary {
     }
   }
   async lockDirectory(dir, action, {timeoutMs = 15000} = {}) {
+    await requireDirectory(dir);
     const deadline = Date.now() + timeoutMs;
     let release;
     while (!release) {
@@ -228,6 +230,7 @@ export class ReportLibrary {
     const requested = await readReportInput(input,{store:this.store});
     const id = hash(requested.filename || requested.doc.id).slice(0, 24),
       dir = this.directory(id);
+    await requireDirectory(dir,{allowMissing:true});
     let saved=await readJSON(path.join(dir,'current.json'),null);
     requireValue(!saved||saved.id===requested.doc.id,'Report identity conflict');
     if(!saved){

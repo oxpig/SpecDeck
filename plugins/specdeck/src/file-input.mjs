@@ -3,6 +3,15 @@
 import fs from 'node:fs/promises';
 import {constants} from 'node:fs';
 const check=(ok,message)=>{if(!ok)throw new Error(message);};
+// Managed directories must not redirect operations to a symlink target. Parent
+// aliases (such as macOS /var) are allowed; callers choose the library root.
+export async function requireDirectory(directory, {allowMissing = false} = {}) {
+  let stat;
+  try {stat = await fs.lstat(directory);}
+  catch (error) {if (allowMissing && error.code === 'ENOENT') return null; throw error;}
+  check(stat.isDirectory() && !stat.isSymbolicLink(), 'Expected a regular storage directory: ' + directory);
+  return stat;
+}
 export async function withRegularFile(filename,{field='File',maxBytes=Infinity}={},read){
   const initial=await fs.lstat(filename);
   check(initial.isFile(),field+': expected regular file');

@@ -2,7 +2,9 @@ import {libraryUpgradeMessage,renderLibraryUpgrade,needsReportUpgrade} from './l
 import {showErrorNotice} from './error-notice.mjs';
 import {subscribeTheme, thumbnailImage} from './theme.mjs';
 const number = value => value.toLocaleString();
-export function diamondTier(count) { return count >= 10000 ? 3 : count >= 100 ? 2 : 1; }
+export function libraryMilestones({reports, observations}) {
+  return {gold:reports >= 100, sparkles:observations >= 10000};
+}
 
 export function createReportLibrary(root, {list, open, organize, thumbnail, note, showUpgrade, addToChat, canAddToChat = () => Boolean(addToChat), onError}) {
   const $ = selector => root.querySelector(selector);
@@ -313,8 +315,9 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, note
       }
     }
     stats.title='Totals across available saved reports, excluding Trash. Sources are provenance records, not unique files or experiments. Observations include those with integral measurements. Molecules are records, not unique structures.';
-    const diamond=$('#libraryDiamond');diamond.dataset.tier=diamondTier(result.statistics.observations);
-    diamond.title=`${number(result.statistics.observations)} saved observations`;diamond.setAttribute('aria-label',diamond.title);
+    const diamond=$('#libraryDiamond'),milestones=libraryMilestones(result.statistics);
+    diamond.dataset.gold=String(milestones.gold);diamond.dataset.sparkles=String(milestones.sparkles);
+    diamond.title=`${number(result.statistics.reports)} saved reports · ${number(result.statistics.observations)} saved observations`;diamond.setAttribute('aria-label',diamond.title);
     folders=result.folders;
     const selected=folder.dataset.value;
     filterOptions(folder,[['all','All reports'],['unfiled','Unfiled'],...folders.map(f=>[f.id,`${f.name} (${f.count})`]),['trash',`Trash (${result.trash_count})`]],selected);

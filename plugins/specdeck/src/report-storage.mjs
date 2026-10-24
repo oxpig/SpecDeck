@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {isBlobRef,isBlobId} from './blob-store.mjs';
+import {requireDirectory,readRegularFile} from './file-input.mjs';
 export function referencedBlobs(doc){const refs=new Set();for(const d of doc.datasets??[])for(const value of Object.values(d.data??{}))if(isBlobRef(value)){refs.add(value.blob);if(value.nulls)refs.add(value.nulls);}for(const a of doc.assets??[])if(a.blob)refs.add(a.blob);return refs;}
 
 export function checkedReportBlobs(doc) {
@@ -112,31 +113,40 @@ export async function exportStoredReport(pkg,store,output){
 // A batch is committed by organization.json only after every directory is staged.
 // Recover under the library lock: restore an interrupted batch, or finish its purge.
 export async function recoverPendingDeletions(root){
+  root=await fs.realpath(root);
   const names=(await fs.readdir(root)).filter(name=>/^\.deleting-[a-f0-9]{24}-[a-f0-9-]+$/.test(name));
   if(!names.length)return;
   const organization=await readOrganization(root,{required:true});
   // Validate every staged manifest before restoring or purging any directory.
-  for(const name of names)checkedReportBlobs(JSON.parse(await fs.readFile(path.join(root,name,'current.json'),'utf8')));
+  for(const name of names){
+    const directory=path.join(root,name);
+    await requireDirectory(directory);
+    checkedReportBlobs(JSON.parse(await readRegularFile(path.join(directory,'current.json'),{encoding:'utf8'})));
+  }
   for(const name of names){
     const id=name.slice(10,34),staged=path.join(root,name);
     if(organization.reports[id]?.deleted_at){
       const destination=path.join(root,id);
-      try{await fs.access(destination);throw new Error('Interrupted deletion conflicts with an existing report: '+id);}catch(error){if(error.code!=='ENOENT')throw error;}
+      try{await fs.lstat(destination);throw new Error('Interrupted deletion conflicts with an existing report: '+id);}catch(error){if(error.code!=='ENOENT')throw error;}
       await fs.rename(staged,destination);
     }else await fs.rm(staged,{recursive:true,force:true});
   }
 }
 export async function collectUnusedObjects(root,store,{graceMs=3600000}={}){
   if(!Number.isFinite(graceMs)||graceMs<0)throw new Error('Invalid cleanup grace period');
+  root=await fs.realpath(root);
   await readOrganization(root);
+  // Validate the store before deleting anything, including export pins.
+  const objectDirectory=await requireDirectory(store.root,{allowMissing:true});
   const live=await pinnedBlobs(root);
   // Fail closed on unreadable manifests. Trash is intentionally included.
   for(const name of await fs.readdir(root))if(/^[a-f0-9]{24}$/.test(name)){
-    const doc=JSON.parse(await fs.readFile(path.join(root,name,'current.json'),'utf8'));
+    const directory=path.join(root,name);await requireDirectory(directory);
+    const doc=JSON.parse(await readRegularFile(path.join(directory,'current.json'),{encoding:'utf8'}));
     for(const blob of checkedReportBlobs(doc))live.add(blob.slice(7));
   }
   let removed=0,bytes=0;const cutoff=Date.now()-graceMs;
-  let entries;try{entries=await fs.readdir(store.root);}catch(e){if(e.code==='ENOENT')entries=[];else throw e;}
+  const entries=objectDirectory?await fs.readdir(store.root):[];
   for(const name of entries){const hash=name.slice(0,64);if(live.has(hash)||!(/^[a-f0-9]{64}(?:\.[a-zA-Z0-9.-]+\.json)?$/.test(name)||/^\.import-[a-f0-9-]+$/.test(name)))continue;const file=path.join(store.root,name),stat=await fs.lstat(file);if(!stat.isFile()||stat.mtimeMs>cutoff)continue;await fs.unlink(file);if(/^[a-f0-9]{64}$/.test(name))removed++;bytes+=stat.size;}
   for(const name of await fs.readdir(root))if(/^(?:\.deleted-[a-f0-9]{24}-|\.import-report-)[a-f0-9-]+$/.test(name)){const file=path.join(root,name),stat=await fs.lstat(file);if(stat.isDirectory()&&stat.mtimeMs<=cutoff)await fs.rm(file,{recursive:true,force:true});}
   if(removed)store.clear();return {removed,bytes};

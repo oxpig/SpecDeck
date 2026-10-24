@@ -88,3 +88,55 @@ test('launch waits for worker acceptance even when module startup is slow',async
  assert.ok(performance.now()-began>=200,'launch must receive worker acknowledgement, not just flush the IPC pipe');
  assert.equal((await waitFor(()=>migrationStatus(root),s=>s.status!=='running')).status,'complete');
 });
+
+
+test('corrupt advisory progress does not block interrupted conversion recovery',async t=>{
+  const {root,file,doc,ref}=await fixture(t);
+  const release=await acquireSessionLock(path.join(root,ref.report_id));
+  await startMigration(root,'start');
+  await waitFor(async()=>JSON.parse(await fs.readFile(path.join(root,'.upgrade.json')).catch(()=>Buffer.from('{}'))),m=>m.phase==='checking');
+  const job=await readJob(root);process.kill(job.pid,'SIGKILL');
+  await waitFor(()=>migrationStatus(root),s=>s.status==='recovery_required');await release();
+  await fs.writeFile(path.join(root,'.migration-job.json'),'{broken');
+  assert.equal((await migrationStatus(root)).status,'recovery_required');
+  await startMigration(root,'recover');
+  assert.equal((await waitFor(()=>migrationStatus(root),s=>s.status!=='running')).status,'complete');
+  assert.deepEqual(JSON.parse(await fs.readFile(file)),doc);
+  await startMigration(root,'start');
+  assert.equal((await waitFor(()=>migrationStatus(root),s=>s.status!=='running')).status,'complete');
+});
+test('malformed advisory records without a marker can be replaced by a new conversion',async t=>{
+  for(const bad of ['{broken','null','{}']){
+    const {root}=await fixture(t);await fs.writeFile(path.join(root,'.migration-job.json'),bad);
+    assert.equal((await migrationStatus(root)).status,'idle');
+    await startMigration(root,'start');
+    assert.equal((await waitFor(()=>migrationStatus(root),s=>s.status!=='running')).status,'complete');
+  }
+});
+
+test('lost progress never starts recovery while the library lock owner is alive',async t=>{
+  const {root,dir}=await fixture(t),release=await acquireSessionLock(root);
+  try {
+    await fs.writeFile(path.join(root,'.upgrade.json'),JSON.stringify({version:1,phase:'checking',backup:path.join(dir,'backup')}));
+    await fs.writeFile(path.join(root,'.migration-job.json'),'{broken');
+    assert.equal((await migrationStatus(root)).status,'running');
+    assert.equal((await startMigration(root,'recover')).status,'running');
+    assert.equal(await fs.readFile(path.join(root,'.migration-job.json'),'utf8'),'{broken');
+  } finally {await release();}
+  await fs.mkdir(path.join(dir,'backup'));
+  await startMigration(root,'recover');
+  assert.equal((await waitFor(()=>migrationStatus(root),s=>s.status!=='running')).status,'complete');
+});
+test('UI recovery restores published metadata with an unreadable advisory record',async t=>{
+  const {root,dir,file,doc}=await fixture(t),backup=path.join(dir,'backup');
+  const module=new URL('../plugins/specdeck/src/library-migration.mjs',import.meta.url).href;
+  const script="import fs from 'node:fs/promises';import {migrateLibrary} from "+JSON.stringify(module)+";const rename=fs.rename;fs.rename=async(a,b)=>{await rename(a,b);if(b.endsWith('/current.json'))process.exit(73);};await migrateLibrary("+JSON.stringify({library:root,backup,offline:true})+");";
+  const child=spawnSync(process.execPath,['--input-type=module','-e',script],{encoding:'utf8'});
+  assert.equal(child.status,73,child.stderr);
+  assert.equal(JSON.parse(await fs.readFile(file)).format,'specdeck-report');
+  await fs.writeFile(path.join(root,'.migration-job.json'),'{broken');
+  assert.equal((await migrationStatus(root)).status,'recovery_required');
+  await startMigration(root,'recover');
+  assert.equal((await waitFor(()=>migrationStatus(root),s=>s.status!=='running')).status,'complete');
+  assert.deepEqual(JSON.parse(await fs.readFile(file)),doc);
+});

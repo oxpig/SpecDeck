@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { ReportLibrary } from '../plugins/specdeck/src/report-library.mjs';
-import { diamondTier } from '../plugins/specdeck/web/report-library.mjs';
+import { libraryMilestones } from '../plugins/specdeck/web/report-library.mjs';
 
 const dataset = {id:'a',kind:'trace',source_ids:[],axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Intensity',unit:null}},data:{x:[1,2,3],y:[0,2,0]}};
 const point = {id:'peak',title:"Test observation",summary:'Visible signal',anchor:{dataset_id:'a',kind:'point',coordinates:{x:[2]}}};
@@ -63,15 +63,11 @@ test('search and pagination cover the whole library; totals remain unfiltered an
   assert.equal((await lib.list()).statistics.molecules,2);
 });
 
-test('diamond progression changes only at the saved observation thresholds', () => {
-  assert.equal(diamondTier(0),1);
-  assert.equal(diamondTier(99),1);
-  assert.equal(diamondTier(100),2);
-  assert.equal(diamondTier(999),2);
-  assert.equal(diamondTier(1000),2);
-  assert.equal(diamondTier(9999),2);
-  assert.equal(diamondTier(10000),3);
-  assert.equal(diamondTier(1000000),3);
+test('report and observation milestones are independent at their exact thresholds', () => {
+  for (const [reports,observations,gold,sparkles] of [
+    [0,0,false,false], [99,9999,false,false], [100,9999,true,false],
+    [99,10000,false,true], [100,10000,true,true], [272,36574,true,true],
+  ]) assert.deepEqual(libraryMilestones({reports,observations}),{gold,sparkles});
 });
 
 test('folders, report names and recoverable Trash preserve report data', async t => {

@@ -10,6 +10,8 @@ import {isBlobRef} from '../plugins/specdeck/src/blob-store.mjs';
 const args=process.argv.slice(2),options={};
 for(let i=0;i<args.length;i+=2){if(!['--library','--backup'].includes(args[i])||!args[i+1])throw Error('Usage: --library ABSOLUTE_LIBRARY --backup NEW_ABSOLUTE_BACKUP');options[args[i].slice(2)]=path.resolve(args[i+1]);}
 if(!options.library||!options.backup)throw Error('--library and --backup are required');
+options.library=await fs.realpath(options.library);
+options.backup=path.join(await fs.realpath(path.dirname(options.backup)),path.basename(options.backup));
 if(options.backup===options.library||options.backup.startsWith(options.library+path.sep))throw Error('Backup must be outside the library');
 await fs.mkdir(options.backup,{mode:0o700});
 const library=new ReportLibrary(options.library),results=[];

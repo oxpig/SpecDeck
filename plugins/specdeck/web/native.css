@@ -12,12 +12,11 @@
 .library-stat {display:inline-flex;align-items:center;gap:5px;white-space:nowrap;}
 .library-stat>svg {width:15px;height:15px;flex:none;color:var(--muted-2);}
 .library-heading-title {display:flex;align-items:center;gap:4px;min-width:0;}
-#libraryDiamond {display:flex;flex:none;color:#929995;}
+#libraryDiamond {display:flex;flex:none;color:var(--accent);}
 #libraryDiamond svg {width:28px;height:28px;}
-#libraryDiamond[data-tier="2"] {color:var(--accent);}
-#libraryDiamond[data-tier="3"] {color:#a68035;}
+#libraryDiamond[data-gold="true"] {color:#a68035;}
 .diamond-sparkles {display:none;}
-#libraryDiamond[data-tier="3"] .diamond-sparkles {display:block;}
+#libraryDiamond[data-sparkles="true"] .diamond-sparkles {display:block;}
 .library-toolbar {margin:12px 0;}
 .library-icon-button[aria-expanded="true"] {color:var(--accent);border-color:var(--accent);}
 .library-search {display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--panel-muted);border:1px solid transparent;border-radius:8px;color:var(--muted);}
