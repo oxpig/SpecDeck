@@ -63,7 +63,6 @@ For experimental interpretation or analysis, use [experimental analysis](../expe
 
 Consult details for the operation at hand:
 
-- [Migration](references/migration.md): converting reports saved with an older SpecDeck version and recovering interrupted migrations. Use the library’s Convert reports button.
 - [Preparation](references/preparation.md): raw/image inputs and preparation failures.
 - [Array/view contract](references/contract.md): authoring custom datasets or views.
 - [Reaction schemes](references/schemes.md): items, groups, arrows, 2D/3D, retained artwork and preview.

@@ -2603,17 +2603,6 @@ test('library entry points boot independently of old, damaged or interrupted lib
  assert.deepEqual(JSON.parse(await fs.readFile(file,'utf8')),legacy);
 });
 
-test('bundled migration guide is discoverable and readable through MCP',async()=>{
- const {client}=await clientAt();
- try {
-  const resources=await client.listResources();assert.ok(resources.resources.some(r=>r.uri==='specdeck://docs/migration'));
-  const result=await client.readResource({uri:'specdeck://docs/migration'});
-  const guide=await fs.readFile(path.join(plugin,'skills/specdeck/references/migration.md'),'utf8');
-  assert.equal(result.contents[0].text,guide);assert.match(guide,/Convert reports/);assert.match(guide,/Recover migration/);assert.doesNotMatch(guide,/--offline|.mjs/);
-  assert.match(await fs.readFile(path.join(plugin,'skills/specdeck/SKILL.md'),'utf8'),/references\/migration\.md/);
- } finally {await client.close();}
-});
-
 test('app-only conversion survives closing its MCP connection and reopens intact reports',async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-mcp-conversion-')),root=path.join(dir,'library');
  let first,second;
@@ -2638,4 +2627,63 @@ test('app-only conversion survives closing its MCP connection and reopens intact
  assert.equal((await call(second,'list_reports',{})).reports[0].report_id,ref.report_id);
  assert.deepEqual(JSON.parse(await fs.readFile(file)),{...doc,format:'specdeck-report',schema_version:'1.0.0'});
  const state=await second.readResource({uri:`specdeck://reports/${ref.report_id}/state`});assert.ok(state.contents[0].text.includes('Signed trace'));
+});
+
+test('headerless authoring saves and exports versioned reports through inline and file MCP inputs', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sd-authoring-header-'));
+  const home = path.join(dir, 'library');
+  const {client} = await clientAt(plugin, {SPECDECK_LIBRARY_HOME:home});
+  t.after(async () => {await client.close(); await fs.rm(dir,{recursive:true,force:true});});
+  for (const mode of ['inline','file']) {
+    const authored = {...fixture,id:`headerless-${mode}`};
+    delete authored.format; delete authored.schema_version;
+    const filename = path.join(dir,`${mode}.json`);
+    const input = async () => {
+      await fs.writeFile(filename,JSON.stringify(authored));
+      return mode === 'inline' ? {report:authored} : {package_path:filename};
+    };
+    await call(client,'validate_report',await input());
+    const opened = await call(client,'open_report',await input());
+    const savedFile = path.join(home,opened.report_id,'current.json');
+    const saved = JSON.parse(await fs.readFile(savedFile,'utf8'));
+    assert.equal(saved.format,fixture.format);
+    assert.equal(saved.schema_version,fixture.schema_version);
+    authored.summary = 'A compatible optional finding.';
+    const replaced = await call(client,'replace_report',{...await input(),report_id:opened.report_id,expected_revision:opened.revision});
+    const updated = JSON.parse(await fs.readFile(savedFile,'utf8'));
+    assert.equal(updated.summary,authored.summary);
+    assert.equal(updated.schema_version,saved.schema_version);
+    assert.equal(updated.created_at,saved.created_at);
+    const exported = await call(client,'export_report',{report_id:opened.report_id,expected_revision:replaced.revision,output_dir:path.join(dir,`export-${mode}`)});
+    const portable = JSON.parse(await fs.readFile(exported.package_path,'utf8'));
+    assert.equal(portable.format,fixture.format);
+    assert.equal(portable.schema_version,fixture.schema_version);
+    await call(client,'validate_report',{package_path:exported.package_path});
+    assert.equal(Object.hasOwn(authored,'format'),false);
+    assert.equal(Object.hasOwn(JSON.parse(await fs.readFile(filename,'utf8')),'schema_version'),false);
+  }
+});
+
+test('authoring never fills partial headers or relabels incompatible versions', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sd-invalid-header-'));
+  const {client} = await clientAt();
+  t.after(async () => {await client.close(); await fs.rm(dir,{recursive:true,force:true});});
+  const opened = await call(client,'open_report',{report:fixture});
+  for (const header of [
+    {format:fixture.format}, {schema_version:fixture.schema_version},
+    {format:'specdeck-viewer-v1'}, {format:fixture.format,schema_version:'2.0.0'},
+    {format:null,schema_version:null},
+  ]) {
+    const doc = {...fixture}; delete doc.format; delete doc.schema_version;
+    Object.assign(doc,header);
+    const filename = path.join(dir,'report.json');
+    await fs.writeFile(filename,JSON.stringify(doc));
+    for (const input of [{report:doc},{package_path:filename}]) {
+      for (const name of ['validate_report','open_report','replace_report']) {
+        const args = name === 'replace_report' ? {...input,report_id:opened.report_id,expected_revision:opened.revision} : input;
+        await bad(client,name,args,/format|schema|upgrad|Invalid input/i);
+      }
+    }
+    assert.equal((await call(client,'inspect_report',{report_id:opened.report_id})).revision,opened.revision);
+  }
 });

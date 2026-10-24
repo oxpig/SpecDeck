@@ -13,11 +13,19 @@ release is 0.2.0; ordinary commits do not change the published version.
 
 Reports use format specdeck-report and schema_version 1.0.0. This contract covers
 field structure and meaning, numerical representation, molecular identity and
-evidence references. Incompatible changes increment the schema major number;
-truly compatible additions increment its minor number; compatible corrections
-increment its patch number. Code-only and documentation-only changes do not
-change it. Never assume future versions are readable: this implementation accepts
-exactly 1.0.0 until support for another version is implemented and tested.
+evidence references. Keep this version stable for compatible optional fields,
+features and corrections. UI, dependency and documentation updates do not change
+it. Only an incompatible saved-data change requires a new contract version and
+an explicit, tested conversion; this should be rare. Never assume an unknown
+version is readable: this implementation accepts exactly 1.0.0.
+
+Newly authored input may omit both format and schema_version, inline or in a JSON
+file. The authoring boundary supplies the current header and validates the report
+before saving. Supplied headers must be complete and supported; they are never
+silently replaced. Agents preserve headers when reusing exported reports.
+Persisted-library reads remain strict, and saved/exported reports always carry
+their header. Compatible additions therefore do not block older reports or
+require conversion. No general automatic-upgrade framework is needed.
 
 Library folder/Trash records use format_version: 1 in organization.json. This
 internal marker changes only when that separate persisted structure changes.

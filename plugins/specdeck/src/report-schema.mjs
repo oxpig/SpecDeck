@@ -308,6 +308,12 @@ const report = z
   })
   .passthrough();
 
+// Authoring input may omit the header; persisted reports always require it.
+const reportInput = report.extend({
+  format: report.shape.format.optional().describe("Omit with schema_version for newly authored content; preserve on exported reports."),
+  schema_version: report.shape.schema_version.optional().describe("Supplied by SpecDeck for newly authored content; preserve with format on exported reports."),
+});
+
 const reportContent = report.pick({title:true, summary:true, explanation:true, context:true, details:true});
 
 // Updates address existing records, never arbitrary JSON paths.
@@ -342,4 +348,4 @@ const datasetPayload = z.strictObject({
   views: z.array(view).optional(),
 });
 
-export {reportContent, moleculeContent, annotationContent, viewContent, recordUpdates, reportAsset, datasetPayload, z, ZodError, id, record, dataset, molecule, moleculeUpdate, entity, assignmentAlternative, annotation, view, report, assetInput};
+export {reportContent, moleculeContent, annotationContent, viewContent, recordUpdates, reportAsset, datasetPayload, z, ZodError, id, record, dataset, molecule, moleculeUpdate, entity, assignmentAlternative, annotation, view, report, reportInput, assetInput};

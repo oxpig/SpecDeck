@@ -1,7 +1,7 @@
 import {RELEASE_VERSION} from './release-version.mjs';
 import {readRegularFile} from './file-input.mjs';
 import {tableQuery} from './report-schema-bundle.mjs';
-import {recordUpdates, datasetPayload, z, id, molecule, moleculeUpdate, entity, assignmentAlternative, annotation, view, report, assetInput} from './report-schema-bundle.mjs';
+import {recordUpdates, datasetPayload, z, id, molecule, moleculeUpdate, entity, assignmentAlternative, annotation, view, report, reportInput, assetInput} from './report-schema-bundle.mjs';
 import {resolveAssets} from './assets.mjs';
 import {renderSchemeSVG} from '../web/scheme-svg.mjs';
 import { validateDestination, viewLink } from '../web/view-links.mjs';
@@ -24,11 +24,11 @@ const input = {
   package_path: z
     .string()
     .optional()
-    .describe("Absolute report JSON path; binary arrays resolve beside it."),
-  report: report
+    .describe("Absolute authored-report or exported-package JSON path; binary arrays resolve beside it."),
+  report: reportInput
     .optional()
     .describe(
-      "Inline report, alternative to package_path. At least one explicit view is required.",
+      "Inline report, alternative to package_path. At least one explicit view is required. Omit format and schema_version for newly authored content; SpecDeck supplies them.",
     ),
   base_dir: z
     .string()
@@ -742,7 +742,6 @@ tool(
 );
 registerNativeUI(server, mutationResult, libraryResult);
 for (const [name, title] of Object.entries({
-  migration: "Saved-report migration and recovery",
   contract: "Array and view contract",
   observations: "Observation fields, anchors and markers",
   preparation: "Native preparation and external fallback",

@@ -1,4 +1,4 @@
-import {checkReportHeader} from './data-contract.mjs';
+import {checkReportHeader, REPORT_FORMAT, REPORT_SCHEMA_VERSION} from './data-contract.mjs';
 import {readRegularFile} from './file-input.mjs';
 import {report as reportSchema} from './report-schema-bundle.mjs';
 import fs from "node:fs/promises";
@@ -47,6 +47,17 @@ export async function requestViewer(viewerUrl, route, body, query = {}) {
   }
   return result;
 }
+// Only the authoring/import boundary supplies absent headers. Library reads,
+// migration, export and garbage collection keep using the strict saved contract.
+function parseReportInput(input) {
+  if (input && typeof input === 'object' && !Array.isArray(input)) {
+    if (!Object.hasOwn(input, 'format') && !Object.hasOwn(input, 'schema_version'))
+      input = {...input, format: REPORT_FORMAT, schema_version: REPORT_SCHEMA_VERSION};
+    checkReportHeader(input);
+  }
+  return reportSchema.parse(input);
+}
+
 export async function readReportSource({ package_path, report, base_dir }) {
   requireValue(
     Boolean(package_path) !== Boolean(report),
@@ -60,8 +71,7 @@ export async function readReportSource({ package_path, report, base_dir }) {
     );
     const filename = await fs.realpath(package_path);
     const input = JSON.parse(await readRegularFile(filename,{field:'Report JSON',encoding:'utf8'}));
-    if (input && typeof input === 'object') checkReportHeader(input);
-    const doc = reportSchema.parse(input);
+    const doc = parseReportInput(input);
     return {doc,base:path.dirname(filename),filename};
   }
   requireValue(
@@ -69,7 +79,7 @@ export async function readReportSource({ package_path, report, base_dir }) {
     "base_dir must be absolute",
   );
   const base = base_dir ? await fs.realpath(base_dir) : process.cwd();
-  return {doc:reportSchema.parse(report),base};
+  return {doc:parseReportInput(report),base};
 }
 export async function readReportInput(input,options={}) {
   const {doc,...location}=await readReportSource(input);

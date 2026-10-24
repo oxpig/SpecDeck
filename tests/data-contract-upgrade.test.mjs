@@ -31,6 +31,10 @@ test('only the explicitly supported report version is readable; normal reads nev
   await assert.rejects(()=>libAt(library).state(ref.report_id),{code:'unsupported_report_schema'});
   assert.deepEqual(await fs.readFile(file),before);
  }
+ const headerless=fixture();delete headerless.format;delete headerless.schema_version;await put(file,headerless);
+ const bytes=await fs.readFile(file);
+ await assert.rejects(()=>libAt(library).state(ref.report_id),{code:'unsupported_report_format'});
+ assert.deepEqual(await fs.readFile(file),bytes);
  const doc=fixture();delete doc.schema_version;doc.format='specdeck-viewer-v1';await put(file,doc);
  await assert.rejects(()=>libAt(library).state(ref.report_id),{code:'report_upgrade_required'});
 });

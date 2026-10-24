@@ -4,13 +4,12 @@ Use this reference when authoring custom arrays or view settings. The package is
 
 Report-level `created_at` and `updated_at` are runtime-managed UTC timestamps. Creation sets both; saved content changes update only `updated_at`. Reads and unchanged saves preserve them. Omit them when authoring; returned null dates are unknown.
 
-Reports use `format: "specdeck-report"` and `schema_version: "1.0.0"`. Include both fields when authoring a complete report. The schema version identifies the saved-data contract and is independent of the SpecDeck software release.
+Omit `format` and `schema_version` when authoring a new report, inline or as a JSON file; SpecDeck supplies them. Preserve these fields when importing or editing an exported report. Saved and exported reports always include both fields; incompatible supplied versions are rejected. The saved-data version is independent of the SpecDeck software release.
 
 ## Minimal signed trace
 
 ```json
 {
-  "format": "specdeck-report", "schema_version": "1.0.0",
   "id": "my-report",
   "title": "My experimental data",
   "sources": [{"id": "original", "path": "/absolute/path/to/original.csv", "sha256": "actual-file-sha256-here"}],
