@@ -9,12 +9,13 @@ import {arrayBlocks} from './array-blocks.mjs';
 import {readMaskSummary} from './mask-summary.mjs';
 const check=(ok,message)=>{if(!ok)throw new Error(message);};
 export const blobPattern=/^sha256:[a-f0-9]{64}$/;
-export const isBlobRef=value=>value && typeof value==='object' && blobPattern.test(value.blob);
+export const isBlobId=value=>typeof value==='string' && blobPattern.test(value);
+export const isBlobRef=value=>value && typeof value==='object' && !Array.isArray(value) && isBlobId(value.blob);
 const digest=b=>crypto.createHash('sha256').update(b).digest('hex');
 const stamp=s=>`${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`;
 export class ObjectStore {
   constructor(root,{maxCacheBytes=64*1024*1024}={}) {this.root=path.resolve(root);this.maxCacheBytes=maxCacheBytes;this.cache=new Map();this.cacheBytes=0;this.stats=new Map();this.verified=new Map();}
-  filename(blob){check(blobPattern.test(blob),'Invalid stored-data reference');return path.join(this.root,blob.slice(7));}
+  filename(blob){check(isBlobId(blob),'Invalid stored-data reference');return path.join(this.root,blob.slice(7));}
   identity(blob){const file=this.filename(blob),s=fs.lstatSync(file);check(s.isFile()&&!s.isSymbolicLink(),'Stored data must be a regular file');check(fs.realpathSync(path.dirname(file))===fs.realpathSync(this.root),'Stored data outside object store');return stamp(s);}
   remember(key,value,bytes,identity){if(bytes>this.maxCacheBytes)return;const old=this.cache.get(key);if(old)this.cacheBytes-=old.bytes;this.cache.delete(key);this.cache.set(key,{value,bytes,identity});this.cacheBytes+=bytes;while(this.cacheBytes>this.maxCacheBytes){const first=this.cache.keys().next().value;this.cacheBytes-=this.cache.get(first).bytes;this.cache.delete(first);}}
   verify(blob){const identity=this.identity(blob);if(this.verified.get(blob)===identity)return identity;const h=crypto.createHash('sha256'),b=Buffer.allocUnsafe(65536),fd=fs.openSync(this.filename(blob),'r');try{let n;while((n=fs.readSync(fd,b,0,b.length,null)))h.update(b.subarray(0,n));}finally{fs.closeSync(fd);}check(h.digest('hex')===blob.slice(7),'Stored data checksum mismatch: '+blob);this.verified.set(blob,identity);if(this.verified.size>10000)this.verified.delete(this.verified.keys().next().value);return identity;}
@@ -66,7 +67,7 @@ export class ObjectStore {
   }
   async publish(filename,bytes){await fsp.mkdir(this.root,{recursive:true,mode:0o700});const temp=path.join(this.root,'.import-'+crypto.randomUUID());try{await fsp.writeFile(temp,bytes,{flag:'wx',mode:0o600});try{await fsp.link(temp,filename);}catch(e){if(e.code!=='EEXIST')throw e;}}finally{await fsp.rm(temp,{force:true});}}
   async putBytes(bytes){const blob='sha256:'+digest(bytes);await this.publish(this.filename(blob),bytes);const saved=this.readBytesSync({blob});check(saved.equals(bytes),'Stored data collision');return {blob};}
-  validateRef(ref){check(isBlobRef(ref),'Expected stored array reference');check(['float64-le','float32-le'].includes(ref.dtype),'Invalid array dtype');check(Number.isSafeInteger(ref.length)&&ref.length>0,'Invalid array length');check(ref.nulls===undefined||blobPattern.test(ref.nulls),'Invalid null mask reference');return ref.dtype==='float64-le'?8:4;}
+  validateRef(ref){check(isBlobRef(ref),'Expected stored array reference');check(['float64-le','float32-le'].includes(ref.dtype),'Invalid array dtype');check(Number.isSafeInteger(ref.length)&&ref.length>0,'Invalid array length');check(ref.nulls===undefined||isBlobId(ref.nulls),'Invalid null mask reference');return ref.dtype==='float64-le'?8:4;}
   arrayStats(bytes,dtype){const width=dtype==='float64-le'?8:4;check(bytes.length>0&&bytes.length%width===0,'Invalid array byte length');let lo=Infinity,hi=-Infinity,previous,sign=0,monotonic=true;for(let i=0;i<bytes.length;i+=width){const v=width===8?bytes.readDoubleLE(i):bytes.readFloatLE(i);check(Number.isFinite(v),'Arrays require finite numbers');lo=Math.min(lo,v);hi=Math.max(hi,v);if(i){const next=Math.sign(v-previous);if(!next||(sign&&sign!==next))monotonic=false;sign=next;}previous=v;}return {length:bytes.length/width,bounds:[lo,hi],monotonic:bytes.length>width&&monotonic};}
   async putArray(input,base,field,{gaps=false,cache,retainDecoded=false}={}){
     if(isBlobRef(input)){const stats=await this.describeArray(input);check(gaps||!stats.hasNulls,field+': null gaps only allowed in trace y');return {...input};}

@@ -34,36 +34,60 @@ export function renderLibraryUpgrade(container,value,{convert,recover,retry,busy
 // Poll only while the conversion panel is visible; reopening reads durable status.
 export function createMigrationPanel(container,{status,migrate,refresh}) {
   let base=null,job=null,timer=null,visible=false,disposed=false,pending=false,busy=false,generation=0;
+  let statusError=null,failures=0,reconciled=null;
+  const watching=()=>visible&&!disposed&&(base?.migration||(!base&&job?.status==='running'));
   function render() {
     let value=base;
-    if(job?.status==='running')value={title:'Converting saved reports',message:'Your reports are temporarily unavailable while SpecDeck converts them.',progress:job.stage+(job.total?` (${job.completed??0}/${job.total})`:''),backup:job.backup};
-    else if(job?.status==='recovery_required')value={title:'Report conversion needs recovery',message:job.message,recovery:true,backup:job.backup};
-    else if(job?.status==='failed')value={...base,title:'Reports could not be converted',message:job.message,migration:true,backup:job.backup};
-    renderLibraryUpgrade(container,value,{convert:()=>run('start'),recover:()=>run('recover'),retry:job?.status==='failed'?refresh:undefined,busy:busy||job?.status==='running'});
+    if(watching()) {
+      if(job?.status==='running')value={title:'Converting saved reports',message:'Your reports are temporarily unavailable while SpecDeck converts them.',progress:(job.stage??'Checking reports')+(job.total?` (${job.completed??0}/${job.total})`:''),backup:job.backup};
+      else if(job?.status==='recovery_required')value={title:'Report conversion needs recovery',message:job.message,recovery:true,backup:job.backup};
+      else if(job?.status==='failed')value={...base,title:'Reports could not be converted',message:job.message,migration:true,backup:job.backup};
+      if(statusError)value={...value,message:'Could not check conversion. SpecDeck will retry shortly.',migration:false,recovery:false};
+    }
+    renderLibraryUpgrade(container,value,{convert:()=>run('start'),recover:()=>run('recover'),retry:statusError?check:job?.status==='failed'?refresh:undefined,busy:busy||(!statusError&&job?.status==='running')});
   }
-  function schedule(){if(!timer&&visible&&!disposed&&job?.status==='running')timer=setTimeout(()=>{timer=null;void check();},1000);}
+  function schedule() {
+    if(!timer&&watching()&&(job?.status==='running'||statusError))
+      timer=setTimeout(()=>{timer=null;void check();},Math.min(10000,1000*2**Math.min(failures,3)));
+  }
+  async function accept(value) {
+    job=value;statusError=null;failures=0;render();
+    if(value.status==='running')reconciled=null;
+    if(value.status==='complete') {
+      // Reconcile after reconnect too, but do not loop on a completed recovery
+      // whose restored reports still legitimately need conversion.
+      const key=JSON.stringify(value);
+      if(reconciled!==key){reconciled=key;try{await refresh();}catch(error){reconciled=null;throw error;}}
+    }
+  }
   async function check() {
-    if(pending||!visible||disposed)return;
-    pending=true;const current=generation;
+    if(pending||busy||!watching())return;
+    clearTimeout(timer);timer=null;pending=true;const current=generation;
     try {
-      const previous=job?.status,value=await status();
-      if(current!==generation||!visible)return;
-      job=value;render();
-      if(previous==='running'&&value.status==='complete')await refresh();
-    } catch(error){if(current===generation){job={status:'failed',message:'Could not check conversion: '+error.message};render();}}
-    finally{pending=false;schedule();}
+      const value=await status();
+      if(current!==generation||!watching())return;
+      await accept(value);
+    } catch(error){if(current===generation&&watching()){statusError=error;failures++;render();}}
+    finally {
+      pending=false;
+      // A reopened panel needs its own read after the stale request settles.
+      if(current!==generation&&watching())void check();else schedule();
+    }
   }
   async function run(action) {
-    if(busy||job?.status==='running')return;
+    if(busy||job?.status==='running'||statusError)return;
     busy=true;render();const current=++generation;
-    try {const value=await migrate(action);if(current!==generation)return;job=value;render();schedule();}
-    catch(error){if(current===generation){job={status:'failed',message:error.message};render();}}
-    finally{busy=false;if(current===generation)render();}
+    try {const value=await migrate(action);if(current!==generation||!watching())return;await accept(value);}
+    catch(error){if(current===generation&&watching()){job={status:'failed',message:error.message};render();}}
+    finally{busy=false;if(current===generation)render();
+      if(current!==generation&&watching())void check();else schedule();}
   }
   return {
     show(value){if(disposed)return;visible=true;base=value;
-      if(!value&&job?.status!=='running'){job=null;render();return;}
-      render();if(value?.migration||job?.status==='running')void check();},
+      if(value&&!value.migration||!value&&job?.status!=='running') {
+        generation++;job=null;statusError=null;failures=0;clearTimeout(timer);timer=null;render();return;
+      }
+      render();if(watching())void check();},
     hide(){visible=false;generation++;clearTimeout(timer);timer=null;},
     dispose(){disposed=true;this.hide();},
   };

@@ -54,7 +54,7 @@ export async function startMigration(root,action) {
   let release;
   // Only the short launch handshake holds this lock, never the conversion.
   for(let attempt=0;!release;attempt++) {
-    try {release=await acquireSessionLock(control);}
+    try {release=await acquireSessionLock(control,{recoverInterrupted:true});}
     catch(error){if(error.code!=='viewer_state_locked'||attempt>=100)throw error;await new Promise(r=>setTimeout(r,20));}
   }
   try {
@@ -78,7 +78,17 @@ export async function startMigration(root,action) {
     const job={version:1,token:crypto.randomUUID(),pid:child.pid,status:'running',stage:action==='recover'?'Recovering reports':'Waiting for current operations',backup};
     try {
       await writeJob(root,job);
-      await new Promise((resolve,reject)=>child.send({root,action,job},error=>error?reject(error):resolve()));
+      // Sending only confirms a pipe write. Wait until the worker has installed
+      // its disconnect handler and accepted the job before closing IPC.
+      await new Promise((resolve,reject)=>{
+        const timeout=setTimeout(()=>finish(Error('Conversion worker did not acknowledge startup.')),10000);
+        const message=value=>{if(value?.ready===job.token)finish();};
+        const exited=()=>finish(Error('Conversion worker exited during startup.'));
+        const failed=error=>finish(error);
+        function finish(error){clearTimeout(timeout);child.off('message',message);child.off('exit',exited);child.off('error',failed);error?reject(error):resolve();}
+        child.on('message',message);child.once('exit',exited);child.once('error',failed);
+        child.send({root,action,job},error=>{if(error)finish(error);});
+      });
       child.disconnect();child.unref();
     } catch(error){child.kill();throw error;}
     return publicStatus(job);

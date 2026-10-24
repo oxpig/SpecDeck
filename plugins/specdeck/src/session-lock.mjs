@@ -21,7 +21,7 @@ async function alive(file, { allowIncomplete = false } = {}) {
 
 // The short-lived guard serializes acquisition AND stale-owner reclamation.
 // Never reclaim a guard automatically: it may protect an in-progress unlink.
-export async function acquireSessionLock(stateDir) {
+export async function acquireSessionLock(stateDir, {recoverInterrupted = false} = {}) {
   const lock = path.join(stateDir, "server.lock");
   const guard = path.join(stateDir, "server.lock.guard");
   const prepared = path.join(stateDir, '.lock-owner-' + crypto.randomUUID());
@@ -32,10 +32,13 @@ export async function acquireSessionLock(stateDir) {
     // leave a published guard without its owner; no hard-link support is needed.
     await fs.mkdir(prepared,{mode:0o700});
     await fs.writeFile(path.join(prepared,'owner'),String(process.pid),{flag:'wx',mode:0o600});
+    if(recoverInterrupted)await fs.writeFile(path.join(prepared,'token'),crypto.randomUUID(),{flag:'wx',mode:0o600});
     try {await fs.rename(prepared,guard);guarding=true;}
     catch(error) {
       if(!['EEXIST','ENOTEMPTY','ENOTDIR','EISDIR','EPERM','EACCES'].includes(error.code))throw error;
-      try {if(!await alive(guard,{allowIncomplete:true}))throw invalid(guard);}
+      try {if(!await alive(guard,{allowIncomplete:true})) {
+        if(!recoverInterrupted||!await retireDeadControlGuard(stateDir))throw invalid(guard);
+      }}
       catch(e){if(e.code!=="ENOENT")throw e;if(["EPERM","EACCES"].includes(error.code))throw error;}
       throw locked(guard);
     }
@@ -72,4 +75,36 @@ export async function recoverMigrationGuard(stateDir,pid) {
     await fs.rename(guard,retired);
     await fs.rm(retired,{recursive:entry.isDirectory()});
   }catch(error){if(error.code!=='ENOENT')throw error;}
+}
+
+// Only the migration launch coordinator opts in. Normal library/report guards
+// still require coordinated recovery. A dead control guard is retired into a
+// retained, nonempty tombstone named by its unique token. Delayed reclaimers
+// cannot rename a newer guard over that occupied destination.
+async function retireDeadControlGuard(stateDir) {
+  const guard=path.join(stateDir,'server.lock.guard');
+  async function identity(directory) {
+    const entry=await fs.lstat(directory);
+    if(!entry.isDirectory()||entry.isSymbolicLink())throw invalid(directory);
+    const values=[];
+    for(const name of ['owner','token']) {
+      const file=path.join(directory,name),stat=await fs.lstat(file);
+      if(!stat.isFile()||stat.isSymbolicLink()||stat.size>128)throw invalid(file);
+      values.push(await fs.readFile(file,'utf8'));
+    }
+    if(!/^[1-9][0-9]*$/.test(values[0])||!Number.isSafeInteger(Number(values[0]))||!/^[-a-f0-9]{36}$/.test(values[1]))throw invalid(directory);
+    return values.join(':');
+  }
+  const before=await identity(guard);
+  if(await alive(guard))return true; // A live replacement is ordinary contention.
+  // Re-read AFTER confirming death: normal owner retirement could have raced
+  // the first read. Only another reclaimer can now remove this same dead guard.
+  if(await identity(guard)!==before)return true;
+  const retired=path.join(stateDir,'.lock-retired-'+before.split(':')[1]);
+  try {await fs.rename(guard,retired);}
+  catch(error) {
+    if(!['EEXIST','ENOTEMPTY','ENOTDIR','EISDIR','EPERM','EACCES'].includes(error.code))throw error;
+    if(await identity(retired)!==before)throw invalid(retired);
+  }
+  return true;
 }

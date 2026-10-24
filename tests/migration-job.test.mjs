@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {pathToFileURL} from 'node:url';
 import {ReportLibrary} from '../plugins/specdeck/src/report-library.mjs';
 import {startMigration,migrationStatus,readJob} from '../plugins/specdeck/src/migration-job.mjs';
 import {acquireSessionLock} from '../plugins/specdeck/src/session-lock.mjs';
@@ -46,7 +48,11 @@ test('an interrupted preflight is recovered by the same service, then conversion
   assert.ok(state.backup);assert.deepEqual(JSON.parse(await fs.readFile(file)),doc);await release();
   // Reproduce an exit immediately after publishing a guard: the verified dead
   // migration owner can be recovered without touching any live client's guard.
-  await fs.writeFile(path.join(root,ref.report_id,'server.lock.guard'),String(job.pid));
+  const guard=path.join(root,ref.report_id,'server.lock.guard');
+  const existing=await fs.lstat(guard).catch(error=>{if(error.code!=='ENOENT')throw error;});
+  // SIGKILL can already have caught the real worker during guard publication.
+  if(existing)assert.equal(await fs.readFile(existing.isDirectory()?path.join(guard,'owner'):guard,'utf8'),String(job.pid));
+  else await fs.writeFile(guard,String(job.pid));
   assert.equal((await startMigration(root,'start')).status,'recovery_required');
   await startMigration(root,'recover');
   assert.equal((await waitFor(()=>migrationStatus(root),s=>s.status!=='running')).status,'complete');
@@ -61,4 +67,24 @@ test('failed validation and backup creation leave all saved report bytes unchang
   assert.equal(await fs.readFile(file,'utf8'),bytes);
   await fs.rm(path.join(dir,'library-migration-backups'),{recursive:true,force:true});await fs.writeFile(path.join(dir,'library-migration-backups'),'not a directory');
   await assert.rejects(startMigration(root,'start'));assert.equal(await fs.readFile(file,'utf8'),bytes);
+});
+
+test('launcher death before a job is recorded does not block conversion or recovery',async t=>{
+ const {root,file,doc}=await fixture(t),module=new URL('../plugins/specdeck/src/migration-job.mjs',import.meta.url).href;
+ const child=spawnSync(process.execPath,['--input-type=module','-e',
+  "import fs from 'node:fs/promises';import {startMigration} from "+JSON.stringify(module)+";const rename=fs.rename;fs.rename=async(a,b)=>{await rename(a,b);if(String(b).endsWith('.migration-control/server.lock.guard'))process.exit(73);};await startMigration("+JSON.stringify(root)+",'start');"],{encoding:'utf8'});
+ assert.equal(child.status,73,child.stderr);assert.equal(await readJob(root),null);
+ assert.equal((await startMigration(root,'recover')).status,'idle');assert.deepEqual(JSON.parse(await fs.readFile(file)),doc);
+ await startMigration(root,'start');assert.equal((await waitFor(()=>migrationStatus(root),s=>s.status!=='running')).status,'complete');
+});
+test('launch waits for worker acceptance even when module startup is slow',async t=>{
+ const {root,dir}=await fixture(t),preload=path.join(dir,'slow-start.mjs');
+ await fs.writeFile(preload,'await new Promise(resolve=>setTimeout(resolve,250));');
+ const previous=process.env.NODE_OPTIONS;
+ process.env.NODE_OPTIONS=[previous,'--import='+pathToFileURL(preload).href].filter(Boolean).join(' ');
+ const began=performance.now();
+ try{assert.equal((await startMigration(root,'start')).status,'running');}
+ finally{if(previous===undefined)delete process.env.NODE_OPTIONS;else process.env.NODE_OPTIONS=previous;}
+ assert.ok(performance.now()-began>=200,'launch must receive worker acknowledgement, not just flush the IPC pipe');
+ assert.equal((await waitFor(()=>migrationStatus(root),s=>s.status!=='running')).status,'complete');
 });

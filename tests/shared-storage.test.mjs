@@ -151,3 +151,17 @@ test('library rebuild recovers a committed revision from the manifest without re
  assert.equal(JSON.parse(await fs.readFile(infoFile,'utf8')).revision,changed.revision);
  assert.equal((await library(root).list()).reports[0].revision,changed.revision);
 });
+
+for(const target of ['array','mask','asset'])test('malformed '+target+' blob identifiers stop collection without deleting evidence',async t=>{
+ const root=await temporary(t),lib=library(root),doc=report();doc.datasets[0].data.y=[4,null,6];
+ doc.assets=[{id:'image',data:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3"/>').toString('base64')}];
+ const ref=await lib.open({report:doc}),file=current(root,ref.report_id),saved=JSON.parse(await fs.readFile(file));
+ const expected=await objects(root),channel=saved.datasets[0].data.y;
+ const container=target==='asset'?saved.assets[0]:channel,key=target==='mask'?'nulls':'blob',valid=container[key];
+ for(const malformed of [[valid],{toString:valid},null,42]) {
+  container[key]=malformed;await fs.writeFile(file,JSON.stringify(saved));
+  await assert.rejects(()=>lib.cleanup({graceMs:0}),{code:'invalid_report'});
+  assert.deepEqual(await objects(root),expected);
+ }
+ container[key]=valid;await fs.writeFile(file,JSON.stringify(saved));assert.equal((await lib.cleanup({graceMs:0})).removed,0);
+});

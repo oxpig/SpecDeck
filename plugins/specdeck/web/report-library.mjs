@@ -124,9 +124,10 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, note
     summary.setAttribute('aria-label',`Options for ${report.title}`);details.append(summary,menu);
     exclusiveMenu(details);
     const action=(label,handler,danger=false)=>{const b=el('button','group-menu-choice',label);b.type='button';if(danger)b.dataset.danger='';b.onclick=handler;menu.append(b);return b;};
+    const organizationAction=(...args)=>{const button=action(...args);button.dataset.organization='true';return button;};
     if(note)action('Report note',()=>showNote(report,summary));
     if(report.deleted_at) {
-      action('Restore report',()=>edit({title:'Restore report?',message:report.title,confirm:'Restore',submit:()=>organize({action:'restore_reports',report_ids:[report.report_id]})}));
+      organizationAction('Restore report',()=>edit({title:'Restore report?',message:report.title,confirm:'Restore',submit:()=>organize({action:'restore_reports',report_ids:[report.report_id]})}));
     } else {
       if (addToChat) {
         const add = action('Add to chat', async () => {
@@ -142,8 +143,8 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, note
         if (add.disabled) add.title = 'This host does not support adding reports to a chat draft.';
       }
       action('Rename',()=>edit({title:'Rename report',name:report.title,submit:()=>organize({action:'rename_report',report_id:report.report_id,expected_revision:report.revision,name:$('#libraryName').value.trim()})}));
-      action('Move to folder',()=>edit({title:'Move report',message:report.title,move:report.folder_id??'',confirm:'Move',submit:()=>organize({action:'move_reports',report_ids:[report.report_id],folder_id:$('#libraryMove').value||null})}));
-      action('Move to Trash',()=>edit({title:'Move to Trash?',message:`“${report.title}” will leave your library. You can restore it from Trash; the report and original data are kept.`,confirm:'Move to Trash',submit:()=>organize({action:'trash_reports',report_ids:[report.report_id]})}),true);
+      organizationAction('Move to folder',()=>edit({title:'Move report',message:report.title,move:report.folder_id??'',confirm:'Move',submit:()=>organize({action:'move_reports',report_ids:[report.report_id],folder_id:$('#libraryMove').value||null})}));
+      organizationAction('Move to Trash',()=>edit({title:'Move to Trash?',message:`“${report.title}” will leave your library. You can restore it from Trash; the report and original data are kept.`,confirm:'Move to Trash',submit:()=>organize({action:'trash_reports',report_ids:[report.report_id]})}),true);
     }
     return details;
   }
@@ -290,6 +291,9 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, note
     const upgrade=libraryUpgradeMessage(result);
     if(showUpgrade)showUpgrade(upgrade);else renderLibraryUpgrade($('#libraryUpgrade'),upgrade);
     const sharedUpgrade=Boolean(result.library_notice);
+    for(const button of container.querySelectorAll('button'))if(button.dataset.organization==='true') {
+      button.disabled=sharedUpgrade;button.title=sharedUpgrade?'Convert the library before moving reports.':'';
+    }
     for(const id of ['newFolder','renameFolder','deleteFolder'])$("#"+id).disabled=sharedUpgrade;
     const upgradeCount=(result.unavailable_reports??[]).filter(needsReportUpgrade).length;
     const unavailable=result.unavailable_reports?.length ?? 0;

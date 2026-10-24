@@ -4,12 +4,12 @@ import {checkReportMetadata} from './report-compatibility.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import {isBlobRef,blobPattern} from './blob-store.mjs';
+import {isBlobRef,isBlobId} from './blob-store.mjs';
 export function referencedBlobs(doc){const refs=new Set();for(const d of doc.datasets??[])for(const value of Object.values(d.data??{}))if(isBlobRef(value)){refs.add(value.blob);if(value.nulls)refs.add(value.nulls);}for(const a of doc.assets??[])if(a.blob)refs.add(a.blob);return refs;}
 
 export function checkedReportBlobs(doc) {
   checkReportMetadata(doc);
-  const invalid = () => {throw Object.assign(new Error('Invalid stored-data reference structure; cleanup stopped.'), {code:'invalid_report'});};
+  const invalid = () => {throw Object.assign(new Error('Invalid stored-data reference structure; operation stopped.'), {code:'invalid_report'});};
   const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   if (!Array.isArray(doc.datasets ?? []) || !Array.isArray(doc.assets ?? [])) invalid();
   for (const dataset of doc.datasets ?? []) {
@@ -25,16 +25,16 @@ export function checkedReportBlobs(doc) {
       if (Array.isArray(ref)) continue; // Inline arrays have no shared objects.
       if (!object(ref)) invalid();
       if (Object.hasOwn(ref,'blob')) {
-        if (!blobPattern.test(ref.blob) || !['float64-le','float32-le'].includes(ref.dtype) || !Number.isSafeInteger(ref.length) || ref.length <= 0 ||
+        if (!isBlobId(ref.blob) || !['float64-le','float32-le'].includes(ref.dtype) || !Number.isSafeInteger(ref.length) || ref.length <= 0 ||
             Object.keys(ref).some(key => !['blob','dtype','length','nulls'].includes(key)) ||
-            (ref.nulls !== undefined && (!blobPattern.test(ref.nulls) || dataset.kind !== 'trace' || axis !== 'y'))) invalid();
+            (ref.nulls !== undefined && (!isBlobId(ref.nulls) || dataset.kind !== 'trace' || axis !== 'y'))) invalid();
       } else if (typeof ref.file !== 'string' || !ref.file || Object.keys(ref).some(key => !['file','dtype','length','sha256','nulls'].includes(key)) ||
           (ref.nulls !== undefined && (!object(ref.nulls) || typeof ref.nulls.file !== 'string' || Object.keys(ref.nulls).some(key => !['file','sha256'].includes(key))))) invalid();
     }
   }
   for (const asset of doc.assets ?? []) {
     if (!object(asset)) invalid();
-    if (Object.hasOwn(asset,'blob')) {if (!blobPattern.test(asset.blob)) invalid();}
+    if (Object.hasOwn(asset,'blob')) {if (!isBlobId(asset.blob)) invalid();}
     else if (typeof asset.file !== 'string' && typeof asset.data !== 'string') invalid();
   }
   return referencedBlobs(doc);
@@ -57,7 +57,7 @@ async function pinnedBlobs(root){
   for(const name of await fs.readdir(root))if(pinPattern.test(name)){
     const file=path.join(root,name);let pin;
     try{pin=JSON.parse(await fs.readFile(file,'utf8'));}catch(e){if(e.code==='ENOENT')continue;throw e;}
-    if(pin?.version!==1||!Number.isSafeInteger(pin.pid)||pin.pid<=0||!Array.isArray(pin.blobs)||!pin.blobs.every(b=>typeof b==='string'&&blobPattern.test(b)))throw new Error('Invalid export protection: '+file);
+    if(pin?.version!==1||!Number.isSafeInteger(pin.pid)||pin.pid<=0||!Array.isArray(pin.blobs)||!pin.blobs.every(b=>isBlobId(b)))throw new Error('Invalid export protection: '+file);
     try{process.kill(pin.pid,0);}catch(e){if(e.code==='ESRCH'){await fs.rm(file,{force:true});continue;}if(e.code!=='EPERM')throw e;}
     for(const blob of pin.blobs)live.add(blob.slice(7));
   }
@@ -73,6 +73,7 @@ async function writeJSON(filename,value){
   }
   try{await write(value);if(pending)await file.writeFile(pending);await file.sync();}finally{await file.close();}
 }
+// The caller captures and validates the manifest before pinning its objects.
 export async function exportStoredReport(pkg,store,output){
   if(!path.isAbsolute(output))throw new Error('output_dir must be absolute');
   await fs.mkdir(output,{mode:0o700}); // Must be new; never modify an existing export.
@@ -81,7 +82,7 @@ export async function exportStoredReport(pkg,store,output){
   try{
     await fs.mkdir(path.join(output,'data'));
     const written=new Set(),controller=new AbortController();
-    const copy=async (blob,buffer)=>{if(!blobPattern.test(blob))throw new Error('Invalid stored-data reference');const relative='data/'+blob.slice(7);if(!written.has(blob)){await store.copyTo(blob,path.join(output,relative),{signal:controller.signal,buffer});written.add(blob);}return relative;};
+    const copy=async (blob,buffer)=>{if(!isBlobId(blob))throw new Error('Invalid stored-data reference');const relative='data/'+blob.slice(7);if(!written.has(blob)){await store.copyTo(blob,path.join(output,relative),{signal:controller.signal,buffer});written.add(blob);}return relative;};
     // A small fixed queue avoids serial metadata latency for reports with many
     // tiny objects. Drain every worker before cleanup; never leave copies running.
     const blobs=[...referencedBlobs(pkg.doc)];let next=0,failure;

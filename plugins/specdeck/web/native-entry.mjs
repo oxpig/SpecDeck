@@ -140,7 +140,7 @@ async function display(value) {
     if(response.isError) {
       let problem;
       try { problem=JSON.parse(response.content?.find(c=>c.type==='text')?.text); } catch {}
-      throw new Error([problem?.error ?? 'Could not open experimental file.',problem?.recovery].filter(Boolean).join(' '));
+      throw Object.assign(new Error([problem?.error ?? 'Could not open experimental file.',problem?.recovery].filter(Boolean).join(' ')),{code:problem?.code});
     }
     const loaded=response.structuredContent?.result;
     if(!loaded?.report_id) throw new Error('The file loader returned no report.');

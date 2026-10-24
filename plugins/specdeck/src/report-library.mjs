@@ -199,7 +199,7 @@ export class ReportLibrary {
     // Snapshot the accepted manifest without loading arrays, integrals or drawings.
     const snapshot=await this.storageTransaction(()=>this.locked(id,async dir=>{
       const doc=await readJSON(path.join(dir,'current.json'));
-      checkReportMetadata(doc);validateReportDates(doc);
+      checkedReportBlobs(doc);validateReportDates(doc);
       const revision=storedReportRevision(doc);
       requireValue(revision!==null,'Export requires a stored report');
       requireValue(expected_revision===undefined||expected_revision===revision,'Revision conflict; inspect the report again');

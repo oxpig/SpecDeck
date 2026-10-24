@@ -5,6 +5,7 @@ let started=false;
 process.on('disconnect',()=>{if(!started)process.exit(0);});
 process.once('message',async ({root,action,job})=>{
   started=true;
+  if(process.connected)process.send({ready:job.token},()=>{});
   const update=async values=>{Object.assign(job,values);await writeJob(root,job);};
   try {
     const result=action==='recover'

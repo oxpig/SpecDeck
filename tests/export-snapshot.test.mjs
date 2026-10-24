@@ -43,3 +43,10 @@ test('failed export removes its pin; aged active pin retains data and malformed 
  await fs.writeFile(pin,'{}');await assert.rejects(()=>lib.cleanup({graceMs:0}),/Invalid export protection/);await fs.access(lib.store.filename(current.datasets[0].data.y.blob));
  await release();await lib.cleanup({graceMs:0});await assert.rejects(fs.access(lib.store.filename(current.datasets[0].data.y.blob)),{code:'ENOENT'});
 });
+
+test('invalid saved array envelopes are rejected before export pinning or output creation',async t=>{
+ const {root,lib}=await setup(t),ref=await lib.open({report:doc()}),file=path.join(lib.root,ref.report_id,'current.json');
+ const current=JSON.parse(await fs.readFile(file));current.datasets[0].data.y.dtype='int64-le';await fs.writeFile(file,JSON.stringify(current));
+ const output=path.join(root,'invalid-output');await assert.rejects(()=>lib.export(ref.report_id,output),{code:'invalid_report'});
+ assert.equal((await pins(lib)).length,0);await assert.rejects(fs.stat(output),{code:'ENOENT'});
+});
