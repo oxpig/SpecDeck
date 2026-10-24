@@ -180,7 +180,7 @@ export async function inspectDataset(dataset,store,{report_id,revision},{bounds=
   if(Buffer.byteLength(JSON.stringify({result}))>INLINE_BYTES)
     fail('dataset_metadata_too_large','Dataset metadata exceeds the response limit.');
   if(output_dir===undefined) {
-    // Include the MCP result wrapper in the budget, including all metadata.
+    // Bound the intermediate payload; MCP also checks its complete response.
     result.data=await readSelected(dataset,store,bounds,selection,null);
     if(Buffer.byteLength(JSON.stringify({result}))>INLINE_BYTES)tooLarge();
     return result;

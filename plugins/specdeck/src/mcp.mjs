@@ -19,6 +19,7 @@ import {
 } from "./package.mjs";
 import {depictionWarnings} from './depiction-warnings.mjs';
 import { inspectionSections, validationReceipt } from "./report-operations.mjs";
+import { INLINE_BYTES } from './dataset-inspection.mjs';
 
 const input = {
   package_path: z
@@ -229,6 +230,7 @@ function tool(
     open = false,
     resultSchema = reportResult,
     meta,
+    checkResponse,
   } = {},
 ) {
   server.registerTool(
@@ -249,10 +251,12 @@ function tool(
     async (args) => {
       try {
         const result = await handler(args);
-        return {
+        const response = {
           structuredContent: { result },
           content: [{ type: "text", text: JSON.stringify(result) }],
         };
+        checkResponse?.(response, args);
+        return response;
       } catch (error) {
         return {
           isError: true,
@@ -571,7 +575,13 @@ tool('inspect_dataset','Inspect dataset values',
    output_dir:z.string().min(1).optional().describe('New absolute scratch directory; never overwritten. Writes binary arrays, masks and dataset.json. Omit for inline values, limited to 2,000 samples/cells and a 128 KiB response.'),
  },
  ({report_id,...query})=>library.dataset(report_id,query),
- {read:false,idempotent:false,resultSchema:z.union([
+ {read:false,idempotent:false,checkResponse:(response,args)=>{
+   if(args.output_dir===undefined && Buffer.byteLength(JSON.stringify(response),'utf8')>INLINE_BYTES)
+     throw Object.assign(new Error('Dataset selection exceeds the inline response limit.'),{
+       code:'dataset_too_large',
+       recovery:'Set output_dir to a new absolute directory for numerical files, or request narrower bounds.',
+     });
+ },resultSchema:z.union([
    z.object({...datasetInspection,data:z.object({x:z.array(z.number()),y:z.array(z.number().nullable()),z:z.array(z.number()).optional()})}),
    z.object({...datasetInspection,output_dir:z.string(),manifest_path:z.string()}),
  ])});

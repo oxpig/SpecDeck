@@ -72,6 +72,51 @@ for (const host of ['codex','claude']) test('inspect_dataset exposes exact reads
   await bad(client,'inspect_dataset',{...query,expected_revision:updated.revision},/dataset_too_large/);
   const overview=await call(client,'inspect_report',{report_id:opened.report_id});assert.equal(overview.revision,updated.revision);
 });
+for (const host of ['codex','claude']) test('inspect_dataset budgets the complete UTF-8 MCP response in '+host,async t=>{
+  const limit=128*1024, size=value=>Buffer.byteLength(JSON.stringify(value),'utf8');
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-dataset-budget-'));
+  const {client}=await clientAt(plugin,{SPECDECK_HOST:host});
+  t.after(async()=>{await client.close();await fs.rm(root,{recursive:true,force:true});});
+  const label='Shift µ "quoted" \\';
+  const reportFor=label=>({...fixture,datasets:[{...trace,axes:{...trace.axes,x:{...trace.axes.x,label}}}]});
+  let saved=await call(client,'open_report',{report:reportFor(label)});
+  const replace=async report=>{saved={...saved,...await call(client,'replace_report',{
+    report_id:saved.report_id,expected_revision:saved.revision,report,
+  })};};
+  const query=()=>({report_id:saved.report_id,dataset_id:trace.id,expected_revision:saved.revision});
+  const inspect=()=>client.callTool({name:'inspect_dataset',arguments:query()});
+  const baseline=await inspect();assert.ok(!baseline.isError);
+  assert.deepEqual(JSON.parse(baseline.content[0].text),baseline.structuredContent.result);
+  // Each ASCII padding character appears twice. Unicode and escaping in the
+  // original label ensure this tests serialized bytes, not character count.
+  const padding=Math.floor((limit-size(baseline))/2);
+  const nearLimit=label+'x'.repeat(padding);
+  await replace(reportFor(nearLimit));
+  const accepted=await inspect();assert.ok(!accepted.isError,JSON.stringify({baseline:size(baseline),padding,accepted}));
+  assert.ok(size(accepted)<=limit && size(accepted)>=limit-1);
+  assert.deepEqual(accepted.structuredContent.result.data,trace.data);
+  await replace(reportFor(nearLimit+'x'));
+  const rejected=await inspect();assert.equal(rejected.isError,true);
+  assert.equal(JSON.parse(rejected.content[0].text).code,'dataset_too_large');
+  assert.match(JSON.parse(rejected.content[0].text).recovery,/output_dir.*narrower bounds/);
+  assert.equal(rejected.structuredContent,undefined);assert.ok(size(rejected)<1024);
+  assert.equal((await call(client,'inspect_report',{report_id:saved.report_id})).revision,saved.revision);
+  // The observed regression: one copy fits, but text + structured data do not.
+  const values=Array.from({length:2000},(_,i)=>1.2345678901234567e-100*(i+1));
+  await replace({...fixture,datasets:[{...trace,data:{x:values,y:values}}]});
+  const dense=await inspect();assert.equal(dense.isError,true);
+  assert.equal(JSON.parse(dense.content[0].text).code,'dataset_too_large');
+  const subset=await client.callTool({name:'inspect_dataset',arguments:{...query(),bounds:{x:[values[0],values[9]]}}});
+  assert.ok(!subset.isError);assert.ok(size(subset)<=limit);
+  assert.deepEqual(subset.structuredContent.result.data,{x:values.slice(0,10),y:values.slice(0,10)});
+  const exported=await call(client,'inspect_dataset',{...query(),output_dir:path.join(root,'values')});
+  const manifest=JSON.parse(await fs.readFile(exported.manifest_path,'utf8'));
+  for(const axis of ['x','y']){
+    const bytes=await fs.readFile(path.join(exported.output_dir,manifest.data[axis].file));
+    assert.equal(bytes.length,values.length*8);
+    assert.deepEqual(Array.from({length:values.length},(_,i)=>bytes.readDoubleLE(i*8)),values);
+  }
+});
 async function clientAt(root = plugin, env = {}) {
   const ephemeral = !env.SPECDECK_LIBRARY_HOME;
   const libraryHome = env.SPECDECK_LIBRARY_HOME || await fs.mkdtemp(path.join(os.tmpdir(), 'sd-library-'));
