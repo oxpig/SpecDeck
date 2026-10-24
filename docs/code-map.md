@@ -4,6 +4,8 @@ The product is in plugins/specdeck. The official MCP SDK is bundled for agent tr
 
 | File | Responsibility |
 | --- | --- |
+| hosts/codex/ | Optional OpenAI entrypoint, attachment and deep-link adapters |
+| hosts/claude/ | Desktop registration, launch environment and prompt-time selection mod; see claude-integration.md |
 | src/data-contract.mjs, organization.mjs | Saved report/schema versions and validated folder/Trash records |
 | src/release-version.mjs | Generated software version from plugin.json |
 | src/derived-metadata.mjs | Rebuildable checksummed cache reads and atomic replacement |

@@ -1,3 +1,4 @@
+import {entrypointMetadata, displayMetadata} from '../hosts/codex/server.mjs';
 import fs from 'node:fs/promises';
 import {migrationStatus,startMigration} from './migration-job.mjs';
 import { fileFormats, createFileOpener } from './file-opening.mjs';
@@ -38,7 +39,7 @@ export function registerNativeUI(server, mutationResult, libraryResult) {
     title:'Open file in SpecDeck', description:'Display a supported experimental file selected in the host.',
     inputSchema:{file:fileSchema}, outputSchema:z.object({result:z.object({file:fileSchema})}),
     icons:[specdeckNavigationIcon], annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false},
-    _meta:{ui:{resourceUri:UI_URI,visibility:['app']},'openai/ui':{entrypoints:[{type:'file',extensions:Object.keys(fileFormats)}]}},
+    _meta:{ui:{resourceUri:UI_URI,visibility:['app']},...entrypointMetadata('file', {extensions:Object.keys(fileFormats)})},
   }, safe(({file})=>({file})));
   server.registerTool('viewer_open_file', {
     title:'Load selected experimental file', description:'Prepare the file supplied by the native file host and save its report. Originals are unchanged.',
@@ -52,14 +53,14 @@ export function registerNativeUI(server, mutationResult, libraryResult) {
       title, description: 'Open the SpecDeck report library.', inputSchema: {}, icons: [specdeckNavigationIcon],
       outputSchema: z.object({result:z.union([libraryResult,z.object({status:z.literal('loading')})])}),
       annotations: {readOnlyHint: true, destructiveHint: false, openWorldHint: false},
-      _meta: {ui: {resourceUri: UI_URI, visibility: type === 'global' ? ['app','model'] : ['app']}, 'openai/ui': {entrypoints: [{type}]}},
+      _meta: {ui: {resourceUri: UI_URI, visibility: type === 'global' ? ['app','model'] : ['app']}, ...entrypointMetadata(type)},
     }, safe(() => ({status: 'loading'})));
   }
   server.registerResource('specdeck-viewer', UI_URI, {title: 'SpecDeck', mimeType: 'text/html;profile=mcp-app'}, async () => ({contents: [{
     uri: UI_URI, mimeType: 'text/html;profile=mcp-app',
     text: uiHTML,
     _meta: {ui: {prefersBorder: false, csp: {connectDomains: [], resourceDomains: []}},
-      'openai/ui': {preferredDisplayMode: 'fullscreen', availableDisplayModes: ['inline','fullscreen']}},
+      ...displayMetadata()},
   }]}));
   for(const [name,uri] of [['report-state','specdeck://reports/{report_id}/state'],['report-changes','specdeck://reports/{report_id}/state/{known}']]) server.registerResource(name, new ResourceTemplate(uri, {list: undefined}),
     {mimeType: 'application/json'}, async (uri, v) => {

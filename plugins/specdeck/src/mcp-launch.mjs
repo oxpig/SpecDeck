@@ -28,6 +28,7 @@ for (const directory of [
   "assets",
   "skills",
   "scripts",
+  "hosts",
 ])
   await collect(directory);
 const hash = createHash("sha256");

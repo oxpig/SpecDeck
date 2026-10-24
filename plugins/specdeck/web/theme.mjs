@@ -12,14 +12,26 @@ export const getTheme = () => current;
 export function subscribeTheme(listener) {listeners.add(listener);return () => listeners.delete(listener);}
 export function createThemeController(document, window, changed) {
   const root = document.documentElement, media = window.matchMedia?.('(prefers-color-scheme: dark)');
-  let hostTheme, previous, swatch;
+  let hostTheme, previous, swatch, colourProbe;
   function update(context = {}) {
     if (context.theme === 'dark' || context.theme === 'light') hostTheme = context.theme;
     const mode = hostTheme ?? (media?.matches ? 'dark' : 'light');
     root.dataset.theme = mode;
     const style = window.getComputedStyle(root);
     const resolved = {mode};
-    for (const [key, token] of Object.entries(tokens)) resolved[key] = style.getPropertyValue('--'+token).trim() || LIGHT_THEME[key];
+    for (const [key, token] of Object.entries(tokens)) {
+      resolved[key] = style.getPropertyValue('--'+token).trim() || LIGHT_THEME[key];
+      // Canvas cannot resolve light-dark() itself; resolve it in the themed DOM.
+      if (/light-dark\(/i.test(resolved[key])) {
+        if (!colourProbe) {
+          colourProbe = document.createElement('span');
+          colourProbe.hidden = true;
+          root.appendChild(colourProbe);
+        }
+        colourProbe.style.color = resolved[key];
+        resolved[key] = window.getComputedStyle(colourProbe).color;
+      }
+    }
     // Heatmaps interpolate RGB components. Resolve arbitrary host CSS colours
     // once per update (including rgb(), short hex and wide-gamut colour syntax).
     if (!/^#[0-9a-f]{6}$/i.test(resolved.background)) {
@@ -35,7 +47,7 @@ export function createThemeController(document, window, changed) {
   const systemChanged = () => {if (!hostTheme) update();};
   media?.addEventListener('change',systemChanged);
   update();
-  return {update, dispose() {media?.removeEventListener('change',systemChanged);}};
+  return {update, dispose() {media?.removeEventListener('change',systemChanged);colourProbe?.remove();}};
 }
 export function initializeTheme() {
   if (!controller && typeof document !== 'undefined' && typeof window !== 'undefined') {

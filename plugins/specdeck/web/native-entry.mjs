@@ -1,3 +1,4 @@
+import {deepLink} from '../hosts/codex/viewer.mjs';
 import {libraryProblem,createMigrationPanel} from './library-upgrade.mjs';
 import {RELEASE_VERSION} from '../src/release-version.mjs';
 import {showErrorNotice, decodeError} from './error-notice.mjs';
@@ -47,8 +48,8 @@ function hostContext(context) {
   if(context?.styles?.variables) applyHostStyleVariables(context.styles.variables);
   updateHostTheme(context);
   transport.hostContext(context);
-  if (Object.hasOwn(context || {}, 'openai/deepLink') && context['openai/deepLink']?.url !== undefined) {
-    pendingLink = {path: context['openai/deepLink'].url};
+  if (deepLink(context) !== undefined) {
+    pendingLink = {path: deepLink(context)};
     if (ready) void navigateLink(pendingLink);
   }
 }

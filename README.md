@@ -8,11 +8,11 @@ Native preparation decodes explicitly selected processed Bruker datasets and the
 
 ## Use the plugin
 
-Ask Codex:
+Ask Codex or Claude Code:
 
 > Install SpecDeck from https://github.com/oxpig/SpecDeck2
 
-The supported installation route is the repository's Git-backed marketplace:
+Both hosts install from this repository. For Claude Code in Desktop, follow [Claude installation](docs/claude-integration.md#installation-and-updates). For Codex, use its Git-backed marketplace:
 
 1. Add it with `codex plugin marketplace add oxpig/SpecDeck2`.
 2. In the desktop Plugins Directory, choose **SpecDeck** and install **SpecDeck** (plugin ID `specdeck`). Restart the app if the marketplace or tools have not appeared.
@@ -103,7 +103,7 @@ generated arrays, browser captures or session directories.
 
 ## Current boundaries
 
-- Native MCP Apps resources and OpenAI sidebar/conversation entrypoints are implemented. Claude Desktop inline/fullscreen rendering has been tested with synthetic data; direct selection-to-chat delivery remains unresolved (see the Claude integration notes). Hosted uploads and accounts are not implemented.
+- Native MCP Apps resources and OpenAI sidebar/conversation entrypoints are implemented. Claude Code in Desktop inline/fullscreen rendering and fresh selection-to-chat delivery have been tested with synthetic data (see the Claude integration notes for scope and limitations). Hosted uploads and accounts are not implemented.
 - Molecules support one supplied 3D conformer. MolJSON, richer resonance/environment relationships and the iPhone client remain future work. SMILES atom links do not establish chemical correctness.
 - Browser Print/PDF exports the current view. Automated multi-page reports are
   not an MCP tool yet.

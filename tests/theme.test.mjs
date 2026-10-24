@@ -69,3 +69,13 @@ test('thumbnail output remains an inert image with original elemental colour fal
  assert.equal(nodes[1].attrs.fill,'var(--molecule-nitrogen, #0000FF)');
  assert.equal(nodes[2].attrs.fill,'#ff0000');assert.equal(nodes[3].attrs.fill,'#0f766e');
 });
+
+test('host light-dark colours resolve through DOM before Canvas and dispose the probe',()=>{
+ let probe, removed=false, received;
+ const root={dataset:{},appendChild:node=>{probe=node;}};
+ const document={documentElement:root,createElement:tag=>tag==='span'?{style:{},remove(){removed=true;}}:{getContext:()=>({clearRect(){},fillRect(){},getImageData:()=>({data:[240,240,240,255]})})}};
+ const window={getComputedStyle:node=>node===root?{getPropertyValue:key=>key==='--plot-bg'?'light-dark(white, black)':''}:{color:'rgb(240, 240, 240)'}};
+ const controller=createThemeController(document,window,value=>{received=value;});
+ assert.equal(probe.style.color,'light-dark(white, black)');assert.equal(received.background,'#f0f0f0');
+ controller.dispose();assert.equal(removed,true);
+});

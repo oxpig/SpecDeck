@@ -12,11 +12,11 @@
   "icon": "assets/specdeck-icon.png",
   "server": {
     "type": "node",
-    "entry_point": "src/mcp-launch.mjs",
+    "entry_point": "hosts/claude/launch.mjs",
     "mcp_config": {
       "command": "node",
       "args": [
-        "${__dirname}/src/mcp-launch.mjs"
+        "${__dirname}/hosts/claude/launch.mjs"
       ]
     }
   },

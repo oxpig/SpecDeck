@@ -1,4 +1,5 @@
 import test from "node:test";
+import {installDesktop} from '../plugins/specdeck/hosts/claude/install.mjs';
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -91,7 +92,7 @@ test("portable plugin and Codex presentation metadata stay consistent", async ()
 });
 
 
-test('Claude installers resolve the same shipped entrypoint and keep portable metadata', async () => {
+test('Claude installers resolve the same shipped entrypoint and keep portable metadata', async t => {
   const base=path.join(repo,'plugins/specdeck');
   const identity=JSON.parse(await fs.readFile(path.join(base,'plugin.json'),'utf8'));
   const plugin=JSON.parse(await fs.readFile(path.join(base,'.claude-plugin/plugin.json'),'utf8'));
@@ -99,10 +100,17 @@ test('Claude installers resolve the same shipped entrypoint and keep portable me
   const marketplace=JSON.parse(await fs.readFile(path.join(repo,'.claude-plugin/marketplace.json'),'utf8'));
   assert.equal(plugin.version,identity.version);assert.equal(desktop.version,identity.version);
   assert.equal(path.resolve(repo,marketplace.plugins[0].source),base);
-  const codeEntry=plugin.mcpServers.specdeck.args[0].replace('${CLAUDE_PLUGIN_ROOT}',base);
+  assert.equal(plugin.mcpServers,undefined); // Desktop owns the one native connection.
+  await fs.access(path.resolve(base,plugin.hooks));
+  const temp=await fs.mkdtemp(path.join(os.tmpdir(),'specdeck-packaging-'));
+  t.after(()=>fs.rm(temp,{recursive:true,force:true}));
+  const configPath=path.join(temp,'claude.json');
+  await installDesktop({configPath,pluginRoot:base});
+  const configured=JSON.parse(await fs.readFile(configPath,'utf8')).mcpServers.specdeck;
+  const codeEntry=configured.args[0];
   const desktopEntry=desktop.server.mcp_config.args[0].replace('${__dirname}',base);
   assert.equal(codeEntry,desktopEntry);await fs.access(codeEntry);
-  assert.equal(plugin.mcpServers.specdeck.command,'node');
+  assert.equal(configured.command,process.execPath);
   assert.equal(desktop.server.type,'node');
   assert.equal('extensions' in plugin,false);
 });

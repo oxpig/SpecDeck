@@ -1,108 +1,125 @@
 # Claude integration
 
-SpecDeck uses the same stdio MCP server, report library and MCP Apps viewer in
-Codex and Claude. No scientific workflow or evidence contract changes are made.
+SpecDeck has one scientific backend, report contract, library and viewer. Codex
+and Claude adapters handle host installation, navigation and selection delivery.
+No report migration or scientific skill fork is needed.
 
-## Claude Code
+## Installation and updates
 
-The generated `.claude-plugin/marketplace.json` points to the shipped plugin.
-For local development:
+A user can ask either host: “Install SpecDeck from
+https://github.com/oxpig/SpecDeck2”. Installation requires repository access while
+it is private. For **Claude Code inside the Desktop app**, the installing agent:
 
-```text
-/plugin marketplace add /absolute/path/to/checkout
-/plugin install specdeck@specdeck
-```
+1. Adds the marketplace with `claude plugin marketplace add oxpig/SpecDeck2`
+   and installs `claude plugin install specdeck@specdeck --scope user`.
+   For an existing installation use `claude plugin update specdeck@specdeck`.
+2. Reads `claude plugin list --json` to find the actual installed plugin path
+   (`readFromFolder` for directory marketplaces, otherwise `installPath`).
+   Do not guess a versioned cache directory or point at a temporary checkout.
+3. Uses Node 22+ to run `<plugin>/hosts/claude/install.mjs`. This registers
+   the same bundled MCP server in Claude Desktop. It preserves unrelated
+   configuration, saves a private backup before changes, refuses to overwrite
+   an unmanaged server named `specdeck`, and is a no-op when already correct.
+   Node must already be available; use an official Node distribution if needed.
+   This does not install npm packages or change scientific dependencies.
+4. Runs the existing plugin setup workflow to prepare/verify scientific Python.
+   Restart Claude and start a fresh **local Code** session after setup or update.
+   If setup detects a concurrent configuration edit, quit Claude and rerun it.
 
-After these changes are pushed, users with repository access can instead add
-`oxpig/SpecDeck2`. The plugin's generated `.claude-plugin/plugin.json` launches
-`src/mcp-launch.mjs` using `${CLAUDE_PLUGIN_ROOT}`. Claude discovers the existing
-`skills/` directory. The existing scientific launcher and host permissions apply;
-no shell-execution MCP tool has been added. A terminal does not render the viewer.
-Start a fresh Claude Code session after installation. If the original SpecDeck
-plugin is enabled, disable it when testing this plugin to avoid competing scientific
-instructions. For local development updates, use `claude plugin update
-specdeck@specdeck`; then start a new session.
+Repeat the registration step after plugin updates: the installed plugin path or
+Node executable can change. Keep the installed plugin directory; the registration
+points there. Local development can use a retained checkout instead.
 
-## Ordinary Claude Desktop chat
+The plugin supplies the shared skills and a Claude selection-context mod. The
+Desktop connection supplies MCP tools and the embedded viewer. Registering the
+server only through the plugin currently produces a widget without the required
+resource/tool bridge in Desktop Code. Do not install a second plugin MCP
+connection alongside the Desktop connection. Existing PoC/development servers
+are not removed automatically; disable duplicates when choosing production setup.
 
-Build the local Desktop extension:
+Both hosts use the normal application-data library (stored under `SpecDeck2`)
+and the same managed scientific runtime by default. Neither adapter sets
+`SPECDECK_LIBRARY_HOME`. An explicit override selects a different library;
+set identical overrides on both hosts if sharing a custom location. Multiple
+processes retain the backend's locking and revision checks.
+
+### Terminal Claude Code
+
+The same plugin supplies skills in terminal sessions. The Desktop configuration
+is not read by the standalone CLI. If using the terminal instead of Desktop,
+register the installed server with:
 
 ```sh
-npm ci
-npm run build:mcp
-npm run package:claude
+claude mcp add --transport stdio --scope user specdeck -- /absolute/path/to/node /absolute/path/to/plugin/hosts/claude/launch.mjs
 ```
 
-This generates `artifacts/specdeck.mcpb` with the pinned official MCPB packer.
-Install that file using Claude Desktop's extension installer. The bundle includes
-only shipped plugin files and license notices, not repository data or reports.
-Claude Desktop supplies Node; the manifest requires Node 22+.
+Use real installed paths and Node 22+. Terminal sessions can author and inspect
+reports; the terminal does not render MCP Apps. Avoid enabling that additional
+CLI registration in Desktop projects that already inherit the Desktop server.
 
-For development, the same packaged server can be connected through
-`claude_desktop_config.json` using an absolute Node executable and the installed
-`src/mcp-launch.mjs` path. Preserve other configuration. Restart Claude to reload.
-Use `SPECDECK_LIBRARY_HOME` to isolate synthetic test reports if needed.
+### Ordinary Desktop chat and MCPB
 
-An MCPB connects the server; it does not install the plugin skills automatically.
-The MCP descriptions and reference resources remain available. Ordinary chat also
-does not automatically share its code-execution filesystem with the local server.
-Full scientific analysis in Desktop chat is not yet certified: runtime setup and
-transfer of chat-uploaded/generated files require separate testing. Do not add
-scientific workflow instructions or a general execution tool to conceal that gap.
+`npm run package:claude` builds the optional `artifacts/specdeck.mcpb` from
+shipped files with the pinned official packer. It connects the same server but
+does not install Code skills or the prompt-submit mod. Ordinary Desktop chat is
+not covered by the Code selection-delivery guarantee. Its hosted file sandbox
+also differs from the local server; full scientific workflows there remain
+uncertified. Do not install both the MCPB and the managed Desktop registration.
 
-MCP tools use an already prepared scientific runtime. On a fresh machine, prepare
-it with the existing installed `scripts/science.mjs runtime setup` command before
-imports or molecule generation. Desktop extension installation alone does not
-provision Python. Reports remain in the existing application-data
-library (stored under `SpecDeck2`), outside either host's plugin cache.
+## Host boundaries
 
-## Shared viewer behaviour
+- `src/`, `web/`, `runtime/`, `scripts/science*` and `skills/` remain shared.
+  MCP tools, report fields, arrays, evidence links and storage are identical.
+- `hosts/codex/` owns OpenAI entrypoint metadata, deep-link extraction,
+  attachment metadata and the optional report-to-composer affordance.
+- `hosts/claude/` owns registration, launch configuration and the mod that reads
+  the active widget's context on prompt submission. It appends fresh evidence
+  without replacing the user's message or inventing scientific instructions.
+- The shared MCP Apps transport still owns rendering, standard context updates,
+  resource access, fullscreen negotiation and theme tokens. A generic theme
+  probe resolves host `light-dark()` colours; there is no second viewer.
+- Claude does not advertise Codex sidebar/thread entrypoints or inherit Codex
+  evidence URLs. The common navigation tool reports unavailable when the host
+  has no configured deep-link base. No substitute browser/server is added.
 
-- `open_report` renders the report; `specdeck_home` opens the library through an
-  agent call as well as the existing Codex entrypoint.
-- Fullscreen is negotiated through standard MCP Apps capabilities. A small
-  expansion button appears only in inline mode when fullscreen is advertised.
-  The host supplies the return/close control. Host safe areas and sizing are used.
-- Surrounding chrome uses host theme tokens. Scientific plots and molecular
-  drawings retain their white surface and established scientific colours.
-- Deliberate selections use standard `ui/update-model-context`. OpenAI attachment
-  titles, icons and composer-removal synchronization remain optional enhancements;
-  equivalent Claude attachment chips are not assumed.
-- No Claude-specific HTTP server, sidebar imitation or file-opening hook is added.
-  Local paths can still be supplied to `prepare_spectra` as before.
+The Claude mod isolates state by session, reads context at submission, rejects
+mixed-report/conflicting-current-view snapshots, bounds response size and waits at most three
+seconds. On read failure it sends a short warning instead of stale evidence.
+Deliberate selections from multiple views retain their original view identities.
+The “Ask about selection” button appends a question to the composer; it never
+sends a message automatically. Slash commands bypass context attachment.
 
-## Validation
+## Verification on 24 October 2026
 
-Both Claude manifests validate, and MCPB packing validates its manifest. The test
-suite checks installer entrypoints, persistence and arrays, context/message
-separation, fullscreen refusal/re-entry and partial host-context updates.
+- The final full repository suite passed: 779 tests in approximately 37 seconds.
+  An earlier run intermittently failed the unchanged corrupt-progress migration
+  recovery test; 20 isolated repetitions and the final full run passed. Its
+  migration/locking source was not changed by this integration.
+- Real Codex and Claude launchers against a temporary shared library exposed
+  identical tool schemas/descriptions, read the same saved report and binary
+  arrays with gaps, and rejected one of two conflicting simultaneous edits.
+- Claude's own plugin validator and mod test runner passed. Mod tests cover
+  changing selections, failure/recovery and the composer affordance.
+- A native local Code session in Claude Desktop opened a synthetic two-view
+  report, rendered it inline and in a separate expanded pane, and switched tabs.
+  With Signal A selected, Claude answered “Signal A at 3 ppm” without tool calls.
+  Clearing selection and switching tabs delivered “Second view” with no selected
+  observation, again without tools. Multi-selection delivered both 3 and 7 ppm
+  observations. The actual shared-library benzoin report also opened with its
+  existing revision; selecting oxygen atom a4 and changing spectrum preserved
+  the selection’s original view while identifying the newly active view.
+  No report content was changed by these tests.
+- The plugin-only connection failure was reproduced before changing registration;
+  the Desktop connection resolved it. The separate PoC is not a dependency.
 
-On 2026-10-12 the packaged server was connected in Claude Desktop through its
-local development configuration, using a separate library containing synthetic
-ethanol 1H/IR traces and a molecule. Native inline rendering, fullscreen, IR tab
-selection and saved-comment retrieval worked. The scientific runtime was already
-prepared. This was not a cold extension-installer or Windows test.
-
-Direct selection context did **not** pass the user-assisted test: after selecting
-the unsaved 3.45–3.8 ppm observation, Claude reported receiving no selection
-context when asked to answer without tools. The viewer advertised selection
-support and showed no sharing error. The existing transport uses the documented
-`app.updateModelContext({content})` API; this test does not establish whether the
-loss occurred in the host or our integration. Saved comments were retrieved by
-`read_comments`, which is a separate path and does not prove silent context
-delivery. Do not claim selection-context parity with Codex yet.
-
-The same day, `specdeck@specdeck` was installed at user scope in Claude Code
-from the local marketplace. A fresh read-only Code session successfully called
-`inspect_report` on the synthetic report and discovered both shipped skills.
-The installed launcher, MCP/UI bundles, runtime lock and skills matched the local
-source; the installed scientific runtime passed `runtime doctor`. This verifies
-Code discovery and tool access, not an end-to-end scientific analysis.
+These checks establish the tested macOS native path, not Windows native UI
+certification or arbitrary host-version compatibility. Existing Codex tests cover
+its attachment metadata, composer synchronization and navigation. Both hosts
+continue to use the same backend tests for scientific and storage behavior.
 
 ## References
 
+- [Claude Desktop MCP connections](https://code.claude.com/docs/en/desktop#mcp-servers-from-the-claude-desktop-chat-app)
+- [Claude plugin mods](https://code.claude.com/docs/en/plugins/mods/reference)
 - [MCP Apps](https://claude.com/docs/connectors/building/mcp-apps/getting-started)
-- [UI guidance](https://claude.com/docs/connectors/building/mcp-apps/design-guidelines)
-- [Desktop bundles](https://claude.com/docs/connectors/building/mcpb)
-- [Plugin manifests](https://code.claude.com/docs/en/plugins-reference)
-- [Plugin availability](https://support.claude.com/en/articles/13837440-use-plugins-in-claude)
+- [OpenAI shared MCP Apps UI](https://developers.openai.com/plugins/build/chatgpt-ui)

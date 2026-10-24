@@ -1,3 +1,4 @@
+import {contextMetadata, contextUpdateId, hasAttachedContext, attachedContext, canAddReportToChat, reportDraftMessage} from '../hosts/codex/viewer.mjs';
 import {decodeError} from './error-notice.mjs';
 import {selectionPayload, backgroundContext} from './selection-evidence.mjs';
 // Only this adapter knows about MCP Apps. No localhost, cross-origin fetches,
@@ -34,11 +35,8 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
       block: {
         type: 'text',
         text: (value.selection_label || value.view_title || 'SpecDeck selection') + '\n' + JSON.stringify({report_id: reportId, ...selectionPayload(value)}),
-        _meta: {
-          'openai/title': value.selected_annotation_title || ({point: 'Selected point', region: 'Selected region', regions: 'Selected regions'}[value.selected_anchor?.kind]) ||
-            value.selection_label || value.view_title || 'SpecDeck selection',
-          ...(icon ? {'openai/thumbnail': icon} : {}),
-        },
+        _meta: contextMetadata(value.selected_annotation_title || ({point: 'Selected point', region: 'Selected region', regions: 'Selected regions'}[value.selected_anchor?.kind]) ||
+            value.selection_label || value.view_title || 'SpecDeck selection', icon),
       },
     }));
     const content = [...(viewingBlock ? [viewingBlock] : []), ...items.map(item => item.block)];
@@ -53,7 +51,7 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
       if (version !== writeVersion) return;
       sendingVersion = version;
       const result = await app.updateModelContext({content});
-      const updateId = result?._meta?.['openai/modelContext']?.updateId;
+      const updateId = contextUpdateId(result);
       if (updateId) {
         ownContextUpdates.add(updateId);
         if (ownContextUpdates.size > 32) ownContextUpdates.delete(ownContextUpdates.values().next().value);
@@ -89,8 +87,8 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
       // Each content block is independently removable in supporting hosts.
       // Ignore echoes while our serialized write is in flight; they describe an
       // earlier snapshot and must not erase a newer local click.
-      if (!value || !Object.hasOwn(value, 'openai/modelContext')) return;
-      const attached = value['openai/modelContext'];
+      if (!hasAttachedContext(value)) return;
+      const attached = attachedContext(value);
       if (ownContextUpdates.has(attached?.updateId)) return;
       if (writesPending) {
         if (sendingVersion === writeVersion) deferredHostContext = {value, version:writeVersion};
@@ -146,22 +144,14 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
       return {ok:true, arrayBuffer:async () => bytes.buffer};
     },
     canAddReportToChat() {
-      const capabilities = app.getHostCapabilities();
-      return Boolean(capabilities?.message?.text && capabilities?.experimental?.['openai/message']);
+      return canAddReportToChat(app);
     },
     async addReportToChat(report) {
       if (disposed) throw new Error('Viewer has closed');
       if (!transport.canAddReportToChat()) throw new Error('This host does not support adding reports to a chat draft.');
       // A draft item persists independently of temporary viewer selections.
       // Never fall back to sending a message if draft insertion is unavailable.
-      const result = await app.sendMessage({
-        role: 'user',
-        content: [{type: 'text',
-          text: 'Saved SpecDeck report\n' + JSON.stringify({report_id: report.report_id, title: report.title}),
-          _meta: {'openai/title': report.title, ...(icon ? {'openai/thumbnail': icon} : {})},
-        }],
-        _meta: {'openai/message': {target: 'active', send: false}},
-      });
+      const result = await app.sendMessage(reportDraftMessage(report, icon));
       if (result?.isError) throw new Error('The report could not be added to the chat draft.');
     },
     context,
@@ -174,8 +164,7 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
           view_title: value.view_title, group_path: value.group_path, revision: value.revision,
           ...backgroundContext(value.context),
         }),
-        _meta: {'openai/title': 'Viewing: ' + [value.title, ...(value.group_path || []), value.view_title].join(' → '),
-          ...(icon ? {'openai/thumbnail': icon} : {})},
+        _meta: contextMetadata('Viewing: ' + [value.title, ...(value.group_path || []), value.view_title].join(' → '), icon),
       } : null;
       return context(contextItems.map(item => item.value));
     },

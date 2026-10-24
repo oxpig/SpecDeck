@@ -13,7 +13,7 @@ Build SpecDeck as a small vendor-independent viewer and reporting runtime, distr
 
 ## Installation requests
 
-For “Install SpecDeck from https://github.com/oxpig/SpecDeck2”, follow the GitHub marketplace installation in README.md. Use Codex's plugin installation flow and packaged setup skill; do not build the repository or manually add another MCP server. Private repository access is required while the repository remains private. Do not change repository visibility or its GitHub name.
+For installation requests, follow the host-specific workflow in README.md. Codex uses its plugin installation flow. Claude Code in Desktop uses the same plugin for skills and selection context, plus the packaged Claude setup script for its Desktop MCP connection. Do not create additional MCP connections beyond that workflow. Private repository access is required while the repository remains private. Do not change repository visibility or its GitHub name.
 
 ## Development approach
 

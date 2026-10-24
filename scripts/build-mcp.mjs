@@ -95,15 +95,15 @@ const {onboardingSkill, ...codexPresentation} = extensions['com.openai'];
 const codexManifest = {...identity, skills: './skills/', ...codexPresentation,
   extensions: {'com.openai': {onboardingSkill}},
 };
-const claudeManifest = {...identity, mcpServers: {specdeck: {
-  command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/src/mcp-launch.mjs'],
-}}};
+// Desktop provides the MCP connection; plugin supplies skills and the selection mod.
+// Registering both creates a second connection whose widget cannot read resources.
+const claudeManifest = {...identity, hooks: './hosts/claude/hooks.json'};
 const desktopManifest = {
   manifest_version: '0.3', name: identity.name, display_name: extensions['com.openai'].interface.displayName,
   version: identity.version, description: identity.description, author: identity.author,
   homepage: identity.homepage, icon: 'assets/specdeck-icon.png',
-  server: {type: 'node', entry_point: 'src/mcp-launch.mjs', mcp_config: {
-    command: 'node', args: ['${__dirname}/src/mcp-launch.mjs'],
+  server: {type: 'node', entry_point: 'hosts/claude/launch.mjs', mcp_config: {
+    command: 'node', args: ['${__dirname}/hosts/claude/launch.mjs'],
   }},
   compatibility: {platforms: ['darwin', 'win32'], runtimes: {node: '>=22'}},
 };

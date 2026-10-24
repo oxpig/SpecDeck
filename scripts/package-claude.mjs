@@ -10,7 +10,7 @@ const output=path.resolve(process.argv[2] || path.join(root,'artifacts/specdeck.
 execFileSync(process.execPath,[path.join(root,'scripts/build-mcp.mjs'),'--check'],{stdio:'inherit'});
 const staging=await fs.mkdtemp(path.join(os.tmpdir(),'specdeck-mcpb-'));
 try {
-  for(const name of ['manifest.json','src','web','assets','runtime','scripts','skills','THIRD_PARTY_NOTICES.txt'])
+  for(const name of ['manifest.json','src','web','assets','runtime','scripts','skills','hosts','THIRD_PARTY_NOTICES.txt'])
     await fs.cp(path.join(source,name),path.join(staging,name),{recursive:true,filter:p=>!p.endsWith('__pycache__')&&!p.endsWith('.pyc')});
   await fs.copyFile(path.join(root,'LICENSE'),path.join(staging,'LICENSE'));
   await fs.mkdir(path.dirname(output),{recursive:true});
