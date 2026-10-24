@@ -205,7 +205,11 @@ export class ReportLibrary {
       checkedReportBlobs(doc);validateReportDates(doc);
       const revision=storedReportRevision(doc);
       requireValue(revision!==null,'Export requires a stored report');
-      requireValue(expected_revision===undefined||expected_revision===revision,'Revision conflict; inspect the report again');
+      if(expected_revision!==undefined&&expected_revision!==revision)
+        throw Object.assign(new Error('Revision conflict: the report changed since the supplied revision.'), {
+          code:'revision_conflict', expected_revision, current_revision:revision,
+          recovery:'Inspect the report again and retry with the current revision.',
+        });
       const selected=select(doc);
       const release=await pinExport(this.root,selected);
       return {doc:selected,revision,release};

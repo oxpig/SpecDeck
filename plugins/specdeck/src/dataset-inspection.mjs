@@ -68,7 +68,14 @@ async function writeAll(handle, bytes) {
 // Only remove files created by this request, and never a replaced directory/file.
 async function outputDirectory(directory) {
   if (!path.isAbsolute(directory)) throw Error('output_dir must be absolute');
-  await fs.mkdir(directory,{mode:0o700});
+  try {await fs.mkdir(directory,{mode:0o700});}
+  catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    throw Object.assign(new Error('The output directory already exists.', {cause:error}), {
+      code:'output_exists', path:directory,
+      recovery:'Choose a new directory; existing files were not changed.',
+    });
+  }
   const owner=await fs.lstat(directory), files=[];
   const same = (a,b) => a?.dev===b?.dev && a?.ino===b?.ino;
   const stat = file => fs.lstat(file).catch(e=>{if(e.code!=='ENOENT')throw e;});

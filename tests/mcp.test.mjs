@@ -50,10 +50,23 @@ for (const host of ['codex','claude']) test('inspect_dataset exposes exact reads
   const m=JSON.parse(await fs.readFile(out.manifest_path,'utf8'));
   assert.equal(m.data.y.dtype,'float64-le');assert.equal(m.data.y.length,3);
   const bytes=await fs.readFile(path.join(output_dir,m.data.y.file));assert.equal(bytes.readDoubleLE(8),-2);
-  await bad(client,'inspect_dataset',{...query,expected_revision:'stale'},/Revision conflict/);
+  const stale=await client.callTool({name:'inspect_dataset',arguments:{...query,expected_revision:'stale'}});
+  assert.equal(stale.isError,true);
+  const conflict=JSON.parse(stale.content[0].text);
+  assert.equal(conflict.code,'revision_conflict');assert.equal(conflict.expected_revision,'stale');
+  assert.equal(conflict.current_revision,opened.revision);assert.match(conflict.recovery,/Inspect.*retry/);
   await bad(client,'inspect_dataset',{...query,bounds:{x:[2,1]}},/increasing/);
   await bad(client,'inspect_dataset',{...query,bounds:{y:[1,2]}},/invalid_selection/);
-  await bad(client,'inspect_dataset',{...query,output_dir},/EEXIST/);
+  for(const destination of [output_dir,path.join(output_dir,m.data.y.file)]){
+    const exists=await client.callTool({name:'inspect_dataset',arguments:{...query,output_dir:destination}});
+    assert.equal(exists.isError,true);const details=JSON.parse(exists.content[0].text);
+    assert.equal(details.code,'output_exists');assert.equal(details.path,destination);
+    assert.equal(details.error,'The output directory already exists.');
+    assert.equal(details.recovery,'Choose a new directory; existing files were not changed.');
+  }
+  assert.deepEqual(await fs.readFile(path.join(output_dir,m.data.y.file)),bytes);
+  assert.deepEqual(JSON.parse(await fs.readFile(out.manifest_path,'utf8')),m);
+  assert.equal((await call(client,'inspect_report',{report_id:opened.report_id})).revision,opened.revision);
   const large={...fixture,datasets:[{...trace,data:{x:Array.from({length:2001},(_,i)=>i),y:Array(2001).fill(1)}}]};
   const updated=await call(client,'replace_report',{report_id:opened.report_id,expected_revision:opened.revision,report:large});
   await bad(client,'inspect_dataset',{...query,expected_revision:updated.revision},/dataset_too_large/);

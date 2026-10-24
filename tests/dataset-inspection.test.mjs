@@ -73,7 +73,10 @@ test('invalid, empty, stale and unsupported reads release pins and create no out
   await assert.rejects(lib.dataset(saved.report_id,{...query,bounds,output_dir:path.join(root,'absent')}));
   await assert.rejects(fs.stat(path.join(root,'absent')),{code:'ENOENT'});assert.deepEqual(await pins(lib),[]);
  }
- await assert.rejects(lib.dataset(saved.report_id,{...query,expected_revision:'stale'}),/Revision conflict/);
+ await assert.rejects(lib.dataset(saved.report_id,{...query,expected_revision:'stale'}),{
+  code:'revision_conflict',expected_revision:'stale',current_revision:saved.revision,
+  recovery:'Inspect the report again and retry with the current revision.',
+ });
  await assert.rejects(lib.dataset(saved.report_id,{...query,dataset_id:'unknown'}),/Unknown dataset_id/);
  await assert.rejects(lib.dataset(saved.report_id,{...query,output_dir:'relative'}),/absolute/);
  const table={id:'d',kind:'table',source_ids:[],columns:[{id:'x',label:'x',type:'number'}],data:{rows:[{id:'a',values:{x:1}}]}};
@@ -91,7 +94,9 @@ test('inline serialized-byte budget includes metadata and selected values',async
 test('existing directories are untouched and failed copies clean up only owned output',async t=>{
  const {root,lib,saved,query}=await setup(t),out=path.join(root,'out');
  await fs.mkdir(out);await fs.writeFile(path.join(out,'keep'),'untouched');
- await assert.rejects(lib.dataset(saved.report_id,{...query,output_dir:out}),{code:'EEXIST'});
+ await assert.rejects(lib.dataset(saved.report_id,{...query,output_dir:out}),{
+  code:'output_exists',path:out,recovery:'Choose a new directory; existing files were not changed.',
+ });
  assert.equal(await fs.readFile(path.join(out,'keep'),'utf8'),'untouched');
  const copy=lib.store.copyTo.bind(lib.store);let calls=0;
  lib.store.copyTo=async(...a)=>{if(++calls===2)throw Error('injected failure');return copy(...a);};
