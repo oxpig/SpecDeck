@@ -15,7 +15,7 @@ evidence behind molecular assignments and proposed explanations.
 
 ## Install
 
-Paste this into **ChatGPT (Codex)** or the **Claude Code desktop app**:
+Paste this into the **ChatGPT desktop app (Codex)** or the **Claude desktop app (Code)**:
 
 ```text
 Install SpecDeck from https://github.com/oxpig/SpecDeck2
