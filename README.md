@@ -22,7 +22,7 @@ evidence behind molecular assignments and proposed explanations.
 Paste this into the **ChatGPT desktop app (Codex)** or the **Claude desktop app (Code)**:
 
 ```text
-Install SpecDeck from https://github.com/oxpig/SpecDeck2
+Install SpecDeck from https://github.com/oxpig/SpecDeck
 ```
 
 Your agent will install SpecDeck and its dependencies. Approve any required

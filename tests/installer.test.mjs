@@ -58,7 +58,7 @@ test('Codex installation runs Python and real-server checks before claiming inst
   const result=await install({host:'codex'},mock);
   assert.equal(result.status,'installed');assert.equal(result.restart_required,true);
   assert.equal(result.plugin_path,await fs.realpath(root));
-  assert.ok(mock.calls.some(a=>a.join(' ')==='plugin marketplace add oxpig/SpecDeck2'));
+  assert.ok(mock.calls.some(a=>a.join(' ')==='plugin marketplace add oxpig/SpecDeck'));
   assert.ok(mock.calls.some(a=>a[1]==='runtime'&&a[2]==='setup'));
   assert.ok(mock.calls.some(a=>a[0].endsWith('/check-installation.mjs')));
 });

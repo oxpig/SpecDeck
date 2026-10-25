@@ -8,7 +8,7 @@
     "name": "Nicholas Runcie",
     "url": "https://github.com/nichrun"
   },
-  "homepage": "https://github.com/oxpig/SpecDeck2",
+  "homepage": "https://github.com/oxpig/SpecDeck",
   "icon": "assets/specdeck-icon.png",
   "server": {
     "type": "node",

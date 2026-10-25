@@ -6,7 +6,7 @@ import {run} from './install-command.mjs';
 export {run} from './install-command.mjs';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
-const repository = 'oxpig/SpecDeck2';
+const repository = 'oxpig/SpecDeck';
 const pluginId = 'specdeck@specdeck';
 export const targets = ['codex', 'claude-desktop', 'claude-cli'];
 const usage = 'Usage: install --host codex|claude-desktop|claude-cli [--cli /absolute/path/to/host-executable]';

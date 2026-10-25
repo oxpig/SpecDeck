@@ -2,7 +2,7 @@
 
 Follow this guide for the user's prompt:
 
-> Install SpecDeck from https://github.com/oxpig/SpecDeck2
+> Install SpecDeck from https://github.com/oxpig/SpecDeck
 
 Use the deterministic installer below through the host's normal execution and
 permission flow. The numbered steps remain available for diagnosis and recovery;
@@ -53,9 +53,9 @@ SpecDeck before installing. Local Desktop setup supports macOS, Windows, and Lin
 Find the host's existing CLI (`codex` or `claude`); use its absolute path if it
 is not on PATH. Codex may supply `CODEX_CLI_PATH`. Do not install another host CLI.
 Run its `plugin marketplace list --json` and `plugin list --json` commands.
-If a marketplace named `specdeck` points anywhere other than `oxpig/SpecDeck2`
-(including a local development checkout), stop and resolve the conflict with the
-user. Do not remove unrelated registrations or enable duplicate SpecDeck copies.
+If a marketplace named `specdeck` points anywhere other than `oxpig/SpecDeck`
+or its previous address `oxpig/SpecDeck2` (including a local development checkout),
+stop and resolve the conflict with the user. Do not remove unrelated registrations or enable duplicate SpecDeck copies.
 
 ## 2. Install through the host's plugin manager
 
@@ -63,8 +63,8 @@ For a new marketplace, run the matching command:
 
 | Host | Add marketplace | Install plugin |
 | --- | --- | --- |
-| Codex | `codex plugin marketplace add oxpig/SpecDeck2` | `codex plugin add specdeck@specdeck --json` |
-| Claude (Desktop or terminal) | `claude plugin marketplace add oxpig/SpecDeck2` | `claude plugin install specdeck@specdeck --scope user` |
+| Codex | `codex plugin marketplace add oxpig/SpecDeck` | `codex plugin add specdeck@specdeck --json` |
+| Claude (Desktop or terminal) | `claude plugin marketplace add oxpig/SpecDeck` | `claude plugin install specdeck@specdeck --scope user` |
 
 If the correct marketplace already exists, skip adding it. For an existing
 installation or an update, use the commands in **Updates** below instead.

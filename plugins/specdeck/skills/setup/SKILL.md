@@ -34,6 +34,6 @@ To try it without your own data:
 
 🔬 We’re excited to see how people use SpecDeck. Let us know what you try and what you discover along the way.
 
-💬 We welcome feedback on SpecDeck. If you notice any issues or have ideas for improvements, please share them on [GitHub](https://github.com/oxpig/SpecDeck2).
+💬 We welcome feedback on SpecDeck. If you notice any issues or have ideas for improvements, please share them on [GitHub](https://github.com/oxpig/SpecDeck).
 
 📄 If you use SpecDeck in your research, please cite [paper].

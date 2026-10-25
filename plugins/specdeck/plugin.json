@@ -7,8 +7,8 @@
     "name": "Nicholas Runcie",
     "url": "https://github.com/nichrun"
   },
-  "homepage": "https://github.com/oxpig/SpecDeck2",
-  "repository": "https://github.com/oxpig/SpecDeck2",
+  "homepage": "https://github.com/oxpig/SpecDeck",
+  "repository": "https://github.com/oxpig/SpecDeck",
   "license": "BSD-3-Clause",
   "keywords": [
     "spectroscopy",
@@ -32,7 +32,7 @@
           "Interactive",
           "Write"
         ],
-        "websiteURL": "https://github.com/oxpig/SpecDeck2",
+        "websiteURL": "https://github.com/oxpig/SpecDeck",
         "defaultPrompt": [
           "Show me an NMR assignment demo using ethanol’s proton and carbon spectra.",
           "Show me a mass spectrometry fragmentation demo with aspirin.",
