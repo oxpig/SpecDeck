@@ -1,6 +1,6 @@
 # SpecDeck
 
-**Explore spectra, molecular structures and experimental evidence with your AI assistant.**
+**Explore spectra, molecular structures, and experimental evidence with your AI assistant.**
 
 SpecDeck is an interactive chemistry workspace for Codex and Claude Code.
 Explore experimental data with your agent, compare spectra, and audit the
@@ -44,12 +44,12 @@ Compare these spectra and explain the differences between the samples.
 ```
 
 Add any useful context: the reaction scheme, intended product, starting materials,
-conditions, workup or purification. Mention any questions you have, such as
-unexpected peaks, impurities or differences between samples.
+conditions, workup, or purification. Mention any questions you have, such as
+unexpected peaks, impurities, or differences between samples.
 
 Explore the report with your agent. Click a signal or atom, or select a region
 with the **pencil tool**, then ask about it in chat. Your agent can explain an
-assignment, investigate alternatives or update the report.
+assignment, investigate alternatives, or update the report.
 If you spot an error or need clarification, select the relevant part and tell
 your agent what to check or change.
 
