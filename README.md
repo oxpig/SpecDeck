@@ -5,8 +5,6 @@
   </picture>
 </p>
 
-<p align="center"><strong>Interpret experimental data with your AI assistant.</strong></p>
-
 SpecDeck is an interactive chemistry workspace for Codex and Claude Code.
 Explore experimental data with your agent, compare spectra, and audit the
 evidence behind molecular assignments and proposed explanations.
