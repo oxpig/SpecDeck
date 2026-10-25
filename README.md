@@ -6,17 +6,20 @@ SpecDeck is an interactive chemistry workspace for Codex and Claude Code.
 Explore experimental data with your agent, compare spectra, and audit the
 evidence behind molecular assignments and proposed explanations.
 
-**Data privacy:** The AI interpreting your data runs on OpenAI’s or Anthropic’s
-servers. SpecDeck stores your files and reports on your computer, but information
-read by the agent is sent to these services for analysis. Follow your institution’s
-policies on AI use and data privacy, particularly when working with confidential
-or unpublished research.
+> [!WARNING]
+> **Data privacy:** The AI interpreting your data runs on OpenAI’s or Anthropic’s
+> servers. SpecDeck stores your files and reports on your computer, but information
+> read by the agent is sent to these services for analysis. Follow your institution’s
+> policies on AI use and data privacy, particularly when working with confidential
+> or unpublished research.
 
 ## Install
 
 Paste this into **ChatGPT (Codex)** or the **Claude Code desktop app**:
 
-> Install SpecDeck from https://github.com/oxpig/SpecDeck2
+```text
+Install SpecDeck from https://github.com/oxpig/SpecDeck2
+```
 
 Your agent will install SpecDeck and its dependencies. Approve any required
 permissions and restart the app when prompted.
@@ -28,11 +31,17 @@ permissions and restart the app when prompted.
 Use SpecDeck as you would ChatGPT or Claude: drag in your data or provide its
 folder path, then ask questions.
 
-> Determine the structure of this compound and assign its NMR spectra in SpecDeck.
+```text
+Determine the structure of this compound and assign its NMR spectra in SpecDeck.
+```
 
-> Do these data support the expected product, and are there any impurities?
+```text
+Do these data support the expected product, and are there any impurities?
+```
 
-> Compare these spectra and explain the differences between the samples.
+```text
+Compare these spectra and explain the differences between the samples.
+```
 
 Add any useful context: the reaction scheme, intended product, starting materials,
 conditions, workup or purification. Mention any questions you have, such as
