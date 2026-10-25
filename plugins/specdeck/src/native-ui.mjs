@@ -37,6 +37,10 @@ const libraryInput = z.object({
   ...Object.fromEntries(Object.entries(libraryFields).map(([key, schema]) => [key, schema.optional()])),
 }).superRefine((value, context) => {
   for (const key of libraryRequiredFields[value.action]) {
+    // Supplied fields were already validated by the object schema.
+    const missing = value[key] === undefined;
+    const forbiddenNull = key === 'folder_id' && value.action !== 'move_reports' && value[key] === null;
+    if (!missing && !forbiddenNull) continue;
     const schema = key === 'folder_id' && value.action !== 'move_reports'
       ? libraryFields.folder_id.unwrap() : libraryFields[key];
     const result = schema.safeParse(value[key]);

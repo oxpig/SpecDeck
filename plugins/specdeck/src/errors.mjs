@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { ZodError } from "./report-schema-bundle.mjs";
 
 function leafMessage(issue) {
-  return issue.code === "invalid_format" && !issue.message.includes(ID_RULE) && !issue.message.includes(issue.pattern)
+  return issue.code === "invalid_format" && issue.format === "regex" && !issue.message.includes(ID_RULE) && !issue.message.includes(issue.pattern)
     ? issue.message + " (pattern: " + issue.pattern + ")"
     : issue.message;
 }
@@ -58,10 +58,10 @@ function formatIssues(issues, prefix = []) {
     const unknownKeys = issue.code === "unrecognized_keys" &&
       Array.isArray(issue.keys) && issue.keys.every(key => typeof key === "string") &&
       Object.keys(issue).every(key => ["code", "path", "message", "keys"].includes(key));
-    const regex = issue.code === "invalid_format" && issue.format === "regex" &&
+    const stringFormat = issue.code === "invalid_format" && ["regex", "uuid", "datetime"].includes(issue.format) &&
       issue.origin === "string" && typeof issue.pattern === "string" && typeof issue.message === "string" &&
       Object.keys(issue).every(key => ["code", "format", "origin", "pattern", "path", "message"].includes(key));
-    if (simplePath && ((["too_small", "too_big", "invalid_type", "invalid_value", "custom"].includes(issue.code) && !issue.params) || unknownKeys || regex)) {
+    if (simplePath && ((["too_small", "too_big", "invalid_type", "invalid_value", "custom"].includes(issue.code) && !issue.params) || unknownKeys || stringFormat)) {
       if (!leaves.length) parts.push({type: "leaves", issues: leaves});
       leaves.push({...issue, path});
       continue;

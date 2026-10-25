@@ -253,10 +253,19 @@ test('unfamiliar regex diagnostics and other formats retain full output',async()
   const base={code:'invalid_format',format:'regex',origin:'string',pattern:'/^a$/',path:['id'],message:'Bad ID'};
   for(const issue of [
     {...base,extra:'Retain context'}, {...base,pattern:undefined}, {...base,pattern:42},
-    {...base,origin:'future-origin'}, {...base,format:'email'}, {...base,format:'uuid'},
+    {...base,origin:'future-origin'}, {...base,format:'email'}, {...base,format:'future-format'},
   ]){
     const error=new z.ZodError([issue]);
     assert.equal(errorDetails(error).error,error.message);
+  }
+});
+
+test('known UUID and datetime errors also compact through handler error reporting',async()=>{
+  const {z}=await import('zod');
+  for(const [schema,message] of [[z.string().uuid(),'Invalid UUID'],[z.iso.datetime(),'Invalid ISO datetime']]){
+    const result=z.object({value:schema}).safeParse({value:'invalid'});
+    assert.equal(result.success,false);
+    assert.equal(errorDetails(result.error).error,'value: '+message);
   }
 });
 

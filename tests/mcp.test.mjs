@@ -3028,3 +3028,31 @@ for(const host of ['codex','claude']) test('reopening supplied content warns wit
     assert.equal(saved.records[0].title,edited.title);assert.equal(saved.records[0].summary,edited.summary);
   }
 });
+
+for(const host of ['codex','claude']) test('UUID and date errors are compact once and leave the library unchanged in '+host,async t=>{
+  const {client}=await clientAt(plugin,{SPECDECK_HOST:host});t.after(()=>client.close());
+  const opened=await call(client,'open_report',{report:fixture});
+  const folder=await call(client,'manage_library',{action:'create_folder',name:'Format validation'});
+  await call(client,'manage_library',{action:'move_reports',report_ids:[opened.report_id],folder_id:folder.folder_id});
+  const before=await call(client,'list_reports',{});
+  const compact=async(name,args,expected)=>{
+    const result=await client.callTool({name,arguments:args});
+    assert.equal(result.isError,true);assert.equal(result.content.length,1);
+    assert.equal(result.content[0].text,'Input validation error: Invalid arguments for tool '+name+': '+expected);
+  };
+  for(const action of ['move_reports','rename_folder','delete_folder']) {
+    const fields=action==='move_reports'?{report_ids:[opened.report_id]}:action==='rename_folder'?{name:'Unused'}:{};
+    for(const folder_id of ['unfiled','not-a-uuid']) await compact('manage_library',{action,...fields,folder_id},'folder_id: Invalid UUID');
+  }
+  for(const action of ['rename_folder','delete_folder']) await compact('manage_library',{action,folder_id:null,...(action==='rename_folder'?{name:'Unused'}:{})},'folder_id: Invalid input: expected string, received null');
+  await compact('manage_library',{action:'move_reports',report_ids:[opened.report_id]},'folder_id: Invalid input: expected string, received undefined');
+  await compact('manage_library',{action:'create_folder',name:''},'name: Too small: expected string to have >=1 characters');
+  for(const field of ['updated_since','updated_until']) await compact('search_reports',{[field]:'not-a-date'},field+': Invalid ISO datetime');
+  await compact('search_reports',{updated_since:'bad',updated_until:'bad'},'updated_since, updated_until: Invalid ISO datetime');
+  await compact('validate_report',{report:{...fixture,created_at:'bad'}},'report.created_at: Invalid ISO datetime');
+  assert.deepEqual(await call(client,'list_reports',{}),before);
+  assert.equal((await call(client,'inspect_report',{report_id:opened.report_id})).revision,opened.revision);
+  assert.deepEqual(await call(client,'manage_library',{action:'move_reports',report_ids:[opened.report_id],folder_id:null}),{ok:true,changed:1,unchanged:0});
+  const unfiled=await call(client,'list_reports',{folder:'unfiled'});assert.equal(unfiled.total,1);assert.equal(unfiled.reports[0].report_id,opened.report_id);
+  await call(client,'search_reports',{updated_since:'2026-01-01T00:00:00Z',updated_until:'2030-01-01T00:00:00+01:00'});
+});
