@@ -4,14 +4,42 @@ Follow this guide for the user's prompt:
 
 > Install SpecDeck from https://github.com/oxpig/SpecDeck2
 
-Run the steps separately through the host's normal execution and permission
-flow. Check each result before continuing. No global Node or Python installation,
-`npm install`, or agent-authored configuration edits are required.
+Use the deterministic installer below through the host's normal execution and
+permission flow. The numbered steps remain available for diagnosis and recovery;
+they use the same helpers. No global Node or Python installation, `npm install`,
+or agent-authored configuration edits are required.
 
 While the repository is private, authenticated Git access is required. A web
 request returning 404 does not establish that authenticated Git cannot clone it.
-A clone may be used to read these instructions; run setup from the installed
-plugin, not that clone.
+A clone may be used to read these instructions and run the installer entry point.
+The installer prepares the plugin installed by the host, not the source clone.
+
+## Recommended installation
+
+Identify the current host as described in step 1. Clone this repository if needed,
+read the installer, and run from the repository root (replace HOST with `codex`,
+`claude-desktop`, or `claude-cli`):
+
+```sh
+sh scripts/install-specdeck --host HOST
+```
+
+On Windows PowerShell, run `& .\scripts\install-specdeck.cmd --host HOST`.
+If the host CLI is not on PATH, add `--cli` with its absolute executable path.
+Do not install another copy of the host CLI.
+
+The installer uses the native plugin manager, prepares and verifies the managed
+runtime, checks MCP startup, and registers the Claude connection where needed.
+Require `status: "installed"`, then follow the restart and native verification
+steps in section 5. A failure names the failed step and completed steps; diagnose
+that failure before retrying. Repeating setup preserves reports and reuses healthy
+runtimes. For an update, run the installer from a current checkout.
+
+If setup cannot finish, use the corresponding numbered step below. A permission
+denial requires the host's normal approval process; the staged route must not be
+used to bypass it.
+
+## Staged installation and recovery
 
 ## 1. Identify the host and existing installation
 
@@ -77,8 +105,10 @@ In PowerShell, prefix commands that start with a quoted executable with `&`.
 Setup uses SpecDeck's locked uv environment, downloads verified dependencies when
 needed, and reuses a healthy environment. Require `status: "ready"` and
 `checks: "scientific"`. Do not substitute system Python or unpinned packages.
-On minimal Debian/Ubuntu systems, missing `libxrender1` or `libxext6` may require
-normal user/admin approval for installation through the system package manager.
+On minimal Debian/Ubuntu systems, if setup reports missing `libXrender.so.1` or
+`libXext.so.6`, give the user `sudo apt-get install libxrender1 libxext6` to run in
+their terminal, then retry. Do not attempt unattended `sudo` or change packages
+unrelated to the reported failure.
 
 ## 4. Register the Claude connection
 
@@ -91,7 +121,8 @@ For Claude, run exactly one of the following using the selected Node:
 | Terminal | `"<node>" "<installed-plugin>/hosts/claude/register-terminal.mjs"` |
 
 Terminal registration accepts `--cli /absolute/path/to/claude` if needed.
-These helpers only register the installed MCP server. They preserve unrelated
+These helpers register a stable launcher that resolves the currently installed
+user plugin, so Claude's cache path can change on update. They preserve unrelated
 settings, refuse unmanaged conflicts, and safely reuse/update their own entries.
 They do not install plugins or runtimes. Do not add a second connection to work
 around a session that has not restarted. See [Claude integration](claude-integration.md).

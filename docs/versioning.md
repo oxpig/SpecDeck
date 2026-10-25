@@ -7,7 +7,10 @@ release is 0.2.0; ordinary commits do not change the published version.
 - Corrective patches to a released version: 0.2.1, 0.2.2.
 - Publish each version once. Record breaking changes and upgrade steps in release notes.
 - plugins/specdeck/plugin.json is the only authored software release number.
-  build:mcp generates matching manifests and embeds that number in MCP and the viewer.
+  build:mcp embeds that number in MCP, the viewer, and distribution manifests.
+  Claude's plugin manifest deliberately omits `version`: its native manager uses
+  the Git commit to detect updates during development. This does not change the
+  software release number or the saved-data contract.
 
 ## Saved data
 

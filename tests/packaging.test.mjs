@@ -98,20 +98,20 @@ test('Claude installers resolve the same shipped entrypoint and keep portable me
   const plugin=JSON.parse(await fs.readFile(path.join(base,'.claude-plugin/plugin.json'),'utf8'));
   const desktop=JSON.parse(await fs.readFile(path.join(base,'manifest.json'),'utf8'));
   const marketplace=JSON.parse(await fs.readFile(path.join(repo,'.claude-plugin/marketplace.json'),'utf8'));
-  assert.equal(plugin.version,identity.version);assert.equal(desktop.version,identity.version);
+  assert.equal(plugin.version,undefined);assert.equal(desktop.version,identity.version);
   assert.equal(path.resolve(repo,marketplace.plugins[0].source),base);
   assert.equal(plugin.mcpServers,undefined); // Desktop owns the one native connection.
   await fs.access(path.resolve(base,plugin.hooks));
   const temp=await fs.mkdtemp(path.join(os.tmpdir(),'specdeck-packaging-'));
   t.after(()=>fs.rm(temp,{recursive:true,force:true}));
   const configPath=path.join(temp,'claude.json');
-  await installDesktop({configPath,pluginRoot:base});
+  await installDesktop({configPath,profile:path.join(path.dirname(configPath),"profile"),pluginRoot:base});
   const configured=JSON.parse(await fs.readFile(configPath,'utf8')).mcpServers.specdeck;
   const codeEntry=path.join(base,'hosts/claude/launch.mjs');
-  assert.ok(configured.args.some(arg=>arg.includes(codeEntry)));
+  assert.ok(configured.args.some(arg=>arg.includes('plugins/data/specdeck-specdeck/connection')));
   const desktopEntry=desktop.server.mcp_config.args[0].replace('${__dirname}',base);
   assert.equal(codeEntry,desktopEntry);await fs.access(codeEntry);
-  assert.ok(configured.args.some(arg=>arg.includes('launch-node')));
+  assert.ok(configured.args.some(arg=>arg.endsWith('launch') || arg.includes('launch.cmd')));
   assert.equal(desktop.server.type,'node');
   assert.equal('extensions' in plugin,false);
 });

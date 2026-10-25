@@ -152,7 +152,9 @@ test('Claude registration launches MCP with the same saved Node in a fresh envir
   const dir=await temporary(t), env=isolatedEnv(dir), configPath=path.join(dir,'claude.json');
   const first=await call(path.join(plugin,'scripts/launch-node'),['-p','process.execPath'],env,dir);
   assert.equal(first.code,0,first.stderr);
-  await installDesktop({pluginRoot:plugin,configPath});
+  await installDesktop({pluginRoot:plugin,configPath,profile:path.join(dir,"profile"),env:{SPECDECK_NODE_HOME:env.SPECDECK_NODE_HOME}});
+  const profile=path.join(dir,'profile');
+  await fs.writeFile(path.join(profile,'plugins/installed_plugins.json'),JSON.stringify({plugins:{'specdeck@specdeck':[{scope:'user',installPath:plugin}]}}));
   const config=JSON.parse(await fs.readFile(configPath,'utf8')).mcpServers.specdeck;
   const client=new Client({name:'fresh-claude-node',version:'1'});
   t.after(()=>client.close());

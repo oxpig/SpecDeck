@@ -6,19 +6,23 @@ No report migration or scientific skill fork is needed.
 
 ## Installation and updates
 
-Follow the [installation guide](installation.md). Install or update the plugin
-through Claude's marketplace commands, prepare the managed runtime, then run the
-installed host-specific registration helper as a separate step. Desktop uses
+Follow the [installation guide](installation.md). The installer uses Claude's
+marketplace commands, prepares the managed runtime, and runs the installed
+host-specific registration helper. The guide also documents these steps separately. Desktop uses
 `hosts/claude/install.mjs`; terminal Claude uses
-`hosts/claude/register-terminal.mjs`. Both use the selected Node executable.
+`hosts/claude/register-terminal.mjs`. Both register a stable launcher in the Claude
+profile's plugin data directory. On startup it resolves the installed user plugin,
+so a cache-directory change does not leave the connection pointing at an old copy.
+Explicit local development marketplaces retain Claude's in-place loading behavior.
 Verify MCP startup and reconnect before claiming the host connection works.
 
 For Desktop, setup uses `hosts/claude/install.mjs`: unrelated configuration
 is preserved, original configuration is backed up, and unmanaged connections are
 not overwritten. Linux uses `$XDG_CONFIG_HOME/Claude/claude_desktop_config.json`,
 or `~/.config/Claude/claude_desktop_config.json` when XDG_CONFIG_HOME is unset or
-not absolute. If it reports a concurrent configuration edit, quit Claude and
-retry. Restart Claude and start a fresh **local Code** session after installation.
+not absolute. The default configuration folder must already exist. Setup retries
+unrelated concurrent preference changes and refuses conflicting changes to the
+SpecDeck connection. Restart Claude and start a fresh **local Code** session after installation.
 
 The plugin supplies the shared skills and a Claude selection-context mod. The
 Desktop connection supplies MCP tools and the embedded viewer. Registering the
