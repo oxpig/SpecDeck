@@ -174,7 +174,9 @@ button:focus-visible {
   text-align: left;
   cursor: pointer;
 }
-:is(#errorBanner, #nativeError) .report-update-refresh:hover {background: var(--panel-muted);}
+:is(#errorBanner, #nativeError) .report-update-refresh:hover {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
 #regionModeButton[aria-pressed="true"] {
   color: var(--region-selection);
   border-color: var(--region-selection);
