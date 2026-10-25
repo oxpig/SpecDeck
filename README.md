@@ -58,26 +58,19 @@ your agent what to check or change.
 > users remain responsible for checking the evidence, assessing interpretations,
 > and deciding how to act on them.
 
-## Your data and reports
+## Saving and updating
 
 Reports are saved in a local library shared by Codex and Claude Code on your
 computer. You can reopen them later, and your original experimental files are
 preserved.
 
-## Updating
-
-Ask your agent to update SpecDeck, then restart the app when prompted.
-
-## For developers
-
-See the [developer guide](docs/code-map.md) for the code structure, build
-instructions, and links to technical references.
-
-## Licence
-
-SpecDeck is licensed under [BSD-3-Clause](LICENSE).
+To update SpecDeck, ask your agent, then restart the app when prompted.
 
 ## Citation
 
 If you use SpecDeck in your research, please cite the accompanying paper.
 Citation details will be added here when available.
+
+---
+
+[Developer guide](docs/code-map.md) · [BSD-3-Clause licence](LICENSE)
