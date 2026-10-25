@@ -6,30 +6,19 @@ No report migration or scientific skill fork is needed.
 
 ## Installation and updates
 
-A user can ask either host: “Install SpecDeck from
-https://github.com/oxpig/SpecDeck2”. Installation requires repository access while
-it is private. For **Claude Code inside the Desktop app**, the installing agent:
+Use the installer in the [README](../README.md#use-the-plugin). Run
+`sh scripts/install-specdeck --host claude-desktop` from a repository checkout
+(Windows: `& ".\scripts\install-specdeck.cmd" --host claude-desktop`). For terminal
+Claude Code, use `--host claude-cli` instead. The installer uses Claude's supported
+marketplace/plugin commands, resolves the installed path, verifies the scientific
+runtime and MCP startup, and registers the connection appropriate to that host.
+Run the same command to finish interrupted setup or update an existing GitHub
+installation. It does not register a temporary checkout as the plugin source.
 
-1. Adds the marketplace with `claude plugin marketplace add oxpig/SpecDeck2`
-   and installs `claude plugin install specdeck@specdeck --scope user`.
-   For an existing installation use `claude plugin update specdeck@specdeck`.
-2. Reads `claude plugin list --json` to find the actual installed plugin path
-   (`readFromFolder` for directory marketplaces, otherwise `installPath`).
-   Do not guess a versioned cache directory or point at a temporary checkout.
-3. Runs `sh "<plugin>/scripts/launch-node" "<plugin>/hosts/claude/install.mjs"`
-   (Windows: `& "<plugin>\scripts\launch-node.cmd" "<plugin>\hosts\claude\install.mjs"`). This registers
-   the same bundled MCP server in Claude Desktop. It preserves unrelated
-   configuration, saves a private backup before changes, refuses to overwrite
-   an unmanaged server named `specdeck`, and is a no-op when already correct.
-   The shared launcher automatically provisions verified Node if needed.
-   This does not install npm packages or change scientific dependencies.
-4. Runs the existing plugin setup workflow to prepare/verify scientific Python.
-   Restart Claude and start a fresh **local Code** session after setup or update.
-   If setup detects a concurrent configuration edit, quit Claude and rerun it.
-
-Repeat the registration step after plugin updates: the installed plugin path or
-launcher location can change. Keep the installed plugin directory; the registration
-points there. Local development can use a retained checkout instead.
+For Desktop, the installer reuses `hosts/claude/install.mjs`: unrelated configuration
+is preserved, original configuration is backed up, and unmanaged connections are
+not overwritten. If it reports a concurrent configuration edit, quit Claude and
+retry. Restart Claude and start a fresh **local Code** session after installation.
 
 The plugin supplies the shared skills and a Claude selection-context mod. The
 Desktop connection supplies MCP tools and the embedded viewer. Registering the
@@ -46,18 +35,13 @@ processes retain the backend's locking and revision checks.
 
 ### Terminal Claude Code
 
-The same plugin supplies skills in terminal sessions. The Desktop configuration
-is not read by the standalone CLI. If using the terminal instead of Desktop,
-register the installed server with:
-
-```sh
-claude mcp add --transport stdio --scope user specdeck -- /bin/sh /absolute/path/to/plugin/scripts/launch-node /absolute/path/to/plugin/hosts/claude/launch.mjs
-```
-
-Use real installed paths. On Windows, use `cmd.exe /d /s /c` with the quoted
-`launch-node.cmd` and `launch.mjs` paths. Terminal sessions can author and inspect
-reports; the terminal does not render MCP Apps. Avoid enabling that additional
-CLI registration in Desktop projects that already inherit the Desktop server.
+Use `--host claude-cli`. This installs the same skills and registers the installed
+server at user scope through `claude mcp add-json`. Terminal Claude does not read
+Desktop's MCP configuration. The installer marks its connection so reruns can
+update it, and refuses to replace an unmanaged server named `specdeck`.
+Terminal sessions can author and inspect reports but do not render MCP Apps.
+Choose Desktop setup for Desktop sessions; do not add a second terminal connection
+to compensate for a Desktop session that has not been restarted.
 
 ### Ordinary Desktop chat and MCPB
 

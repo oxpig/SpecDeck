@@ -10,6 +10,15 @@ export function desktopConfigPath(platform = process.platform, home = os.homedir
   throw Error('Claude Desktop setup is supported on macOS and Windows. For terminal Claude Code, register the MCP server with claude mcp add.');
 }
 
+export function desktopEntry(pluginRoot, env = {}) {
+  const launch = path.join(pluginRoot, 'hosts/claude/launch.mjs');
+  const launcher = path.join(pluginRoot, 'scripts', process.platform === 'win32' ? 'launch-node.cmd' : 'launch-node');
+  // Resolve Node afresh through exactly the same entry point as scientific commands.
+  const command = process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'cmd.exe') : '/bin/sh';
+  const args = process.platform === 'win32' ? ['/d', '/s', '/c', '\"\"' + launcher + '\" \"' + launch + '\"\"'] : [launcher, launch];
+  return {command, args, env:{...env, SPECDECK_CLAUDE_MANAGED:'1'}};
+}
+
 // Only our marked registration can be updated. Other servers and settings survive.
 export async function installDesktop({configPath = desktopConfigPath(), pluginRoot = fileURLToPath(new URL('../../', import.meta.url)), env = {}} = {}) {
   if (Number(process.versions.node.split('.')[0]) < 22) throw Error('SpecDeck requires Node 22 or newer.');
@@ -17,10 +26,7 @@ export async function installDesktop({configPath = desktopConfigPath(), pluginRo
   const launch = path.join(pluginRoot, 'hosts/claude/launch.mjs');
   const launcher = path.join(pluginRoot, 'scripts', process.platform === 'win32' ? 'launch-node.cmd' : 'launch-node');
   await fs.access(launcher); await fs.access(launch);
-  // Resolve Node afresh through exactly the same entry point as scientific commands.
-  const command = process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'cmd.exe') : '/bin/sh';
-  const args = process.platform === 'win32' ? ['/d', '/s', '/c', '\"\"' + launcher + '\" \"' + launch + '\"\"'] : [launcher, launch];
-  const entry = {command, args, env:{...env, SPECDECK_CLAUDE_MANAGED:'1'}};
+  const entry = desktopEntry(pluginRoot, env);
   let original = null;
   try {original = await fs.readFile(configPath, 'utf8');} catch (error) {if (error.code !== 'ENOENT') throw error;}
   const config = original === null ? {} : JSON.parse(original);

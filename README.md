@@ -12,13 +12,37 @@ Ask Codex or Claude Code:
 
 > Install SpecDeck from https://github.com/oxpig/SpecDeck2
 
-Both hosts install from this repository. For Claude Code in Desktop, follow [Claude installation](docs/claude-integration.md#installation-and-updates). For Codex, use its Git-backed marketplace:
+The installing agent should clone this repository, then run the installer below
+from the checkout. It installs from the GitHub marketplace, finds the installed
+plugin, registers its host connection, prepares scientific Python and checks MCP
+startup. Do not stop after adding the marketplace or installing the plugin alone.
 
-1. Add it with `codex plugin marketplace add oxpig/SpecDeck2`.
-2. In the desktop Plugins Directory, choose **SpecDeck** and install **SpecDeck** (plugin ID `specdeck`). Restart the app if the marketplace or tools have not appeared.
-3. Run the plugin's **setup** workflow to prepare and verify scientific Python. First setup needs network access and permission to write the user's runtime directory.
+| Current host | macOS / Linux command |
+| --- | --- |
+| Codex (desktop or terminal) | `sh scripts/install-specdeck --host codex` |
+| Claude Code in the Desktop app | `sh scripts/install-specdeck --host claude-desktop` |
+| Terminal Claude Code | `sh scripts/install-specdeck --host claude-cli` |
 
-The repository is private: installation requires a GitHub account with access. Installations use the version pushed to GitHub. The prompt starts this workflow; Codex may still require installation confirmation or a restart.
+On Windows PowerShell use `& ".\scripts\install-specdeck.cmd" --host TARGET`
+with the same target. Desktop Claude setup supports macOS and Windows; Linux
+Claude uses `claude-cli`. Choose the host where the user is installing, not simply
+whichever app is present. The host CLI must be available; if it is not on PATH,
+pass `--cli` with its absolute executable path (Codex can also supply
+`CODEX_CLI_PATH`). No global Node or Python installation is required.
+
+Wait for the installer to finish. Only `status: "installed"` confirms that all
+installation steps passed; `restart_required: true` means the current conversation
+has not yet loaded the new tools. Restart the host or start the fresh session
+requested in the result, then use the registered SpecDeck tools. On failure,
+resolve the reported cause and rerun the same command. Existing reports and
+unrelated settings are preserved. The installer refuses conflicting marketplace
+or unmanaged MCP registrations instead of replacing them.
+
+The repository is private: installation requires a GitHub account with access.
+Installations use the version pushed to GitHub. Host permissions, authentication
+or a restart may still require the user's action. Installation does not depend
+on keeping the initial clone. For host-specific details, see
+[Claude integration](docs/claude-integration.md#installation-and-updates).
 
 Both MCP and scientific commands use the packaged Node launcher. It reuses a saved compatible Node selection or discovers Codex’s bundled Node / Node 22+ on PATH; if none is available, it installs a pinned, checksum-verified private Node runtime automatically. No global Node installation or shell-profile edits are needed. The MCP server is already bundled: installed users do not run npm or install Python themselves. macOS/Linux use `scripts/launch-node`; Windows uses `scripts/launch-node.cmd` without Bash or WSL. The portable entry points are `plugin.json` and `mcp.json`; Codex presentation metadata is also retained in `.codex-plugin/plugin.json`.
 

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Bootstrap with SpecDeck's existing verified Node selection; no global Node required.
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+exec /bin/sh "$root/plugins/specdeck/scripts/launch-node" "$root/plugins/specdeck/scripts/install.mjs" "$@"
