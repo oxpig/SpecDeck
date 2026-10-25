@@ -50,13 +50,13 @@ unexpected peaks, impurities or differences between samples.
 Explore the report with your agent. Click a signal or atom, or select a region
 with the **pencil tool**, then ask about it in chat. Your agent can explain an
 assignment, investigate alternatives or update the report.
-
 If you spot an error or need clarification, select the relevant part and tell
 your agent what to check or change.
 
-**AI agents can make mistakes.** SpecDeck makes their work easier to review, but
-users remain responsible for checking the evidence, assessing interpretations,
-and deciding how to act on them.
+> [!WARNING]
+> **AI agents can make mistakes.** SpecDeck makes their work easier to review, but
+> users remain responsible for checking the evidence, assessing interpretations,
+> and deciding how to act on them.
 
 ## Your data and reports
 
