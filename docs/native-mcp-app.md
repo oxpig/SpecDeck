@@ -12,6 +12,27 @@ The scientific document contract and rendering geometry are unchanged. This migr
 - Report navigation is serialized. Returning to the library pauses polling and clears selection context. Resource responses carry a panel-generation guard, so a response from an earlier opening cannot replace current state, even when reopening the same report. Teardown stops polling before awaiting pending context delivery.
 - Application data lives outside installed caches. The UI's ephemeral selections can disappear when the host discards a panel. Saved reports survive. Legacy comment/draft files are ignored and left untouched. There is no background process per native panel.
 
+## Evidence navigation
+
+`get_view_link` validates the report, view, optional observation and axis bounds
+before returning a link. Links open the current saved report, not a frozen
+revision. The report must exist in the receiving library.
+
+For Codex, `SPECDECK_APP_LINK_BASE` in the installation's MCP environment selects
+the native app. The repository marketplace uses
+`codex://plugins/specdeck@specdeck/app/specdeck_home`; another marketplace must
+use its own installed identity. The host adapter reads the documented
+`openai/deepLink` context. Native links open the global app, not a specifically
+targeted conversation panel.
+
+The shared destination is `/reports/{report_id}?view={view_id}`, with optional
+observation and axis bounds. Host URL wrapping is separate from destination
+validation and viewer navigation. Claude leaves the Codex link base unset.
+Without a native link base, the shared navigation service starts or reuses a
+protected local browser viewer reading the same library; it does not copy the
+report into a separate store. Browser links depend on that local server remaining
+available. Opening the native panel itself does not start a browser server.
+
 ## Appearance
 
 The shared `web/theme.css` tokens and `web/theme.mjs` controller own light and dark presentation. The native adapter supplies the standard MCP Apps host theme and style variables, including live updates; browser previews fall back to the operating-system preference. Renderers consume resolved tokens without changing report data, axis ranges, selection or molecular geometry. Brand annotation fills and explicit plot colours are preserved; dark mode adds contrasting annotation edges and text. Supplied images retain their original colours.

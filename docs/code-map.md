@@ -2,6 +2,41 @@
 
 The product is in plugins/specdeck. The official MCP SDK is bundled for agent transport; the viewer uses Node standard libraries; scientific Python is provisioned separately; the reusable renderer uses ES modules and the MCP App build bundles them into a self-contained HTML resource.
 
+## Building and checking changes
+
+Run these commands from the repository root. Installed users should follow the
+[installation guide](installation.md), rather than this development workflow.
+
+```sh
+npm ci
+npm run build:mcp
+sh plugins/specdeck/scripts/science runtime setup
+npm test
+node --check plugins/specdeck/web/app.mjs
+```
+
+Use the managed scientific launcher for Python work:
+
+```sh
+sh plugins/specdeck/scripts/science python prepare.py
+sh plugins/specdeck/scripts/science runtime doctor
+```
+
+On Windows PowerShell, replace `sh plugins/specdeck/scripts/science` with
+`& "plugins/specdeck/scripts/science.cmd"`.
+
+Edit plugin identity, version and presentation in `plugins/specdeck/plugin.json`.
+The build derives Codex and Claude manifests, marketplace entries and the Desktop
+MCPB manifest from it; do not edit generated metadata separately. Commit the
+built bundle with its source so installed copies need no development dependency
+setup. `npm run check:package` checks for stale metadata and bundles without
+rewriting files.
+
+Keep private inputs, generated reports, browser captures and caches outside Git.
+Browser-check affected interactions on real data.
+
+## Source layout
+
 | File | Responsibility |
 | --- | --- |
 | hosts/codex/ | Optional OpenAI entrypoint, attachment and deep-link adapters |

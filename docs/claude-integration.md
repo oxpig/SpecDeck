@@ -6,7 +6,7 @@ No report migration or scientific skill fork is needed.
 
 ## Installation and updates
 
-Use the installer in the [README](../README.md#use-the-plugin). Run
+Follow the [installation guide](installation.md). Run
 `sh scripts/install-specdeck --host claude-desktop` from a repository checkout
 (Windows: `& ".\scripts\install-specdeck.cmd" --host claude-desktop`). For terminal
 Claude Code, use `--host claude-cli` instead. The installer uses Claude's supported
@@ -65,8 +65,8 @@ uncertified. Do not install both the MCPB and the managed Desktop registration.
   resource access, fullscreen negotiation and theme tokens. A generic theme
   probe resolves host `light-dark()` colours; there is no second viewer.
 - Claude does not advertise Codex sidebar/thread entrypoints or inherit Codex
-  evidence URLs. The common navigation tool reports unavailable when the host
-  has no configured deep-link base. No substitute browser/server is added.
+  evidence URLs. Without a native link base, `get_view_link` uses the shared
+  local browser viewer and library. See [evidence navigation](native-mcp-app.md#evidence-navigation).
 
 The Claude mod isolates state by session, reads context at submission, rejects
 mixed-report/conflicting-current-view snapshots, bounds response size and waits at most three
