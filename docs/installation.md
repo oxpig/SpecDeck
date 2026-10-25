@@ -25,7 +25,10 @@ On Windows PowerShell use `& ".\scripts\install-specdeck.cmd" --host TARGET`
 with the same target. Claude Desktop setup supports macOS, Windows, and Linux.
 Choose `claude-desktop` for a local Code session in the Desktop app, including on
 Linux; use `claude-cli` for terminal sessions. Do not infer the host from the
-operating system alone. If the intended host is unclear, ask before installing.
+operating system alone or the executables found on PATH. Use the current session's
+host unless the user names another. In Claude, inspect `CLAUDE_CODE_ENTRYPOINT`:
+`claude-desktop` identifies Desktop; `cli` and `sdk-cli` identify terminal/headless
+sessions. Ask only if the session context and this marker do not resolve the host.
 For SSH or remote sessions, identify which computer should run SpecDeck first.
 The host CLI must be available; if it is not on PATH, pass `--cli` with its absolute executable path (Codex can also supply
 `CODEX_CLI_PATH`). No global Node or Python installation is required.
