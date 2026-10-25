@@ -9,10 +9,6 @@ SpecDeck is an interactive chemistry workspace for Codex and Claude Code.
 Explore experimental data with your agent, compare spectra, and audit the
 evidence behind molecular assignments and proposed explanations.
 
-![An illustrative SpecDeck workflow showing NMR assignments and a proposed product](docs/images/benzoin-assignment.png)
-
-*An illustrative workflow: review spectral assignments and the proposed product with your agent.*
-
 > [!WARNING]
 > **Data privacy:** The AI interpreting your data runs on OpenAI’s or Anthropic’s
 > servers. SpecDeck files and reports are stored locally on your computer, but
@@ -54,15 +50,30 @@ Add any useful context: the reaction scheme, intended product, starting material
 conditions, workup, or purification. Mention any questions you have, such as
 unexpected peaks, impurities, or differences between samples.
 
-Explore the report with your agent. Click a signal or atom, or select a region
-with the **pencil tool**, then ask about it in chat. Your agent can explain an
-assignment, investigate alternatives, or update the report.
-If you spot an error or need clarification, select the relevant part and tell
-your agent what to check or change.
+## Explore a report
 
-![Selecting an NMR region with the pencil tool and asking the agent about its interpretation](docs/images/benzoin-selection.png)
+### Review the assignments
 
-*Select a region with the pencil tool and ask your agent what it tells you.*
+Your agent brings the data, proposed structures, and assignments into one
+interactive report. Click a signal or atom to explore the linked evidence.
+
+<p align="center">
+  <a href="docs/images/benzoin-assignment.png">
+    <img src="docs/images/benzoin-assignment.png" width="650" alt="An illustrative SpecDeck workflow showing NMR assignments and a proposed product">
+  </a>
+</p>
+
+### Discuss and refine
+
+Use the **pencil tool** to select a region, then ask your agent about it. If
+something looks wrong or needs clarification, tell it what to investigate or
+change.
+
+<p align="center">
+  <a href="docs/images/benzoin-selection.png">
+    <img src="docs/images/benzoin-selection.png" width="650" alt="Selecting an NMR region with the pencil tool and asking the agent about its interpretation">
+  </a>
+</p>
 
 > [!WARNING]
 > **AI agents can make mistakes.** SpecDeck makes their work easier to review, but
