@@ -1,6 +1,11 @@
-# SpecDeck
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/specdeck-wordmark-dark.svg">
+    <img src="docs/images/specdeck-wordmark.svg" alt="SpecDeck" width="360" height="80">
+  </picture>
+</p>
 
-**Explore spectra, molecular structures, and experimental evidence with your AI assistant.**
+<p align="center"><strong>Interpret experimental data with your AI assistant.</strong></p>
 
 SpecDeck is an interactive chemistry workspace for Codex and Claude Code.
 Explore experimental data with your agent, compare spectra, and audit the
