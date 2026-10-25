@@ -102,10 +102,13 @@ export async function registerTerminal({cli, pluginRoot, command = run, configPa
 }
 
 export async function install(options, {command = run, resolveCLI = executable, register = registerTerminal,
-  stage = message => console.error('SpecDeck: '+message)} = {}) {
+  registerDesktop = async ({pluginRoot}) => {
+    const {installDesktop} = await import(pathToFileURL(path.join(pluginRoot,'hosts/claude/install.mjs')));
+    return installDesktop({pluginRoot});
+  }, stage = message => console.error('SpecDeck: '+message)} = {}) {
   if (!targets.includes(options.host)) throw Error(usage);
-  if (options.host === 'claude-desktop' && !['darwin','win32'].includes(process.platform))
-    throw Error('This installer supports Claude Desktop on macOS and Windows. Use --host claude-cli for terminal Claude Code.');
+  if (options.host === 'claude-desktop' && !['darwin','win32','linux'].includes(process.platform))
+    throw Error('This installer supports Claude Desktop on macOS, Windows, and Linux. Use --host claude-cli for terminal Claude Code.');
   const host = options.host, cli = await resolveCLI(host, options.cli);
   const json = async args => JSON.parse(await command(cli, args));
   stage('checking host and marketplace');
@@ -143,10 +146,8 @@ export async function install(options, {command = run, resolveCLI = executable, 
   if (probe.status !== 'ready') throw Error('Installed MCP verification did not confirm readiness.');
   if (host !== 'codex') {
     stage('registering Claude MCP connection');
-    if (host === 'claude-desktop') {
-      const {installDesktop} = await import(pathToFileURL(path.join(pluginRoot,'hosts/claude/install.mjs')));
-      await installDesktop({pluginRoot});
-    } else await register({cli, pluginRoot, command});
+    if (host === 'claude-desktop') await registerDesktop({pluginRoot});
+    else await register({cli, pluginRoot, command});
   }
   return {status:'installed', host, plugin_path:pluginRoot, version:identity.version,
     scientific_runtime:'verified', mcp:'verified', restart_required:true,

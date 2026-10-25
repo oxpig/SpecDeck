@@ -22,17 +22,21 @@ stop after adding the marketplace or installing the plugin alone.
 | Terminal Claude Code | `sh scripts/install-specdeck --host claude-cli` |
 
 On Windows PowerShell use `& ".\scripts\install-specdeck.cmd" --host TARGET`
-with the same target. Desktop Claude setup supports macOS and Windows; Linux
-Claude uses `claude-cli`. Choose the host where the user is installing, not
-simply whichever app is present. The host CLI must be available; if it is not on
-PATH, pass `--cli` with its absolute executable path (Codex can also supply
+with the same target. Claude Desktop setup supports macOS, Windows, and Linux.
+Choose `claude-desktop` for a local Code session in the Desktop app, including on
+Linux; use `claude-cli` for terminal sessions. Do not infer the host from the
+operating system alone. If the intended host is unclear, ask before installing.
+For SSH or remote sessions, identify which computer should run SpecDeck first.
+The host CLI must be available; if it is not on PATH, pass `--cli` with its absolute executable path (Codex can also supply
 `CODEX_CLI_PATH`). No global Node or Python installation is required.
 
 Wait for the installer to finish. Only `status: "installed"` confirms that all
 installation steps passed; `restart_required: true` means the current
 conversation has not yet loaded the new tools. Restart the host or start the
 fresh session requested in the result, then use the registered SpecDeck tools.
-On failure, resolve the reported cause and rerun the same command.
+On failure, resolve the reported cause and rerun the same command. If the host
+blocks execution, request approval through its normal permission flow or give
+the user the exact command to run themselves; do not disable security settings.
 
 Existing reports and unrelated settings are preserved. The installer refuses
 conflicting marketplace or unmanaged MCP registrations instead of replacing

@@ -7,7 +7,12 @@ import {randomUUID} from 'node:crypto';
 export function desktopConfigPath(platform = process.platform, home = os.homedir(), env = process.env) {
   if (platform === 'darwin') return path.join(home, 'Library/Application Support/Claude/claude_desktop_config.json');
   if (platform === 'win32' && env.APPDATA) return path.join(env.APPDATA, 'Claude/claude_desktop_config.json');
-  throw Error('Claude Desktop setup is supported on macOS and Windows. For terminal Claude Code, register the MCP server with claude mcp add.');
+  if (platform === 'linux') {
+    // Electron's appData directory follows XDG_CONFIG_HOME on Linux.
+    const configHome = path.isAbsolute(env.XDG_CONFIG_HOME || '') ? env.XDG_CONFIG_HOME : path.join(home, '.config');
+    return path.join(configHome, 'Claude', 'claude_desktop_config.json');
+  }
+  throw Error('Claude Desktop setup requires macOS, Windows with APPDATA, or Linux.');
 }
 
 export function desktopEntry(pluginRoot, env = {}) {

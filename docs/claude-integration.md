@@ -17,7 +17,9 @@ installation. It does not register a temporary checkout as the plugin source.
 
 For Desktop, the installer reuses `hosts/claude/install.mjs`: unrelated configuration
 is preserved, original configuration is backed up, and unmanaged connections are
-not overwritten. If it reports a concurrent configuration edit, quit Claude and
+not overwritten. Linux uses `$XDG_CONFIG_HOME/Claude/claude_desktop_config.json`,
+or `~/.config/Claude/claude_desktop_config.json` when XDG_CONFIG_HOME is unset or
+not absolute. If it reports a concurrent configuration edit, quit Claude and
 retry. Restart Claude and start a fresh **local Code** session after installation.
 
 The plugin supplies the shared skills and a Claude selection-context mod. The

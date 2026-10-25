@@ -104,3 +104,20 @@ test('shipped verification bundle works without dependencies beside the install'
   assert.equal(result.status,'ready');assert.ok(result.tools>10);
   await assert.rejects(fs.access(path.join(root,'node_modules')));
 });
+
+test('Claude Desktop installs and reruns with Desktop registration only',async t=>{
+  for(const existing of [false,true]) {
+    const root=await fixture(t),mock=hostMock(root,{host:'claude-desktop',existing});let registered;
+    const result=await install({host:'claude-desktop'},{...mock,
+      register:()=>assert.fail('Desktop must not create a terminal connection'),
+      registerDesktop:async options=>{registered=options;assert.ok(mock.calls.some(a=>a[0].endsWith('/check-installation.mjs')));}});
+    assert.equal(result.status,'installed');assert.equal(registered.pluginRoot,root);
+    assert.match(result.message,/Restart Claude/);
+    assert.ok(mock.calls.some(a=>a[0].endsWith('/check-installation.mjs')&&a[1]==='claude-desktop'));
+  }
+});
+test('Desktop registration failure cannot claim installed and can be retried',async t=>{
+  const root=await fixture(t),mock=hostMock(root,{host:'claude-desktop'});
+  await assert.rejects(install({host:'claude-desktop'},{...mock,registerDesktop:async()=>{throw Error('configuration conflict');}}),/configuration conflict/);
+  assert.equal((await install({host:'claude-desktop'},{...hostMock(root,{host:'claude-desktop',existing:true}),registerDesktop:async()=>{}})).status,'installed');
+});

@@ -34,8 +34,12 @@ test('Claude setup updates owned paths and clears test overrides without touchin
  const entry=JSON.parse(await fs.readFile(configPath,'utf8')).mcpServers.specdeck;
  assert.ok(entry.args.some(arg=>arg.includes(path.join(next,'hosts/claude/launch.mjs'))));assert.equal(entry.env.SPECDECK_LIBRARY_HOME,undefined);
 });
-test('Desktop path selection does not assume Linux supports Claude Desktop',()=>{
+test('Desktop paths support Linux and preserve macOS and Windows locations',()=>{
  assert.match(desktopConfigPath('darwin','/home/test',{}),/Library\/Application Support\/Claude\/claude_desktop_config.json$/);
  assert.match(desktopConfigPath('win32','unused',{APPDATA:'/appdata'}),/Claude[/\\]claude_desktop_config.json$/);
- assert.throws(()=>desktopConfigPath('linux','/home/test',{}),/terminal Claude Code/);
+ assert.equal(desktopConfigPath('linux','/home/test',{}),path.join('/home/test','.config','Claude','claude_desktop_config.json'));
+ assert.equal(desktopConfigPath('linux','/home/test',{XDG_CONFIG_HOME:'/custom config'}),path.join('/custom config','Claude','claude_desktop_config.json'));
+ for (const XDG_CONFIG_HOME of ['', 'relative']) assert.equal(desktopConfigPath('linux','/home/test',{XDG_CONFIG_HOME}),path.join('/home/test','.config','Claude','claude_desktop_config.json'));
+ assert.throws(()=>desktopConfigPath('freebsd','/home/test',{}),/requires/);
+ assert.throws(()=>desktopConfigPath('win32','/home/test',{}),/APPDATA/);
 });
