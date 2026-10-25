@@ -8,8 +8,8 @@ evidence behind molecular assignments and proposed explanations.
 
 > [!WARNING]
 > **Data privacy:** The AI interpreting your data runs on OpenAI’s or Anthropic’s
-> servers. SpecDeck stores your files and reports on your computer, but information
-> read by the agent is sent to these services for analysis. Follow your institution’s
+> servers. SpecDeck files and reports are stored locally on your computer, but
+> information read by the agent is sent to these services for analysis. Follow your institution’s
 > policies on AI use and data privacy, particularly when working with confidential
 > or unpublished research.
 
