@@ -7,7 +7,8 @@ import {renderSchemeSVG} from '../web/scheme-svg.mjs';
 import {createViewLinker} from './view-navigation.mjs';
 import { specdeckIcon } from "./branding.mjs";
 import { library, registerNativeUI, renderMetadata } from "./native-ui.mjs";
-import { errorDetails, withCompactValidation } from "./errors.mjs";
+import { errorDetails } from "./errors.mjs";
+import {strictToolInput} from "./tool-input.mjs";
 import { prepareSpectra } from "./preparation.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -239,7 +240,7 @@ function tool(
       title,
       description,
       _meta: meta,
-      inputSchema: withCompactValidation(z.strictObject(inputSchema)),
+      inputSchema: strictToolInput(z.object(inputSchema)),
       outputSchema: z.object({ result: resultSchema }),
       annotations: {
         readOnlyHint: read,
@@ -295,7 +296,7 @@ tool(
             .describe(
               "Optional tab title, or prefix for multiple suggested views. Suggested views remain editable.",
             ),
-        }),
+        }).strict(),
       )
       .min(1),
     title: z.string().min(1).optional(),
@@ -592,7 +593,7 @@ tool('inspect_table','Inspect table values',
 server.registerTool("inspect_molecule", {
   title: "Inspect molecule",
   description: "Retrieve the stored explicit-atom graph with stable atom IDs, groups, stereochemistry and optional depiction/geometry. For computation set export_path to a new absolute JSON file containing {revision, molecule}. Molecular fields are nested under molecule; the response stays compact. Atom IDs are scoped to this molecule and are not SMILES indices. Structural input is SMILES/CXSMILES, not an authored graph. Set preview:true to receive a PNG of the molecule’s current saved 2D depiction.",
-  inputSchema: withCompactValidation(z.strictObject({
+  inputSchema: strictToolInput(z.object({
     ...session,
     molecule_id: id,
     export_path: z.string().optional(),
@@ -668,7 +669,7 @@ tool(
 server.registerTool('render_view', {
   title:'Preview scheme',
   description:'Render a saved scheme as a self-contained SVG resource with its revision, dimensions and layout warnings. Does not alter the report or open a browser. 3D items use their authored initial orientation; atom interaction remains available in the viewer. Currently supports scheme views only. Set diagnostics_only to true to return revision, dimensions and layout warnings without the SVG resource.',
-  inputSchema:{report_id:session.report_id,view_id:id,expected_revision:z.string().optional(),diagnostics_only:z.boolean().default(false)},
+  inputSchema:strictToolInput(z.object({report_id:session.report_id,view_id:id,expected_revision:z.string().optional(),diagnostics_only:z.boolean().default(false)})),
   annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
   outputSchema:z.object({report_id:z.string(),view_id:z.string(),revision:z.string(),width:z.number(),height:z.number(),warnings:z.array(z.string())}),
 }, async args => {

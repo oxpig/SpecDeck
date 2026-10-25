@@ -1229,6 +1229,9 @@ for (const host of ['codex', 'claude']) test('published tool inputs expose their
     assert.equal(tool.inputSchema.anyOf,undefined,tool.name);
     assert.equal(Object.keys(tool.inputSchema.properties??{}).length>0,!noArguments.has(tool.name),tool.name);
   }
+  for (const tool of tools) assert.equal(tool.inputSchema.additionalProperties,false,tool.name+' must reject unknown arguments');
+  assert.equal(tools.find(tool=>tool.name==='prepare_spectra').inputSchema.properties.sources.items.additionalProperties,false);
+  for (const name of ['specdeck_file','viewer_open_file']) assert.equal(tools.find(tool=>tool.name===name).inputSchema.properties.file.additionalProperties,false);
   const schema=tools.find(tool=>tool.name==='manage_library').inputSchema;
   assert.deepEqual(Object.keys(schema.properties).sort(),['action','expected_revision','folder_id','name','report_id','report_ids']);
   assert.deepEqual(schema.required,['action']);
@@ -1236,6 +1239,47 @@ for (const host of ['codex', 'claude']) test('published tool inputs expose their
   for(const key of ['report_id','report_ids','folder_id','name','expected_revision']) assert.ok(schema.properties[key].description,key);
   assert.equal(schema.properties.report_ids.minItems,1);assert.equal(schema.properties.report_ids.maxItems,100);
   assert.equal(schema.properties.name.minLength,1);assert.equal(schema.properties.name.maxLength,200);
+});
+
+for (const host of ['codex', 'claude']) test('tool boundaries reject typos before side effects in '+host, async t => {
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-input-boundaries-'));
+  const {client}=await clientAt(plugin,{SPECDECK_HOST:host,SPECDECK_LIBRARY_HOME:path.join(root,'library')});
+  t.after(async()=>{await client.close();await fs.rm(root,{recursive:true,force:true});});
+  const details={custom:{arbitrary_key:[1,null,{another_key:true}]}};
+  const opened=await call(client,'open_report',{report:{...fixture,details,views:[...fixture.views,
+    {id:'scheme',kind:'scheme',title:'Scheme',items:[{id:'note',kind:'text',text:'Test'}]}]}});
+  const before=await call(client,'list_reports',{});
+  const status=await call(client,'viewer_migration_status',{});
+  const fileInput={name:'test.swx',resourceUri:'host-resource://test'};
+  const preparedDir=path.join(root,'must-not-be-created');
+  const preparation={sources:[{format:'bruker-pdata',path:path.join(root,'missing-source')}],output_dir:preparedDir};
+  const cases=[
+    ['render_view',{report_id:opened.report_id,view_id:'scheme',diagnostics_ony:true},/diagnostics_ony/],
+    ['manage_library',{action:'create_folder',name:'Must not exist',namme:'Typo'},/namme/],
+    ['manage_library',{action:'trash_reports',report_ids:[opened.report_id],report_idz:[]},/report_idz/],
+    ['prepare_spectra',{...preparation,unknown_key:true},/unknown_key/],
+    ['prepare_spectra',{...preparation,sources:[{...preparation.sources[0],titel:'Typo'}]},/sources\[0\].*titel/],
+    ['specdeck_home',{unexpected:true},/unexpected/],
+    ['specdeck_panel',{unexpected:true},/unexpected/],
+    ['viewer_migration_status',{unexpected:true},/unexpected/],
+    ['viewer_migration',{action:'start',unexpected:true},/unexpected/],
+    ['specdeck_file',{file:fileInput,unexpected:true},/unexpected/],
+    ['viewer_open_file',{file:fileInput,unexpected:true},/unexpected/],
+    ['specdeck_file',{file:{...fileInput,unexpected:true}},/file.*unexpected/],
+    ['viewer_open_file',{file:{...fileInput,unexpected:true}},/file.*unexpected/],
+  ];
+  for(const [name,args,message] of cases) await bad(client,name,args,message);
+  assert.deepEqual(await call(client,'list_reports',{}),before);
+  assert.deepEqual(await call(client,'viewer_migration_status',{}),status);
+  await assert.rejects(fs.stat(preparedDir),{code:'ENOENT'});
+  const inspected=await call(client,'inspect_report',{report_id:opened.report_id,section:'report'});
+  assert.equal(inspected.revision,opened.revision);assert.deepEqual(inspected.records[0].details,details);
+  for(const name of ['specdeck_home','specdeck_panel'])assert.deepEqual(await call(client,name,{}),{status:'loading'});
+  assert.deepEqual((await call(client,'specdeck_file',{file:fileInput})).file,fileInput);
+  const preview=await client.callTool({name:'render_view',arguments:{report_id:opened.report_id,view_id:'scheme',diagnostics_only:true}});
+  assert.ok(!preview.isError,JSON.stringify(preview));assert.ok(!preview.content.some(c=>c.type==='resource'));
+  const full=await client.callTool({name:'render_view',arguments:{report_id:opened.report_id,view_id:'scheme'}});
+  assert.ok(!full.isError,JSON.stringify(full));assert.ok(full.content.some(c=>c.type==='resource'));
 });
 
 for (const host of ['codex', 'claude']) test('all eight library actions retain validation and deletion safeguards in '+host, async t => {
