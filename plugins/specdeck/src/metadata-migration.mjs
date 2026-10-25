@@ -28,14 +28,15 @@ export function convertMetadataV1(doc) {
     move(d,['processing','provenance','scan_index','retention_time_min','channel_index','channel_label','representation','vendor_field_index','vendor_peak_index'],d,[],'Dataset '+d.id);
     for (const [axis,a] of Object.entries(d.axes??{})) move(a,['description'],d,['axes',axis],'Dataset '+d.id);
   }
-  for (const [id,m] of Object.entries(doc.molecules??{})) move(m,['provenance'],m,[],'Molecule '+id);
+  for (const [id,m] of Object.entries(doc.molecules??{})) move(m,['provenance','name'],m,[],'Molecule '+id);
   for (const e of doc.entities??[]) move(e,['properties','provenance'],e,[],'Entity '+e.id);
   for (const a of doc.assignment_alternatives??[]) move(a,['provenance'],a,[],'Assignment alternative '+a.id);
   for (const a of doc.annotations??[]) {
     move(a,['measurements','provenance'],a,[],'Observation '+a.id);
     const i=a.integral;
     if (!i) continue;
-    move(i,['provenance','note'],a,['integral'],'Integral '+a.id);
+    move(i,['provenance','note','details'],a,['integral'],'Integral '+a.id);
+    if (i.normalization) move(i.normalization,['kind'],a,['integral','normalization'],'Integral '+a.id);
     if (i.mode==='provided') move(i,['baseline'],a,['integral'],'Integral '+a.id);
     for (const field of ['baseline','normalization','curve'])
       if (i[field]) move(i[field],['note','provenance'],a,['integral',field],'Integral '+a.id);

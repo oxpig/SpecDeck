@@ -2915,7 +2915,8 @@ test('authoring never fills partial headers or relabels incompatible versions', 
     for (const input of [{report:doc},{package_path:filename}]) {
       for (const name of ['validate_report','open_report','replace_report']) {
         const args = name === 'replace_report' ? {...input,report_id:opened.report_id,expected_revision:opened.revision} : input;
-        await bad(client,name,args,/format|schema|upgrad|Invalid input/i);
+        if (input.package_path && header.format === 'specdeck-viewer-v1') await call(client,name,args);
+        else await bad(client,name,args,/format|schema|upgrad|Invalid input/i);
       }
     }
     assert.equal((await call(client,'inspect_report',{report_id:opened.report_id})).revision,opened.revision);

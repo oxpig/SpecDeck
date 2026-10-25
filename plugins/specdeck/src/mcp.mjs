@@ -751,7 +751,7 @@ tool(
   "Remove explicitly identified records in one transaction. Rejects dangling references. Use replace_report when replacing dependent records together.",
   {
     ...mutation,
-    remove: z.object({
+    remove: z.strictObject({
       assets: z.array(id).optional(),
       sources: z.array(id).optional(),
       datasets: z.array(id).optional(),

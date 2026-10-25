@@ -1,5 +1,6 @@
 import {checkReportHeader, REPORT_FORMAT, REPORT_SCHEMA_VERSION} from './data-contract.mjs';
 import {readRegularFile} from './file-input.mjs';
+import {convertReport} from './data-migrations.mjs';
 import {report as reportSchema} from './report-schema-bundle.mjs';
 import fs from "node:fs/promises";
 import { applicationDataRoot } from "./paths.mjs";
@@ -49,11 +50,18 @@ export async function requestViewer(viewerUrl, route, body, query = {}) {
 }
 // Only the authoring/import boundary supplies absent headers. Library reads,
 // migration, export and garbage collection keep using the strict saved contract.
-function parseReportInput(input) {
+function parseReportInput(input, {convertSaved = false} = {}) {
   if (input && typeof input === 'object' && !Array.isArray(input)) {
     if (!Object.hasOwn(input, 'format') && !Object.hasOwn(input, 'schema_version'))
       input = {...input, format: REPORT_FORMAT, schema_version: REPORT_SCHEMA_VERSION};
-    checkReportHeader(input);
+    try {
+      checkReportHeader(input);
+    } catch (error) {
+      if (!convertSaved || error.code !== 'report_upgrade_required') throw error;
+      // Convert a copy of a supported older package. Never rewrite its files or
+      // relax current authoring and saved-library validation.
+      input = convertReport(input);
+    }
   }
   return reportSchema.parse(input);
 }
@@ -71,7 +79,7 @@ export async function readReportSource({ package_path, report, base_dir }) {
     );
     const filename = await fs.realpath(package_path);
     const input = JSON.parse(await readRegularFile(filename,{field:'Report JSON',encoding:'utf8'}));
-    const doc = parseReportInput(input);
+    const doc = parseReportInput(input, {convertSaved:true});
     return {doc,base:path.dirname(filename),filename,packageRoot:path.dirname(filename)};
   }
   requireValue(
