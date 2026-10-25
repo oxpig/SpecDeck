@@ -28,7 +28,7 @@ Supported blocks:
     {"type": "heading", "text": "The spectra distinguish the complexes"},
     {"type": "paragraph", "text": "Figure 1 shows the measured response."},
     {"type": "figure", "kind": "spectrum", "src": {"single": "figures/visible-single.svg", "double": "figures/visible-double.svg"}, "caption": "Measured traces; vertical scales differ."},
-    {"type": "table", "caption": "Selected bands.", "headers": ["Sample", "Wavelength / nm"], "rows": [["Fe", "520"], ["Ru", "451"]], "note": "Rounded values."},
+    {"type": "table", "caption": "Selected bands.", "headers": ["Sample", "Wavelength / nm"], "rows": [["Complex A", "480"], ["Complex B", "610"]], "note": "Synthetic illustrative values."},
     {"type": "reference", "text": "[1] <a href=\"https://example.org/article\">Source title</a>."}
   ]
 }

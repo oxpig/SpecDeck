@@ -154,7 +154,7 @@ Annotate spectra and other plotted measurements directly; do not create tables s
           {
             "id": "C",
             "values": {
-              "found": 36.49
+              "found": 48.20
             }
           }
         ]
