@@ -6,16 +6,14 @@ No report migration or scientific skill fork is needed.
 
 ## Installation and updates
 
-Follow the [installation guide](installation.md). Run
-`sh scripts/install-specdeck --host claude-desktop` from a repository checkout
-(Windows: `& ".\scripts\install-specdeck.cmd" --host claude-desktop`). For terminal
-Claude Code, use `--host claude-cli` instead. The installer uses Claude's supported
-marketplace/plugin commands, resolves the installed path, verifies the scientific
-runtime and MCP startup, and registers the connection appropriate to that host.
-Run the same command to finish interrupted setup or update an existing GitHub
-installation. It does not register a temporary checkout as the plugin source.
+Follow the [installation guide](installation.md). Install or update the plugin
+through Claude's marketplace commands, prepare the managed runtime, then run the
+installed host-specific registration helper as a separate step. Desktop uses
+`hosts/claude/install.mjs`; terminal Claude uses
+`hosts/claude/register-terminal.mjs`. Both use the selected Node executable.
+Verify MCP startup and reconnect before claiming the host connection works.
 
-For Desktop, the installer reuses `hosts/claude/install.mjs`: unrelated configuration
+For Desktop, setup uses `hosts/claude/install.mjs`: unrelated configuration
 is preserved, original configuration is backed up, and unmanaged connections are
 not overwritten. Linux uses `$XDG_CONFIG_HOME/Claude/claude_desktop_config.json`,
 or `~/.config/Claude/claude_desktop_config.json` when XDG_CONFIG_HOME is unset or
@@ -37,9 +35,9 @@ processes retain the backend's locking and revision checks.
 
 ### Terminal Claude Code
 
-Use `--host claude-cli`. This installs the same skills and registers the installed
-server at user scope through `claude mcp add-json`. Terminal Claude does not read
-Desktop's MCP configuration. The installer marks its connection so reruns can
+Install the same plugin and run `hosts/claude/register-terminal.mjs`. It registers
+the installed server at user scope through `claude mcp add-json`. Terminal Claude does not read
+Desktop's MCP configuration. The helper marks its connection so reruns can
 update it, and refuses to replace an unmanaged server named `specdeck`.
 Terminal sessions can author and inspect reports but do not render MCP Apps.
 Choose Desktop setup for Desktop sessions; do not add a second terminal connection

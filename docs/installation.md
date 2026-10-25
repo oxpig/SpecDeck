@@ -1,71 +1,134 @@
 # Installing and updating SpecDeck
 
-Follow this guide when asked to install SpecDeck from GitHub in Codex or Claude
-Code. The user-facing prompt remains:
+Follow this guide for the user's prompt:
 
 > Install SpecDeck from https://github.com/oxpig/SpecDeck2
 
-While the repository is private, the user's GitHub account must have access.
-Host permissions, authentication or a restart may require the user's action.
+Run the steps separately through the host's normal execution and permission
+flow. Check each result before continuing. No global Node or Python installation,
+`npm install`, or agent-authored configuration edits are required.
 
-## Install
+While the repository is private, authenticated Git access is required. A web
+request returning 404 does not establish that authenticated Git cannot clone it.
+A clone may be used to read these instructions; run setup from the installed
+plugin, not that clone.
 
-Clone this repository and run the appropriate installer from the checkout.
-It installs from the GitHub marketplace, finds the installed plugin, registers
-its host connection, prepares scientific Python and checks MCP startup. Do not
-stop after adding the marketplace or installing the plugin alone.
+## 1. Identify the host and existing installation
 
-| Current host | macOS / Linux command |
+Use the current session's host unless the user names another. Do not infer it
+from the operating system or other executables on PATH. In Claude,
+`CLAUDE_CODE_ENTRYPOINT=claude-desktop` identifies Desktop; `cli` and `sdk-cli`
+identify terminal/headless sessions. Ask only if session context and this marker
+do not resolve the host. For remote sessions, identify which computer should run
+SpecDeck before installing. Local Desktop setup supports macOS, Windows, and Linux.
+
+Find the host's existing CLI (`codex` or `claude`); use its absolute path if it
+is not on PATH. Codex may supply `CODEX_CLI_PATH`. Do not install another host CLI.
+Run its `plugin marketplace list --json` and `plugin list --json` commands.
+If a marketplace named `specdeck` points anywhere other than `oxpig/SpecDeck2`
+(including a local development checkout), stop and resolve the conflict with the
+user. Do not remove unrelated registrations or enable duplicate SpecDeck copies.
+
+## 2. Install through the host's plugin manager
+
+For a new marketplace, run the matching command:
+
+| Host | Add marketplace | Install plugin |
+| --- | --- | --- |
+| Codex | `codex plugin marketplace add oxpig/SpecDeck2` | `codex plugin add specdeck@specdeck --json` |
+| Claude (Desktop or terminal) | `claude plugin marketplace add oxpig/SpecDeck2` | `claude plugin install specdeck@specdeck --scope user` |
+
+If the correct marketplace already exists, skip adding it. For an existing
+installation or an update, use the commands in **Updates** below instead.
+
+Confirm `specdeck@specdeck` is enabled with `plugin list --json`. Obtain its
+absolute installed path from Codex's `plugin add --json` result (`installedPath`)
+or Claude's user-scoped list entry (`readFromFolder`, otherwise `installPath`).
+Do not guess a cache path or version directory. The installed `plugin.json` must
+identify `specdeck`. If disabled, ask the user before overriding that choice.
+
+## 3. Prepare the runtimes
+
+First select a compatible Node executable. This command reuses an existing
+selection, Codex's bundled Node, or Node 22+ on PATH. If none is available, it
+installs the pinned, checksum-verified private Node runtime. It prints the
+absolute executable path to use for the remaining steps.
+
+macOS/Linux:
+
+```sh
+sh "<installed-plugin>/scripts/launch-node" -p "process.execPath"
+```
+
+Windows PowerShell:
+
+```powershell
+& "<installed-plugin>\scripts\launch-node.cmd" -p "process.execPath"
+```
+
+Replace placeholders with the returned absolute paths. Then prepare scientific
+Python as a separate command:
+
+```sh
+"<node>" "<installed-plugin>/scripts/science.mjs" runtime setup
+```
+
+In PowerShell, prefix commands that start with a quoted executable with `&`.
+Setup uses SpecDeck's locked uv environment, downloads verified dependencies when
+needed, and reuses a healthy environment. Require `status: "ready"` and
+`checks: "scientific"`. Do not substitute system Python or unpinned packages.
+On minimal Debian/Ubuntu systems, missing `libxrender1` or `libxext6` may require
+normal user/admin approval for installation through the system package manager.
+
+## 4. Register the Claude connection
+
+Codex receives its MCP configuration from the plugin; skip this step there.
+For Claude, run exactly one of the following using the selected Node:
+
+| Claude host | Registration command |
 | --- | --- |
-| Codex (desktop or terminal) | `sh scripts/install-specdeck --host codex` |
-| Claude Code in the Desktop app | `sh scripts/install-specdeck --host claude-desktop` |
-| Terminal Claude Code | `sh scripts/install-specdeck --host claude-cli` |
+| Local Code session in Desktop | `"<node>" "<installed-plugin>/hosts/claude/install.mjs"` |
+| Terminal | `"<node>" "<installed-plugin>/hosts/claude/register-terminal.mjs"` |
 
-On Windows PowerShell use `& ".\scripts\install-specdeck.cmd" --host TARGET`
-with the same target. Claude Desktop setup supports macOS, Windows, and Linux.
-Choose `claude-desktop` for a local Code session in the Desktop app, including on
-Linux; use `claude-cli` for terminal sessions. Do not infer the host from the
-operating system alone or the executables found on PATH. Use the current session's
-host unless the user names another. In Claude, inspect `CLAUDE_CODE_ENTRYPOINT`:
-`claude-desktop` identifies Desktop; `cli` and `sdk-cli` identify terminal/headless
-sessions. Ask only if the session context and this marker do not resolve the host.
-For SSH or remote sessions, identify which computer should run SpecDeck first.
-The host CLI must be available; if it is not on PATH, pass `--cli` with its absolute executable path (Codex can also supply
-`CODEX_CLI_PATH`). No global Node or Python installation is required.
+Terminal registration accepts `--cli /absolute/path/to/claude` if needed.
+These helpers only register the installed MCP server. They preserve unrelated
+settings, refuse unmanaged conflicts, and safely reuse/update their own entries.
+They do not install plugins or runtimes. Do not add a second connection to work
+around a session that has not restarted. See [Claude integration](claude-integration.md).
 
-Wait for the installer to finish. Only `status: "installed"` confirms that all
-installation steps passed; `restart_required: true` means the current
-conversation has not yet loaded the new tools. Restart the host or start the
-fresh session requested in the result, then use the registered SpecDeck tools.
-On failure, resolve the reported cause and rerun the same command. If the host
-blocks execution, request approval through its normal permission flow or give
-the user the exact command to run themselves; do not disable security settings.
+## 5. Verify and reconnect
 
-Existing reports and unrelated settings are preserved. The installer refuses
-conflicting marketplace or unmanaged MCP registrations instead of replacing
-them. When switching from a development installation, disable duplicate plugin
-entries. Installation uses the version pushed to GitHub and does not depend on
-keeping the initial clone. Do not create additional MCP connections outside the
-host-specific installation workflow.
+Check the installed MCP server separately, substituting `codex`,
+`claude-desktop`, or `claude-cli` for HOST:
 
-Both MCP and scientific commands use the packaged Node launcher. It reuses a
-saved compatible Node selection or discovers Codex’s bundled Node / Node 22+ on
-PATH; if none is available, it installs a pinned, checksum-verified private Node
-runtime. Installed users do not run npm or install Python themselves.
+```sh
+"<node>" "<installed-plugin>/scripts/check-installation.mjs" HOST
+```
 
-## Updates and verification
+Require `status: "ready"`. This checks startup and tools using a temporary
+library; it does not prove that the current host session loaded the connection.
+After all steps pass, report setup complete and explain the required restart:
+restart Codex or start a fresh session; for Claude Desktop, restart Claude and
+start a fresh local Code session; for terminal Claude, start a fresh session.
+Then call the registered `list_reports` tool. In Desktop, open the library to
+check the viewer. Do not claim native UI verification from a CLI check alone.
 
-Rerun the same installer command for the intended host to update an existing
-GitHub installation or finish interrupted setup. After successful installation,
-follow the returned restart instructions. An existing MCP connection retains its
-previous plugin build; changing installed files does not update that connection.
-In the fresh session, confirm the registered SpecDeck tools are available and
-call `list_reports`. In a desktop host, open the library to check the viewer.
+## Updates and interrupted setup
 
-For Claude Code in Desktop, restart Claude and start a fresh local Code session.
-Do not add a second terminal MCP connection to work around a session that has not
-restarted. See [Claude integration](claude-integration.md#installation-and-updates)
-for Desktop registration details and the separate terminal workflow.
+Refresh only the existing SpecDeck marketplace and plugin:
 
-For runtime failures, see [scientific runtime](science-runtime.md). For the
-short installation prompt and example uses, return to the [README](../README.md#install).
+| Host | Refresh marketplace | Update plugin |
+| --- | --- | --- |
+| Codex | `codex plugin marketplace upgrade specdeck` | `codex plugin add specdeck@specdeck --json` |
+| Claude | `claude plugin marketplace update specdeck` | `claude plugin update specdeck@specdeck --scope user` |
+
+Resolve the installed path again, then repeat steps 3–5. Reports are preserved;
+unchanged runtimes are reused. Existing MCP connections keep their previous code
+until restarted. For an interrupted installation, inspect what completed and
+resume the failed step; do not uninstall a working plugin or recreate settings.
+
+If a host blocks an action, stop that action and use its normal permission flow,
+or give the user the exact command to run. Do not change permission rules,
+disable review, or split a denied action into commands to evade its decision.
+For runtime diagnosis, use `science.mjs runtime doctor` and the
+[scientific runtime guide](science-runtime.md). Repair only a diagnosed failure.
