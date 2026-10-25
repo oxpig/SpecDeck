@@ -6,6 +6,10 @@ SpecDeck is an interactive chemistry workspace for Codex and Claude Code.
 Explore experimental data with your agent, compare spectra, and audit the
 evidence behind molecular assignments and proposed explanations.
 
+![An illustrative SpecDeck workflow showing NMR assignments and a proposed product](docs/images/benzoin-assignment.png)
+
+*An illustrative workflow: review spectral assignments and the proposed product with your agent.*
+
 > [!WARNING]
 > **Data privacy:** The AI interpreting your data runs on OpenAI’s or Anthropic’s
 > servers. SpecDeck files and reports are stored locally on your computer, but
@@ -52,6 +56,10 @@ with the **pencil tool**, then ask about it in chat. Your agent can explain an
 assignment, investigate alternatives, or update the report.
 If you spot an error or need clarification, select the relevant part and tell
 your agent what to check or change.
+
+![Selecting an NMR region with the pencil tool and asking the agent about its interpretation](docs/images/benzoin-selection.png)
+
+*Select a region with the pencil tool and ask your agent what it tells you.*
 
 > [!WARNING]
 > **AI agents can make mistakes.** SpecDeck makes their work easier to review, but
