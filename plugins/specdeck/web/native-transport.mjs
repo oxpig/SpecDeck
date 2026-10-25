@@ -1,5 +1,5 @@
 import {contextMetadata, contextUpdateId, hasAttachedContext, attachedContext, canAddReportToChat, reportDraftMessage} from '../hosts/codex/viewer.mjs';
-import {decodeError} from './error-notice.mjs';
+import {decodeError, readError} from './error-notice.mjs';
 import {selectionPayload, backgroundContext} from './selection-evidence.mjs';
 // Only this adapter knows about MCP Apps. No localhost, cross-origin fetches,
 // global OpenAI object or host-name branching is used by the viewer.
@@ -16,7 +16,11 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
   }
   async function resource(uri, signal) {
     const result = await app.readServerResource({uri}, {signal});
-    if (result.contents?.length !== 1) throw new Error('Incomplete SpecDeck resource');
+    if(result.isError || result.error) {
+      const detail=result.error?.message || result.error || result.content?.find(c=>c.type==='text')?.text;
+      throw decodeError(new Error(typeof detail==='string'?detail:JSON.stringify(detail ?? result)));
+    }
+    if (result.contents?.length !== 1) throw Object.assign(new Error('Incomplete SpecDeck resource'),{code:'incomplete_resource'});
     return result.contents[0];
   }
   async function state() {
@@ -119,7 +123,8 @@ export function createNativeTransport(app, {status, selectionChanged, icon} = {}
       return JSON.parse((await resource(`specdeck://reports/${reportId}/assets/${encodeURIComponent(asset_id)}/${revision}`)).text);
     },
     async table(dataset_id,revision,offset=0) {
-      return JSON.parse((await resource(`specdeck://reports/${reportId}/tables/${encodeURIComponent(dataset_id)}/${revision}/${offset}`)).text);
+      try {return JSON.parse((await resource(`specdeck://reports/${reportId}/tables/${encodeURIComponent(dataset_id)}/${revision}/${offset}`)).text);}
+      catch(error){throw readError(error);}
     },
     async fetch(route, {signal} = {}) {
       const match = /^api\/arrays\/([^/]+)\/(x|y|z)\?revision=(.+)$/.exec(route);

@@ -351,3 +351,15 @@ test('library note transport fetches only the requested text resource without ac
  assert.deepEqual(await transport.note('a'.repeat(24)),{title:'Sample',summary:'Finding',explanation:'Reasoning'});
  assert.deepEqual(requests,['specdeck://reports/'+ 'a'.repeat(24)+'/note']);
 });
+
+test('native incomplete reads remain distinguishable from host errors and table updates',async()=>{
+ let response={contents:[]};
+ const transport=createNativeTransport({getHostCapabilities:()=>({}),readServerResource:async()=>response});await transport.activate('report');
+ await assert.rejects(transport.request('session'),e=>e.code==='incomplete_resource');
+ response={error:{message:'Report changed while loading data; refresh the view'}};
+ await assert.rejects(transport.request('session'),isReportUpdate);
+ response={isError:true,content:[{type:'text',text:JSON.stringify({error:'damaged evidence',code:'invalid_report'})}]};
+ await assert.rejects(transport.request('session'),e=>e.code==='invalid_report');
+ response={error:{message:'Revision conflict; inspect the current report'}};
+ await assert.rejects(transport.table('table','old'),isReportUpdate);
+});

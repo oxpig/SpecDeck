@@ -1,4 +1,4 @@
-import {decodeError} from './error-notice.mjs';
+import {decodeError, readError} from './error-notice.mjs';
 import {createViewerSession} from './viewer-session.mjs';
 
 export function createBrowserTransport(reportId, fetcher = fetch) {
@@ -17,7 +17,10 @@ export function createBrowserTransport(reportId, fetcher = fetch) {
       return cached;
     },
     asset:async (asset_id, revision) => (await request('asset', {asset_id, revision})).json(),
-    table:async (dataset_id, revision, offset = 0) => (await request('table', {dataset_id, revision, offset})).json(),
+    async table(dataset_id, revision, offset = 0) {
+      try {return await (await request('table', {dataset_id, revision, offset})).json();}
+      catch(error){throw readError(error);}
+    },
     async fetch(route, {signal} = {}) {
       const match = /^api\/arrays\/([^/]+)\/(x|y|z)\?revision=(.+)$/.exec(route);
       if (!match) throw new Error('Unknown array request');

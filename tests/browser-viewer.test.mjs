@@ -238,3 +238,8 @@ test('crashed viewers restart and retained IPC does not keep their parent alive'
   const url=messages.find(value=>value.url).url;
   assert.equal((await fetch(url)).status,200,'parent exit preserves the viewer during its grace period');
 });
+
+test('browser table revision conflicts produce a refreshable read error',async()=>{
+ const transport=createBrowserTransport('report',async()=>({ok:false,json:async()=>({error:'Revision conflict; inspect the current report'})}));
+ await assert.rejects(transport.table('table','old'),e=>e.code==='report_updated');
+});

@@ -658,13 +658,13 @@ button:focus-visible {
   white-space: pre-wrap;
   cursor: pointer;
 }
-:is(#errorBanner, #nativeError)[data-notice-kind="update"] {
+:is(#errorBanner, #nativeError):is([data-notice-kind="update"], [data-notice-kind="refresh"]) {
   background: var(--panel);
-  border-color: var(--border);
-  color: var(--muted);
+  border-color: var(--non-analyte-text, #dc2626);
+  color: var(--non-analyte-text, #dc2626);
   padding: 0;
 }
-:is(#errorBanner, #nativeError)[data-notice-kind="update"] .report-update-refresh {
+:is(#errorBanner, #nativeError):is([data-notice-kind="update"], [data-notice-kind="refresh"]) .report-update-refresh {
   display: block;
   width: 100%;
   margin: 0;

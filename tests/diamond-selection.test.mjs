@@ -1,4 +1,4 @@
-import {clearUpdateNotice} from '../plugins/specdeck/web/error-notice.mjs';
+import {clearViewNotice} from '../plugins/specdeck/web/error-notice.mjs';
 import {selectionEvidence, selectionMolecule} from '../plugins/specdeck/web/selection-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -484,7 +484,7 @@ test('evidence reveal uses logarithmic and stacked display coordinates',async()=
 // renderer only projects annotation targets here; it must not become the source
 // of the persistent molecular selection.
 function installViewSwitching(h) {
- Object.assign(h,{clearUpdateNotice,dataLoader:{cancel(){},async load(){return [{id:'trace'}];}},seriesProjections:new Map(),
+ Object.assign(h,{clearViewNotice,dataLoader:{cancel(){},async load(){return [{id:'trace'}];}},seriesProjections:new Map(),
   document:{body:{classList:{toggle(){}}}},isMolecularView:v=>v.kind==='molecules'||v.kind==='scheme',
   controls(){},renderTabs(){},measureIntegrals:()=>new Map(),reset(){},
   renderInspector(){

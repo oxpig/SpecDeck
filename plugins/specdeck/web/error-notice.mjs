@@ -25,40 +25,61 @@ export function errorMessage(error, fallback='SpecDeck could not complete this a
     invalid_viewer_lock:'This report could not be locked for access.',
     ECONNREFUSED:'SpecDeck could not connect.',connection_closed:'SpecDeck disconnected.'})[e.code] || fallback;
 }
-// Resource reads reject old revisions to avoid mixing data from two report versions.
-// Match the specific read failure, not generic revision conflicts from edits.
+// Only read adapters may translate a table revision conflict into an update notice.
+export function readError(error) {
+  const e=decodeError(error);
+  if((e.error || e.message)==='Revision conflict; inspect the current report')
+    return Object.assign(new Error('Report changed while loading data; refresh the view'),{code:'report_updated'});
+  return e;
+}
 export function isReportUpdate(error) {
   const e=decodeError(error);
-  return (e.error || e.message)==='Report changed while loading data; refresh the view';
+  return e.code==='report_updated' || (e.error || e.message)==='Report changed while loading data; refresh the view';
 }
-export function clearUpdateNotice(container) {
-  if(container.dataset.noticeKind==='update')container.hidden=true;
+export function refreshNotice(error) {
+  const e=decodeError(error),message=e.error || e.message;
+  if(isReportUpdate(e))return 'Report updated — click to refresh.';
+  if(['ECONNREFUSED','connection_closed','ETIMEDOUT'].includes(e.code) ||
+      ['Failed to fetch','Load failed','NetworkError when attempting to fetch resource.'].includes(message))
+    return 'SpecDeck couldn’t connect — try again.';
+  if(e.code==='incomplete_resource' || ['Incomplete SpecDeck resource','Incomplete array chunk'].includes(message) ||
+      message?.startsWith('Incomplete array: '))return 'This view couldn’t finish loading — click to refresh.';
+  if(e.code==='viewer_state_locked')return 'This report is busy — try again shortly.';
+  return null;
 }
-export function showErrorNotice(container, error, {message, retry, back}={}) {
+// Called only after the displayed view has loaded successfully.
+export function clearViewNotice(container) {
+  container.hidden=true;container.noticeToken=Symbol();
+}
+export function showErrorNotice(container, error, {message, retry, back, attempts=0}={}) {
   const e=decodeError(error),document=container.ownerDocument;
   container.replaceChildren();container.hidden=false;
-  const updated=isReportUpdate(e);
-  container.dataset.noticeKind=updated?'update':'error';
-  container.setAttribute('role',updated?'status':'alert');
-  if(updated) {
-    const prompt=document.createElement(retry?'button':'div');
-    prompt.textContent=retry?'Report updated — click to refresh.':'Report updated.';
-    if(retry){
-      prompt.type='button';prompt.className='report-update-refresh';
-      prompt.onclick=async()=>{prompt.disabled=true;try{await retry();container.hidden=true;}catch(next){showErrorNotice(container,next,{message,retry,back});}finally{prompt.disabled=false;}};
-    }
-    container.append(prompt);return;
+  const prompt=refreshNotice(e),updated=isReportUpdate(e);
+  container.dataset.noticeKind=updated?'update':prompt?'refresh':'error';
+  container.setAttribute('role',prompt?'status':'alert');
+  // A later load/error may supersede an outstanding retry.
+  const current=Symbol();container.noticeToken=current;
+  function action(label,run,className='small-button') {
+    const button=document.createElement('button');button.type='button';button.className=className;button.textContent=label;
+    button.onclick=async()=>{button.disabled=true;try{
+      await run();if(container.noticeToken===current)container.hidden=true;
+    }catch(next){if(container.noticeToken===current)showErrorNotice(container,next,{message,retry,back,attempts:attempts+1});}
+    finally{button.disabled=false;}};
+    container.append(button);
   }
-  const heading=document.createElement('div');heading.textContent=errorMessage(e,message);container.append(heading);
+  if(prompt) {
+    if(retry)action(prompt,retry,'report-update-refresh');
+    else {const heading=document.createElement('div');heading.textContent=prompt.replace(/ — .+$/,'.');container.append(heading);}
+    if(attempts<2)return;
+  }else {
+    const heading=document.createElement('div');heading.textContent=errorMessage(e,message);container.append(heading);
+  }
   const diagnostic=e.diagnostic || e.error || e.message;
   if(diagnostic) {
     const details=document.createElement('details'),summary=document.createElement('summary'),text=document.createElement('pre');
     summary.textContent='Technical information';text.textContent=String(diagnostic).slice(0,2000);
     details.append(summary,text);container.append(details);
   }
-  for(const [label,action] of [['Retry',retry],['Back to library',back]])if(action){
-    const button=document.createElement('button');button.type='button';button.className='small-button';button.textContent=label;
-    button.onclick=async()=>{button.disabled=true;try{await action();container.hidden=true;}catch(next){showErrorNotice(container,next,{message,retry,back});}finally{button.disabled=false;}};
-    container.append(button);
-  }
+  if(!prompt && retry)action('Retry',retry);
+  if(back)action('Back to library',back);
 }
