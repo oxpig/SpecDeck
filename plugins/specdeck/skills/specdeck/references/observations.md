@@ -33,7 +33,7 @@ Example titles:
 - **Tentative amine/ammonium ion · C₂₂H₄₈N⁺**
 - **Unassigned ion · m/z 337.1159**
 
-Keep structured measurements on the observation. Spectral coordinates are already displayed from the anchor; repeat only when informative, such as a fitted centre within a region. Image coordinates are not displayed. No experiment-specific text templates or length limits apply.
+Keep supporting structured measurements in observation `details`. Spectral coordinates are already displayed from the anchor; repeat only when informative, such as a fitted centre within a region. Image coordinates are not displayed. No experiment-specific text templates or length limits apply.
 
 Classification is authored, not inferred from prose or molecule links; it is independent of assignment certainty and visibility.
 

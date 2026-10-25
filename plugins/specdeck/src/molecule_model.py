@@ -214,7 +214,24 @@ def inspect_record(record, *, validate_depiction=True):
     reference=record.get('hydrogen_reference')
     if record.get('geometry') is not None:
         reference=set_geometry(mol,record['geometry'],reference)
-    elif reference is not None and not isinstance(reference,dict): raise ValueError('Invalid hydrogen reference')
+    elif reference is not None:
+        expected = set()
+        for atom in mol.GetAtoms():
+            neighbors = list(atom.GetNeighbors())
+            if sum(n.GetAtomicNum() == 1 for n in neighbors) != 2:
+                continue
+            if len(neighbors) == 4:
+                expected.add(atom.GetProp('_SpecDeckID'))
+            elif atom.GetAtomicNum() == 6 and len(neighbors) == 3:
+                double = [b for b in atom.GetBonds() if b.GetBondType() == Chem.BondType.DOUBLE]
+                if len(double) == 1:
+                    partner = double[0].GetOtherAtom(atom)
+                    if partner.GetAtomicNum() == 6 and partner.GetDegree() == 3:
+                        expected.add(atom.GetProp('_SpecDeckID'))
+        if not isinstance(reference, dict) or set(reference) != expected or any(type(v) is not int or v not in (-1, 1) for v in reference.values()):
+            error = ValueError('Invalid hydrogen reference')
+            error.code = 'invalid_geometry'
+            raise error
     groups=record.get('groups',{})
     ids={a['id'] for a in graph['atoms']}
     if not isinstance(groups, dict):

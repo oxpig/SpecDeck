@@ -6,7 +6,7 @@ import path from 'node:path';
 import {ReportLibrary} from '../plugins/specdeck/src/report-library.mjs';
 
 const dataset={id:'d',kind:'trace',source_ids:[],axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Intensity',unit:null}},data:{x:[1,2],y:[0,1]}};
-const doc={format:"specdeck-report", "schema_version": "1.0.0",id:'sample',title:'Sample',datasets:[dataset],views:[{id:'v',kind:'line',title:'¹H NMR',series:[{dataset_id:'d'}]}]};
+const doc={format:"specdeck-report", "schema_version": "2.0.0",id:'sample',title:'Sample',datasets:[dataset],views:[{id:'v',kind:'line',title:'¹H NMR',series:[{dataset_id:'d'}]}]};
 async function setup(t) {
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-search-'));
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
@@ -17,8 +17,8 @@ async function setup(t) {
 
 test('agent search finds the agreed lab, source, demo and alternative-analysis examples',async t=>{
   const {lib,add}=await setup(t);
-  const lab=await add('lab','Bipyridyl complexes · Co, Fe & Ru',{sources:[{id:'lab-source',path:'/missing/Labs/Inorganic/Experiment 5/Co.txt'}]});
-  const organic=await add('organic','Sharpless epoxidation of geraniol',{sources:[{id:'nmr',files:[{path:'/missing/Labs/Organic/Good NMR/1r'}]}]});
+  const lab=await add('lab','Bipyridyl complexes · Co, Fe & Ru',{sources:[{id:'lab-source',details:{path:'/missing/Labs/Inorganic/Experiment 5/Co.txt'}}]});
+  const organic=await add('organic','Sharpless epoxidation of geraniol',{sources:[{id:'nmr',details:{files:[{path:'/missing/Labs/Organic/Good NMR/1r'}]}}]});
   const demo=await add('aspirin','Aspirin · mass spectrometry fragmentation demo');
   const a=await add('nc-a','NC-4 · independent analysis A');
   const b=await add('nc-b','NC-4 · independent analysis B');
@@ -49,7 +49,7 @@ test('search ranks exact titles first, finds cross-field metadata and bounds exc
   const {lib,add}=await setup(t);
   const exact=await add('exact','Aspirin');
   const partial=await add('partial','Aspirin fragmentation');
-  const incidental=await add('incidental','Other material',{sources:[{id:'s',label:'Aspirin reference',path:'/private/'+('long/'.repeat(100))+'aspirin.txt'}]});
+  const incidental=await add('incidental','Other material',{sources:[{id:'s',details:{label:'Aspirin reference',path:'/private/'+('long/'.repeat(100))+'aspirin.txt'}}]});
   const ranks=await lib.search({query:'aspirin'});
   assert.deepEqual(ranks.reports.map(r=>r.report_id),[exact.report_id,partial.report_id,incidental.report_id]);
   for(const row of ranks.reports) {
@@ -58,7 +58,7 @@ test('search ranks exact titles first, finds cross-field metadata and bounds exc
     assert.equal('contents' in row,false);
     assert.equal('revision' in row,false);
   }
-  const cross=await add('cross','Mixture',{molecules:{water:{smiles:'O',title:'Water standard'}},views:[{...doc.views[0],title:'¹H overview',group_path:['Comparisons','Reference set']}],sources:[{id:'s',label:'Export 42'}]});
+  const cross=await add('cross','Mixture',{molecules:{water:{smiles:'O',title:'Water standard'}},views:[{...doc.views[0],title:'¹H overview',group_path:['Comparisons','Reference set']}],sources:[{id:'s',details:{label:'Export 42'}}]});
   assert.equal((await lib.search({query:'water 1H reference 42'})).reports[0].report_id,cross.report_id);
   const repeated=await lib.search({query:'aspirin aspirin'});
   assert.deepEqual(repeated.reports.map(r=>r.report_id),ranks.reports.map(r=>r.report_id));
@@ -92,7 +92,7 @@ test('search count/date filters, Trash and pagination have explicit complete res
 
 test('search refreshes edited metadata and folders without changing report bytes or warm-reading arrays',async t=>{
   const {root,lib,add}=await setup(t);
-  const ref=await add('edit','Before',{sources:[{id:'s',path:'/old-file.txt'}]});
+  const ref=await add('edit','Before',{sources:[{id:'s',details:{path:'/old-file.txt'}}]});
   const filename=path.join(root,ref.report_id,'current.json'), catalogue=path.join(root,ref.report_id,'catalogue.json');
   const bytes=await fs.readFile(filename,'utf8'), stat=await fs.stat(filename);
   const cached=JSON.parse(await fs.readFile(catalogue,'utf8'));
@@ -105,7 +105,7 @@ test('search refreshes edited metadata and folders without changing report bytes
   await fresh.search({query:'Before'});await new ReportLibrary(root).search({query:'old-file'});
   assert.equal(reads,1);
   assert.equal(await read(filename,'utf8'),bytes);assert.equal((await fs.stat(filename)).mtimeMs,stat.mtimeMs);
-  await lib.mutate(ref.report_id,{base_revision:ref.revision,edit:{title:'After',sources:[{id:'s',path:'/new-file.txt'}]}});
+  await lib.mutate(ref.report_id,{base_revision:ref.revision,edit:{title:'After',sources:[{id:'s',details:{path:'/new-file.txt'}}]}});
   assert.equal((await fresh.search({query:'old-file'})).total,0);
   assert.equal((await fresh.search({query:'After new-file'})).total,1);
   const folder=await lib.organize({action:'create_folder',name:'Initial folder'});

@@ -40,7 +40,7 @@ export function imageRegion(asset_id, coordinates) {
 
 export function imageContext(asset) {
   if (!asset) return undefined;
-  const {id, mime_type, width, height, sha256, provenance} = asset;
-  return {id, mime_type, width, height, sha256, provenance,
+  const {id, mime_type, width, height, sha256} = asset;
+  return {id, mime_type, width, height, sha256, provenance:asset.details?.provenance,
     coordinate_system: 'normalized; origin top-left; x rightward, y downward'};
 }

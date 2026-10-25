@@ -9,7 +9,7 @@ import {loadDocument, materializedDocument, summary} from '../plugins/specdeck/s
 
 const clone = value => structuredClone(value);
 const update = (section, id, set, unset) => ({target:{section,...(id === undefined ? {} : {id})},...(set ? {set} : {}),...(unset ? {unset} : {})});
-const base = () => ({format:"specdeck-report", "schema_version": "1.0.0",id:'depiction-integration',title:'Depiction integration',
+const base = () => ({format:"specdeck-report", "schema_version": "2.0.0",id:'depiction-integration',title:'Depiction integration',
  molecules:{m:{smiles:'CCOC=O',title:'Ethyl formate',groups:{ethyl:{atom_ids:['a1','a2']}}}},
  datasets:[{id:'trace',kind:'trace',source_ids:[],axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Signal',unit:null}},data:{x:[0,1,2],y:[0,2,0]}}],
  views:[{id:'spectrum',kind:'line',title:'Spectrum',series:[{dataset_id:'trace'}]},{id:'molecules',kind:'molecules',title:'Structure',molecule_ids:['m']},

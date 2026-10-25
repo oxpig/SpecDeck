@@ -1,3 +1,4 @@
+import {REPORT_FORMAT, REPORT_SCHEMA_VERSION} from './data-contract.mjs';
 import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -64,7 +65,7 @@ export async function prepareSpectra(
     await fs.mkdtemp(path.join(parent, "spectra-")),
   );
   const report = {
-    format: "specdeck-report", "schema_version": "1.0.0",
+    format: REPORT_FORMAT, schema_version: REPORT_SCHEMA_VERSION,
     id: "prepared-" + randomUUID(),
     title,
     sources: [],
@@ -128,8 +129,8 @@ export async function prepareSpectra(
         const d = result.decoded;
         const prefix = report.id + "-" + (index + 1);
         const origin = {
-          id: prefix + "-source", path: source.path,
-          format: source.format, files: d.files,
+          id: prefix + "-source", details: {path: source.path,
+          format: source.format, files: d.files},
         };
         const datasetIds = new Map(d.datasets.map((v) => [v.id, prefix + "-" + v.id]));
         const datasets = d.datasets.map((v) => ({

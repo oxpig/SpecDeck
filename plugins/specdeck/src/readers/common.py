@@ -26,7 +26,7 @@ def trace(id, x, y, *, label, unit, processing, **metadata):
     require(np.isfinite(x).all() and np.isfinite(y).all(), f'{id}: nonfinite values.', 'invalid_data')
     return {'id': id, 'kind': 'trace', 'axes': {'x': {'label': label, 'unit': unit},
             'y': {'label': 'Intensity', 'unit': None}}, 'arrays': {'x': x, 'y': y},
-            'processing': processing, **metadata}
+            'details': {'processing': processing, **metadata}}
 
 
 def view(id, title, dataset_ids, kind='line'):

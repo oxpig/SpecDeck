@@ -1,6 +1,6 @@
 # Evidence links and shared entities
 
-Reuse entities for shared identities; use direct molecular targets when no shared identity is needed. These examples illustrate linking choices, not required entity kinds. Entity kinds and properties are descriptive metadata, not processing rules. Evidence links are optional for display.
+Reuse entities for shared identities; use direct molecular targets when no shared identity is needed. These examples illustrate linking choices, not required entity kinds. Entity kinds and `details.properties` are descriptive metadata, not processing rules. Evidence links are optional for display.
 
 | Situation | Linking approach |
 | --- | --- |
@@ -25,7 +25,7 @@ Direct links do not assert NMR equivalence or a resolved stereospecific assignme
 ## Shared entities, including NMR resonances
 
 ```json
-{"entities":[{"id":"r-methyl","label":"Methyl protons","kind":"nmr_resonance","properties":{"nucleus":"1H"},
+{"entities":[{"id":"r-methyl","label":"Methyl protons","kind":"nmr_resonance","details":{"properties":{"nucleus":"1H"}},
  "assignment":{"mode":"collective","targets":[
    {"molecule_id":"product","group_id":"methyl"}
  ]}}],
@@ -38,8 +38,7 @@ Omit `axis` when the entity describes the observation as a whole.
 
 A 2D observation can bind different resonances to x and y; multiple observations
 may bind the same resonance. The measured coordinates remain on observations,
-not forced to one shared shift. Store fit/line measurements as authored annotation
-metadata. Omit `assignment` while an entity is unassigned. Use `inspect_report` with `section:"annotations"`
+not forced to one shared shift. Store fit/line measurements in the observation’s `details.measurements`. Omit `assignment` while an entity is unassigned. Use `inspect_report` with `section:"annotations"`
 and `entity_ids:["id"]` to retrieve linked observations across spectra, with pagination. Omit an observation's
 `entities` field or use `entities: []` when it has no entity links.
 
@@ -61,7 +60,7 @@ protons, use one H atom per target. For two methyl resonances, use each methyl's
 three-H group as a target. Example with inspected group IDs:
 
 ```json
-{"entities":[{"id":"r-a","kind":"nmr_resonance","properties":{"nucleus":"1H"}},{"id":"r-b","kind":"nmr_resonance","properties":{"nucleus":"1H"}}],
+{"entities":[{"id":"r-a","kind":"nmr_resonance","details":{"properties":{"nucleus":"1H"}}},{"id":"r-b","kind":"nmr_resonance","details":{"properties":{"nucleus":"1H"}}}],
  "assignment_alternatives":[{"id":"methyl-pair","alternatives":[
   [{"entity_id":"r-a","target":{"molecule_id":"product","group_id":"methyl-a"}},
    {"entity_id":"r-b","target":{"molecule_id":"product","group_id":"methyl-b"}}],

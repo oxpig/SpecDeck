@@ -6,6 +6,7 @@ import {exportStoredReport, pinExport, collectUnusedObjects, recoverPendingDelet
 import {readReportSource} from './viewer-client.mjs';
 import {reportDates,initializeReportDates,validateReportDates} from './report-dates.mjs';
 import {checkReportMetadata} from './report-compatibility.mjs';
+import {REPORT_FORMAT,REPORT_SCHEMA_VERSION} from './data-contract.mjs';
 import {depictionWarnings} from './depiction-warnings.mjs';
 import {moleculePNG} from './molecule-preview.mjs';
 import {inspectTable} from './table-data.mjs';
@@ -82,7 +83,7 @@ const validThumbnail = value => typeof value?.key === 'string' && (value.preview
 
 export const MAX_ARRAY_CHUNK = 65536;
 // Bump the catalogue stamp when its derived metadata contract changes.
-const fileStamp = stat => `9:${stat.ino}:${stat.mtimeMs}:${stat.size}`;
+const fileStamp = stat => `9:${REPORT_FORMAT}:${REPORT_SCHEMA_VERSION}:${stat.ino}:${stat.mtimeMs}:${stat.size}`;
 const searchText = text => text.normalize("NFKC").toLocaleLowerCase();
 
 const searchWeights = {title:10, molecule:6, view:4, group:4, folder:4, source:2};
@@ -99,8 +100,8 @@ function searchFields(doc) {
   }
   for (const molecule of Object.values(doc.molecules ?? {})) add("molecule",molecule.title);
   for (const source of doc.sources ?? []) {
-    for (const key of ["title","label","path"]) add("source",source[key]);
-    if (Array.isArray(source.files)) for (const file of source.files) add("source",file?.path);
+    for (const key of ["title","label","path"]) add("source",source.details?.[key]);
+    if (Array.isArray(source.details?.files)) for (const file of source.details.files) add("source",file?.path);
   }
   return fields;
 }

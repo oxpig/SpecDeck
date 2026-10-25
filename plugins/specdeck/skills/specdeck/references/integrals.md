@@ -9,9 +9,9 @@ Set `integral.baseline` explicitly:
 - `{"kind":"constant","value":120}`: subtract a constant.
 - `{"kind":"linear","y":[120,140]}`: baseline values at low x, then high x, regardless of display direction.
 
-Record the baseline estimation method and windows in `details`.
+Record the baseline estimation method and windows in `details.integral`.
 
-Use provided mode for external calculations; preserve signs, units, method and provenance. Supply the calculated cumulative curve when meaningful; otherwise retain a scalar result.
+Use provided mode for external calculations; preserve signs, units and method, and store provenance in `details.integral.provenance`. Supply the calculated cumulative curve when meaningful; otherwise retain a scalar result.
 
 ## Normalization
 

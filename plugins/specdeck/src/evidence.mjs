@@ -41,7 +41,6 @@ export function validateEvidence(doc, molecules, datasets) {
       "Entity label must be text",
     );
     requireEntity(r.kind === undefined || (typeof r.kind === "string" && r.kind.trim().length > 0), "Entity kind must be nonempty text");
-    requireEntity(r.properties === undefined || isRecord(r.properties), "Entity properties must be an object");
     requireEntity(!Object.hasOwn(r, "nucleus"), "Store nucleus in entity properties");
     if (r.assignment === undefined) continue;
     requireEntity(isRecord(r.assignment), "Entity assignment must be an object; omit it for an unassigned entity");

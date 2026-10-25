@@ -12,10 +12,10 @@ import {resolveAssets} from '../plugins/specdeck/src/assets.mjs';
 
 const asset = (id = 'photo', color = 'white') => ({id,
   data:Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400"><rect width="800" height="400" fill="${color}"/></svg>`).toString('base64'),
-  provenance:{path:'/original/spectrum.pdf',page:2,note:'Cropped upper panel'},
+  details:{provenance:{path:'/original/spectrum.pdf',page:2,note:'Cropped upper panel'}},
 });
 const anchor = {asset_id:'photo',kind:'region',coordinates:{x:[0.2,0.4],y:[0.3,0.6]}};
-function fixture() { return {format:"specdeck-report", "schema_version": "1.0.0",id:'images',title:'Image evidence',
+function fixture() { return {format:"specdeck-report", "schema_version": "2.0.0",id:'images',title:'Image evidence',
   assets:[asset()], views:[{id:'image',kind:'image',asset_id:'photo',title:'Image',alt:'Source image',molecule_ids:[]}],
   annotations:[{id:'band',title:'Broad band',summary:'Visible feature',anchor:structuredClone(anchor),entities:[{entity_id:'feature'}]}],
   entities:[{id:'feature',kind:'visible feature'}],
@@ -29,7 +29,7 @@ test('image-only reports retain assets, source references and observations witho
   assert.equal(metadata.data,undefined);
   assert.equal(metadata.width,800);
   assert.match(metadata.sha256,/^[a-f0-9]{64}$/);
-  assert.deepEqual(metadata.provenance,asset().provenance);
+  assert.deepEqual(metadata.details.provenance,asset().details.provenance);
   const filtered = inspectPage(pkg,{section:'annotations',entity_ids:['feature']}).records[0];
   assert.equal(filtered.image_label,'Image');
   const saved = materializedDocument(pkg);
@@ -74,9 +74,9 @@ test('image replacement cannot silently move existing evidence and dangling asse
 test('image identity permits metadata changes and explicit re-anchoring while protecting newly attached evidence', async () => {
   const pkg = await loadDocument(fixture());
   const update = (before, edit) => acceptReport(before,{base_revision:before.revision,edit},process.cwd(),true);
-  const revised = await update(pkg,{assets:[{...asset(),provenance:{path:'/corrected.pdf',page:3}}]});
+  const revised = await update(pkg,{assets:[{...asset(),details:{provenance:{path:'/corrected.pdf',page:3}}}]});
   assert.equal(revised.accepted.assets[0].sha256,pkg.assets[0].sha256);
-  assert.equal(revised.accepted.assets[0].provenance.page,3);
+  assert.equal(revised.accepted.assets[0].details.provenance.page,3);
   const moved = await update(pkg,{assets:[asset('new','red')],
     views:[{...pkg.doc.views[0],asset_id:'new'}],
     annotations:[{...pkg.doc.annotations[0],anchor:{...anchor,asset_id:'new'}}],remove:{assets:['photo']}});
@@ -86,14 +86,14 @@ test('image identity permits metadata changes and explicit re-anchoring while pr
   await assert.rejects(update(unannotated,{assets:[asset('photo','red')],annotations:pkg.doc.annotations}),/same asset_id/);
 });
 
-test('package-file asset provenance obeys the same small contract as MCP inputs', async () => {
+test('package-file assets reject undeclared provenance and preserve details independently', async () => {
   for (const provenance of [null, {path:' '}, {path:'/source.pdf',page:0},
     {path:'/source.pdf',page:1.5}, {path:'/source.pdf',note:''}, {path:'/source.pdf',data:'unrelated payload'}]) {
-    await assert.rejects(resolveAssets([{...asset(),provenance}]),/Invalid asset provenance/);
+    await assert.rejects(resolveAssets([{...asset(),provenance}]),/Unrecognized key/);
   }
   const input=asset(), [resolved]=await resolveAssets([input]);
-  input.provenance.path='/changed.pdf';
-  assert.equal(resolved.provenance.path,'/original/spectrum.pdf');
+  input.details.provenance.path='/changed.pdf';
+  assert.equal(resolved.details.provenance.path,'/original/spectrum.pdf');
 });
 
 test('image projection preserves proportions and coordinate round trips across resize, crop and portrait images', () => {
@@ -218,5 +218,20 @@ test('image mutation receipts describe the stored selection including none and a
   const view={id:'other',kind,molecule_ids:[],items:[],groups:[],connections:[]};
   const receipt=mutationReceipt(before,{...before,views:[view]},{views:[view]});
   assert.equal(receipt.changes.views.observation_selection,undefined);
+ }
+});
+
+test('file assets preserve authored details and add source provenance without overwriting values',async t=>{
+ const fs=await import('node:fs/promises'),os=await import('node:os'),path=await import('node:path');
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-asset-details-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+ const file=path.join(root,'image.svg');await fs.writeFile(file,Buffer.from(asset().data,'base64'));
+ for(const details of [undefined,{note:'Acquisition note'},{provenance:{page:2}},{provenance:{path:'/original.pdf',page:2}}]){
+  const before=structuredClone(details);const [resolved]=await resolveAssets([{id:'image',file,...(details===undefined?{}:{details})}]);
+  assert.equal(resolved.details.provenance.path,details?.provenance?.path??file);assert.deepEqual(details,before);
+  assert.equal(resolved.details.note,details?.note);assert.equal(resolved.details.provenance.page,details?.provenance?.page);
+  assert.deepEqual(imageContext(resolved).provenance,resolved.details.provenance);
+ }
+ for(const details of ['Preserve this note',false,0,['array'],{provenance:'External citation'}]){
+  const [resolved]=await resolveAssets([{id:'image',file,details}]);assert.deepEqual(resolved.details,details);
  }
 });

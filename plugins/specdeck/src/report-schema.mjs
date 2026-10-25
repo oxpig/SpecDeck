@@ -10,17 +10,16 @@ import {assetInput, reportAsset} from './asset-schema.mjs';
 import {LINE_PATTERNS, TRACE_PALETTES, COLOR_SCALES, HEX_COLOR} from '../web/plot-style.mjs';
 import {MAX_GROUP_DEPTH, MAX_GROUP_LABEL} from '../web/view-group-model.mjs';
 
-// Shared input contract: structural objects reject unknown keys; explicitly
-// open metadata objects use passthrough. Validation never infers chemistry.
+// Authoring and saved records have explicit fields. Supporting metadata belongs
+// in details. Partial content checks below deliberately inspect only their subset.
 const id = z.string().regex(/^(?!\.{1,2}$)[\w.-]+$/);
-const record = z.strictObject({ id, context, details: details.optional() }).passthrough();
+const record = z.strictObject({ id, context, details: details.optional() });
 const axis = z
   .strictObject({
     label: z.string(),
     unit: z.string().nullable(),
     quantity: z.string().optional(),
-  })
-  .passthrough();
+  });
 const array = z.union([
   z.strictObject({blob:z.string().regex(/^sha256:[a-f0-9]{64}$/),dtype:z.enum(["float64-le","float32-le"]),length:z.number().int().positive(),nulls:z.string().regex(/^sha256:[a-f0-9]{64}$/).optional()}),
   z.array(z.number().nullable()),
@@ -38,11 +37,22 @@ const spectralDataset = z
     context, details: details.optional(),
     kind: z.enum(["trace", "grid"]),
     source_ids: z.array(id),
+    label: z.string().optional().describe("Dataset label used in inspection; does not set the view title."),
     axes: z.strictObject({ x: axis, y: axis, z: axis.optional() }),
     data: z.strictObject({ x: array, y: array, z: array.optional() }),
-  })
-  .passthrough();
+  });
+// Loading validates numerical contents separately. Do not clone or walk large
+// in-memory arrays again just to check record keys and metadata.
+const loadedArray = z.union([z.custom(v=>Array.isArray(v)||ArrayBuffer.isView(v)), ...array.options.filter(s=>!(s instanceof z.ZodArray))]);
+const structuralDataset = spectralDataset.extend({data:z.strictObject({x:loadedArray,y:loadedArray,z:loadedArray.optional()})});
 const dataset = z.discriminatedUnion('kind',[spectralDataset, tableDataset]);
+const molecularGraph = z.strictObject({
+  atoms: z.array(z.strictObject({id, element:z.string(), charge:z.number().int().optional(),
+    isotope:z.number().int().nonnegative().optional(), radicals:z.number().int().nonnegative().optional(),
+    map_number:z.number().int().nonnegative().optional(), stereo:z.enum(['cw','ccw']).optional()})).min(1),
+  bonds: z.array(z.strictObject({atoms:z.array(id).length(2),order:z.string(),stereo:z.string().optional(),stereo_atoms:z.array(id).length(2).optional()})),
+  stereo_groups:z.array(z.strictObject({type:z.enum(['absolute','or','and']),atom_ids:z.array(id).min(1)})).optional(),
+});
 const moleculeFields = z
   .strictObject({
     smiles: z
@@ -56,6 +66,8 @@ const moleculeFields = z
     summary: z.string().max(2000).optional().describe("Optional short scientific takeaway, shown in the molecule explanation card."),
     explanation: z.string().optional().describe("Optional concise molecule-level interpretation or qualification, available in molecule galleries and reaction schemes."),
     context, details: details.optional(),
+    graph: molecularGraph.optional().describe("Runtime-generated molecular graph; preserve unchanged when importing or replacing a saved report."),
+    hydrogen_reference: z.record(id,z.union([z.literal(-1),z.literal(1)])).optional().describe("Runtime-generated hydrogen correspondence; preserve unchanged when importing or replacing a saved report."),
     groups: z
       .record(
         id,
@@ -74,14 +86,13 @@ const moleculeFields = z
       })
       .nullable()
       .optional(),
-  })
-  .passthrough();
+  });
 const retiredFields = fields => (record, ctx) => {
   for (const field of fields) if (Object.hasOwn(record, field))
     ctx.addIssue({code:'custom', path:[field], message:'Removed field; use ' + (field === 'label' ? 'title' : 'summary')});
 };
 const molecule = moleculeFields.superRefine(retiredFields(['label', 'text']));
-const moleculeContent = moleculeFields.pick({title:true, summary:true, explanation:true, context:true, details:true}).superRefine(retiredFields(['label', 'text']));
+const moleculeContent = moleculeFields.pick({title:true, summary:true, explanation:true, context:true, details:true}).passthrough().superRefine(retiredFields(['label', 'text']));
 const moleculeUpdate = molecule.safeExtend({smiles: z.string().min(1)}).refine(
   (m) =>
     !["graph", "atoms", "bonds", "hydrogen_reference"].some((k) =>
@@ -106,15 +117,13 @@ const entity = z
     context, details: details.optional(),
     label: z.string().optional(),
     kind: z.string().min(1).optional().describe("Open descriptive kind; no registration or kind-specific behaviour."),
-    properties: z.record(z.string(), z.unknown()).optional().describe("Descriptive JSON metadata, such as nucleus; does not select processing rules."),
     assignment: z
       .strictObject({
         mode: z.enum(["exact", "collective", "ambiguous"]),
         targets: z.array(target).min(1),
       })
       .optional(),
-  })
-  .passthrough();
+  });
 const assignmentAlternative = z
   .strictObject({
     id,
@@ -123,8 +132,7 @@ const assignmentAlternative = z
     alternatives: z
       .array(z.array(z.strictObject({ entity_id: id, target: target.describe("One candidate atom or atom set (atom_ids or group_id). All atoms in this target are assigned together within this possibility.") })).min(1))
       .min(2),
-  })
-  .passthrough();
+  });
 const integralNormalization = z.union([
   z.strictObject({
     mode: z.literal("reference").optional(),
@@ -132,26 +140,26 @@ const integralNormalization = z.union([
     value: z.number().positive(),
     unit: z.string().min(1),
     description: z.string().min(1),
-  }).passthrough(),
+  }),
   z.strictObject({
     mode: z.literal("provided"),
     value: z.number(),
     unit: z.string().min(1),
     description: z.string().min(1),
-  }).passthrough(),
+  }),
 ]);
 const integral = z.union([
   z.strictObject({
     mode: z.literal("computed").nullable().optional(),
     baseline: z.union([
-      z.strictObject({kind: z.literal("none")}).passthrough(),
-      z.strictObject({kind: z.literal("constant"), value: z.number()}).passthrough(),
+      z.strictObject({kind: z.literal("none")}),
+      z.strictObject({kind: z.literal("constant"), value: z.number()}),
       z.strictObject({kind: z.literal("linear"), y: z.array(z.number()).length(2)
-        .describe("Baseline values at low x and high x, regardless of display direction.")}).passthrough(),
+        .describe("Baseline values at low x and high x, regardless of display direction.")}),
     ]),
     method: z.literal("trapezoid").optional(),
     normalization: integralNormalization.optional(),
-  }).passthrough(),
+  }),
   z.strictObject({
     mode: z.literal("provided"),
     area: z.number(),
@@ -160,10 +168,10 @@ const integral = z.union([
     curve: z.strictObject({
       x: z.array(z.number()).min(2),
       cumulative: z.array(z.number()).min(2),
-    }).passthrough().optional().describe("Optional matching arrays in source x and area units; endpoint change must equal area. Omit for scalar-only results."),
+    }).optional().describe("Optional matching arrays in source x and area units; endpoint change must equal area. Omit for scalar-only results."),
     normalization: integralNormalization.optional(),
-  }).passthrough(),
-]).describe("Optional measurement of an x-only trace-region observation. Diamond and curve select the same record; atom assignments are optional. Default computed mode uses signed trapezoids with an explicit baseline; provided mode accepts external results. Extra provenance metadata is retained.");
+  }),
+]).describe("Optional measurement of an x-only trace-region observation. Diamond and curve select the same record; atom assignments are optional. Default computed mode uses signed trapezoids with an explicit baseline; provided mode accepts external results. Store supporting method notes and provenance in the observation’s details.integral.");
 const annotationFields = z
   .strictObject({
     id,
@@ -200,10 +208,9 @@ const annotationFields = z
     integral: integral.optional(),
     targets: z.array(target).min(1).optional(),
     entities: z.array(entityLink).optional(),
-  })
-  .passthrough();
+  });
 const annotation = annotationFields.superRefine(retiredFields(['text']));
-const annotationContent = annotationFields.pick({title:true, summary:true, explanation:true, context:true, details:true}).superRefine(retiredFields(['text']));
+const annotationContent = annotationFields.pick({title:true, summary:true, explanation:true, context:true, details:true}).passthrough().superRefine(retiredFields(['text']));
 const plotStyle = z.strictObject({
   color: z.string().regex(HEX_COLOR).optional(),
   line_style: z.enum(Object.keys(LINE_PATTERNS)).optional(),
@@ -216,8 +223,7 @@ const displayAxis = z
     range: z.array(z.number()).length(2).optional().describe("Initial and reset display range [low, high], in displayed axis units before logarithms. Reuse existing datasets for focused views; data and annotations are unchanged."),
     show_ticks: z.boolean().optional(),
     include_zero: z.boolean().optional(),
-  })
-  .passthrough();
+  });
 const viewBase = {
   summary: z.string().max(2000).optional().describe("Optional short scientific takeaway, shown in the view explanation card."),
   explanation: z.string().max(20000).optional().describe("Optional view-level interpretation, reasoning or caveats, available from the information button in the bottom evidence panel."),
@@ -263,7 +269,7 @@ const viewFields = z.discriminatedUnion("kind", [
       color_scale: z.union([z.enum(Object.keys(COLOR_SCALES)), z.array(z.string().regex(HEX_COLOR)).min(2).max(32)]).optional().describe("Heatmap scale or equally spaced #RRGGBB stops. Default teal for nonnegative data, rose-teal for signed data. Signed range is centred at zero."),
       contour_style: z.strictObject({positive: plotStyle.optional(), negative: plotStyle.optional()}).strict().optional().describe("Contour sign overrides; defaults remain solid black positive and red negative."),
     })
-    .passthrough(),
+    ,
   z
     .strictObject({
       ...viewBase,
@@ -274,14 +280,14 @@ const viewFields = z.discriminatedUnion("kind", [
         .min(1)
         .describe("Existing molecule IDs to display, in order."),
     })
-    .passthrough(),
+    ,
   z
     .strictObject({
       ...viewBase,
       kind: z.literal("scheme"),
       ...schemeFields,
     })
-    .passthrough(),
+    ,
 ]);
 const view = viewFields.superRefine(retiredFields(['label', 'text']));
 const viewContent = z.object(viewBase).pick({title:true, summary:true, explanation:true, context:true, details:true}).passthrough().superRefine(retiredFields(['label', 'text']));
@@ -305,8 +311,7 @@ const report = z
     annotations: z.array(annotation).optional(),
     entities: z.array(entity).optional(),
     assignment_alternatives: z.array(assignmentAlternative).optional(),
-  })
-  .passthrough();
+  });
 
 // Authoring input may omit the header; persisted reports always require it.
 const reportInput = report.extend({
@@ -314,7 +319,8 @@ const reportInput = report.extend({
   schema_version: report.shape.schema_version.optional().describe("Supplied by SpecDeck for newly authored content; preserve with format on exported reports."),
 });
 
-const reportContent = report.pick({title:true, summary:true, explanation:true, context:true, details:true});
+const reportStructure = report.extend({datasets:z.array(z.discriminatedUnion('kind',[structuralDataset,tableDataset])).optional()});
+const reportContent = report.pick({title:true, summary:true, explanation:true, context:true, details:true}).passthrough();
 
 // Updates address existing records, never arbitrary JSON paths.
 const recordTarget = z.union([
@@ -323,8 +329,8 @@ const recordTarget = z.union([
 ]);
 const fieldName = z.string().min(1).refine(k => !/[.\[\]*]/.test(k) && !['__proto__', 'constructor', 'prototype'].includes(k), 'Use a direct top-level field name');
 const recordUpdate = z.strictObject({
-  target: recordTarget.describe('Existing record. Report: title, summary, explanation, context and details. Molecules: metadata/groups/depiction/geometry, not structure. Datasets/sources: metadata, not numerical data. Assets: context/details/provenance only. IDs and view/dataset kinds cannot change.'),
-  set: z.record(fieldName, z.unknown()).optional().describe('Complete values for named top-level fields. Omitted fields are preserved; objects and arrays are replaced, not merged.'),
+  target: recordTarget.describe('Existing record. Report: title, summary, explanation, context and details. Molecules: metadata/groups/depiction/geometry, not structure. Datasets/sources: metadata, not numerical data. Assets: context/details only. IDs and view/dataset kinds cannot change.'),
+  set: z.record(fieldName, z.unknown()).optional().describe('Complete values for declared top-level fields. Omitted fields are preserved; objects and arrays are replaced, not merged.'),
   unset: z.array(fieldName).optional().describe('Top-level optional fields to remove. Use ["context"] to clear background context or ["details"] to clear supporting metadata.'),
 }).superRefine((v, ctx) => {
   const keys = Object.keys(v.set ?? {}), unset = v.unset ?? [];
@@ -348,4 +354,4 @@ const datasetPayload = z.strictObject({
   views: z.array(view).optional(),
 });
 
-export {reportContent, moleculeContent, annotationContent, viewContent, recordUpdates, reportAsset, datasetPayload, z, ZodError, id, record, dataset, molecule, moleculeUpdate, entity, assignmentAlternative, annotation, view, report, reportInput, assetInput};
+export {reportStructure, reportContent, moleculeContent, annotationContent, viewContent, recordUpdates, reportAsset, datasetPayload, z, ZodError, id, record, dataset, molecule, moleculeUpdate, entity, assignmentAlternative, annotation, view, report, reportInput, assetInput};

@@ -29,7 +29,7 @@ export async function migrateLibrary({library, backup, offline = false, coordina
     await syncDirectory(path.dirname(backup));
     // Block new readers before preflight; existing readers drain under report locks.
     // This phase never changes authoritative files and can be safely abandoned.
-    await atomic(path.join(library,UPGRADE_MARKER),{version:1,backup,phase:'checking'});
+    await atomic(path.join(library,UPGRADE_MARKER),{version:1,backup,phase:'checking',pid:process.pid});
     checking=true;
     const ids=names.filter(name => /^[a-f0-9]{24}$/.test(name)).sort();
     await progress({stage:'Checking reports and saving backup',completed:0,total:ids.length,backup});
@@ -88,7 +88,7 @@ export async function migrateLibrary({library, backup, offline = false, coordina
     for (const item of plan) if (hash(await fs.readFile(path.join(library,item.relative))) !== item.before)
       throw new Error('Saved metadata changed during migration: ' + item.relative);
     // The complete, durable journal precedes the publication phase.
-    await atomic(path.join(library,UPGRADE_MARKER),{version:1,backup,phase:'publishing'});
+    await atomic(path.join(library,UPGRADE_MARKER),{version:1,backup,phase:'publishing',pid:process.pid});
     checking=false;
     await progress({stage:'Converting reports',completed:0,total:plan.length,backup});
     const applied = [];

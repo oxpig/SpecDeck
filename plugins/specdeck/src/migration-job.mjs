@@ -80,10 +80,17 @@ export async function startMigration(root,action) {
   try {
     const state=await migrationStatus(root);
     const previous=await statusJob(root);
-    if(previous && !alive(previous.pid)) {
-      await recoverMigrationGuard(root,previous.pid);
+    const owners=new Set(previous?[previous.pid]:[]);
+    if(state.status==='recovery_required') {
+      // Advisory progress may be lost. The durable marker retains the worker
+      // identity needed to recover its interrupted report-lock acquisition.
+      const marker=JSON.parse(await readRegularFile(path.join(root,UPGRADE_MARKER),{encoding:'utf8',maxBytes:65536}));
+      if(Number.isSafeInteger(marker.pid)&&marker.pid>0)owners.add(marker.pid);
+    }
+    for(const pid of owners)if(!alive(pid)) {
+      await recoverMigrationGuard(root,pid);
       for(const id of (await fs.readdir(root)).filter(id=>/^[a-f0-9]{24}$/.test(id)))
-        await recoverMigrationGuard(path.join(root,id),previous.pid);
+        await recoverMigrationGuard(path.join(root,id),pid);
     }
     if(state.status==='running')return state;
     if(action==='start' && state.status==='recovery_required')return state;

@@ -5,7 +5,7 @@ import {loadDocument, materializedDocument} from '../plugins/specdeck/src/packag
 import {depictionWarnings} from '../plugins/specdeck/src/depiction-warnings.mjs';
 
 const fixtures = JSON.parse(await fs.readFile(new URL('./fixtures/coordination-depictions.json', import.meta.url)));
-const report = molecules => ({format:"specdeck-report", "schema_version": "1.0.0",id:'drawings',title:'Drawings',molecules,
+const report = molecules => ({format:"specdeck-report", "schema_version": "2.0.0",id:'drawings',title:'Drawings',molecules,
   views:[{id:'gallery',kind:'molecules',title:'Structures',molecule_ids:Object.keys(molecules)}]});
 
 test('real Ru overlap is detected, while valid coordination and organic drawings remain quiet',async()=>{

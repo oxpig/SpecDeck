@@ -115,7 +115,7 @@ The generated `report-schema-bundle.mjs` includes Zod for external runtime modul
 `npm run build:mcp` and `check:package` build/check both bundles.
 Inline and file inputs are schema-validated before file resolution and the existing
 numerical/reference integrity checks. Closed structural objects reject unknown
-fields; explicitly open scientific metadata remains passthrough. View variants
+fields; additional scientific metadata belongs in `details`. View variants
 are selected by `kind` so field errors identify the relevant representation.
 
 Whole-report imports accept file-backed or retained image assets. Saved library
@@ -140,7 +140,7 @@ Thumbnail generation scans retained numerical evidence in fixed-size blocks and 
 ## Explicit data-contract upgrades
 
 See [versioning policy](versioning.md). Current reports declare `format: "specdeck-report"`
-and `schema_version: "1.0.0"`; folder/Trash records declare `format_version: 1`.
+and `schema_version: "2.0.0"`; folder/Trash records declare `format_version: 1`.
 The offline `scripts/migrate-data-contract.mjs` converter backs up known previous
 metadata before publishing the new headers. Normal reads never convert reports.
 Cleanup rejects unsupported reports before sweeping objects, and organisation

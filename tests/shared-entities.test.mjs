@@ -5,7 +5,7 @@ import {inspectPage, mutationReceipt} from '../plugins/specdeck/src/report-opera
 import {convertResonances} from '../scripts/convert-resonances.mjs';
 const dataset = id => ({id,kind:'trace',source_ids:[],axes:{x:{label:'Position',unit:null},y:{label:'Signal',unit:null}},data:{x:[1,2,3],y:[0,2,0]}});
 const annotation = (id, d, e) => ({id,title: "Test observation", summary:id,anchor:{dataset_id:d,kind:'point',coordinates:{x:[2]}},entities:[{entity_id:e,axis:'x'}]});
-const doc = () => ({format:"specdeck-report", "schema_version": "1.0.0",id:'generic',title:'Generic',datasets:['a','b'].map(dataset),views:['a','b'].map(id=>({id,title:'Source '+id,kind:'line',series:[{dataset_id:id}]})),entities:[{id:'unknown',kind:'something not anticipated',properties:{conditions:{temperature:300}}},{id:'unused'}],annotations:[annotation('a1','a','unknown'),annotation('b1','b','unknown')]});
+const doc = () => ({format:"specdeck-report", "schema_version": "2.0.0",id:'generic',title:'Generic',datasets:['a','b'].map(dataset),views:['a','b'].map(id=>({id,title:'Source '+id,kind:'line',series:[{dataset_id:id}]})),entities:[{id:'unknown',kind:'something not anticipated',details:{properties:{conditions:{temperature:300}}}},{id:'unused'}],annotations:[annotation('a1','a','unknown'),annotation('b1','b','unknown')]});
 test('open kinds link unassigned observations across sources; inspection is bounded and descriptive',async()=>{
  const p=await loadDocument(doc());
  const page=inspectPage(p,{section:'annotations',entity_ids:['unknown'],limit:1});
@@ -16,13 +16,13 @@ test('open kinds link unassigned observations across sources; inspection is boun
  assert.throws(()=>inspectPage(p,{section:'annotations',entity_ids:['missing']}),/existing entities/);
  assert.equal(summary(p).annotations[0].evidence[0].mode,'unassigned');
  assert.equal(summary(p).annotations[0].targets,undefined);
- assert.deepEqual(inspectPage(p,{section:'entities'}).records[0].properties,{conditions:{temperature:300}});
+ assert.deepEqual(inspectPage(p,{section:'entities'}).records[0].details.properties,{conditions:{temperature:300}});
 });
 test('whole molecule links coexist with NMR atom assignments, direct targets and 2D axes',async()=>{
  const d=doc(); d.molecules={m:{smiles:'CO'}};
  let p=await loadDocument(d); const atoms=p.molecules.get('m').atoms;
  d.entities[0].assignment={mode:'exact',targets:[{molecule_id:'m'}]};
- d.entities.push({id:'h',kind:'nmr_resonance',properties:{nucleus:'1H'},assignment:{mode:'exact',targets:[{molecule_id:'m',atom_ids:[atoms.find(a=>a.element==='H').id]}]}});
+ d.entities.push({id:'h',kind:'nmr_resonance',details:{properties:{nucleus:'1H'}},assignment:{mode:'exact',targets:[{molecule_id:'m',atom_ids:[atoms.find(a=>a.element==='H').id]}]}});
  d.annotations[0].entities.push({entity_id:'h',axis:'y'});
  d.annotations[0].targets=[{molecule_id:'m',atom_ids:[atoms[0].id]}];
  p=await loadDocument(d);
@@ -61,12 +61,12 @@ test('explicit conversion preserves data, assignments, axis links and alternativ
  const copy=structuredClone(old),converted=convertResonances(old);
  assert.deepEqual(old,copy); assert.deepEqual(converted.datasets,old.datasets);
  assert.deepEqual(converted.entities[0].assignment,old.resonances[0].assignment);
- assert.deepEqual(converted.entities[0].properties,{nucleus:'19F'});
+ assert.deepEqual(converted.entities[0].details.properties,{nucleus:'19F'});
  assert.deepEqual(converted.annotations[0].entities,[{entity_id:'r',axis:'x'}]);
  assert.equal(converted.assignment_alternatives[0].alternatives[0][0].entity_id,'r');
  assert.throws(()=>convertResonances(converted),/already contains/);
- await assert.rejects(loadDocument(old),/Use entities/);
- const mixed=doc(); mixed.annotations[0].resonances=[]; await assert.rejects(loadDocument(mixed),/observation entities/);
+ await assert.rejects(loadDocument(old),/Unrecognized key|Use entities/);
+ const mixed=doc(); mixed.annotations[0].resonances=[]; await assert.rejects(loadDocument(mixed),/Unrecognized key|observation entities/);
 });
 
 test('malformed evidence fails at import with an actionable contract error', async () => {
@@ -84,8 +84,8 @@ test('malformed evidence fails at import with an actionable contract error', asy
     const report = doc();
     change(report);
     await assert.rejects(loadDocument(report), error => {
-      assert.equal(error.code, 'invalid_evidence');
-      assert.ok(error.recovery);
+      if(error.issues) assert.ok(error.issues.every(i=>['entities','annotations','assignment_alternatives'].includes(i.path[0])));
+      else {assert.equal(error.code, 'invalid_evidence');assert.ok(error.recovery);}
       assert.doesNotMatch(error.message, /Cannot read properties|is not a function/);
       return true;
     });
@@ -106,4 +106,11 @@ test('a diagonal 2D observation may link the same entity on both axes, but not r
   assert.deepEqual(state.annotations[0].evidence.map(e => e.axis), ['x','y']);
   report.annotations[0].entities.push({entity_id:'unknown',axis:'y'});
   await assert.rejects(loadDocument(report), /repeats an entity\/axis link/);
+});
+
+test('explicit resonance conversion preserves properties without a nucleus and refuses conflicting details',()=>{
+ const old=doc();delete old.entities;old.annotations=[];
+ old.resonances=[{id:'r',properties:{conditions:{temperature:300}},details:{note:'Retain'}}];const before=structuredClone(old);
+ assert.deepEqual(convertResonances(old).entities[0].details,{note:'Retain',properties:{conditions:{temperature:300}}});assert.deepEqual(old,before);
+ for(const details of ['Original note',{properties:{conditions:'conflict'}}]){old.resonances[0].details=details;assert.throws(()=>convertResonances(old),/conflicts/);}
 });

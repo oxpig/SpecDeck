@@ -9,13 +9,13 @@ import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 import {ReportLibrary} from '../plugins/specdeck/src/report-library.mjs';
 
 const curve={x:Array.from({length:1001},(_,i)=>i/500),cumulative:Array.from({length:1001},(_,i)=>i/500)};
-const fixture={format:"specdeck-report", "schema_version": "1.0.0",id:'field-updates',title:'Field updates',details:{summary:'Preserve report'},
- sources:[{id:'source',path:'/original',details:{summary:'Acquisition'}}],
+const fixture={format:"specdeck-report", "schema_version": "2.0.0",id:'field-updates',title:'Field updates',details:{summary:'Preserve report'},
+ sources:[{id:'source',details:{path:'/original',summary:'Acquisition'}}],
  datasets:[{id:'trace',kind:'trace',source_ids:['source'],axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Signal',unit:null}},data:{x:[0,1,2],y:[0,2,0]},details:{summary:'Processing'}}],
  views:[{id:'trace',kind:'line',title:'Trace',series:[{dataset_id:'trace'}]}],
  annotations:[{id:'area',title:'Integral',summary:'Area 2',explanation:'Qualification',details:{summary:'Integral provenance'},anchor:{dataset_id:'trace',kind:'region',coordinates:{x:[0,2]}},integral:{mode:'provided',area:2,area_unit:'a.u. ppm',method:'External integration',curve}},
  {id:'point',title:'Signal',summary:'1 ppm',anchor:{dataset_id:'trace',kind:'point',coordinates:{x:[1]}},entities:[{entity_id:'resonance'}]}],
- entities:[{id:'resonance',properties:{nucleus:'1H'},context:'Assignment background',details:{summary:'Supporting metadata'}}],
+ entities:[{id:'resonance',context:'Assignment background',details:{properties:{nucleus:'1H'},summary:'Supporting metadata'}}],
 };
 const update=(section,id,set,unset)=>({target:{section,...(id?{id}:{})},...(set?{set}:{}),...(unset?{unset}:{})});
 async function setup(t, report=fixture) {
@@ -45,8 +45,8 @@ test('partial-read edits preserve curves, data and authored view defaults; JSON 
  assert.deepEqual(result.changes.annotations.upserted_ids,['area']);
  assert.deepEqual(result.changes.report.upserted_ids,[fixture.id]);
  assert.equal(after.title,'Updated report');
- await patch([update('entities','resonance',{properties:{confidence:0}}),update('views','trace',{x:{include_zero:false}})]);
- assert.deepEqual((await read()).entities[0].properties,{confidence:0});
+ await patch([update('entities','resonance',{details:{properties:{confidence:0}}}),update('views','trace',{x:{include_zero:false}})]);
+ assert.deepEqual((await read()).entities[0].details.properties,{confidence:0});
  await patch([update('views','trace',{x:{direction:'descending'}})]);
  assert.deepEqual((await read()).views[0].x,{direction:'descending'});
  // A fresh runtime recovers the same content and complete curve.
@@ -115,7 +115,7 @@ test('molecular edits validate coordinated references together and protect ident
  const fail=async updates=>{const before=await fs.readFile(filename,'utf8');const r=await client.callTool({name:'update_records',arguments:{report_id:ref.report_id,expected_revision:ref.revision,updates}});assert.equal(r.isError,true);assert.equal(await fs.readFile(filename,'utf8'),before);};
  await fail([update('molecules','water',{groups:{replacement:{atom_ids:['a1']}}})]);
  await patch([update('molecules','water',{groups:{replacement:{atom_ids:['a1']}}}),update('annotations','linked',{targets:[{molecule_id:'water',group_id:'replacement'}]})]);
- await patch([update('molecules','water',{title:'Water reference'}),update('assets','figure',{details:false,provenance:{path:'/original.svg',note:'Retained source'}})]);
+ await patch([update('molecules','water',{title:'Water reference'}),update('assets','figure',{details:{provenance:{path:'/original.svg',note:'Retained source'}}})]);
  for(const field of ['smiles','graph','hydrogen_reference','atoms','formula','fingerprint','svg'])await fail([update('molecules','water',{[field]:original.molecules.water[field]??'forbidden'})]);
  for(const field of ['data','file','width','sha256'])await fail([update('assets','figure',{[field]:'forbidden'})]);
  const replacement=await client.callTool({name:'write_molecules',arguments:{report_id:ref.report_id,expected_revision:ref.revision,molecules:{water:{title:'Missing SMILES'}}}});assert.equal(replacement.isError,true);
@@ -266,8 +266,8 @@ test('mutation receipts confirm saved observation selection through MCP without 
  const selection=r=>r.changes.views.observation_selection;
  assert.deepEqual(selection(await patch([update('views','trace',{title:'Renamed'})])),{trace:{mode:'all'}});
  assert.deepEqual(selection(await patch([update('views','trace',{observation_ids:['point','area']})])),{trace:{mode:'selected',count:2}});
- // A permissive unknown field is saved but must not be mistaken for the actual selection.
- assert.deepEqual(selection(await patch([update('views','trace',{visible_annotation_ids:['point']})])),{trace:{mode:'selected',count:2}});
+ // Misspelled selection fields must fail without changing the actual selection.
+ await assert.rejects(patch([update('views','trace',{visible_annotation_ids:['point']})]),/Unrecognized key/);
  assert.deepEqual((await read()).views[0].observation_ids,['point','area']);
  const file=path.join(home,'receipt-selection.json');
  await fs.writeFile(file,JSON.stringify({updates:[update('views','trace',{observation_ids:[]})]}));

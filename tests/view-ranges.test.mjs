@@ -9,7 +9,7 @@ const dataset={id:'trace',kind:'trace',source_ids:[],axes:{x:{label:'Shift',unit
 const full={id:'full',title:'Full',kind:'line',series:[{dataset_id:'trace'}]};
 const focused={...full,id:'focus',title:'Focus',x:{range:[1,2],direction:'descending'}};
 const annotations=[{id:'peak',title: "Test observation", summary:'Shared peak',anchor:{dataset_id:'trace',kind:'point',coordinates:{x:[2]}}},{id:'area',title: "Test observation", summary:'Shared integral',anchor:{dataset_id:'trace',kind:'region',coordinates:{x:[1,3]}},integral:{mode:'computed',baseline:{kind:'none'}}}];
-const doc=()=>({format:"specdeck-report", "schema_version": "1.0.0",id:'ranges',title:'Ranges',datasets:[structuredClone(dataset)],views:[structuredClone(full),structuredClone(focused)],annotations:structuredClone(annotations)});
+const doc=()=>({format:"specdeck-report", "schema_version": "2.0.0",id:'ranges',title:'Ranges',datasets:[structuredClone(dataset)],views:[structuredClone(full),structuredClone(focused)],annotations:structuredClone(annotations)});
 
 test('view ranges reuse unchanged data, annotations, fingerprints and integral measurements',async()=>{
  const original=doc();original.views=[full];

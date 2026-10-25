@@ -4,7 +4,7 @@ import {loadDocument} from '../plugins/specdeck/src/package.mjs';
 import {inspectPage} from '../plugins/specdeck/src/report-operations.mjs';
 
 async function fixture() {
-  const pkg=await loadDocument({format:"specdeck-report", "schema_version": "1.0.0",id:'molecule-filter',title:'Molecule filter',
+  const pkg=await loadDocument({format:"specdeck-report", "schema_version": "2.0.0",id:'molecule-filter',title:'Molecule filter',
     datasets:[{id:'trace',kind:'trace',source_ids:[],axes:{x:{label:'X',unit:null},y:{label:'Y',unit:null}},data:{x:[1,2],y:[0,1]}}],
     views:[{id:'view',title:'Trace',kind:'line',series:[{dataset_id:'trace'}]}]});
   // Rendered molecule metadata, avoiding a scientific runtime dependency.

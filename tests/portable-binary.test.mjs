@@ -15,7 +15,7 @@ import {report as schema} from '../plugins/specdeck/src/report-schema.mjs';
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 async function temporary(t){const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-portable-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));return root;}
 const library=root=>{const lib=new ReportLibrary(root);lib.saveThumbnail=async()=>{};return lib;};
-const report=(y,length)=>({format:"specdeck-report", "schema_version": "1.0.0",id:'portable',title:'Portable test',datasets:[{id:'trace',kind:'trace',source_ids:[],axes:{x:{label:'Position',unit:null},y:{label:'Signal',unit:null}},data:{x:Array.from({length},(_,i)=>i),y}}],views:[{id:'line',kind:'line',title:'Trace',series:[{dataset_id:'trace'}]}]});
+const report=(y,length)=>({format:"specdeck-report", "schema_version": "2.0.0",id:'portable',title:'Portable test',datasets:[{id:'trace',kind:'trace',source_ids:[],axes:{x:{label:'Position',unit:null},y:{label:'Signal',unit:null}},data:{x:Array.from({length},(_,i)=>i),y}}],views:[{id:'line',kind:'line',title:'Trace',series:[{dataset_id:'trace'}]}]});
 async function fixture(root,dtype,values,mask){
   const width=dtype==='float32-le'?4:8,bytes=Buffer.alloc(values.length*width);
   values.forEach((v,i)=>width===4?bytes.writeFloatLE(v,i*width):bytes.writeDoubleLE(v,i*width));

@@ -12,7 +12,7 @@ import { openReport } from "../plugins/specdeck/src/viewer-client.mjs";
 async function setup(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "specdeck-lifecycle-"));
   const doc = {
-    format: "specdeck-report", "schema_version": "1.0.0",
+    format: "specdeck-report", "schema_version": "2.0.0",
     id: "first",
     title: "First",
     sources: [],

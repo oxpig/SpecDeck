@@ -17,7 +17,7 @@ async function waitFor(fn,predicate) {
 async function fixture(t) {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-migration-job-')),root=path.join(dir,'library');
   const lib=new ReportLibrary(root);lib.saveThumbnail=async()=>{};
-  const ref=await lib.open({report:{format:'specdeck-report',schema_version:'1.0.0',id:'a',title:'Preserved title',summary:'Scientific finding',datasets:[{id:'d',kind:'trace',source_ids:[],axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Signal',unit:null}},data:{x:[1,2,3],y:[0,null,2]}}],views:[{id:'v',title:'Trace',kind:'line',series:[{dataset_id:'d'}]}]}});
+  const ref=await lib.open({report:{format:'specdeck-report',schema_version:'2.0.0',id:'a',title:'Preserved title',summary:'Scientific finding',datasets:[{id:'d',kind:'trace',source_ids:[],axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Signal',unit:null}},data:{x:[1,2,3],y:[0,null,2]}}],views:[{id:'v',title:'Trace',kind:'line',series:[{dataset_id:'d'}]}]}});
   const file=path.join(root,ref.report_id,'current.json'),doc=JSON.parse(await fs.readFile(file));
   doc.format='specdeck-viewer-v1';delete doc.schema_version;await fs.writeFile(file,JSON.stringify(doc));
   t.after(async()=>{const job=await readJob(root).catch(()=>null);if(job?.status==='running')try{process.kill(job.pid,'SIGKILL');await delay(100);}catch{}await fs.rm(dir,{recursive:true,force:true});});
@@ -33,7 +33,7 @@ test('two clients start one background conversion, reads stay responsive, dates 
   await release();
   const result=await waitFor(()=>migrationStatus(root),s=>s.status!=='running');
   assert.equal(result.status,'complete',JSON.stringify(result));
-  const next=JSON.parse(await fs.readFile(file));assert.deepEqual(next,{...doc,format:'specdeck-report',schema_version:'1.0.0'});
+  const next=JSON.parse(await fs.readFile(file));assert.deepEqual(next,{...doc,format:'specdeck-report',schema_version:'2.0.0'});
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(result.backup,ref.report_id,'current.json'))),doc);
   assert.equal((await lib.list()).reports[0].title,'Preserved title');
   assert.equal((await lib.note(ref.report_id)).summary,'Scientific finding');
@@ -97,6 +97,13 @@ test('corrupt advisory progress does not block interrupted conversion recovery',
   await waitFor(async()=>JSON.parse(await fs.readFile(path.join(root,'.upgrade.json')).catch(()=>Buffer.from('{}'))),m=>m.phase==='checking');
   const job=await readJob(root);process.kill(job.pid,'SIGKILL');
   await waitFor(()=>migrationStatus(root),s=>s.status==='recovery_required');await release();
+  // Deterministically reproduce a kill between guard publication and cleanup.
+  // Its only trustworthy owner record must survive corrupt advisory progress.
+  const guard=path.join(root,ref.report_id,'server.lock.guard');
+  const entry=await fs.lstat(guard).catch(error=>{if(error.code!=='ENOENT')throw error;});
+  if(entry)assert.equal(await fs.readFile(entry.isDirectory()?path.join(guard,'owner'):guard,'utf8'),String(job.pid));
+  else {await fs.mkdir(guard);await fs.writeFile(path.join(guard,'owner'),String(job.pid));}
+  assert.equal(JSON.parse(await fs.readFile(path.join(root,'.upgrade.json'))).pid,job.pid);
   await fs.writeFile(path.join(root,'.migration-job.json'),'{broken');
   assert.equal((await migrationStatus(root)).status,'recovery_required');
   await startMigration(root,'recover');

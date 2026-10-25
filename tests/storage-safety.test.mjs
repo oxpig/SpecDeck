@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {ReportLibrary} from '../plugins/specdeck/src/report-library.mjs';
-const report=id=>({format:'specdeck-report',schema_version:'1.0.0',id,title:id,datasets:[{id:'d',kind:'trace',source_ids:[],axes:{x:{label:'X',unit:null},y:{label:'Y',unit:null}},data:{x:[1,2],y:[3,4]}}],views:[{id:'v',kind:'line',title:'Trace',series:[{dataset_id:'d'}]}]});
+const report=id=>({format:'specdeck-report',schema_version:'2.0.0',id,title:id,datasets:[{id:'d',kind:'trace',source_ids:[],axes:{x:{label:'X',unit:null},y:{label:'Y',unit:null}},data:{x:[1,2],y:[3,4]}}],views:[{id:'v',kind:'line',title:'Trace',series:[{dataset_id:'d'}]}]});
 async function fixture(t){
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-storage-safety-')),root=path.join(dir,'library');
   const lib=new ReportLibrary(root);lib.saveThumbnail=async()=>{};

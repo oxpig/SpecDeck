@@ -1,3 +1,4 @@
+import {convertMetadataV1} from './metadata-migration.mjs';
 import {checkReportHeader,REPORT_FORMAT,REPORT_SCHEMA_VERSION,ORGANIZATION_FORMAT_VERSION} from './data-contract.mjs';
 import {validateOrganization} from './organization.mjs';
 
@@ -22,7 +23,7 @@ export function applyMigrationPath(document, {versionOf,target,steps}) {
 const reportVersion=doc=>doc?.format==='specdeck-viewer-v1'&&doc.schema_version===undefined?'legacy'
   :doc?.format===REPORT_FORMAT?doc.schema_version:undefined;
 export function convertReport(doc) {
-  const steps=[{from:'legacy',to:'1.0.0',convert:value=>({...value,format:'specdeck-report',schema_version:'1.0.0'})}];
+  const steps=[{from:'legacy',to:'1.0.0',convert:value=>({...value,format:'specdeck-report',schema_version:'1.0.0'})},{from:'1.0.0',to:'2.0.0',convert:convertMetadataV1}];
   // Known older versions must reach the registry before current-header checks.
   if(!steps.some(step=>step.from===reportVersion(doc)))checkReportHeader(doc);
   return applyMigrationPath(doc,{versionOf:reportVersion,target:REPORT_SCHEMA_VERSION,steps});

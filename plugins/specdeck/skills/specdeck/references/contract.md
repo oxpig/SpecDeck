@@ -12,12 +12,12 @@ Omit `format` and `schema_version` when authoring a new report, inline or as a J
 {
   "id": "my-report",
   "title": "My experimental data",
-  "sources": [{"id": "original", "path": "/absolute/path/to/original.csv", "sha256": "actual-file-sha256-here"}],
+  "sources": [{"id": "original", "details": {"path": "/absolute/path/to/original.csv", "sha256": "actual-file-sha256-here"}}],
   "datasets": [{
     "id": "trace-a", "kind": "trace", "source_ids": ["original"],
     "axes": {"x": {"label": "Wavenumber", "unit": "cm⁻¹", "quantity": "ir_wavenumber"}, "y": {"label": "Intensity", "unit": null}},
     "data": {"x": [4000, 3000, 2000, 1000], "y": [0.1, 0.5, -0.1, 0.2]},
-    "processing": {"description": "Decoded source columns without smoothing or normalization"}
+    "details": {"processing": {"description": "Decoded source columns without smoothing or normalization"}}
   }],
   "views": [{
     "id": "infrared", "title": "IR — sample A", "kind": "line",
@@ -26,7 +26,7 @@ Omit `format` and `schema_version` when authoring a new report, inline or as a J
 }
 ```
 
-Use actual source paths and checksums, not the illustrative checksum above. The viewer does not open those original files. For generated data use `sources: []`, `source_ids: []`, and explicitly identify the data as synthetic in `processing`.
+Use actual source paths and checksums, not the illustrative checksum above. The viewer does not open those original files. For generated data use `sources: []`, `source_ids: []`, and explicitly identify the data as synthetic in `details.processing`.
 
 ## Numerical arrays
 
@@ -45,6 +45,8 @@ Supported binary types are little-endian float64 and float32 (`float64-le`, `flo
 Use `inspect_dataset` to read retained trace or grid values. Optional `bounds` selects exact samples in dataset coordinates, preserving order and missing values. Small selections return inline; set `output_dir` for a new directory containing a metadata manifest and binary arrays. Full-array file output preserves stored dtype and bytes. Use the returned revision for subsequent edits.
 
 ## Scientific text fields
+
+Records accept only declared fields. Put additional supporting metadata in `details`.
 
 Reports, molecules, views and observations use `title` for the name or headline, `summary` for the brief finding or key measurements, and `explanation` for fuller interpretation and caveats. Their existing field requirements and limits are described below and in the molecule and observation references.
 
@@ -119,6 +121,8 @@ Axis `quantity` sets default direction; explicit view `direction` overrides it. 
 - **Mass spectra/chromatograms:** m/z or retention time increases to the right; intensity upwards. FID time increases to the right. Impedance uses the labelled imaginary-component sign without silently negating it again.
 
 ## Image views
+
+Store original image paths, PDF page numbers and conversion notes in `asset.details.provenance`.
 
 Image views use `kind: "image"`, `asset_id` and `alt`. See [preparation](preparation.md) for image/PDF inputs and [observations](observations.md#anchors) for image annotations.
 

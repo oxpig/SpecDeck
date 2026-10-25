@@ -47,7 +47,7 @@ test('roundoff applies to both grid axes and reversed region endpoints', () => {
 
 test('Ru concentration endpoint survives report loading with original samples and annotation intact', async () => {
   for (const x of [[1, 50, 99.99999999999999], [99.99999999999999, 50, 1]]) {
-    const doc = {format: "specdeck-report", "schema_version": "1.0.0", id: 'roundoff', title: 'Roundoff',
+    const doc = {format: "specdeck-report", "schema_version": "2.0.0", id: 'roundoff', title: 'Roundoff',
       datasets: [{id: 'data', kind: 'trace', source_ids: [],
         axes: {x: {label: 'Concentration', unit: 'µM'}, y: {label: 'A/c', unit: null}},
         data: {x, y: [2, 3, 4]}}],

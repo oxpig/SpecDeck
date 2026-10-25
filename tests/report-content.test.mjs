@@ -10,7 +10,7 @@ import {loadDocument} from '../plugins/specdeck/src/package.mjs';
 import {report} from '../plugins/specdeck/src/report-schema-bundle.mjs';
 import {ReportLibrary} from '../plugins/specdeck/src/report-library.mjs';
 
-const fixture={format:"specdeck-report", "schema_version": "1.0.0",id:'report-content',title:'Synthetic test',
+const fixture={format:"specdeck-report", "schema_version": "2.0.0",id:'report-content',title:'Synthetic test',
  datasets:[{id:'trace',kind:'trace',source_ids:[],axes:{x:{label:'x',unit:null},y:{label:'y',unit:null}},data:{x:[0,1,2],y:[0,2,0]}}],
  views:[{id:'trace',kind:'line',title:'Trace',series:[{dataset_id:'trace'}]}]};
 const content={summary:'A short finding.',explanation:'Reasoning and limitations.',context:'Background for subsequent analysis.',details:{method:'Synthetic fixture'}};

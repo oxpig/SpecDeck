@@ -113,7 +113,7 @@ test("explicit molecule-only views persist; failed publication preserves atom id
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const file = path.join(dir, "report.json");
   const doc = {
-    format: "specdeck-report", "schema_version": "1.0.0",
+    format: "specdeck-report", "schema_version": "2.0.0",
     id: "molecular-test",
     title: "Molecules",
     molecules: structures,
@@ -171,7 +171,7 @@ test("spectral reports gain optional molecules without changing axes; invalid li
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const file = path.join(dir, "report.json");
   const doc = {
-    format: "specdeck-report", "schema_version": "1.0.0",
+    format: "specdeck-report", "schema_version": "2.0.0",
     id: "links",
     title: "Links",
     molecules: { alcohol: structures.alcohol },

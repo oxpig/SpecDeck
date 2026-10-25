@@ -14,7 +14,8 @@ import spectralworks
 
 def bruker(path):
     d = bruker_pdata.read(path)
-    dataset = {k: d[k] for k in ('kind', 'axes', 'arrays', 'processing')}
+    dataset = {k: d[k] for k in ('kind', 'axes', 'arrays')}
+    dataset['details'] = {'processing': d['processing']}
     dataset['id'] = 'spectrum'
     return {'files': d['files'], 'datasets': [dataset], 'views': [{
         'id': 'spectrum', 'title': d['label'],

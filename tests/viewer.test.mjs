@@ -13,7 +13,7 @@ import {
   visibleTrace,
 } from "../plugins/specdeck/web/geometry.mjs";
 const template = () => ({
-  format: "specdeck-report", "schema_version": "1.0.0",
+  format: "specdeck-report", "schema_version": "2.0.0",
   id: "test",
   title: "Test",
   sources: [],
@@ -265,11 +265,11 @@ test("malformed package and view objects produce actionable validation errors", 
   for (const settings of [null, [], "descending"]) {
     const doc = template(); doc.views[0].x = settings;
     await fs.writeFile(f.filename, JSON.stringify(doc));
-    await assert.rejects(loadPackage(f.filename), /x settings must be an object/);
+    await assert.rejects(loadPackage(f.filename), error=>error.issues?.some(i=>i.path.join('.')==='views.0.x'));
   }
   const doc = template(); doc.views[0].series = [null];
   await fs.writeFile(f.filename, JSON.stringify(doc));
-  await assert.rejects(loadPackage(f.filename), /series entries must be objects/);
+  await assert.rejects(loadPackage(f.filename), error=>error.issues?.some(i=>i.path.join('.')==='views.0.series.0'));
 });
 
 test("repeated clicks reach coincident point, region and overlapping diamonds", async () => {
@@ -324,7 +324,7 @@ test("URL dot-segment IDs are rejected while ordinary dotted IDs remain valid", 
   for (const invalid of [null, [], { placement: "sideways" }, { x: 10 }]) {
     doc.annotations[0].marker = invalid;
     await fs.writeFile(f.filename, JSON.stringify(doc));
-    await assert.rejects(loadPackage(f.filename), /marker placement/);
+    await assert.rejects(loadPackage(f.filename), error=>error.issues?.some(i=>i.path.join('.').startsWith('annotations.0.marker')));
   }
 });
 

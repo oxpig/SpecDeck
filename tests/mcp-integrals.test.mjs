@@ -22,7 +22,7 @@ async function connect(t) {
   return {client, root, call};
 }
 const fixture = {
-  format: "specdeck-report", "schema_version": "1.0.0", id: 'integral-schema', title: 'Integral schema test',
+  format: "specdeck-report", "schema_version": "2.0.0", id: 'integral-schema', title: 'Integral schema test',
   datasets: [{id: 'trace', kind: 'trace', source_ids: [],
     axes: {x: {label: 'Time', unit: 's'}, y: {label: 'Signal', unit: 'A'}},
     data: {x: [0, 1, 2], y: [0, 2, 0]}}],
@@ -92,7 +92,7 @@ test('MCP advertises integral alternatives and numeric arrays on shared annotati
   assert.ok(!provided.required.includes('curve'));
   assert.deepEqual(provided.properties.curve.properties.x.items, {type: 'number'});
   assert.deepEqual(provided.properties.curve.properties.cumulative.items, {type: 'number'});
-  for (const branch of [computed, provided]) assert.notEqual(branch.additionalProperties, false);
+  for (const branch of [computed, provided]) assert.equal(branch.additionalProperties, false);
   assert.deepEqual(tools.find(t => t.name === 'write_entities').inputSchema.properties.annotations.items, schema);
 });
 
@@ -105,17 +105,16 @@ test('inline and file annotations retain integral defaults, external results, me
   const before = (await inspect('datasets')).records;
   const diamond = {id: 'peak', title: "Test observation", summary: 'Peak', anchor: {dataset_id: 'trace', kind: 'point', coordinates: {x: [1]}}, entities: [{entity_id: 'signal'}]};
   const settings = [
-    {baseline: {kind: 'none', note: 'Uncorrected'}, provenance: {software: 'test'}},
+    {baseline: {kind: 'none'}},
     {mode: 'computed', baseline: {kind: 'constant', value: 1}},
     {mode: null, baseline: {kind: 'linear', y: [0, 1]}, method: 'trapezoid',
-      normalization: {reference_id: 'area-0', value: 1, unit: 'rel.', description: 'Relative to area-0', note: 'Preserve'}},
+      normalization: {reference_id: 'area-0', value: 1, unit: 'rel.', description: 'Relative to area-0'}},
     {mode: 'provided', area: -5, area_unit: null, method: 'External fitted area',
-      baseline: {kind: 'external-spline', parameters: [1, 2]}, provenance: {method_version: 2},
       normalization: {mode: 'provided', value: -2.5, unit: 'rel.', description: 'External calibration'}},
     {mode: 'provided', area: 7, area_unit: 'A s', method: 'External cumulative integral',
-      curve: {x: [0, 2], cumulative: [10, 17], note: 'Offset retained in authored record'}},
+      curve: {x: [0, 2], cumulative: [10, 17]}},
   ];
-  const annotations = [diamond, ...settings.map((integral, i) => ({id: `area-${i}`, title: "Test observation", summary: 'Measured region', explanation: 'Relative area; calibration uncertainty.', details: 'Full integration method.', anchor: region,
+  const annotations = [diamond, ...settings.map((integral, i) => ({id: `area-${i}`, title: "Test observation", summary: 'Measured region', explanation: 'Relative area; calibration uncertainty.', details: {method:'Full integration method.',integral:[{baseline:{note:'Uncorrected'},provenance:{software:'test'}},{},{normalization:{note:'Preserve'}},{baseline:{kind:'external-spline',parameters:[1,2]},provenance:{method_version:2}},{curve:{note:'Offset retained in authored record'}}][i]}, anchor: region,
     classification: 'non-analyte', entities: [{entity_id: 'signal'}], integral}))];
   for (const fromFile of [false, true]) {
     const data_path = path.join(root, 'annotations.json');

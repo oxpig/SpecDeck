@@ -11,11 +11,11 @@ import {loadDocument, loadPackage, storedReportRevision} from '../plugins/specde
 import {readMetadata} from '../plugins/specdeck/src/derived-metadata.mjs';
 import {migrateLibrary,recoverLibrary} from '../scripts/migrate-data-contract.mjs';
 const hash = b => crypto.createHash('sha256').update(b).digest('hex');
-const fixture = (id='sample') => ({format:'specdeck-report',schema_version:'1.0.0',id,title:id,
+const fixture = (id='sample') => ({format:'specdeck-report',schema_version:'2.0.0',id,title:id,
  summary:'Preserve this finding.',explanation:'Preserve the scientific reasoning.',context:'Agent context',details:{custom:[1,'two']},
  datasets:[{id:'d',kind:'trace',source_ids:[],axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Signal',unit:null}},data:{x:[1,2,3],y:[0,null,2]}}],
  views:[{id:'v',title:'Trace',kind:'line',group_path:['Trial','Original group'],series:[{dataset_id:'d'}],summary:'View summary'}],
- entities:[{id:'signal',title:'Linked signal'}],
+ entities:[{id:'signal',label:'Linked signal'}],
  annotations:[{id:'peak',title:'Observed signal',summary:'3 ppm',anchor:{dataset_id:'d',kind:'point',coordinates:{x:[3]}},entities:[{entity_id:'signal'}]}]});
 const json=async filename=>JSON.parse(await fs.readFile(filename,'utf8'));
 const put=async (filename,value)=>fs.writeFile(filename,JSON.stringify(value));
@@ -26,7 +26,7 @@ async function oldHeader(filename){const doc=await json(filename);delete doc.sch
 
 test('only the explicitly supported report version is readable; normal reads never migrate',async t=>{
  const {library,file,ref}=await setup(t);
- for(const version of [undefined,'1.0.1','1.1.0','2.0.0','01.0.0']){
+ for(const version of [undefined,'1.0.1','1.1.0','3.0.0','01.0.0']){
   const doc=fixture();doc.schema_version=version;await put(file,doc);const before=await fs.readFile(file);
   await assert.rejects(()=>libAt(library).state(ref.report_id),{code:'unsupported_report_schema'});
   assert.deepEqual(await fs.readFile(file),before);
@@ -42,7 +42,7 @@ test('only the explicitly supported report version is readable; normal reads nev
 test('unsupported or malformed report references prevent the entire object sweep, including orphans',async t=>{
  const {library,lib,file}=await setup(t),saved=await json(file);
  const orphan=await lib.store.putBytes(Buffer.from('otherwise unused'));const before=await evidenceHashes(library);
- const changes=[doc=>doc.format='future-format',doc=>doc.schema_version='2.0.0',doc=>doc.datasets[0].data.y={blob:'invalid'},doc=>doc.datasets[0].data.y={object:'future-pointer'},doc=>doc.datasets[0].data.extra={blob:orphan.blob},doc=>doc.assets=[{id:'a',blob:42}],doc=>doc.datasets[0].data.y.nulls='invalid'];
+ const changes=[doc=>doc.format='future-format',doc=>doc.schema_version='3.0.0',doc=>doc.datasets[0].data.y={blob:'invalid'},doc=>doc.datasets[0].data.y={object:'future-pointer'},doc=>doc.datasets[0].data.extra={blob:orphan.blob},doc=>doc.assets=[{id:'a',blob:42}],doc=>doc.datasets[0].data.y.nulls='invalid'];
  for(const change of changes){const doc=structuredClone(saved);change(doc);await put(file,doc);await assert.rejects(()=>lib.cleanup({graceMs:0}));assert.deepEqual(await evidenceHashes(library),before);}
  await put(file,saved);assert.equal((await lib.cleanup({graceMs:0})).removed,1);
 });
@@ -90,7 +90,7 @@ test('explicit migration preserves reports, dates, folders, Trash, binary bytes 
  const original=await fs.readFile(file),objects=await evidenceHashes(library),backup=path.join(root,'backup');
  await assert.rejects(()=>migrateLibrary({library,backup}),/--offline/);
  const result=await migrateLibrary({library,backup,offline:true});assert.equal(result.changed,2);
- assert.deepEqual(await json(file),{...beforeDoc,format:'specdeck-report',schema_version:'1.0.0'});
+ assert.deepEqual(await json(file),{...beforeDoc,format:'specdeck-report',schema_version:'2.0.0'});
  assert.deepEqual(await fs.readFile(path.join(backup,ref.report_id,'current.json')),original);
  assert.deepEqual(await json(orgFile),{...oldOrg,format_version:1});assert.deepEqual(await evidenceHashes(library),objects);
  const current=libAt(library);assert.equal((await current.list()).total,1);assert.equal((await current.list({folder:'trash'})).total,1);
@@ -102,7 +102,7 @@ test('explicit migration preserves reports, dates, folders, Trash, binary bytes 
 
 test('migration preflights the whole library before publishing any converted report',async t=>{
  const {root,library,lib,file}=await setup(t);await oldHeader(file);
- const bad=await lib.open({report:fixture('future')}),badFile=path.join(library,bad.report_id,'current.json'),doc=await json(badFile);doc.schema_version='2.0.0';await put(badFile,doc);
+ const bad=await lib.open({report:fixture('future')}),badFile=path.join(library,bad.report_id,'current.json'),doc=await json(badFile);doc.schema_version='3.0.0';await put(badFile,doc);
  const before=await fs.readFile(file),future=await fs.readFile(badFile);
  await assert.rejects(()=>migrateLibrary({library,backup:path.join(root,'backup'),offline:true}),/Unsupported report schema/);
  assert.deepEqual(await fs.readFile(file),before);assert.deepEqual(await fs.readFile(badFile),future);
@@ -143,7 +143,7 @@ test('a process interruption leaves exact backups sufficient for offline recover
 test('deletion rejects an unsupported report before staging any member of the batch',async t=>{
  const {library,lib,ref,file}=await setup(t),second=await lib.open({report:fixture('second')});
  await lib.organize({action:'trash_reports',report_ids:[ref.report_id,second.report_id]});
- const doc=await json(file);doc.schema_version='2.0.0';await put(file,doc);
+ const doc=await json(file);doc.schema_version='3.0.0';await put(file,doc);
  const orgFile=path.join(library,'organization.json'),organization=await fs.readFile(orgFile),objects=await evidenceHashes(library);
  await assert.rejects(()=>lib.organize({action:'delete_reports',report_ids:[second.report_id,ref.report_id]}),{code:'unsupported_report_schema'});
  assert.deepEqual(await fs.readFile(orgFile),organization);assert.deepEqual(await evidenceHashes(library),objects);
@@ -223,7 +223,7 @@ test('recovery after a completed commit only clears the gate and never restores 
  const {library,file,root}=await setup(t);await oldHeader(file);const backup=path.join(root,'backup');
  const unlink=fs.unlink;fs.unlink=async filename=>{if(String(filename).endsWith('/.upgrade.json'))throw new Error('Injected final cleanup failure');return unlink(filename);};
  try{await assert.rejects(()=>migrateLibrary({library,backup,offline:true}),/cleanup failure/);}finally{fs.unlink=unlink;}
- const current=await fs.readFile(file);assert.equal((await json(file)).schema_version,'1.0.0');
+ const current=await fs.readFile(file);assert.equal((await json(file)).schema_version,'2.0.0');
  const result=await recoverLibrary({library,offline:true});assert.equal(result.status,'complete');assert.equal(result.restored,0);assert.deepEqual(await fs.readFile(file),current);
  assert.equal((await libAt(library).list()).total,1);
 });

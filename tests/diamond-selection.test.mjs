@@ -71,7 +71,7 @@ test('image Alt-drag sends two coordinate contexts without pixels, with image id
   const h = await harness();
   h.state.view={id:'image',kind:'image',asset_id:'photo',title:'Photo'};
   h.state.loaded=[];h.state.image={};
-  h.state.session.assets=[{id:'photo',width:800,height:400,sha256:'hash',provenance:{path:'/source.png'},data:'pixels not sent'}];
+  h.state.session.assets=[{id:'photo',width:800,height:400,sha256:'hash',details:{provenance:{path:'/source.png'}},data:'pixels not sent'}];
   h.unproject=v=>v/100;
   h.down(10,20,false,true);h.up(40,60);
   h.down(60,30,false,true);h.up(90,80);

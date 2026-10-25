@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {ReportLibrary} from '../plugins/specdeck/src/report-library.mjs';
 import {pinExport} from '../plugins/specdeck/src/report-storage.mjs';
-const doc=(id='a',values=[1,2,3])=>({format:"specdeck-report", "schema_version": "1.0.0",id,title:id,datasets:[{id:'d',kind:'trace',source_ids:[],axes:{x:{label:'x',unit:null},y:{label:'y',unit:null}},data:{x:[0,1,2],y:values}}],views:[{id:'v',kind:'line',title:'Trace',series:[{dataset_id:'d'}]}]});
+const doc=(id='a',values=[1,2,3])=>({format:"specdeck-report", "schema_version": "2.0.0",id,title:id,datasets:[{id:'d',kind:'trace',source_ids:[],axes:{x:{label:'x',unit:null},y:{label:'y',unit:null}},data:{x:[0,1,2],y:values}}],views:[{id:'v',kind:'line',title:'Trace',series:[{dataset_id:'d'}]}]});
 async function setup(t){const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-export-snapshot-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));const lib=new ReportLibrary(path.join(root,'library'));lib.saveThumbnail=async()=>{};return {root,lib};}
 const pins=async lib=>(await fs.readdir(lib.root)).filter(n=>n.startsWith('.export-pin-'));
 function pauseCopy(lib){let entered,unblock,first=true;const ready=new Promise(r=>entered=r),gate=new Promise(r=>unblock=r),copy=lib.store.copyTo.bind(lib.store);lib.store.copyTo=async(...args)=>{if(first){first=false;entered();await gate;}return copy(...args);};return {ready,unblock};}

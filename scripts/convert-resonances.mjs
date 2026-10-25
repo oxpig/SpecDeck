@@ -1,9 +1,11 @@
 // Explicit one-time conversion. Never called by the plugin runtime.
 import fs from 'node:fs/promises';
+import {convertMetadataV1} from '../plugins/specdeck/src/metadata-migration.mjs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export function convertResonances(document) {
+  document = structuredClone(document);
   if (document.entities !== undefined) throw new Error('Report already contains entities; do not mix contracts');
   if ((document.annotations ?? []).some(a => a.entities !== undefined))
     throw new Error('Report contains entity links; do not mix contracts');
@@ -12,7 +14,7 @@ export function convertResonances(document) {
     if (!resonance_id || rest.entity_id !== undefined) throw new Error('Expected a resonance_id link');
     return { ...rest, entity_id: resonance_id };
   };
-  return {
+  return convertMetadataV1({
     ...doc,
     entities: resonances.map(({ nucleus, ...r }) => ({
       ...r,
@@ -26,7 +28,7 @@ export function convertResonances(document) {
     assignment_alternatives: (doc.assignment_alternatives ?? []).map(g => ({
       ...g, alternatives: g.alternatives.map(option => option.map(link)),
     })),
-  };
+  });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

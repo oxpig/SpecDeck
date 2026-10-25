@@ -3,7 +3,7 @@ import {isBlobRef} from './blob-store.mjs';
 import {readArrayFile} from './array-files.mjs';
 import {validateReportDates} from './report-dates.mjs';
 import {checkReportMetadata} from './report-compatibility.mjs';
-import {tableDataset, tableAnchor, viewContent, annotationContent} from './report-schema-bundle.mjs';
+import {tableDataset, tableAnchor, viewContent, annotationContent, reportStructure} from './report-schema-bundle.mjs';
 import {validateTableLocation} from '../web/table-model.mjs';
 import {assertRecordDetails} from './details-value.mjs';
 import {resolveAssets,assetMetadata} from './assets.mjs';
@@ -131,7 +131,7 @@ export function validateAnchor(anchor, datasets, assets = [], context = "Anchor"
 function datasetFingerprint(record,doc,data,stored){
   if(record.kind==='table')return hash(JSON.stringify({record,sources:(doc.sources??[]).filter(s=>record.source_ids.includes(s.id))}));
   const keys=record.kind==='grid'?['x','y','z']:['x','y'];
-  const identity=crypto.createHash('sha256').update(JSON.stringify({kind:record.kind,axes:record.axes,sources:(doc.sources??[]).filter(s=>record.source_ids.includes(s.id)),processing:record.processing??null}));
+  const identity=crypto.createHash('sha256').update(JSON.stringify({kind:record.kind,axes:record.axes,sources:(doc.sources??[]).filter(s=>record.source_ids.includes(s.id)),processing:record.details?.processing??null}));
   for(const key of keys){identity.update(key);if(stored)identity.update(JSON.stringify(data[key]));else{const values=data[key],bytes=Buffer.allocUnsafe(65536);let offset=0;for(const value of values){bytes.writeDoubleLE(value===null?NaN:value,offset);offset+=8;if(offset===bytes.length){identity.update(bytes);offset=0;}}if(offset)identity.update(bytes.subarray(0,offset));}}
   return identity.digest('hex');
 }
@@ -295,6 +295,7 @@ export async function loadDocument(
   );
   checkReportMetadata(doc);
   validateReportDates(doc);
+  reportStructure.parse(doc);
   requireValue(idOK(doc.id), "Package needs a stable id");
   requireValue(
     typeof doc.title === "string" && doc.title.trim(),

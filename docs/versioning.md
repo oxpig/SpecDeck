@@ -11,13 +11,19 @@ release is 0.2.0; ordinary commits do not change the published version.
 
 ## Saved data
 
-Reports use format specdeck-report and schema_version 1.0.0. This contract covers
+Reports use format specdeck-report and schema_version 2.0.0. This contract covers
 field structure and meaning, numerical representation, molecular identity and
 evidence references. Keep this version stable for compatible optional fields,
 features and corrections. UI, dependency and documentation updates do not change
 it. Only an incompatible saved-data change requires a new contract version and
 an explicit, tested conversion; this should be rare. Never assume an unknown
-version is readable: this implementation accepts exactly 1.0.0.
+version is readable: this implementation accepts exactly 2.0.0.
+
+Version 2 makes record/configuration keys explicit and places supporting metadata
+in `details`. The existing conversion engine applies the 1.0.0 → 2.0.0 step
+(and the earlier legacy step when needed). It preserves scientific data and dates,
+and stops before publication if metadata conflicts with existing `details` or an
+unknown setting needs review. Normal reads never convert saved reports.
 
 Newly authored input may omit both format and schema_version, inline or in a JSON
 file. The authoring boundary supplies the current header and validates the report

@@ -39,11 +39,11 @@ test("native preparation preserves calibrated coordinates, blocked layout, signs
   loaded.doc.views.unshift({id: "comparison", kind: "line", title: "Comparison", series: [{dataset_id: loaded.doc.datasets[0].id}]});
   loaded.doc.entities = [{id: "resonance"}];
   loaded.doc.annotations = [{entities: [{entity_id: "resonance", axis: "x"}], id: "peak", title: "Peak", summary: "Source observation", anchor: {dataset_id: loaded.doc.datasets[0].id, kind: "point", coordinates: {x: [9]}}}];
-  const reordered = await loadDocument({...loaded.doc, datasets: [...loaded.datasets.values()]}, {base: dir});
+  const reordered = await loadDocument({...loaded.doc, datasets: loaded.doc.datasets}, {base: dir});
   assert.equal(inspectPage(reordered, {section: "annotations", entity_ids: ["resonance"]}).records[0].dataset_label, "Signed trace");
-  assert.equal(loaded.doc.sources[1].files.length, 3);
+  assert.equal(loaded.doc.sources[1].details.files.length, 3);
   assert.ok(
-    loaded.doc.sources[1].files.every((f) => /^[a-f0-9]{64}$/.test(f.sha256)),
+    loaded.doc.sources[1].details.files.every((f) => /^[a-f0-9]{64}$/.test(f.sha256)),
   );
 });
 test("partial batches expose every failure without corrupting successful documents", async (t) => {

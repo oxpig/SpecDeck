@@ -6,7 +6,7 @@ import path from 'node:path';
 import {ReportLibrary} from '../plugins/specdeck/src/report-library.mjs';
 import {loadDocument} from '../plugins/specdeck/src/package.mjs';
 import {startServer} from '../plugins/specdeck/src/server.mjs';
-const doc={format:"specdeck-report", "schema_version": "1.0.0",id:'dates',title:'Dates',datasets:[{id:'s',kind:'trace',source_ids:[],axes:{x:{label:'Time',unit:'s'},y:{label:'Intensity',unit:null}},data:{x:[0,1],y:[0,1]}}],views:[{id:'v',title:'Trace',kind:'line',series:[{dataset_id:'s'}]}]};
+const doc={format:"specdeck-report", "schema_version": "2.0.0",id:'dates',title:'Dates',datasets:[{id:'s',kind:'trace',source_ids:[],axes:{x:{label:'Time',unit:'s'},y:{label:'Intensity',unit:null}},data:{x:[0,1],y:[0,1]}}],views:[{id:'v',title:'Trace',kind:'line',series:[{dataset_id:'s'}]}]};
 async function setup(t){const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-dates-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));return {root,lib:new ReportLibrary(root)};}
 test('dates are persisted, runtime-owned and independent of file modification time',async t=>{
  const {root,lib}=await setup(t);t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-01-01T00:00:00Z')});

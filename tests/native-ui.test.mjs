@@ -6,7 +6,7 @@ import path from 'node:path';
 import { ReportLibrary } from '../plugins/specdeck/src/report-library.mjs';
 import { createNativeTransport } from '../plugins/specdeck/web/native-transport.mjs';
 import {isReportUpdate} from '../plugins/specdeck/web/error-notice.mjs';
-const report={format:"specdeck-report", "schema_version": "1.0.0",id:'native',title:'Native test',datasets:[{id:'nmr',kind:'trace',source_ids:[],axes:{x:{label:'δ',unit:'ppm',quantity:'nmr_chemical_shift'},y:{label:'Signal',unit:null}},data:{x:[3,2,1],y:[0,-2,4]}}],views:[{id:'v',title:'¹H',kind:'line',series:[{dataset_id:'nmr'}]}]};
+const report={format:"specdeck-report", "schema_version": "2.0.0",id:'native',title:'Native test',datasets:[{id:'nmr',kind:'trace',source_ids:[],axes:{x:{label:'δ',unit:'ppm',quantity:'nmr_chemical_shift'},y:{label:'Signal',unit:null}},data:{x:[3,2,1],y:[0,-2,4]}}],views:[{id:'v',title:'¹H',kind:'line',series:[{dataset_id:'nmr'}]}]};
 test('report replacement during native array loading is refreshable without weakening revision checks',async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-update-notice-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
  const lib=new ReportLibrary(dir),ref=await lib.open({report});

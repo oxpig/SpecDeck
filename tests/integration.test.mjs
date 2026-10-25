@@ -91,7 +91,7 @@ test('small and negative reference areas remain valid without an absolute size c
 test('package inspection exposes computed integrals without curves and does not change dataset fingerprints',async()=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'integral-test-'));
  try {
-   const file=path.join(dir,'p.json'),doc={format:"specdeck-report", "schema_version": "1.0.0",id:'test',title:'Test',sources:[],datasets:[trace],views:[{id:'v',title:'Generic integral',kind:'line',series:[{dataset_id:'t'}],x:{direction:'descending',scale:'linear'}}],annotations:[]};
+   const file=path.join(dir,'p.json'),doc={format:"specdeck-report", "schema_version": "2.0.0",id:'test',title:'Test',sources:[],datasets:[trace],views:[{id:'v',title:'Generic integral',kind:'line',series:[{dataset_id:'t'}],x:{direction:'descending',scale:'linear'}}],annotations:[]};
    await fs.writeFile(file,JSON.stringify(doc));const original=await loadPackage(file);
    doc.annotations=[annotation('area',[.25,2.75])];await fs.writeFile(file,JSON.stringify(doc));const pkg=await loadPackage(file);
    assert.equal(pkg.datasets.get('t').fingerprint,original.datasets.get('t').fingerprint);
@@ -104,7 +104,8 @@ test('package inspection exposes computed integrals without curves and does not 
 test('provided analytic integration is retained even when it differs from trapezoids',()=>{
  const d={...trace,data:{x:[0,1,2],y:[0,1,4]}};
  const a=annotation('analytic',[0,2]);
- a.integral={mode:'provided',area:8/3,area_unit:'A · s',method:'Analytic integral of fitted y=x²',curve:{x:[0,1,2],cumulative:[10,10+1/3,10+8/3]},provenance:{model:'y=x²'}};
+ a.integral={mode:'provided',area:8/3,area_unit:'A · s',method:'Analytic integral of fitted y=x²',curve:{x:[0,1,2],cumulative:[10,10+1/3,10+8/3]}};
+ a.details={integral:{provenance:{model:'y=x²'}}};
  const result=measureIntegrals([a],new Map([['t',d]])).get(a.id);
  close(result.area,8/3);assert.notEqual(result.area,integrateTrace(d.data.x,d.data.y,[0,2],none).area);
  assert.equal(result.method,a.integral.method);assert.equal(result.origin,'provided');

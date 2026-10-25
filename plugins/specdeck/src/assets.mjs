@@ -1,3 +1,4 @@
+import {reportAsset} from './report-schema-bundle.mjs';
 import {readRegularFile} from './file-input.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -17,16 +18,18 @@ export function checkAssetIdentity(before, after) {
   }
 }
 
-function assetProvenance(asset, base) {
-  const value = asset.provenance;
-  if (value === undefined) return asset.file ? {path:path.resolve(base, asset.file)} : undefined;
-  check(value && typeof value === 'object' && !Array.isArray(value) &&
-    Object.keys(value).every(key => ['path', 'page', 'note'].includes(key)) &&
-    typeof value.path === 'string' && value.path.trim() &&
-    (value.page === undefined || Number.isSafeInteger(value.page) && value.page > 0) &&
-    (value.note === undefined || typeof value.note === 'string' && value.note.trim()),
-    'Invalid asset provenance');
-  return {...value};
+function assetDetails(asset, base) {
+  const details = asset.details === undefined ? undefined : structuredClone(asset.details);
+  if (!asset.file) return details;
+  const original = {path:path.resolve(base,asset.file)};
+  if (details === undefined) return {provenance:original};
+  // Explicit scalar/array metadata is retained exactly. Add generated provenance
+  // only where it fits without replacing or reinterpreting authored metadata.
+  if (details && typeof details === 'object' && !Array.isArray(details)) {
+    if (details.provenance === undefined) details.provenance = original;
+    else if (details.provenance && typeof details.provenance === 'object' && !Array.isArray(details.provenance) && details.provenance.path === undefined) details.provenance.path = original.path;
+  }
+  return details;
 }
 export function assetMetadata(asset){return Object.fromEntries(Object.keys(asset).filter(key=>key!=='data').map(key=>[key,asset[key]]));}
 function storedAsset(metadata,store){const result={...metadata};Object.defineProperty(result,'data',{enumerable:true,get:()=>store.readBytesSync(result).toString('base64')});return result;}
@@ -73,7 +76,8 @@ export function staticSVG(input){
 }
 function validDimensions(mime,width,height){return [width,height].every(n=>Number.isFinite(n)&&n>0&&n<=20000&&(mime==='image/svg+xml'||Number.isInteger(n)));}
 export async function resolveAssets(records=[],base=process.cwd(),store,{packageRoot}={}){
-  check(Array.isArray(records)&&records.length<=100,'assets must contain at most 100 records');let total=0;
+  check(Array.isArray(records)&&records.length<=100,'assets must contain at most 100 records');
+  for (const asset of records) reportAsset.parse(asset);let total=0;
   const ids=new Set();
   for(const a of records){
     check(a&&typeof a.id==='string'&&/^(?!\.{1,2}$)[\w.-]+$/.test(a.id)&&!ids.has(a.id),'Invalid or duplicate asset ID');ids.add(a.id);
@@ -101,7 +105,7 @@ export async function resolveAssets(records=[],base=process.cwd(),store,{package
         const meta=saved.body;check(meta.blob===a.blob&&['image/png','image/webp','image/svg+xml'].includes(meta.mime_type)&&validDimensions(meta.mime_type,meta.width,meta.height)&&meta.sha256===a.blob.slice(7),'Invalid stored image metadata');
         if(meta.identity!==store.identity(a.blob))store.verify(a.blob);
         total+=meta.bytes;check(meta.bytes>0&&meta.bytes<=8*1024*1024&&total<=32*1024*1024,'Assets exceed size limit');
-        return storedAsset({id:a.id,blob:a.blob,mime_type:meta.mime_type,width:meta.width,height:meta.height,sha256:meta.sha256,...(a.provenance?{provenance:assetProvenance(a,base)}:{}),...(a.context!==undefined?{context:a.context}:{}),...(a.details!==undefined?{details:a.details}:{})},store);
+        return storedAsset({id:a.id,blob:a.blob,mime_type:meta.mime_type,width:meta.width,height:meta.height,sha256:meta.sha256,...(a.context!==undefined?{context:a.context}:{}),...(assetDetails(a,base)!==undefined?{details:assetDetails(a,base)}:{})},store);
       }catch(e){if(e.code!=='ENOENT')throw e;}
     }
     if(a.blob){check(store,'Stored images require their report library');bytes=await store.readBytes(a);}
@@ -118,9 +122,8 @@ export async function resolveAssets(records=[],base=process.cwd(),store,{package
       else throw new Error('Unsupported WebP encoding');
     } else {const svg=staticSVG(bytes.toString('utf8'));bytes=Buffer.from(svg.text);mime_type='image/svg+xml';({width,height}=svg);}
     check(validDimensions(mime_type,width,height),'Invalid or excessive asset dimensions');
-    const provenance = assetProvenance(a, base);
     const metadata={id:a.id,mime_type,width,height,sha256:crypto.createHash('sha256').update(bytes).digest('hex'),
-      ...(provenance?{provenance}:{}),...(a.context!==undefined?{context:a.context}:{}),...(a.details!==undefined?{details:a.details}:{})};
+      ...(a.context!==undefined?{context:a.context}:{}),...(assetDetails(a,base)!==undefined?{details:assetDetails(a,base)}:{})};
     if(!store)return {...metadata,data:bytes.toString('base64')};
     const {blob}=await store.putBytes(bytes),body={blob,mime_type,width,height,sha256:metadata.sha256,bytes:bytes.length,identity:store.identity(blob)};
     await store.publish(store.filename(blob)+'.image.json',Buffer.from(JSON.stringify({body,checksum:crypto.createHash('sha256').update(JSON.stringify(body)).digest('hex')})));

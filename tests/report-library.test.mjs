@@ -9,7 +9,7 @@ import { libraryMilestones } from '../plugins/specdeck/web/report-library.mjs';
 const dataset = {id:'a',kind:'trace',source_ids:[],axes:{x:{label:'Shift',unit:'ppm'},y:{label:'Intensity',unit:null}},data:{x:[1,2,3],y:[0,2,0]}};
 const point = {id:'peak',title:"Test observation",summary:'Visible signal',anchor:{dataset_id:'a',kind:'point',coordinates:{x:[2]}}};
 const integral = {id:'area',title:"Test observation",summary:'Area',anchor:{dataset_id:'a',kind:'region',coordinates:{x:[1,3]}},integral:{mode:'computed',baseline:{kind:'none'}}};
-const doc = {format:"specdeck-report", "schema_version": "1.0.0",id:'first',title:'First sample',datasets:[dataset],views:[{id:'a',kind:'line',title:'¹H NMR',series:[{dataset_id:'a'}]}],annotations:[point,integral]};
+const doc = {format:"specdeck-report", "schema_version": "2.0.0",id:'first',title:'First sample',datasets:[dataset],views:[{id:'a',kind:'line',title:'¹H NMR',series:[{dataset_id:'a'}]}],annotations:[point,integral]};
 
 test('library totals count all saved observations, including integral measurements, once', async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(),'sd-catalogue-'));
@@ -326,11 +326,11 @@ test('source totals count provenance records independently of datasets, paginati
   const root = await fs.mkdtemp(path.join(os.tmpdir(),'sd-source-counts-'));
   t.after(() => fs.rm(root,{recursive:true,force:true}));
   const lib = new ReportLibrary(root);
-  const report = {...doc,sources:[{id:'original',path:'/measurements.csv'}],
+  const report = {...doc,sources:[{id:'original',details:{path:'/measurements.csv'}}],
     datasets:[{...dataset,source_ids:['original']},{...dataset,id:'derived',source_ids:['original']}]};
   const first = await lib.open({report});
   const second = await lib.open({report:{...report,id:'second',title:'Second sample',
-    sources:[...report.sources,{id:'metadata',path:'/metadata.txt'}]}});
+    sources:[...report.sources,{id:'metadata',details:{path:'/metadata.txt'}}]}});
   await lib.open({report:{...doc,id:'generated',title:'Generated example'}});
   const page = await lib.list({query:'First sample',limit:1});
   assert.equal(page.reports.length,1);
@@ -344,6 +344,6 @@ test('source totals count provenance records independently of datasets, paginati
   await lib.organize({action:'restore_reports',report_ids:[second.report_id]});
   assert.equal((await lib.list()).statistics.sources,3);
   const other = new ReportLibrary(root);
-  await other.mutate(first.report_id,{base_revision:first.revision,edit:{sources:[{id:'extra',path:'/extra.csv'}]}});
+  await other.mutate(first.report_id,{base_revision:first.revision,edit:{sources:[{id:'extra',details:{path:'/extra.csv'}}]}});
   assert.equal((await lib.list()).statistics.sources,4);
 });

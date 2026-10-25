@@ -27,7 +27,7 @@ const view = {
   series: [{ dataset_id: "proton" }],
 };
 const fixture = {
-  format: "specdeck-report", "schema_version": "1.0.0",
+  format: "specdeck-report", "schema_version": "2.0.0",
   id: "protocol-test",
   title: "Protocol test",
   datasets: [trace],
@@ -288,7 +288,7 @@ test('image views publish through existing MCP tools and preserve annotation/ent
   const opened = await call(client,'open_report',{report:fixture});
   const scope = {report_id:opened.report_id,expected_revision:opened.revision};
   const imageView = {id:'image',kind:'image',title:'Source image',asset_id:'image',alt:'A source image'};
-  let result = await call(client,'write_views',{...scope,assets:[{id:'image',file,provenance:{path:'/source.pdf',page:1}}],views:[imageView]});
+  let result = await call(client,'write_views',{...scope,assets:[{id:'image',file,details:{provenance:{path:'/source.pdf',page:1}}}],views:[imageView]});
   scope.expected_revision = result.revision;
   const annotation = {id:'image-finding',title:'Visible finding',summary:'Read from the image',
     anchor:{asset_id:'image',kind:'point',coordinates:{x:[0.25],y:[0.75]}}};
@@ -383,7 +383,7 @@ test(
         ethanol: {
           smiles: "CCO",
           title: "Ethanol",
-          provenance: { source: "Authored test" },
+          details: {provenance: { source: "Authored test" }},
         },
       },
     });
@@ -553,7 +553,7 @@ test("validation receipts stay compact for inline and file reports without skipp
   });
   const report = {
     ...fixture,
-    sources: [{ id: "source", description: "SOURCE_DETAIL".repeat(1000) }],
+    sources: [{ id: "source", details: {description: "SOURCE_DETAIL".repeat(1000)} }],
     datasets: [{ ...trace, source_ids: ["source"],
       data: { x: Array.from({length: 1000}, (_, i) => i), y: Array(1000).fill(2) } }],
     entities: [{ id: "feature", kind: "spectral-feature", label: "Observed feature" }],
@@ -734,7 +734,7 @@ test("tool annotations describe overwrites and a cold runtime fails promptly wit
   assert.equal(list.find((x) => x.name === "validate_report").annotations.readOnlyHint, true);
   for (const tool of list) assert.equal(tool.annotations.openWorldHint, false, tool.name);
   const before = Date.now();
-  const molecular = await client.callTool({ name: "validate_report", arguments: { report: { format: "specdeck-report", "schema_version": "1.0.0", id: "cold", title: "Cold", molecules: { ethanol: { smiles: "CCO" } }, views: [{id:"structures",kind:"molecules",title:"Ethanol",molecule_ids:["ethanol"]}] } } });
+  const molecular = await client.callTool({ name: "validate_report", arguments: { report: { format: "specdeck-report", "schema_version": "2.0.0", id: "cold", title: "Cold", molecules: { ethanol: { smiles: "CCO" } }, views: [{id:"structures",kind:"molecules",title:"Ethanol",molecule_ids:["ethanol"]}] } } });
   assert.equal(molecular.isError, true);
   const failure = JSON.parse(molecular.content[0].text);
   assert.equal(failure.code, "runtime_unavailable");
@@ -937,7 +937,7 @@ test('molecule contracts expose view variants, preserve atomicity and report und
   assert.ok(atomSchema.required.includes('hydrogens'));
   const initial = await call(client, 'open_report', {report: {
     ...fixture, id:'molecule-contracts',
-    molecules:{ethanol:{smiles:'CCO',title:'Ethanol',provenance:{source:'test'}}},
+    molecules:{ethanol:{smiles:'CCO',title:'Ethanol',details:{provenance:{source:'test'}}}},
     views:[{...view,molecule_ids:[]},{id:'structures',title:'Structures',kind:'molecules',molecule_ids:['ethanol']}],
   }});
   let revision = initial.revision;
@@ -966,15 +966,15 @@ test('molecule contracts expose view variants, preserve atomicity and report und
   const fields = tools.find(t=>t.name==='write_molecules').inputSchema.properties.molecules.additionalProperties.properties;
   assert.match(fields.title.description,/Short molecule/);
   assert.ok(fields.explanation && fields.details);
-  for (const set of [{explanation:'Identity supported',details:'Full reasoning\nAdditional provenance'},{title:'Short label'}])
+  for (const set of [{explanation:'Identity supported',details:{method:'Full reasoning\nAdditional provenance',provenance:{source:'test'}}},{title:'Short label'}])
     revision=(await call(client,'update_records',{...args(),...moleculeEdits({ethanol:set})})).revision;
   const afterText = await call(client,'inspect_molecule',{report_id:initial.report_id,molecule_id:'ethanol'});
   assert.equal(afterText.molecule.explanation,'Identity supported');
-  assert.equal(afterText.molecule.details,'Full reasoning\nAdditional provenance');
+  assert.equal(afterText.molecule.details.method,'Full reasoning\nAdditional provenance');
   assert.deepEqual(afterText.molecule.graph,beforeText.molecule.graph);
-  assert.deepEqual(afterText.molecule.provenance,{source:'test'});
+  assert.deepEqual(afterText.molecule.details.provenance,{source:'test'});
   const inspected=await call(client,'inspect_report',{report_id:initial.report_id,section:'molecules',ids:['ethanol']});
-  assert.equal(inspected.records[0].details,afterText.molecule.details);
+  assert.deepEqual(inspected.records[0].details,afterText.molecule.details);
   const invalid=await client.callTool({name:'write_molecules',arguments:{...args(),molecules:{ethanol:{explanation:{bad:true}}}}});
   assert.ok(invalid.isError);
   await bad(client,'write_molecules',{...args(),molecules:{ethanol:{details:null}}},/details/);
@@ -1059,7 +1059,7 @@ test('unlinked observations accept empty entity lists through import and increme
   current = {...current, ...await call(client, 'write_annotations', {...args(), annotations: [observation]})};
   const file = path.join(dir, 'evidence.json');
   await fs.writeFile(file, JSON.stringify({
-    entities: [{id: 'r1', properties: {nucleus: '1H'}}],
+    entities: [{id: 'r1', details:{properties:{nucleus:'1H'}}}],
     annotations: [observation, {...observation, id: 'background'}],
   }));
   current = {...current, ...await call(client, 'write_entities', {...args(), data_path: file})};
@@ -1351,7 +1351,7 @@ test('shared entities support file transport, compact receipts and filtered cros
  t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
  const names=(await client.listTools()).tools.map(t=>t.name); assert.ok(names.includes('write_entities')); assert.ok(!names.includes('write_resonances'));
  let current=await call(client,'open_report',{report:fixture});
- const payload={entities:[{id:'unknown',kind:'unexpected feature',properties:{condition:'test'}}],annotations:[{id:'signal',title: "Test observation", summary:'Unassigned signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},entities:[{entity_id:'unknown'}]}]};
+ const payload={entities:[{id:'unknown',kind:'unexpected feature',details:{properties:{condition:'test'}}}],annotations:[{id:'signal',title: "Test observation", summary:'Unassigned signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},entities:[{entity_id:'unknown'}]}]};
  payload.annotations.push({id:'unrelated',title: "Test observation", summary:'Other signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1]}}});
  const file=path.join(dir,'evidence.json'); await fs.writeFile(file,JSON.stringify(payload));
  const receipt=await call(client,'write_entities',{report_id:current.report_id,expected_revision:current.revision,data_path:file});
@@ -1416,7 +1416,7 @@ test('view grouping roundtrips through MCP without changing evidence and validat
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-groups-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
   const {client}=await clientAt();t.after(()=>client.close());
   const annotation={id:'signal',classification:'analyte',title: "Test observation", summary:'Observed signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},entities:[{entity_id:'resonance'}]};
-  const report={...fixture,id:'grouped-test',entities:[{id:'resonance',kind:'nmr-resonance',properties:{nucleus:'1H'}}],annotations:[annotation],views:[{...view,group_path:['Sample A','NMR']}]};
+  const report={...fixture,id:'grouped-test',entities:[{id:'resonance',kind:'nmr-resonance',details:{properties:{nucleus:'1H'}}}],annotations:[annotation],views:[{...view,group_path:['Sample A','NMR']}]};
   const opened=await call(client,'open_report',{report});
   const args={report_id:opened.report_id};
   const overview=await call(client,'inspect_report',args);
@@ -1599,7 +1599,7 @@ test('list_reports exposes source counts, library contents and searches groups a
   const {client} = await clientAt();
   t.after(() => client.close());
   const ref = await call(client,'open_report',{report:{...fixture,
-    sources:[{id:'original',path:'/original.csv'}],
+    sources:[{id:'original',details:{path:'/original.csv'}}],
     datasets:[{...trace,source_ids:['original']}],
     molecules:{water:{smiles:'O',title:'Water reference'}},
     views:[{...view,group_path:['Measurements','S5']},
@@ -1792,10 +1792,9 @@ test('observation presentation preserves rich records and evidence across all au
   t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
   const a = {id:'signal', title:'Unresolved signal', summary:'2 ppm; assignment pending.',
     explanation:'Interpretation with uncertainty.\n' + 'Additional context. '.repeat(50),
-    details:'Full scientific description.\n\n' + 'Measurement and uncertainty. '.repeat(100),
+    details:{method:'Full scientific description.\n\n' + 'Measurement and uncertainty. '.repeat(100),measurements:{method:'external fit',values:[1.2,3.4],extra:{unit:'Hz'}},alternatives:['exchange','overlap']},
     anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},
-    entities:[{entity_id:'signal',axis:'x'}], measurements:{method:'external fit',values:[1.2,3.4],extra:{unit:'Hz'}},
-    alternatives:['exchange','overlap']};
+    entities:[{entity_id:'signal',axis:'x'}]};
   let current = await call(client,'open_report',{report:{...fixture,entities:[{id:'signal'}],annotations:[a]}});
   const args=()=>({report_id:current.report_id,expected_revision:current.revision});
   const read=()=>call(client,'inspect_report',{...args(),section:'annotations'});
@@ -1824,7 +1823,7 @@ test('observation presentation preserves rich records and evidence across all au
   assert.equal((await read()).revision,before);
   assert.deepEqual((await read()).records,[a]);
   const state=JSON.parse((await client.readResource({uri:`specdeck://reports/${current.report_id}/state`})).contents[0].text);
-  assert.equal(state.annotations[0].details,a.details);
+  assert.deepEqual(state.annotations[0].details,a.details);
   assert.equal(state.annotations[0].explanation,a.explanation);
   assert.equal(state.annotations[0].evidence[0].entity_id,'signal');
   await client.close();({client}=await clientAt(plugin,env));
@@ -1839,7 +1838,7 @@ test('scheme MCP imports assets atomically and previews retained artwork with re
   const {client}=await clientAt();t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
   const tools=(await client.listTools()).tools;
   assert.equal(tools.find(t=>t.name==='render_view').annotations.readOnlyHint,true);
-  const opened=await call(client,'open_report',{report:{format:"specdeck-report", "schema_version": "1.0.0",id:'scheme-audit-protocol',title:'Scheme test',views:[{id:'s',kind:'scheme',title:'Reaction',items:[{id:'a',kind:'text',text:'A'},{id:'b',kind:'text',text:'B'}],connections:[{id:'ab',from:{item:'a'},to:{item:'b'}}]}]}});
+  const opened=await call(client,'open_report',{report:{format:"specdeck-report", "schema_version": "2.0.0",id:'scheme-audit-protocol',title:'Scheme test',views:[{id:'s',kind:'scheme',title:'Reaction',items:[{id:'a',kind:'text',text:'A'},{id:'b',kind:'text',text:'B'}],connections:[{id:'ab',from:{item:'a'},to:{item:'b'}}]}]}});
   const file=path.join(dir,'art.svg');await fs.writeFile(file,'<svg viewBox="0 0 100 80"><circle cx="40" cy="40" r="20" fill="teal"/></svg>');
   const view={id:'s',kind:'scheme',title:'Artwork',items:[{id:'art-item',kind:'image',asset_id:'art',alt:'A circle'}]};
   const assetsOnly = {assets:[{id:'art',file}]};
@@ -1865,7 +1864,7 @@ test('scheme explanations round-trip and validate equally through inline and fil
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sd-explanation-'));
   const {client}=await clientAt();t.after(async()=>{await client.close();await fs.rm(dir,{recursive:true,force:true});});
   const scheme={id:'s',kind:'scheme',title:'Tab title',items:[{id:'a',kind:'text',text:'Visible diagram text'}],explanation:'First paragraph.\n\nSecond paragraph.'};
-  const report={format:"specdeck-report", "schema_version": "1.0.0",id:'explanation-contract',title:'Explanations',views:[scheme]};
+  const report={format:"specdeck-report", "schema_version": "2.0.0",id:'explanation-contract',title:'Explanations',views:[scheme]};
   const opened=await call(client,'open_report',{report});
   const records=await call(client,'inspect_report',{report_id:opened.report_id,section:'views'});
   assert.equal(records.records[0].explanation,scheme.explanation);
@@ -1923,7 +1922,7 @@ test('authored scheme layouts validate consistently across MCP and package input
   t.after(async () => { await client.close(); await fs.rm(dir, {recursive:true, force:true}); });
   const scheme = {id:'s', kind:'scheme', title:'Scheme', items:['a','b','c'].map((id, i) =>
     ({id, kind:'text', text:id, position:[i * 200, 0]}))};
-  const report = {format:"specdeck-report", "schema_version": "1.0.0", id:'scheme-layout-contract', title:'Scheme', views:[scheme]};
+  const report = {format:"specdeck-report", "schema_version": "2.0.0", id:'scheme-layout-contract', title:'Scheme', views:[scheme]};
   const package_path = path.join(dir, 'report.json');
   for (const layout of [undefined, {kind:'flow'}, {kind:'cycle', order:['a','b','c']}, {kind:'manual'}]) {
     const candidate = {...report, views:[{...scheme, layout}]};
@@ -2077,7 +2076,7 @@ test('search_reports exposes compact ranked metadata, filters and actionable IDs
   const tool=(await client.listTools()).tools.find(tool=>tool.name==='search_reports');
   assert.equal(tool.annotations.readOnlyHint,true);assert.equal(tool.annotations.openWorldHint,false);
   assert.ok(tool.outputSchema);assert.equal(tool._meta?.ui?.resourceUri,undefined);
-  const lab=await call(client,'open_report',{report:{...fixture,title:'Bipyridyl complexes',sources:[{id:'s',path:'/not-present/Labs/Inorganic/Experiment 5/Co.txt'}]}});
+  const lab=await call(client,'open_report',{report:{...fixture,title:'Bipyridyl complexes',sources:[{id:'s',details:{path:'/not-present/Labs/Inorganic/Experiment 5/Co.txt'}}]}});
   const demo=await call(client,'open_report',{report:{...fixture,id:'aspirin-search',title:'Aspirin fragmentation demo'}});
   const result=await call(client,'search_reports',{query:'Labs Inorganic'});
   assert.equal(result.total,1);assert.equal(result.reports[0].report_id,lab.report_id);
@@ -2120,7 +2119,7 @@ test('molecular search and catalogue export work through bundled MCP with explic
 test('field selection supports partial-read then complete-read edits without metadata loss', async t => {
   const {client}=await clientAt();
   t.after(()=>client.close());
-  const annotation={id:'peak',title:'Finding',summary:'Measurement',explanation:'Old interpretation',details:'Original method and limitations',classification:'analyte',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}},provenance:{source:'original acquisition',reviewed:true}};
+  const annotation={id:'peak',title:'Finding',summary:'Measurement',explanation:'Old interpretation',details:{method:'Original method and limitations',provenance:{source:'original acquisition',reviewed:true}},classification:'analyte',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}}};
   const opened=await call(client,'open_report',{report:{...fixture,annotations:[annotation]}});
   const scope={report_id:opened.report_id};
   const tools=(await client.listTools()).tools;
@@ -2139,7 +2138,7 @@ test('field selection supports partial-read then complete-read edits without met
   const receipt=await call(client,'write_annotations',{...scope,expected_revision:full.revision,annotations:[edited]});
   const after=await call(client,'inspect_report',{...scope,section:'annotations',ids:['peak'],expected_revision:receipt.revision});
   assert.deepEqual(after.records,[edited]);
-  assert.deepEqual(after.records[0].provenance,annotation.provenance);
+  assert.deepEqual(after.records[0].details.provenance,annotation.details.provenance);
   await bad(client,'inspect_report',{...scope,fields:['id'],expected_revision:partial.revision},/Revision conflict/);
   const dataset=await call(client,'inspect_report',{...scope,section:'datasets',fields:['data','axes']});
   assert.deepEqual(dataset.unavailable_fields,['data']);
@@ -2235,11 +2234,10 @@ test('whole-report input preserves supported metadata and resolves inline/file a
   await fs.writeFile(path.join(dir,'y.bin'),bytes);
   const doc=structuredClone(fixture);
   doc.details='Report metadata stays intact';
-  doc.datasets[0].processing={method:'External processing',uncertainty:'Recorded'};
-  doc.datasets[0].axes.x.description='Axis metadata';
+  doc.datasets[0].details={processing:{method:'External processing',uncertainty:'Recorded'},axes:{x:{description:'Axis metadata'}}};
   doc.datasets[0].data.y={file:'y.bin',dtype:'float64-le',length:3};
   doc.views[0].details='Existing open view metadata';
-  doc.annotations=[{id:'peak',title:'Peak',summary:'Maximum',details:'Observation methods',measurements:{fit:'retained'},anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1]}}}];
+  doc.annotations=[{id:'peak',title:'Peak',summary:'Maximum',details:{method:'Observation methods',measurements:{fit:'retained'}},anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1]}}}];
   const filename=path.join(dir,'report.json');await fs.writeFile(filename,JSON.stringify(doc));
   const results=[];
   for(const input of [{report:doc,base_dir:dir},{package_path:filename}]) {
@@ -2248,10 +2246,10 @@ test('whole-report input preserves supported metadata and resolves inline/file a
     assert.equal(valid.valid,true);
     const sections={};
     for(const section of ['datasets','views','annotations']) sections[section]=(await call(client,'inspect_report',{report_id:ref.report_id,section})).records;
-    assert.equal(sections.datasets[0].processing.method,'External processing');
-    assert.equal(sections.views[0].details,doc.views[0].details);
-    assert.equal(sections.annotations[0].details,'Observation methods');
-    assert.deepEqual(sections.annotations[0].measurements,{fit:'retained'});
+    assert.equal(sections.datasets[0].details.processing.method,'External processing');
+    assert.deepEqual(sections.views[0].details,doc.views[0].details);
+    assert.equal(sections.annotations[0].details.method,'Observation methods');
+    assert.deepEqual(sections.annotations[0].details.measurements,{fit:'retained'});
     results.push(sections);
   }
   assert.deepEqual(results[0],results[1]);
@@ -2278,12 +2276,12 @@ test('write_datasets validates fragments and prepared packages consistently and 
       await bad(client,'write_datasets',{report_id:ref.report_id,expected_revision:ref.revision,...input},/datasets|typo/);
   }
   // prepare_spectra returns a complete report, which is a supported data_path input.
-  for(const payload of [{datasets:[{...trace,processing:{method:'Recorded'}}],views:[view]},
-    {...fixture,datasets:[{...trace,processing:{method:'Recorded'}}]}]) {
+  for(const payload of [{datasets:[{...trace,details:{processing:{method:'Recorded'}}}],views:[view]},
+    {...fixture,datasets:[{...trace,details:{processing:{method:'Recorded'}}}]}]) {
     await fs.writeFile(filename,JSON.stringify(payload));
     ref={...ref,...await call(client,'write_datasets',{report_id:ref.report_id,expected_revision:ref.revision,data_path:filename})};
     const records=(await call(client,'inspect_report',{report_id:ref.report_id,section:'datasets'})).records;
-    assert.equal(records[0].processing.method,'Recorded');
+    assert.equal(records[0].details.processing.method,'Recorded');
   }
 });
 
@@ -2298,7 +2296,7 @@ test('saved reports reopen and reimport retained images, molecular graphs and ev
   await fs.writeFile(arrayFile,bytes);
   await fs.writeFile(imageFile,'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60"><rect width="40" height="60" fill="white"/></svg>');
   const doc={...structuredClone(fixture),details:'Keep root metadata',molecules:{ethanol:{smiles:'CCO',title:'Ethanol',details:'Molecule reasoning'}},
-    assets:[{id:'image',file:imageFile,provenance:{path:'/original.pdf',page:1,note:'Crop'}}],
+    assets:[{id:'image',file:imageFile,details:{provenance:{path:'/original.pdf',page:1,note:'Crop'}}}],
     views:[view,{id:'image',kind:'image',title:'Image',alt:'Evidence image',asset_id:'image'}],
     entities:[{id:'identity',assignment:{mode:'exact',targets:[{molecule_id:'ethanol'}]}}],
     annotations:[{id:'peak',title:'Peak',summary:'Measurement',details:'Evidence reasoning',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[1]}},entities:[{entity_id:'identity'}]}]};
@@ -2307,7 +2305,7 @@ test('saved reports reopen and reimport retained images, molecular graphs and ev
   const before=await call(client,'inspect_molecule',{report_id:opened.report_id,molecule_id:'ethanol'});
   const filename=path.join(home,opened.report_id,'current.json');
   const saved=JSON.parse(await fs.readFile(filename,'utf8'));
-  assert.equal(saved.details,doc.details);
+  assert.deepEqual(saved.details,doc.details);
   assert.match(saved.assets[0].blob,/^sha256:/);assert.equal(saved.assets[0].data,undefined);
   assert.ok(saved.molecules.ethanol.graph);
   await fs.rm(imageFile);
@@ -2488,9 +2486,9 @@ test('MCP details updates preserve records and survive reopen; invalid updates a
   const imageFile=path.join(dir,'image.svg');
   await fs.writeFile(imageFile,'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="30"><rect width="20" height="30" fill="white"/></svg>');
   const doc={...structuredClone(fixture),details:{summary:'Report metadata',limitations:[null,'Overlap']},
-    sources:[{id:'source',details:'Acquisition context',path:'/original/data'}],
+    sources:[{id:'source',details:{context:'Acquisition context',path:'/original/data'}}],
     molecules:{water:{smiles:'O',details:'Molecule context'}},
-    assets:[{id:'image',file:imageFile,details:'Image provenance context',provenance:{path:'/original.pdf',page:1,note:'Crop'}}],
+    assets:[{id:'image',file:imageFile,details:{context:'Image provenance context',provenance:{path:'/original.pdf',page:1,note:'Crop'}}}],
     views:[{...view,details:'View context'},{id:'image',kind:'image',title:'Image',asset_id:'image',alt:'Original image',details:'Image view context'},
       {id:'scheme',kind:'scheme',title:'Scheme',items:[{id:'water',kind:'molecule',molecule_id:'water'}],details:'Scheme context'},
       {id:'molecules',kind:'molecules',title:'Molecules',molecule_ids:['water'],details:'Collection context'}],
@@ -2502,12 +2500,12 @@ test('MCP details updates preserve records and survive reopen; invalid updates a
   const {molecule: water}=await call(client,'inspect_molecule',{report_id:ref.report_id,molecule_id:'water'});
   const hs=water.atoms.filter(a=>a.element==='H');
   const alt={id:'pair',details:'Pair context',alternatives:hs.map(h=>[{entity_id:'identity',target:{molecule_id:'water',atom_ids:[h.id]}}])};
-  const entity={id:'identity',details:'Entity context',properties:{nucleus:'1H'}};
+  const entity={id:'identity',details:{context:'Entity context',properties:{nucleus:'1H'}}};
   ref={...ref,...await call(client,'write_entities',{report_id:ref.report_id,expected_revision:ref.revision,entities:[entity],assignment_alternatives:[alt]})};
   const filename=path.join(home,ref.report_id,'current.json');
   const readDisk=async()=>JSON.parse(await fs.readFile(filename,'utf8'));
   let expected=await readDisk();
-  assert.equal(expected.assets[0].details,doc.assets[0].details);
+  assert.deepEqual(expected.assets[0].details,doc.assets[0].details);
   const targets=[{section:'report'},...['sources','datasets','views','assets','annotations','entities','assignment_alternatives'].flatMap(section=>expected[section].map(r=>({section,id:r.id}))),{section:'molecules',id:'water'}];
   const targetRecord=(doc,target)=>target.section==='report'?doc:target.section==='molecules'?doc.molecules[target.id]:doc[target.section].find(r=>r.id===target.id);
   for(const target of targets){
@@ -2775,7 +2773,7 @@ test('validation waits for the shared storage lock before publishing imported ev
 
 test('fractional SVG metadata roundtrips through the full MCP report contract',async t=>{
  const {client}=await clientAt();t.after(()=>client.close());
- const report={format:"specdeck-report", "schema_version": "1.0.0",id:'fractional-mcp',title:'Figure',datasets:[],assets:[{id:'figure',data:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10.5 20.25"/>').toString('base64'),mime_type:'image/svg+xml',width:10.5,height:20.25}],views:[{id:'image',kind:'image',title:'Figure',asset_id:'figure',alt:'Figure'}]};
+ const report={format:"specdeck-report", "schema_version": "2.0.0",id:'fractional-mcp',title:'Figure',datasets:[],assets:[{id:'figure',data:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10.5 20.25"/>').toString('base64'),mime_type:'image/svg+xml',width:10.5,height:20.25}],views:[{id:'image',kind:'image',title:'Figure',asset_id:'figure',alt:'Figure'}]};
  const ref=await call(client,'open_report',{report});assert.equal((await call(client,'open_report',{report_id:ref.report_id})).revision,ref.revision);
  const changed=await call(client,'replace_report',{report_id:ref.report_id,expected_revision:ref.revision,report:{...report,title:'Updated'}});assert.notEqual(changed.revision,ref.revision);
 });
@@ -2861,7 +2859,7 @@ test('app-only conversion survives closing its MCP connection and reopens intact
  for(let i=0;i<200;i++) {status=await call(second,'viewer_migration_status',{});if(status.status!=='running')break;await new Promise(r=>setTimeout(r,25));}
  assert.equal(status.status,'complete',JSON.stringify(status));
  assert.equal((await call(second,'list_reports',{})).reports[0].report_id,ref.report_id);
- assert.deepEqual(JSON.parse(await fs.readFile(file)),{...doc,format:'specdeck-report',schema_version:'1.0.0'});
+ assert.deepEqual(JSON.parse(await fs.readFile(file)),{...doc,format:'specdeck-report',schema_version:'2.0.0'});
  const state=await second.readResource({uri:`specdeck://reports/${ref.report_id}/state`});assert.ok(state.contents[0].text.includes('Signed trace'));
 });
 
@@ -2907,7 +2905,7 @@ test('authoring never fills partial headers or relabels incompatible versions', 
   const opened = await call(client,'open_report',{report:fixture});
   for (const header of [
     {format:fixture.format}, {schema_version:fixture.schema_version},
-    {format:'specdeck-viewer-v1'}, {format:fixture.format,schema_version:'2.0.0'},
+    {format:'specdeck-viewer-v1'}, {format:fixture.format,schema_version:'3.0.0'},
     {format:null,schema_version:null},
   ]) {
     const doc = {...fixture}; delete doc.format; delete doc.schema_version;

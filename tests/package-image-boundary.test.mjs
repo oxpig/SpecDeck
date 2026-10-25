@@ -21,7 +21,7 @@ async function fixture(t){
   await fs.mkdir(path.join(base,'images'),{recursive:true});
   await fs.writeFile(external,svg);
   await fs.writeFile(path.join(base,'images','local.svg'),svg);
-  const write=async file=>{const doc={format:'specdeck-report',schema_version:'1.0.0',...report(file)};
+  const write=async file=>{const doc={format:'specdeck-report',schema_version:'2.0.0',...report(file)};
     await fs.writeFile(filename,JSON.stringify(doc));return doc;};
   return {root,base,filename,external,write};
 }
@@ -66,9 +66,9 @@ test('package-local images and explicit external authoring retain identical byte
     assert.equal(Buffer.from(pkg.assets[0].data,'base64').toString(),svg);
   }
   // An original source path is descriptive provenance, not a file to read.
-  const doc=await f.write('images/local.svg');doc.assets[0].provenance={path:'/missing/original.pdf',page:1};
+  const doc=await f.write('images/local.svg');doc.assets[0].details={provenance:{path:'/missing/original.pdf',page:1}};
   await fs.writeFile(f.filename,JSON.stringify(doc));
-  assert.equal((await readReportInput({package_path:f.filename})).assets[0].provenance.page,1);
+  assert.equal((await readReportInput({package_path:f.filename})).assets[0].details.provenance.page,1);
 });
 
 test('rejected package imports retain no images and replacements preserve the saved report',async t=>{

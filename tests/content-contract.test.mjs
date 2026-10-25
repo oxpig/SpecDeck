@@ -17,9 +17,9 @@ test('all note surfaces share names, retain limits and reject retired fields',as
   assert.equal(schema.safeParse({...value,text:'Old'}).success,false);
  }
  assert.equal(molecule.safeParse({smiles:'O',label:'Old'}).success,false);
- const doc={format:"specdeck-report", "schema_version": "1.0.0",id:'contract',title:'Report',datasets:[trace],views:[spectral],annotations:[point]};
- for(const fields of [{label:'Old'},{text:'Old'}])await assert.rejects(loadDocument({...doc,views:[{...spectral,...fields}]}),/Removed field/);
- await assert.rejects(loadDocument({...doc,annotations:[{...point,text:'Old'}]}),/Removed field/);
+ const doc={format:"specdeck-report", "schema_version": "2.0.0",id:'contract',title:'Report',datasets:[trace],views:[spectral],annotations:[point]};
+ for(const fields of [{label:'Old'},{text:'Old'}])await assert.rejects(loadDocument({...doc,views:[{...spectral,...fields}]}),/Unrecognized key|Removed field/);
+ await assert.rejects(loadDocument({...doc,annotations:[{...point,text:'Old'}]}),/Unrecognized key|Removed field/);
  assert.ok(report.safeParse({...doc,summary:'Report takeaway',explanation:'Report reasoning',context:'Agent background'}).success);
 });
 test('context is typed on every supporting record without reserving arbitrary details keys',()=>{

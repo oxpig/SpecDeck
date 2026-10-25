@@ -14,7 +14,7 @@ import { ReportLibrary } from "../plugins/specdeck/src/report-library.mjs";
 import { projectConformer } from "../plugins/specdeck/web/conformer.mjs";
 const exec = promisify(execFile);
 const fixture = {
-  format: "specdeck-report", "schema_version": "1.0.0",
+  format: "specdeck-report", "schema_version": "2.0.0",
   id: "identity-proof",
   title: "Molecular evidence",
   molecules: { product: { smiles: "C[C@H](O)CC", title: "Product" } },
@@ -87,8 +87,8 @@ test("persisted molecule identities, file export and coordinate updates preserve
   await mutate({updates:[{target:{section:'molecules',id:'product'},set:{groups:{methylene:group}}}]});
   await mutate({
     entities: [
-      { id: "r1", properties: {nucleus: "1H"} },
-      { id: "r2", properties: {nucleus: "1H"} },
+      { id: "r1", details:{properties:{nucleus:"1H"}} },
+      { id: "r2", details:{properties:{nucleus:"1H"}} },
     ],
     assignment_alternatives: [
       {

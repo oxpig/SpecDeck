@@ -39,8 +39,8 @@ test("one input yields multiple datasets with preserved scans and editable view 
   const scan = [...loaded.datasets.values()].find((v) => v.id.endsWith("-scan-2"));
   assert.deepEqual(scan.data.x, [99, 102, 103]);
   assert.deepEqual(scan.data.y, [1, 3, 7]);
-  assert.equal(scan.retention_time_min, .25);
-  assert.equal(scan.channel_index, 0);
+  assert.equal(scan.details.retention_time_min, .25);
+  assert.equal(scan.details.channel_index, 0);
   assert.equal(r.results[0].summary.tic_consistent, true);
   const audit = await diagnostics(r.results[2]);
   assert.equal(audit.validation.compared_to_acquired_scans, false);

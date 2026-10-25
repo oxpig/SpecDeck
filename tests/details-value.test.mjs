@@ -9,7 +9,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 const context={method:'Lorentzian fit',unresolved:['A+B overlap',{candidate:null}],confidence:0.7,reviewed:false};
-const base=()=>({format:"specdeck-report", "schema_version": "1.0.0",id:'context',title:'Context',details:context,
+const base=()=>({format:"specdeck-report", "schema_version": "2.0.0",id:'context',title:'Context',details:context,
   sources:[{id:'s',details:context}],
   datasets:[{id:'d',kind:'trace',source_ids:['s'],details:context,axes:{x:{label:'x',unit:null},y:{label:'y',unit:null}},data:{x:[0,1],y:[0,1]}}],
   views:[{id:'v',kind:'line',title:'Trace',details:context,series:[{dataset_id:'d'}]}],
@@ -38,7 +38,7 @@ test('shared runtime validates details on all primary records before accepting t
     await assert.rejects(loadDocument(doc),/details.*non-null JSON/);
   }
   const doc=base();doc.views[0].details={nested:Infinity};
-  await assert.rejects(loadDocument(doc),/views\[0\].details/);
+  await assert.rejects(loadDocument(doc),error=>error.issues?.some(i=>i.path.join('.')==='views.0.details'));
 });
 
 test('nested keys and scalar values are searchable before pagination and field selection',async()=>{

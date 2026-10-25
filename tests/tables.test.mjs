@@ -13,7 +13,7 @@ import {createNativeTransport} from '../plugins/specdeck/web/native-transport.mj
 const area=(r,c)=>({row_ids:r,column_ids:c});
 const anchor=areas=>({kind:'table',dataset_id:'t',areas});
 const table={id:'t',kind:'table',source_ids:[],columns:[{id:'element',label:'Element',type:'text'},{id:'found',label:'Found',type:'number',unit:'%'},{id:'accepted',label:'Accepted',type:'boolean'}],data:{rows:[{id:'C',values:{element:'C',found:36.49,accepted:true}},{id:'H',values:{element:'H',found:null,accepted:false}}]}};
-const doc={format:"specdeck-report", "schema_version": "1.0.0",id:'table-test',title:'Table evidence',datasets:[table],views:[{id:'v',title:'CHN',kind:'table',dataset_id:'t'}],annotations:[{id:'a',title:'Carbon',summary:'36.49%',explanation:'Measured value',anchor:anchor([area(['C'],['found'])]),entities:[{entity_id:'component'}]}],entities:[{id:'component',kind:'component'}]};
+const doc={format:"specdeck-report", "schema_version": "2.0.0",id:'table-test',title:'Table evidence',datasets:[table],views:[{id:'v',title:'CHN',kind:'table',dataset_id:'t'}],annotations:[{id:'a',title:'Carbon',summary:'36.49%',explanation:'Measured value',anchor:anchor([area(['C'],['found'])]),entities:[{entity_id:'component'}]}],entities:[{id:'component',kind:'component'}]};
 const fresh=()=>structuredClone(doc);
 test('table markers reflect table, row, column, cell and disjoint scopes',()=>{
  const locate=areas=>tableMarkerLocation(table,anchor(areas));
