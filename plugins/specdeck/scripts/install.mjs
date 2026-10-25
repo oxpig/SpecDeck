@@ -38,7 +38,10 @@ async function executable(host, supplied) {
 }
 
 function githubSource(value) {
-  return ['oxpig/specdeck2','https://github.com/oxpig/specdeck2','https://github.com/oxpig/specdeck2.git','git@github.com:oxpig/specdeck2.git'].includes(String(value).toLowerCase());
+  const source = String(value).toLowerCase();
+  // Keep existing marketplace registrations valid after the GitHub rename.
+  return ['oxpig/specdeck', 'oxpig/specdeck2'].some(repo =>
+    [repo, `https://github.com/${repo}`, `https://github.com/${repo}.git`, `git@github.com:${repo}.git`].includes(source));
 }
 export function checkMarketplace(host, entries) {
   const current = entries.find(entry => entry.name === 'specdeck');

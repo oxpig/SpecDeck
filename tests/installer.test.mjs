@@ -13,13 +13,13 @@ async function fixture(t) {
   await fs.writeFile(path.join(directory,'plugin.json'),JSON.stringify({name:'specdeck',version:'0.1.0'}));
   return await fs.realpath(directory);
 }
-function hostMock(root, {host='codex', existing=false, failure, science={status:'ready',checks:'scientific'}}={}) {
+function hostMock(root, {host='codex', existing=false, repository='oxpig/SpecDeck2', failure, science={status:'ready',checks:'scientific'}}={}) {
   const calls=[];let installed=existing;
   const command=async (cmd,args)=>{
     calls.push(args);
     if(failure && failure(args)) throw Error('Injected interrupted setup');
     if(args[0]==='--version') return 'host 1';
-    if(args[1]==='marketplace'&&args[2]==='list') return JSON.stringify(host==='codex'?{marketplaces:existing?[{name:'specdeck',marketplaceSource:{sourceType:'git',source:'https://github.com/oxpig/SpecDeck2.git'}}]:[]}:existing?[{name:'specdeck',source:'github',repo:'oxpig/SpecDeck2'}]:[]);
+    if(args[1]==='marketplace'&&args[2]==='list') return JSON.stringify(host==='codex'?{marketplaces:existing?[{name:'specdeck',marketplaceSource:{sourceType:'git',source:`https://github.com/${repository}.git`}}]:[]}:existing?[{name:'specdeck',source:'github',repo:repository}]:[]);
     if(args[0]==='plugin'&&args[1]==='list') return JSON.stringify(host==='codex'?{installed:installed?[{pluginId:'specdeck@specdeck',enabled:true}]:[]}:installed?[{id:'specdeck@specdeck',scope:'user',enabled:true,installPath:root}]:[]);
     if(args[0]==='plugin'&&['add','install','update'].includes(args[1])) {installed=true;return JSON.stringify({installedPath:root});}
     if(args[0]===path.join(root,'scripts/science.mjs')) return JSON.stringify(science);
@@ -40,6 +40,19 @@ test('conflicting marketplaces are rejected; only the intended GitHub source is 
   assert.throws(()=>checkMarketplace('codex',[{name:'specdeck',marketplaceSource:{sourceType:'local',source:'/temporary'}}]),/not replaced/);
   assert.throws(()=>checkMarketplace('claude-cli',[{name:'specdeck',source:'github',repo:'other/specdeck'}]),/not replaced/);
 });
+test('both repository names are trusted, but lookalike and foreign sources are rejected',()=>{
+  for(const repo of ['oxpig/SpecDeck','oxpig/SpecDeck2']) {
+    for(const source of [repo,`https://github.com/${repo}`,`https://github.com/${repo}.git`,`git@github.com:${repo}.git`]) {
+      assert.equal(checkMarketplace('codex',[{name:'specdeck',marketplaceSource:{sourceType:'git',source}}]),true);
+      assert.equal(checkMarketplace('claude-cli',[{name:'specdeck',source:'git',url:source}]),true);
+    }
+    assert.equal(checkMarketplace('claude-desktop',[{name:'specdeck',source:'github',repo}]),true);
+  }
+  for(const source of ['other/SpecDeck','oxpig/SpecDeck3','https://github.com.evil/oxpig/SpecDeck','https://github.com/oxpig/SpecDeck/extra']) {
+    assert.throws(()=>checkMarketplace('codex',[{name:'specdeck',marketplaceSource:{sourceType:'git',source}}]),/not replaced/);
+    assert.throws(()=>checkMarketplace('claude-cli',[{name:'specdeck',source:'git',url:source}]),/not replaced/);
+  }
+});
 test('Codex installation runs Python and real-server checks before claiming installed',async t=>{
   const root=await fixture(t), mock=hostMock(root);
   const result=await install({host:'codex'},mock);
@@ -55,11 +68,11 @@ test('Claude terminal installation cannot skip MCP registration',async t=>{
   assert.equal(result.status,'installed');assert.equal(registered.pluginRoot,await fs.realpath(root));
 });
 test('rerun updates only SpecDeck through supported host commands',async t=>{
-  for(const host of ['codex','claude-cli']) {
-    const root=await fixture(t),mock=hostMock(root,{host,existing:true});
-    await install({host},{...mock,register:async()=>{}});
+  for(const host of ['codex','claude-cli','claude-desktop']) for(const repository of ['oxpig/SpecDeck2','oxpig/SpecDeck']) {
+    const root=await fixture(t),mock=hostMock(root,{host,repository,existing:true});
+    await install({host},{...mock,register:async()=>{},registerDesktop:async()=>{}});
     assert.ok(mock.calls.some(a=>a.slice(0,3).join(' ')===`plugin marketplace ${host==='codex'?'upgrade':'update'}`&&a[3]==='specdeck'));
-    assert.ok(!mock.calls.some(a=>a.includes('remove')));
+    assert.ok(!mock.calls.some(a=>a.includes('remove') || a.slice(0,3).join(' ')==='plugin marketplace add'));
   }
 });
 test('incomplete scientific verification fails before MCP registration',async t=>{
