@@ -59,26 +59,28 @@ test('Claude tool badges scope identities and preserve native rows and status co
   ['ToolUse',own,true],['ToolUse',{...own,tool:'mcp__plugin_specdeck_specdeck__inspect_molecule'},true],
   ['ToolUse',widget,true],['ToolUse',{...widget,input:{tool_name:'mcp__other__open_report'}},false],
   ['ToolUse',{...widget,input:null},false],['ToolUse',other,false],
-  ['ToolGroup',{calls:[own,widget],isExpanded:false},true],
-  ['ToolGroup',{calls:[own],isExpanded:true},false],
-  ['ToolGroup',{calls:[own,other],isExpanded:false},false],
-  ['ToolGroup',{calls:[],isExpanded:false},false],
  ];
- for(const [component,props,decorated] of cases)for(const status of [{isRunning:true},{isErrored:true},{isInterrupted:true},{}]){
+ for(const [component,props,decorated] of cases)for(const status of [{isRunning:true},{isRunning:true,isErrored:true},{isRunning:true,isInterrupted:true},{isErrored:true},{isInterrupted:true},{}]){
   const e={component,surface:'desktop',props:{...props,...status,output:{text:'original result'}}};
   const before=structuredClone(e);let calls=0;
   const result=await handlers.get(component)($,e,async received=>{calls++;assert.equal(received,e);return original;});
   assert.equal(calls,1);assert.deepEqual(e,before);
   if(decorated){
    assert.equal(result.props.alignItems,'flex-start');
-   assert.equal(result.props.children[0].props.paddingTop,0.65);
+   assert.equal(result.props.children[0].props.paddingTop,0.4);
    assert.equal(result.props.children[0].props.children[0].type,'Svg');
    assert.equal(result.props.children[0].props.children[0].props.alt,'SpecDeck');
    assert.equal(result.props.children[1].props.children[0],original);
+   const icon=result.props.children[0].props.children[0].props;
+   assert.equal(icon.isInteractive===true,false);
+   assert.equal(icon.source.includes('@keyframes'),false);
+   assert.equal(icon.width,14);assert.equal(icon.height,14);
   }else assert.equal(result,original);
  }
  for(const surface of ['terminal','vscode'])assert.equal(await handlers.get('ToolUse')($,{surface,props:own},async()=>original),original);
  assert.equal(await handlers.get('ToolUse')({ui:{resolve:()=>({})}},{surface:'desktop',props:own},async()=>original),original);
  assert.equal(await handlers.get('ToolUse')($,{surface:'desktop',props:own},async()=>null),null);
  assert.equal(handlers.has('ToolResult'),false);
+ assert.equal(handlers.has('ToolGroup'),false);
+ assert.equal(handlers.has('Spinner'),false);
 });
