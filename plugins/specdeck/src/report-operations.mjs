@@ -1,3 +1,4 @@
+import {duplicateIDs, idList} from './id-diagnostics.mjs';
 import {assetMetadata} from './assets.mjs';
 import {reportDates} from './report-dates.mjs';
 import {depictionWarnings} from './depiction-warnings.mjs';
@@ -7,6 +8,13 @@ import {schemeMoleculeIDs} from '../web/scheme-contract.mjs';
 import {viewDisplaysAnchor} from '../web/view-group-model.mjs';
 import { requireValue, summary, materializedDocument } from "./package.mjs";
 import { projectedAnnotations } from "./evidence.mjs";
+
+function checkRemovals(ids, records, field) {
+  const duplicates = duplicateIDs(ids);
+  requireValue(!duplicates.length, field + ': duplicate removal ID' + (duplicates.length === 1 ? ' ' : 's: ') + idList(duplicates));
+  const unknown = ids.filter(id => typeof id !== 'string' || !records.has(id));
+  requireValue(!unknown.length, field + ': unknown removal ID' + (unknown.length === 1 ? ' ' : 's: ') + idList(unknown));
+}
 
 // Collection upserts replace authored records; update_records preserves omitted fields.
 // Omitted collections remain unchanged.
@@ -71,18 +79,11 @@ export function applyEdits(pkg, edit) {
       Array.isArray(additions) && Array.isArray(removals),
       field + " edits must be arrays",
     );
-    requireValue(
-      new Set(additions.map((v) => v?.id)).size === additions.length,
-      field + ": duplicate update IDs",
-    );
+    const duplicates = duplicateIDs(additions.map(v => v?.id));
+    requireValue(!duplicates.length, field + ': duplicate update IDs: ' + idList(duplicates));
     const records = new Map((doc[field] ?? []).map((v) => [v.id, v]));
-    for (const id of removals) {
-      requireValue(
-        typeof id === "string" && records.has(id),
-        field + ": unknown removal ID",
-      );
-      records.delete(id);
-    }
+    checkRemovals(removals, records, field);
+    for (const id of removals) records.delete(id);
     for (const value of additions) {
       requireValue(
         value && typeof value.id === "string",
@@ -101,13 +102,8 @@ export function applyEdits(pkg, edit) {
     Array.isArray(remove.molecules ?? []),
     "Molecule removals must be an array",
   );
-  for (const id of remove.molecules ?? []) {
-    requireValue(
-      Object.hasOwn(doc.molecules, id),
-      "Unknown molecule removal ID",
-    );
-    delete doc.molecules[id];
-  }
+  checkRemovals(remove.molecules ?? [], new Set(Object.keys(doc.molecules)), 'molecules');
+  for (const id of remove.molecules ?? []) delete doc.molecules[id];
   if (edit.molecules !== undefined) {
     requireValue(
       edit.molecules &&
@@ -145,11 +141,14 @@ export function applyEdits(pkg, edit) {
   if (edit.view_order !== undefined) {
     const records = new Map(doc.views.map(v => [v.id, v]));
     const order = edit.view_order;
-    requireValue(
-      Array.isArray(order) && order.length === records.size &&
-        new Set(order).size === order.length && order.every(id => records.has(id)),
-      "view_order must contain every resulting view ID exactly once",
-    );
+    requireValue(Array.isArray(order), 'view_order must be an array');
+    const supplied = new Set(order);
+    const reasons = [
+      ['missing', [...records.keys()].filter(id => !supplied.has(id))],
+      ['unknown', order.filter(id => !records.has(id))],
+      ['duplicate', duplicateIDs(order)],
+    ].filter(([, ids]) => ids.length).map(([reason, ids]) => reason + ' ' + idList(ids));
+    requireValue(!reasons.length, 'view_order: ' + reasons.join('; '));
     doc.views = order.map(id => records.get(id));
   }
   return doc;

@@ -1954,8 +1954,8 @@ test('reaction diagnostics-only matches preview metadata and preserves default o
   assert.deepEqual(await call(client,'inspect_report',{report_id:opened.report_id,section:'views'}),before);
   for(const diagnostics_only of [false,true]){
     await bad(client,'render_view',{...args,diagnostics_only,expected_revision:'stale'},/Revision conflict/);
-    await bad(client,'render_view',{...args,diagnostics_only,view_id:'missing'},/existing scheme view/);
-    await bad(client,'render_view',{...args,diagnostics_only,view_id:view.id},/existing scheme view/);
+    await bad(client,'render_view',{...args,diagnostics_only,view_id:'missing'},/unknown view ID/);
+    await bad(client,'render_view',{...args,diagnostics_only,view_id:view.id},/supports scheme views only/);
   }
   await bad(client,'render_view',{...args,diagnostics_only:'true'},/boolean|diagnostics_only/);
 });
@@ -2645,7 +2645,7 @@ test('mixed regex ID failures stay compact across inline/file validation and ato
   assert.equal(inline.content[0].text.replace('Input validation error: Invalid arguments for tool validate_report: ','').replaceAll('report.',''),message);
   assert.ok(message.length<4000,'Previously more than 12,000 characters');
   assert.equal(message.split('\n').length,2);
-  assert.equal((message.match(/must match pattern/g)||[]).length,1);
+  assert.equal((message.match(/invalid ID/g)||[]).length,1);
   assert.equal((message.match(/expected string, received number/g)||[]).length,1);
   for(let i=0;i<120;i++)if(i%3!==2)assert.ok(message.includes(`views[0].observation_ids[${i}]`));
   const state=async()=>(await client.readResource({uri:`specdeck://reports/${opened.report_id}/state`})).contents[0].text;
@@ -2964,5 +2964,67 @@ test('authoring never fills partial headers or relabels incompatible versions', 
       }
     }
     assert.equal((await call(client,'inspect_report',{report_id:opened.report_id})).revision,opened.revision);
+  }
+});
+
+for(const host of ['codex','claude']) test('actionable ID diagnostics retain atomic writes and compact lists in '+host, async t=>{
+  const {client}=await clientAt(plugin,{SPECDECK_HOST:host});t.after(()=>client.close());
+  const a={id:'a1',title:'Signal',summary:'Synthetic signal',anchor:{dataset_id:'proton',kind:'point',coordinates:{x:[2]}}};
+  const report={...fixture,entities:[{id:'e1',kind:'component'}],annotations:[a],views:[view,{...view,id:'v2'},{...view,id:'v3'}]};
+  const opened=await call(client,'open_report',{report});
+  const scope={report_id:opened.report_id,expected_revision:opened.revision};
+  const state=async()=>(await client.readResource({uri:'specdeck://reports/'+opened.report_id+'/state'})).contents[0].text;
+  const before=await state();
+  const failure=async(name,args)=>{
+    const r=await client.callTool({name,arguments:args});assert.equal(r.isError,true,JSON.stringify(r));
+    try{return JSON.parse(r.content[0].text).error;}catch{return r.content[0].text;}
+  };
+  for(const [name,args,expected] of [
+    ['remove_records',{remove:{annotations:['ann-x']}},'annotations: unknown removal ID "ann-x"'],
+    ['remove_records',{remove:{annotations:['a1','a1']}},'annotations: duplicate removal ID "a1"'],
+    ['remove_records',{remove:{molecules:['m','m']}},'molecules: duplicate removal ID "m"'],
+    ['remove_records',{remove:{molecules:['m']}},'molecules: unknown removal ID "m"'],
+    ['write_views',{views:[view,view]},'views: duplicate update IDs: "proton"'],
+    ['write_annotations',{annotations:[a,a]},'annotations: duplicate update IDs: "a1"'],
+    ['write_entities',{entities:[{id:'e1',kind:'component'},{id:'e1',kind:'component'}]},'entities: duplicate update IDs: "e1"'],
+    ['write_views',{view_order:['proton','proton','unknown']},'view_order: missing "v2", "v3"; unknown "unknown"; duplicate "proton"'],
+  ]){
+    assert.equal(await failure(name,{...scope,...args}),expected);
+    assert.equal(await state(),before);
+  }
+  const unknown=Array.from({length:1000},(_,i)=>'missing-'+i);
+  const many=await failure('remove_records',{...scope,remove:{annotations:unknown}});
+  assert.match(many,/and 995 more/);assert.ok(many.length<250);assert.ok(!many.includes('missing-999'));
+  assert.equal(await state(),before);
+  for(const collection of ['sources','datasets','views','annotations','entities']){
+    const record=collection==='sources'?{id:'s'}:report[collection][0];
+    const broken={...report,[collection]:[record,record]};
+    assert.equal(await failure('validate_report',{report:broken}),collection+': duplicate IDs: "'+record.id+'"');
+  }
+  const malformed=await failure('write_views',{...scope,views:[{...view,id:'view+a'}]});
+  assert.match(malformed,/invalid ID "view\+a"/);assert.match(malformed,/ASCII letters/);
+  assert.equal(await state(),before);
+  const result=await call(client,'write_views',{...scope,views:[{...view,id:'new'}],view_order:['new','v3','proton','v2']});
+  const inspected=await call(client,'inspect_report',{report_id:opened.report_id,section:'views',expected_revision:result.revision});
+  assert.deepEqual(inspected.records.map(v=>v.id),['new','v3','proton','v2']);
+});
+
+for(const host of ['codex','claude']) test('reopening supplied content warns without overwriting saved reports in '+host,async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-reopen-warning-'));
+  const {client}=await clientAt(plugin,{SPECDECK_HOST:host});t.after(async()=>{await client.close();await fs.rm(root,{recursive:true,force:true});});
+  const warning='Existing saved report reopened. Supplied content was not applied; use replace_report to apply changes.';
+  for(const mode of ['inline','file']){
+    const report={...fixture,id:'reopen-'+mode};const file=path.join(root,mode+'.json');await fs.writeFile(file,JSON.stringify(report));
+    const input=mode==='inline'?{report}:{package_path:file};
+    const first=await call(client,'open_report',input);assert.equal(first.reused,false);assert.deepEqual(first.warnings,[]);
+    const same=await call(client,'open_report',input);assert.equal(same.reused,true);assert.deepEqual(same.warnings,[warning]);
+    const edited={...report,title:'Edited package',summary:'New supplied summary'};await fs.writeFile(file,JSON.stringify(edited));
+    const editedInput=mode==='inline'?{report:edited}:{package_path:file};
+    const reopened=await call(client,'open_report',editedInput);
+    assert.equal(reopened.title,first.title);assert.equal(reopened.revision,first.revision);assert.deepEqual(reopened.warnings,[warning]);
+    assert.deepEqual((await call(client,'open_report',{report_id:first.report_id})).warnings,[]);
+    const replaced=await call(client,'replace_report',{...editedInput,report_id:first.report_id,expected_revision:first.revision});
+    const saved=await call(client,'inspect_report',{report_id:first.report_id,section:'report',expected_revision:replaced.revision});
+    assert.equal(saved.records[0].title,edited.title);assert.equal(saved.records[0].summary,edited.summary);
   }
 });

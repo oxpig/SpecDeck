@@ -1,12 +1,20 @@
+import {ID_RULE, RECORD_ID_PATTERN} from './id-diagnostics.mjs';
 import { isDeepStrictEqual } from "node:util";
 import { ZodError } from "./report-schema-bundle.mjs";
 
 function leafMessage(issue) {
-  return issue.code === "invalid_format" && !issue.message.includes(issue.pattern)
+  return issue.code === "invalid_format" && !issue.message.includes(ID_RULE) && !issue.message.includes(issue.pattern)
     ? issue.message + " (pattern: " + issue.pattern + ")"
     : issue.message;
 }
 
+// ID messages contain values; group equal constraints while bounding those values.
+function idIssueValue(issue) {
+  const suffix = '; ' + ID_RULE;
+  return issue.code === 'invalid_format' && issue.pattern === String(RECORD_ID_PATTERN) &&
+    issue.message.startsWith('invalid ID ') && issue.message.endsWith(suffix)
+    ? issue.message.slice('invalid ID '.length, -suffix.length) : undefined;
+}
 function compactLeaves(issues) {
   const fields = new Map();
   for (const {path, ...issue} of issues) {
@@ -18,13 +26,19 @@ function compactLeaves(issues) {
   for (const {path, issues} of fields.values()) {
     // Compare complete constraints, not just message text.
     let key;
-    try { key = JSON.stringify(issues); } catch { return; }
-    if (!groups.has(key)) groups.set(key, {paths: [], issues});
+    try { key = JSON.stringify(issues.map(issue => idIssueValue(issue) === undefined ? issue : {...issue, message:'invalid ID'})); } catch { return; }
+    if (!groups.has(key)) groups.set(key, {paths: [], issues, idValues:issues.map(() => new Set())});
+    issues.forEach((issue,index) => { const value=idIssueValue(issue); if(value !== undefined) groups.get(key).idValues[index].add(value); });
     const location = validationPath(path);
     groups.get(key).paths.push(location);
   }
-  return [...groups.values()].map(({paths, issues}) =>
-    paths.join(", ") + ": " + [...new Set(issues.map(leafMessage))].join("; ")
+  return [...groups.values()].map(({paths, issues, idValues}) =>
+    paths.join(", ") + ": " + [...new Set(issues.map((issue,index) => {
+      const values=[...idValues[index]];
+      if(values.length <= 1) return leafMessage(issue);
+      return 'invalid IDs: ' + values.slice(0,5).join(', ') +
+        (values.length > 5 ? ' ... and ' + (values.length-5) + ' more' : '') + '; ' + ID_RULE;
+    }))].join("; ")
   ).join("\n");
 }
 

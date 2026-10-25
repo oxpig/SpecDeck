@@ -48,17 +48,21 @@ Use `inspect_dataset` to read retained trace or grid values. Optional `bounds` s
 
 Records accept only declared fields. Put additional supporting metadata in `details`.
 
+Record IDs use ASCII letters, digits, underscore, dot or hyphen; `.` and `..` alone are invalid.
+
 Reports, molecules, views and observations use `title` for the name or headline, `summary` for the brief finding or key measurements, and `explanation` for fuller interpretation and caveats. Their existing field requirements and limits are described below and in the molecule and observation references.
 
 Reports, sources, datasets, molecules, views, observations, entities, assignment alternatives and assets accept optional `context` (background for future analysis) and `details` (freeform JSON metadata). Neither is displayed. Axis, legend, column, atom-group and entity labels retain `label`; scheme text and captions retain their own fields.
 
 Report `summary` and `explanation` communicate the overall findings and interpretation for reading on demand. Synthesize across experiments; keep experiment-specific reasoning on the relevant views and observations. Both are optional, with limits of 2,000 and 20,000 characters respectively.
 
+Edit report-level fields with `update_records`, using an entry such as `{"target":{"section":"report"},"set":{"summary":"Overall finding"}}` in `updates`.
+
 ## Views
 
 Optional `summary` (up to 2,000 characters) gives a short scientific takeaway; `explanation` (up to 20,000 characters) gives interpretation, reasoning or caveats. Both are shown in a card opened from the information button in the bottom evidence panel when nothing is selected. The view `title` is its heading. `context` retains background for agents; `details` stores freeform supporting metadata. These fields apply to every view kind.
 
-Views appear in package order with the supplied `title`. Titles may contain Unicode and need not be unique; filenames belong in source metadata. IDs use letters, numbers, underscore, dot or hyphen; `.` and `..` alone are invalid.
+Views appear in package order with the supplied `title`. Titles may contain Unicode and need not be unique; filenames belong in source metadata.
 
 - `line`: continuous traces.
 - `sticks`: discrete centroid mass spectra.
@@ -173,6 +177,8 @@ Annotate spectra and other plotted measurements directly; do not create tables s
 ```
 
 Columns use `number`, `text` or `boolean`; supply every cell, using `null` for missing values. Put provenance/transformations in `details` and actual sources in `source_ids`. Tables have no axes or spectral processing fields. Retain row/column IDs when reordering. Replace data through `write_datasets`; retrieve values with `inspect_table`.
+
+Tables allow at most 20 columns, 100 rows and 500 characters per text cell. Table views use `title` for the tab name and optionally `molecule_ids` to select the molecules displayed alongside the table.
 
 Observation anchor: `{"kind":"table","dataset_id":"results","areas":[{"row_ids":["C"],"column_ids":["found"]}]}`. Each area selects the row/column intersection; separate areas preserve disjoint cells. `"all"` selects a whole dimension, including future additions. Existing entity/target links and observation cards apply; omit axis-specific links, marker placement and integrals.
 

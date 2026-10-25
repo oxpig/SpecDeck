@@ -1,3 +1,4 @@
+import {recordIDsError} from './id-diagnostics.mjs';
 // Authored evidence relationships. Validation establishes references, not chemistry.
 import { validateTargets, resolvedTarget } from "./molecules.mjs";
 const need = (ok, message) => {
@@ -9,14 +10,10 @@ const need = (ok, message) => {
     });
 };
 const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-const idOK = (id) => typeof id === "string" && /^(?!\.{1,2}$)[\w.-]+$/.test(id);
 const index = (rows = [], name) => {
   need(Array.isArray(rows), name + " must be an array");
-  need(
-    rows.every((r) => isRecord(r) && idOK(r.id)) &&
-      new Set(rows.map((r) => r.id)).size === rows.length,
-    name + ": distinct IDs required",
-  );
+  const error = recordIDsError(rows.map(r => isRecord(r) ? r.id : undefined), name);
+  need(!error, error);
   return new Map(rows.map((r) => [r.id, r]));
 };
 function selectedAtoms(target, molecules) {

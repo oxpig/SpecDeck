@@ -1,3 +1,4 @@
+import {quotedID, recordIDsError} from './id-diagnostics.mjs';
 import {reportAsset} from './report-schema-bundle.mjs';
 import {readRegularFile} from './file-input.mjs';
 import fs from 'node:fs/promises';
@@ -78,9 +79,8 @@ function validDimensions(mime,width,height){return [width,height].every(n=>Numbe
 export async function resolveAssets(records=[],base=process.cwd(),store,{packageRoot}={}){
   check(Array.isArray(records)&&records.length<=100,'assets must contain at most 100 records');
   for (const asset of records) reportAsset.parse(asset);let total=0;
-  const ids=new Set();
+  const idError=recordIDsError(records.map(a=>a.id), 'assets');check(!idError,idError);
   for(const a of records){
-    check(a&&typeof a.id==='string'&&/^(?!\.{1,2}$)[\w.-]+$/.test(a.id)&&!ids.has(a.id),'Invalid or duplicate asset ID');ids.add(a.id);
     check([a.file,a.data,a.blob].filter(v=>typeof v==='string').length===1,'Asset needs file, retained base64 data OR a stored reference');
   }
   // Package paths have less authority than explicitly selected authoring paths.
@@ -112,6 +112,7 @@ export async function resolveAssets(records=[],base=process.cwd(),store,{package
     else if(a.file){bytes=await readRegularFile(files[index],{field:'Asset',maxBytes:8*1024*1024});}
     else {check(a.data.length<=12*1024*1024&&/^[A-Za-z0-9+/]*={0,2}$/.test(a.data),'Invalid asset data');bytes=Buffer.from(a.data,'base64');}
     total+=bytes.length;check(bytes.length<=8*1024*1024&&total<=32*1024*1024,'Assets exceed size limit');
+    check(bytes.length>0, 'Asset ' + quotedID(a.id) + ': image data is empty');
     let mime_type,width,height;
     if(bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))){check(bytes.length>=33,'Invalid PNG');mime_type='image/png';width=bytes.readUInt32BE(16);height=bytes.readUInt32BE(20);}
     else if(bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP'){
@@ -120,7 +121,14 @@ export async function resolveAssets(records=[],base=process.cwd(),store,{package
       else if(format==='VP8L'&&bytes.length>=25&&bytes[20]===0x2f){const bits=bytes.readUInt32LE(21);width=(bits&0x3fff)+1;height=((bits>>>14)&0x3fff)+1;}
       else if(format==='VP8 '&&bytes.length>=30){check(bytes.subarray(23,26).equals(Buffer.from([157,1,42])),'Invalid WebP');width=bytes.readUInt16LE(26)&0x3fff;height=bytes.readUInt16LE(28)&0x3fff;}
       else throw new Error('Unsupported WebP encoding');
-    } else {const svg=staticSVG(bytes.toString('utf8'));bytes=Buffer.from(svg.text);mime_type='image/svg+xml';({width,height}=svg);}
+    } else {
+      const text=bytes.toString('utf8');
+      // Preserve SVG declarations/comments and the sanitizer's security diagnostics.
+      const prefix=text.replace(/<\?xml[^?]*\?>/g,'').replace(/<!--[\s\S]*?-->/g,'').trimStart();
+      const svgLike=/^<svg(?:[\s/>]|$)/.test(prefix) || /<!DOCTYPE|<!ENTITY|<!\[CDATA/i.test(text);
+      check(svgLike, 'Asset ' + quotedID(a.id) + ': unrecognised image format; expected PNG, WebP or SVG');
+      const svg=staticSVG(text);bytes=Buffer.from(svg.text);mime_type='image/svg+xml';({width,height}=svg);
+    }
     check(validDimensions(mime_type,width,height),'Invalid or excessive asset dimensions');
     const metadata={id:a.id,mime_type,width,height,sha256:crypto.createHash('sha256').update(bytes).digest('hex'),
       ...(a.context!==undefined?{context:a.context}:{}),...(assetDetails(a,base)!==undefined?{details:assetDetails(a,base)}:{})};

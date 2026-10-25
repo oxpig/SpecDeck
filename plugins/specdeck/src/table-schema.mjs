@@ -1,6 +1,7 @@
+import {RECORD_ID_PATTERN, invalidIDMessage} from './id-diagnostics.mjs';
 import {z} from 'zod';
 import {details, context} from './details-schema.mjs';
-const id=z.string().regex(/^(?!\.{1,2}$)[\w.-]+$/);
+const id=z.string().regex(RECORD_ID_PATTERN, {error: issue => invalidIDMessage(issue.input)});
 const ids=z.union([z.literal('all'),z.array(id).min(1).max(10000).refine(a=>new Set(a).size===a.length,'IDs must be distinct')]);
 export const tableArea=z.strictObject({row_ids:ids,column_ids:ids});
 export const tableAnchor=z.strictObject({kind:z.literal('table'),dataset_id:id,areas:z.array(tableArea).min(1).max(100)})

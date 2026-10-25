@@ -1,9 +1,10 @@
 import {z} from 'zod';
+import {RECORD_ID_PATTERN, invalidIDMessage} from './id-diagnostics.mjs';
 import {details, context} from './details-schema.mjs';
 
 // One retained-asset input contract for image views and reaction schemes.
 export const assetInput = z.object({
-  id:z.string().regex(/^(?!\.{1,2}$)[\w.-]+$/),
+  id:z.string().regex(RECORD_ID_PATTERN, {error: issue => invalidIDMessage(issue.input)}),
   file:z.string().min(1),
   context,details:details.optional(),
 

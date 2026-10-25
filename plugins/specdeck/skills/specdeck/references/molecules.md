@@ -58,7 +58,7 @@ and visibly qualify representative or proposed spatial arrangements.
 
 `depiction:{coordinates:{atom_id:[x,y]},bonds?:[{from,to,style:"wedge"|"hashed"}]}`
 requires coordinates for every `visible:true` atom from `inspect_molecule`.
-Coordinates are arbitrary drawing units, x right and y up. Bond overrides reference
+Custom `depiction.coordinates` use arbitrary drawing units, x right and y up. Returned `atoms[].x/y` use SVG pixels, x right and y down. To reuse visible atom positions, map `[x,y]` to `[x,-y]`; existing `depiction.coordinates` need no conversion. Bond overrides reference
 existing single or coordination bonds: `from` is the narrow end, wedge towards the
 viewer and hashed away. Other bonds render automatically. Metal depth cues illustrate
 geometry; they do not establish coordination stereochemistry.

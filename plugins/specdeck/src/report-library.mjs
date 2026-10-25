@@ -276,7 +276,7 @@ export class ReportLibrary {
       }
       const state=await this.load(id),result=this.reference(id,state);
       await atomic(path.join(dir,'info.json'),result);
-      return {...result,reused:Boolean(saved),warnings:depictionWarnings(state.pkg)};
+      return {...result,reused:Boolean(saved),warnings:[...depictionWarnings(state.pkg), ...(saved ? ['Existing saved report reopened. Supplied content was not applied; use replace_report to apply changes.'] : [])]};
     });
   }
 

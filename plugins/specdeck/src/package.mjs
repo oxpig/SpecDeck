@@ -1,3 +1,4 @@
+import {recordIDsError} from './id-diagnostics.mjs';
 import {readRegularFile} from './file-input.mjs';
 import {isBlobRef} from './blob-store.mjs';
 import {readArrayFile} from './array-files.mjs';
@@ -35,15 +36,10 @@ export function requireValue(ok, message) {
 const idOK = (id) => typeof id === "string" && /^(?!\.{1,2}$)[\w.-]+$/.test(id);
 function unique(items, label) {
   requireValue(Array.isArray(items), `${label} must be an array`);
-  const seen = new Set();
-  for (const item of items) {
-    requireValue(
-      item && idOK(item.id) && !seen.has(item.id),
-      `${label}: IDs must be unique, nonempty letters/numbers/._-`,
-    );
-    seen.add(item.id);
-  }
-  return seen;
+  const ids = items.map(item => item?.id);
+  const error = recordIDsError(ids, label);
+  requireValue(!error, error);
+  return new Set(ids);
 }
 export function extent(values) {
   let lo = Infinity,

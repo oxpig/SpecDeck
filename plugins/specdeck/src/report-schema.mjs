@@ -1,3 +1,4 @@
+import {RECORD_ID_PATTERN, invalidIDMessage} from './id-diagnostics.mjs';
 import {REPORT_FORMAT, REPORT_SCHEMA_VERSION} from './data-contract.mjs';
 import {tableDataset, tableAnchor, tableArea, tableQuery} from './table-schema.mjs';
 export {tableDataset, tableAnchor, tableArea, tableQuery};
@@ -12,7 +13,7 @@ import {MAX_GROUP_DEPTH, MAX_GROUP_LABEL} from '../web/view-group-model.mjs';
 
 // Authoring and saved records have explicit fields. Supporting metadata belongs
 // in details. Partial content checks below deliberately inspect only their subset.
-const id = z.string().regex(/^(?!\.{1,2}$)[\w.-]+$/);
+const id = z.string().regex(RECORD_ID_PATTERN, {error: issue => invalidIDMessage(issue.input)});
 const record = z.strictObject({ id, context, details: details.optional() });
 const axis = z
   .strictObject({

@@ -7,6 +7,7 @@ import {renderSchemeSVG} from '../web/scheme-svg.mjs';
 import {createViewLinker} from './view-navigation.mjs';
 import { specdeckIcon } from "./branding.mjs";
 import { library, registerNativeUI, renderMetadata } from "./native-ui.mjs";
+import {quotedID} from './id-diagnostics.mjs';
 import { errorDetails } from "./errors.mjs";
 import {strictToolInput} from "./tool-input.mjs";
 import { prepareSpectra } from "./preparation.mjs";
@@ -437,7 +438,7 @@ tool(
 tool(
   "open_report",
   "SpecDeck",
-  "Display a report in the native SpecDeck panel. Use report_id to reopen saved work. Import with package_path or inline report; reuse is keyed by file path or inline document ID. A different path can create another report. Reopening never applies edits. Returns a durable report_id for later tools; no browser URL is needed. In hosts without MCP Apps the report remains available through tools.",
+  "Display a report in the native SpecDeck panel. Use report_id to reopen saved work. Import with package_path or inline report; reuse is keyed by file path or inline document ID. A different path can create another report. Reopening uses saved content; use replace_report to apply edits. Returns a durable report_id for later tools; no browser URL is needed. In hosts without MCP Apps the report remains available through tools.",
   { ...input, report_id: session.report_id.optional() },
   async (a) => {
     if (a.report_id) {
@@ -677,7 +678,8 @@ server.registerTool('render_view', {
     return await library.access(args.report_id,({pkg})=>{
       requireValue(args.expected_revision===undefined||args.expected_revision===pkg.revision,'Revision conflict; inspect the report again');
       const view=pkg.views.find(v=>v.id===args.view_id);
-      requireValue(view?.kind==='scheme','render_view requires an existing scheme view');
+      requireValue(view, 'render_view: unknown view ID ' + quotedID(args.view_id));
+      requireValue(view.kind==='scheme', 'render_view supports scheme views only; view ' + quotedID(args.view_id) + ' has kind ' + quotedID(view.kind));
       const {svg,...result}=renderSchemeSVG(view,Object.fromEntries(pkg.molecules),pkg.assets);
       const metadata={report_id:args.report_id,view_id:args.view_id,revision:pkg.revision,...result,
         warnings:[...result.warnings,...depictionWarnings(pkg,[view])]};

@@ -11,6 +11,8 @@ Reuse entities for shared identities; use direct molecular targets when no share
 | Distinct signals supporting the same molecule | Keep identities distinct; link each to its supported molecular target. |
 | Repeated unidentified feature | Reuse an unassigned entity when correspondence is supported. |
 
+Each `group_id` in these examples must name a group in the referenced molecule's `groups`; see [molecules](molecules.md).
+
 ## Direct molecular evidence
 
 ```json
