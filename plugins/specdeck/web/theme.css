@@ -1,15 +1,15 @@
-/* Presentation tokens shared by every host and renderer. Host values override
-   neutral fallbacks; scientific colours remain separate from interface colours. */
+/* Host backgrounds and text retain theme identity. Light-mode contrast follows
+   the Codex viewer; dark-mode and scientific colours remain independent. */
 :root {
   color-scheme: light;
-  --app-bg: var(--color-background-primary, #f7f7f5);
+  --app-bg: var(--color-background-primary, #ffffff);
   --panel: var(--color-background-primary, #ffffff);
-  --panel-muted: var(--color-background-secondary, #fbfbfa);
-  --border: var(--color-border-secondary, #e7e5e1);
-  --border-strong: var(--color-border-primary, #d9d6d0);
-  --text: var(--color-text-primary, #171717);
-  --muted: var(--color-text-secondary, #6b6b6b);
-  --muted-2: var(--color-text-tertiary, #8b8b8b);
+  --panel-muted: color-mix(in srgb, var(--panel) 96%, transparent);
+  --border: color-mix(in srgb, var(--text) 8%, transparent);
+  --border-strong: color-mix(in srgb, var(--text) 11.8%, transparent);
+  --text: var(--color-text-primary, #0d0d0d);
+  --muted: color-mix(in srgb, var(--text) 49.4%, transparent);
+  --muted-2: color-mix(in srgb, var(--text) 49.4%, transparent);
   --plot-bg: var(--panel);
   --plot-grid: #eeeae5;
   --plot-frame: #c9c3ba;

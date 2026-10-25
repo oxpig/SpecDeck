@@ -332,7 +332,7 @@ button {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  background: var(--panel-muted);
+  background: var(--panel);
   padding: 10px;
 }
 
