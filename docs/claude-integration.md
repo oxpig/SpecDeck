@@ -72,7 +72,7 @@ The Claude mod isolates state by session, reads context at submission, rejects
 mixed-report/conflicting-current-view snapshots, bounds response size and waits at most three
 seconds. On read failure it sends a short warning instead of stale evidence.
 Deliberate selections from multiple views retain their original view identities.
-The “Ask about selection” button appends a question to the composer; it never
+The “Ask SpecDeck” button appends a question to the composer; it never
 sends a message automatically. Slash commands bypass context attachment.
 
 ## Verification on 24 October 2026

@@ -47,3 +47,38 @@ test('Codex entrypoints are unchanged and Claude does not advertise Codex naviga
  assert.deepEqual(displayMetadata({SPECDECK_HOST:'claude'}),{});
  assert.equal(displayMetadata({})['openai/ui'].preferredDisplayMode,'fullscreen');
 });
+test('Claude tool badges scope identities and preserve native rows and status controls',async()=>{
+ const handlers=new Map();register((name,filter,fn)=>{if(name==='ui.render')handlers.set(filter.component,fn);});
+ const element=type=>props=>({type,props});
+ const $={ui:{resolve:()=>({Box:element('Box'),Svg:element('Svg')})}};
+ const original={type:'engine',ref:'native-row'};
+ const own={tool:'mcp__specdeck__inspect_report',input:{report_id:'r'}};
+ const widget={tool:'mcp__ccd_session__read_widget_context',input:{tool_name:'mcp__plugin_specdeck_specdeck__open_report'}};
+ const other={tool:'mcp__other__inspect_report',input:{}};
+ const cases=[
+  ['ToolUse',own,true],['ToolUse',{...own,tool:'mcp__plugin_specdeck_specdeck__inspect_molecule'},true],
+  ['ToolUse',widget,true],['ToolUse',{...widget,input:{tool_name:'mcp__other__open_report'}},false],
+  ['ToolUse',{...widget,input:null},false],['ToolUse',other,false],
+  ['ToolGroup',{calls:[own,widget],isExpanded:false},true],
+  ['ToolGroup',{calls:[own],isExpanded:true},false],
+  ['ToolGroup',{calls:[own,other],isExpanded:false},false],
+  ['ToolGroup',{calls:[],isExpanded:false},false],
+ ];
+ for(const [component,props,decorated] of cases)for(const status of [{isRunning:true},{isErrored:true},{isInterrupted:true},{}]){
+  const e={component,surface:'desktop',props:{...props,...status,output:{text:'original result'}}};
+  const before=structuredClone(e);let calls=0;
+  const result=await handlers.get(component)($,e,async received=>{calls++;assert.equal(received,e);return original;});
+  assert.equal(calls,1);assert.deepEqual(e,before);
+  if(decorated){
+   assert.equal(result.props.alignItems,'flex-start');
+   assert.equal(result.props.children[0].props.paddingTop,0.65);
+   assert.equal(result.props.children[0].props.children[0].type,'Svg');
+   assert.equal(result.props.children[0].props.children[0].props.alt,'SpecDeck');
+   assert.equal(result.props.children[1].props.children[0],original);
+  }else assert.equal(result,original);
+ }
+ for(const surface of ['terminal','vscode'])assert.equal(await handlers.get('ToolUse')($,{surface,props:own},async()=>original),original);
+ assert.equal(await handlers.get('ToolUse')({ui:{resolve:()=>({})}},{surface:'desktop',props:own},async()=>original),original);
+ assert.equal(await handlers.get('ToolUse')($,{surface:'desktop',props:own},async()=>null),null);
+ assert.equal(handlers.has('ToolResult'),false);
+});

@@ -7,7 +7,28 @@ async function state($) {
   if (!sessions.has(id)) sessions.set(id, {widget:null, active:false});
   return sessions.get(id);
 }
+// Widget-context reads are shared with other plugins; badge only SpecDeck reads.
+const isSpecDeckCall = call => isSpecDeckTool(call.tool) ||
+  (call.tool === 'mcp__ccd_session__read_widget_context' && isSpecDeckWidget(call.input?.tool_name));
 export function register(on) {
+  for (const component of ['ToolUse', 'ToolGroup']) {
+    on('ui.render', {component}, async ($, e, next) => {
+      const original = await next(e);
+      if (e.surface !== 'desktop' || !original) return original;
+      // Expanded groups expose their own ToolUse rows. Mixed groups keep the host identity.
+      const own = component === 'ToolUse' ? isSpecDeckCall(e.props)
+        : !e.props.isExpanded && e.props.calls?.length > 0 && e.props.calls.every(isSpecDeckCall);
+      if (!own) return original;
+      const {Box, Svg} = $.ui.resolve(e);
+      if (!Svg) return original;
+      return Box({flexDirection:'row', alignItems:'flex-start', columnGap:1, children:[
+        // Match the native row's top inset, without centring against expanded results.
+        Box({paddingTop:0.65, flexShrink:0, children:[Svg({source:diamondSVG, alt:'SpecDeck', width:14, height:14})]}),
+        Box({flexDirection:'column', flexGrow:1, flexShrink:1, children:[original]}),
+      ]});
+    });
+  }
+
   on('session.start', async ($, e, next) => {
     const current = await state($); current.widget = null; current.active = false;
     await $.command.register({name:'specdeck-context', description:'Check current SpecDeck selection delivery', immediate:true});
@@ -54,8 +75,8 @@ export function register(on) {
       Box({flexDirection:'row', alignItems:'center', columnGap:1, children:[
         Svg({source:diamondSVG, alt:'SpecDeck', width:14, height:14}),
         Text({dimColor:true, children:['SpecDeck']}),
-        Button({key:'specdeck-ask-selection', label:'Ask about selection', onPress:async () => {
-          const {text} = await $.prompt.read(), phrase = 'Explain my current SpecDeck selection.';
+        Button({key:'specdeck-ask-selection', label:'Ask SpecDeck', onPress:async () => {
+          const {text} = await $.prompt.read(), phrase = 'Tell me about my current selection.';
           if (!text.includes(phrase)) await $.prompt.fill({text:(text.trim() ? '\n\n' : '')+phrase, mode:'append'});
         }}),
       ]}),
