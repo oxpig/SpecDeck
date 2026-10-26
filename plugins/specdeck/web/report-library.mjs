@@ -3,7 +3,7 @@ import {showErrorNotice} from './error-notice.mjs';
 import {subscribeTheme, thumbnailImage} from './theme.mjs';
 const number = value => value.toLocaleString();
 export function libraryMilestones({reports, observations}) {
-  return {gold:reports >= 100, sparkles:observations >= 10000};
+  return {green:observations >= 100, gold:reports >= 100, sparkles:observations >= 10000};
 }
 
 export function createReportLibrary(root, {list, open, organize, thumbnail, note, showUpgrade, addToChat, canAddToChat = () => Boolean(addToChat), onError}) {
@@ -316,7 +316,7 @@ export function createReportLibrary(root, {list, open, organize, thumbnail, note
     }
     stats.title='Totals across available saved reports, excluding Trash. Sources are provenance records, not unique files or experiments. Observations include those with integral measurements. Molecules are records, not unique structures.';
     const diamond=$('#libraryDiamond'),milestones=libraryMilestones(result.statistics);
-    diamond.dataset.gold=String(milestones.gold);diamond.dataset.sparkles=String(milestones.sparkles);
+    diamond.dataset.green=String(milestones.green);diamond.dataset.gold=String(milestones.gold);diamond.dataset.sparkles=String(milestones.sparkles);
     diamond.title=`${number(result.statistics.reports)} saved reports · ${number(result.statistics.observations)} saved observations`;diamond.setAttribute('aria-label',diamond.title);
     folders=result.folders;
     const selected=folder.dataset.value;

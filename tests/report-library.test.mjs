@@ -64,10 +64,11 @@ test('search and pagination cover the whole library; totals remain unfiltered an
 });
 
 test('report and observation milestones are independent at their exact thresholds', () => {
-  for (const [reports,observations,gold,sparkles] of [
-    [0,0,false,false], [99,9999,false,false], [100,9999,true,false],
-    [99,10000,false,true], [100,10000,true,true], [272,36574,true,true],
-  ]) assert.deepEqual(libraryMilestones({reports,observations}),{gold,sparkles});
+  for (const [reports,observations,green,gold,sparkles] of [
+    [0,0,false,false,false], [1,99,false,false,false], [1,100,true,false,false],
+    [100,0,false,true,false], [99,9999,true,false,false], [100,9999,true,true,false],
+    [99,10000,true,false,true], [100,10000,true,true,true], [272,36574,true,true,true],
+  ]) assert.deepEqual(libraryMilestones({reports,observations}),{green,gold,sparkles});
 });
 
 test('folders, report names and recoverable Trash preserve report data', async t => {
