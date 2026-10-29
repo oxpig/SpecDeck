@@ -14,13 +14,18 @@ if sys.version.split()[0] != expected_python:
     raise RuntimeError(f"Expected Python {expected_python}, got {sys.version}")
 locked = {p["name"]: p["version"] for p in tomllib.loads((root / "uv.lock").read_text())["package"]}
 versions = {}
-for name in ("numpy", "scipy", "nmrglue", "nmrespy", "rdkit", "matplotlib", "msgpack", "pillow"):
+for name in ("numpy", "scipy", "nmrglue", "nmrespy", "rdkit", "matplotlib", "msgpack", "pillow", "typst"):
     versions[name] = importlib.metadata.version(name)
     if versions[name] != locked[name]:
         raise RuntimeError(f"{name}: expected {locked[name]}, got {versions[name]}")
 
 if "--versions" not in sys.argv:
     print("SpecDeck: checking scientific libraries and preparing plotting fonts…", file=sys.stderr, flush=True)
+    import typst
+    if not typst.compile(b"SpecDeck PDF runtime check", ignore_system_fonts=True).startswith(b"%PDF-"):
+        raise RuntimeError("Typst PDF rendering failed")
+    if not typst.compile(b"SpecDeck preview", format="png", ppi=30, ignore_system_fonts=True).startswith(b"\x89PNG"):
+        raise RuntimeError("Typst preview rendering failed")
     import msgpack
     assert msgpack.unpackb(msgpack.packb([1, 2.5, "spectrum"])) == [1, 2.5, "spectrum"]
     import numpy as np

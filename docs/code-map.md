@@ -35,6 +35,10 @@ rewriting files.
 Keep private inputs, generated reports, browser captures and caches outside Git.
 Browser-check affected interactions on real data.
 
+PDF authoring uses the shared viewer drawing code and the managed Typst runtime.
+See [PDF reporting](pdf-reporting.md) for the packaged commands, renderer
+boundaries, dependency review, and verification.
+
 ## Source layout
 
 | File | Responsibility |

@@ -1,28 +1,88 @@
 ---
 name: create-scientific-report
-description: Create or revise scientific PDF reports from SpecDeck results or supplied evidence. Use for explicit requests to generate, edit or export a PDF; interactive SpecDeck reports use the specdeck skill.
+description: Create or revise PDF reports from SpecDeck, only when explicitly requested by the user. Not for general PDF tasks or interactive SpecDeck reports.
 ---
 
-# Scientific reports
+# SpecDeck PDF reports
 
-Produce a readable scientific argument with traceable evidence using the packaged renderer. Follow the user's requested scope and layout; explicit user choices override these defaults. A request to change a SpecDeck viewer report alone does not require a PDF.
+The bundled Typst template gives the house style: two-column A4, Source Serif 4 and Inter, teal accents. The bundled
+figure exporter draws spectra from saved SpecDeck views with SpecDeck's own plotting code, at their printed size.
+Follow the user's requested content and scope. Choose the narrative and section order to suit the analysis; the starter is not a required report structure. Never add the user's name as an author automatically.
 
-## Write and select evidence
+## Set up a workspace
 
-Start from the requested data or saved analysis. Explain what each result establishes, how it supports the conclusion, and material uncertainty. Distinguish measurements, supplied reference data, calculated results and illustrative models. Do not add analysis or filler solely to fill pages, or present missing assignments as complete.
+1. Export the saved report with SpecDeck's `export_report` tool into `<workspace>/export`. Exporting only reads the
+   report and never changes the library.
+2. Copy [the blank starter](assets/starter/report.typ) and [the figure list](assets/starter/figures.json) into the
+   workspace. Alternatively, revise an existing report.
 
-Use a declarative title, an unheaded abstract, descriptive section headings, and figures discussed in the text. Use the requested layout; otherwise choose double column for a compact paper-style narrative and single column for detailed evidence or wide content. Do not force the section order or number of figures from the example.
+Write the text from the saved report, which you can read with SpecDeck's `inspect_report` or in `export/report.json`.
 
-## Build and render
+## Figures
 
-Read [report-input.md](references/report-input.md) when creating or changing the report input or running the renderer. It defines supported blocks, source records, runtime requirements and the command. Keep an editable report JSON and its assets together.
+**Spectra.** Spectra, chromatograms, mass spectra, IR, UV–vis and 2D contour plots come from saved views.
 
-Read [figures.md](references/figures.md) when creating or revising figures. Reuse existing exports where they remain appropriate at the final print size. Use available SpecDeck data/export tools for spectra; if a new 3D molecular render is needed, use the separate `render-3d-molecules` skill when available. Existing images can be used without it. Do not infer tool names or internal library paths from the example.
+1. List the views:
 
-Use `scripts/render_report.py` and its shared style assets rather than writing a fresh PDF generator. For ordinary content edits, preserve the template. The renderer supports single-column figures and double-column figures; full-width spanning blocks within a two-column body are not yet supported. Use a single-column layout or a suitable appendix for genuinely wide content; do not silently shrink labels.
+   ```sh
+   sh <plugin>/scripts/pdf figures views export
+   ```
 
-## Review and deliver
+2. Describe each figure in `figures.json`: its views, a size (`column` 90.5 mm or `full` 187 mm), a height in mm and,
+   optionally, windows and panels. [The figure reference](references/figures.md) has every field.
+3. Render all of them into `figs/`:
 
-Read the generated layout JSON. Fix reported errors; investigate warnings that affect readability or scientific meaning. Its text-position checks are partial, not proof that every graphic is correct. Inspect pages containing new figure types, template changes or unresolved layout concerns; reuse approved styling without repeated aesthetic tuning. Re-render only when an identified defect warrants it.
+   ```sh
+   sh <plugin>/scripts/pdf figures figures.json
+   ```
 
-Deliver a clickable PDF link and retain the input, assets and build manifest for reproduction. Identify material evidence limitations. Use a model credit only when its identity is supplied or reliably known; otherwise use a neutral agent credit. Never add the user's name as an author automatically.
+The exporter keeps each view's saved data, display scaling, styles and observation markers. Re-render after any change;
+never edit the SVGs by hand. To preview a figure at its printed size before building the report, run
+`sh <plugin>/scripts/pdf build figs/name.svg`, which writes `figs/name.png`.
+
+**Molecules.** Draw them from the export with SpecDeck's own depiction code. This keeps the saved layout and stereo
+bonds, and every molecule prints at the same bond length (5.1 mm). The packaged command uses SpecDeck's managed scientific runtime.
+
+```sh
+sh <plugin>/scripts/pdf molecules export                        # list the molecules
+sh <plugin>/scripts/pdf molecules export product etoac --out figs
+```
+
+**Schemes.** SpecDeck's `render_view` tool returns a saved scheme view as SVG; save it in `figs/`. Do not redraw
+molecules with RDKit's default styling.
+
+**Instrument images.** Images such as printouts are files under `export/data/`, listed in `report.json` `assets[].file`.
+Copy each one into `figs/` with its proper extension, and use it unchanged or cropped.
+
+**Placing figures.** Place every figure at its natural size with `natural(...)`. Without it, Typst can shrink a figure,
+or crop it, to fit the space left on a page.
+
+```typst
+#figure(natural(image("figs/carbon.svg")), caption: [#claim[Main point.] Detail.]) <fig:carbon>
+#wide-figure(natural(image("figs/protons.svg")), caption: [#claim[Main point.] Detail.], label: <fig:protons>)
+```
+
+- Use `column` figures with `#figure` and `full` figures with `#wide-figure`.
+- Captions name the data, its source and any display treatment, such as windows, scaling or offsets.
+
+Consult [the template reference](references/template.md) for the template's helpers, single-column layouts and Typst
+syntax. Keep the shared template unchanged for ordinary reports.
+
+## Build and check
+
+Typst is included in SpecDeck's managed scientific runtime:
+
+```sh
+sh <plugin>/scripts/pdf build report.typ
+```
+
+Replace `<plugin>` with the installed SpecDeck plugin directory. On Windows PowerShell, use
+`& "<plugin>/scripts/pdf.cmd"` with the same arguments.
+
+The build writes `report.pdf` and `pages/page-N.png` beside the source.
+
+- Inspect every page for clipping, illegible figures, broken references and awkward gaps.
+- Fix what you find and rebuild.
+- A short final page is fine.
+
+Return the PDF and the editable workspace: `report.typ`, `figures.json` and `figs/`.
