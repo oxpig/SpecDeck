@@ -7,7 +7,8 @@ Usage (needs a Python with RDKit, such as SpecDeck's science runtime):
 Writes figs/<ID>.svg. Each drawing keeps the saved depiction (layout, stereo bonds, labels) and is sized for print
 so that a bond prints at about --bond pt (default 14.4 pt, 5.1 mm); place it with natural(image(...)).
 """
-import argparse, json, math, pathlib, re, sys
+import argparse, hashlib, json, math, pathlib, re, sys
+from highlights import highlight_layer
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[4] / 'src'))
 from draw_molecules import depict  # noqa: E402
@@ -40,7 +41,17 @@ def main():
     ap.add_argument('ids', nargs='*')
     ap.add_argument('--out', default='figs')
     ap.add_argument('--bond', type=float, default=14.4, help='printed bond length in pt')
+    ap.add_argument('--highlights', help='JSON file with molecule and highlights; PDF export only')
     a = ap.parse_args()
+    highlight_config = None
+    if a.highlights:
+        highlight_config = json.loads(pathlib.Path(a.highlights).read_text())
+        if not isinstance(highlight_config, dict) or set(highlight_config) != {'molecule', 'highlights'}:
+            ap.error('Highlight file requires exactly molecule and highlights')
+        mid = highlight_config['molecule']
+        if not isinstance(mid, str): ap.error('molecule must be a molecule ID')
+        if a.ids and a.ids != [mid]: ap.error('--highlights applies to exactly its named molecule')
+        a.ids = [mid]
     if not math.isfinite(a.bond) or not 0 < a.bond <= 100:
         ap.error('--bond must be between 0 and 100 pt')
     if any(not re.fullmatch(r'[A-Za-z0-9_.-]+', mid) or mid in ('.', '..') for mid in a.ids):
@@ -57,19 +68,34 @@ def main():
     for mid in a.ids:
         if mid not in molecules:
             sys.exit(f'No molecule "{mid}" in {a.export}; run without IDs to list them')
-        svg = depict(molecules[mid])['svg']
+        depiction = depict(molecules[mid])
+        svg = depiction['svg']
+        layer, settings, bounds = highlight_layer(depiction, highlight_config['highlights']) if highlight_config else ('', [], None)
         # Crop to the drawing and give it a print size in pt; the drawing keeps its own coordinates.
         x0, y0, x1, y1 = extent(svg)
+        if bounds:
+            x0, y0, x1, y1 = min(x0, bounds[0]), min(y0, bounds[1]), max(x1, bounds[2]), max(y1, bounds[3])
         x0, y0, w, h = x0 - PAD, y0 - PAD, x1 - x0 + 2 * PAD, y1 - y0 + 2 * PAD
         svg = re.sub(r"width='[\d.]+px' height='[\d.]+px'(\s+viewBox='[^']*')?",
                      f"width='{w * scale:.2f}pt' height='{h * scale:.2f}pt' viewBox='{x0:.1f} {y0:.1f} {w:.1f} {h:.1f}'", svg, count=1)
         svg = re.sub(r"<rect style='opacity:1.0;fill:#FFFFFF[^>]*>\s*</rect>", '', svg, count=1)
+        if layer:
+            end = svg.index('>') + 1
+            svg = svg[:end] + layer + svg[end:]
         target = out / f'{mid}.svg'
+        manifest = out / f'{mid}.highlights.json'
+        if highlight_config and manifest.is_symlink():
+            sys.exit(f'Refusing to overwrite symbolic link: {manifest}')
         if target.is_symlink():
             sys.exit(f'Refusing to overwrite symbolic link: {target}')
         target.write_text(svg)
+        if highlight_config:
+            manifest.write_text(json.dumps({'molecule': mid, 'molecule_sha256': hashlib.sha256(json.dumps(molecules[mid], sort_keys=True).encode()).hexdigest(), 'svg_sha256': hashlib.sha256(svg.encode()).hexdigest(), 'bond_pt': a.bond, 'highlights': settings}, indent=2) + '\n')
         print(f"{out / (mid + '.svg')}\t{w * scale * 25.4 / 72:.1f} × {h * scale * 25.4 / 72:.1f} mm")
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except (ValueError, OSError) as error:
+        sys.exit(str(error))

@@ -48,11 +48,15 @@ sh <plugin>/scripts/pdf molecules export                        # list the molec
 sh <plugin>/scripts/pdf molecules export product etoac --out figs
 ```
 
+Optionally highlight atoms or substructures to clarify assignments or comparisons; see the [molecule figure reference](references/molecules.md).
+
 **Schemes.** SpecDeck's `render_view` tool returns a saved scheme view as SVG; save it in `figs/`. Do not redraw
 molecules with RDKit's default styling.
 
 **Instrument images.** Images such as printouts are files under `export/data/`, listed in `report.json` `assets[].file`.
 Copy each one into `figs/` with its proper extension, and use it unchanged or cropped.
+
+**Choose figure width for readability.** Use column width when the content is clear at that size; use full width when extra space helps show detail or compare panels.
 
 **Placing figures.** Place every figure at its natural size with `natural(...)`. Without it, Typst can shrink a figure,
 or crop it, to fit the space left on a page.
