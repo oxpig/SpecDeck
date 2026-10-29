@@ -1,7 +1,7 @@
 """PDF-only highlight layers over saved depiction coordinates; never alters chemistry."""
 import math
 
-PALETTE = {'teal': ('#0C8D88', .30), 'blue': ('#277DA8', .30),
+PALETTE = {'teal': ('#0F766E', .30), 'blue': ('#277DA8', .30),
            'gold': ('#E4A11B', .38), 'violet': ('#8B63B8', .30)}
 
 

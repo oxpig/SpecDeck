@@ -50,6 +50,8 @@ sh <plugin>/scripts/pdf molecules export product etoac --out figs
 
 Optionally highlight atoms or substructures to clarify assignments or comparisons; see the [molecule figure reference](references/molecules.md).
 
+Optionally number atoms or adjust label positions; see the [molecule figure reference](references/molecules.md).
+
 **Schemes.** SpecDeck's `render_view` tool returns a saved scheme view as SVG; save it in `figs/`. Do not redraw
 molecules with RDKit's default styling.
 

@@ -59,3 +59,7 @@ test('molecule export uses saved custom coordinates and stereo from shared depic
 test('PDF-only molecule highlights validate selections and preserve saved drawings', {timeout: 200000}, async () => {
   await exec(process.execPath, [path.join(plugin, 'scripts/science.mjs'), 'python', fileURLToPath(new URL('./test_pdf_highlights.py', import.meta.url))], {timeout: 200000});
 });
+
+test('PDF-only atom numbering preserves geometry and validates print offsets', {timeout: 200000}, async () => {
+  await exec(process.execPath, [path.join(plugin, 'scripts/science.mjs'), 'python', fileURLToPath(new URL('./test_pdf_numbering.py', import.meta.url))], {timeout: 200000});
+});
