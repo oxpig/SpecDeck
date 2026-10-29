@@ -36,7 +36,7 @@ Paths are relative to `figures.json`. `export` is the SpecDeck report export fol
 | `size` | `column` (90.5 mm, one column) or `full` (187 mm, both columns) | `column` |
 | `height` | height of each panel in mm: frame plus x axis, excluding the title and legend above | 50 column, 58 full |
 | `layout` | `row` (panels side by side) or `column` (stacked) | `row` |
-| `legend` | `panel` (each panel its own) or `shared` (one row above all panels, from the first panel) | `panel` |
+| `legend` | `inside` (each panel, top right), `panel` (above each panel), `shared` (above all panels, from the first panel), or `none` | `inside` |
 | `titles` | `above`, `letters` (a, b, … and the title), `inside` the frame, or `none` | `above` for one panel, `letters` for several |
 
 ### Panel fields
@@ -50,7 +50,9 @@ Paths are relative to `figures.json`. `export` is the SpecDeck report export fol
 | `series` | replacement series list, `[{"dataset_id": ..., "label": ...}]`, for relabelled subsets |
 | `normalize`, `offset` | display scaling: divide each trace by its largest absolute value in `normalize` `[from, to]`, then stack the traces `offset` apart; state this in the caption |
 | `xlabel`, `ylabel` | axis title replacing the dataset's, e.g. `"m/z"` where the data says `m/z (m/z)`; keep the meaning and units |
-| `observations` | `false` hides the observation diamonds and integral curves, e.g. where they cover small 2D cross-peaks |
+| `observations` | Show observation diamonds: defaults to `true` for line/stick plots and `false` for contours. Explicit `false` also hides integral curves. |
+| `integrals` | `true` shows saved integral curves; default `false`. Requires observations not explicitly disabled. |
+| `labels` | Assignment label objects; see below. |
 | `contour_scale` | multiplies the contour levels; 0.5 to 0.8 shows weaker cross-peaks, and lower values show noise |
 | `share` | relative width in a row (default 1) |
 | `height` | this panel's height in mm, overriding the figure's |
@@ -72,3 +74,19 @@ Paths are relative to `figures.json`. `export` is the SpecDeck report export fol
 
 `figs/figures.manifest.json` records each figure's views, windows, datasets and display scaling, for the report's
 provenance.
+
+## Assignment labels
+
+Add `labels` to a panel. For 1D plots, the exporter places the label above the trace near `x`; for 2D plots, supply both `x` and `y` in dataset axis units.
+
+```json
+{"view":"protons","labels":[{"x":4.12,"text":"H-2"},{"x":2.50,"text":"DMSO","color":"grey"}]}
+```
+
+```json
+{"view":"hmbc","labels":[{"x":4.12,"y":168.3,"text":"H-2/C-7","offset_mm":[2,-2],"leader":true}]}
+```
+
+Each label accepts `x`, `y` (2D only), `text`, `dataset_id`, `color` (`teal`, `grey`, or `#RRGGBB`), `offset_mm` and `leader`. Specify `dataset_id` for overlays. Offsets move right/down at printed size; negative values move left/up. Labels use title teal and Inter Semibold. Leader lines default on for 2D and displaced 1D labels. Automatic placement lifts overlapping labels; explicit offsets take precedence. Warnings identify edge or label collisions for visual refinement. Out-of-window labels are omitted with a warning. Settings and resulting positions are recorded in the figure manifest.
+
+Inside legends retain the saved trace colours and line styles. Inspect for obscured peaks; choose `legend: "panel"` or `"shared"` when necessary. A legend too large for the frame produces an error rather than being clipped.

@@ -12,6 +12,7 @@ import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {PRINT, PRESETS, UNIT, mm, px} from './presets.mjs';
 import {textWidth as fontWidth} from './fontmetrics.mjs';
+import {assignmentLabels} from './labels.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const VIEWER = path.resolve(HERE, '../../../../web') + '/';
@@ -158,7 +159,10 @@ function plot(job, widthPt, heightPt, preset, id) {
   });
   const w = px(widthPt), h = px(heightPt), ctx = new Recorder(id);
   // observations: false hides the observation diamonds and integral curves, which are drawn from the same records.
-  const rows = job.observations === false ? [] : groups.displayedAnnotationsForView(p, view);
+  for (const key of ['observations', 'integrals']) if (job[key] !== undefined && typeof job[key] !== 'boolean') throw Error(key + ' must be boolean');
+  const showObservations = job.observations ?? view.kind !== 'contour';
+  const rows = showObservations || job.integrals === true ? groups.displayedAnnotationsForView(p, view) : [];
+  const showIntegrals = job.integrals === true && job.observations !== false;
   // contour_scale multiplies the contour levels, as the viewer's threshold control does (below 1 shows weaker peaks).
   const thresholds = new Map(job.contour_scale ? [[view.id, 0.12 * job.contour_scale]] : []);
   const state = {view, session: p, loaded, windows: new Map(), thresholds, contours: new Map(), selected: null,
@@ -173,6 +177,7 @@ function plot(job, widthPt, heightPt, preset, id) {
     while (g.ticks(lo, hi, n).length < 3 && lengthPt / (n + 1) >= spacing * 0.55) n++;
     return n;
   };
+  const markerPoints = [];
   const env = {...g, ...series, ...style, ...integ, getTheme: theme.getTheme, state, ctx,
     canvas: {clientWidth: w, clientHeight: h}, isImage: () => false, isGrid: () => view.kind === 'contour',
     cfg: a => view[a] ?? {}, displayedRecords: () => rows, Path2D: Path, initialWindow: ranges.initialWindow,
@@ -180,6 +185,7 @@ function plot(job, widthPt, heightPt, preset, id) {
     traceStyle: scaled(style.traceStyle, 0.85, PRINT.trace),
     contourStyle: scaled(style.contourStyle, 0.8, PRINT.contour),
     drawDiamondMarker(c, point, ...rest) {
+      markerPoints.push({...point, radius: px(PRINT.diamond)});
       c.save(); c.translate(point.x, point.y); c.scale(px(PRINT.diamond) / 5.5);
       g.drawDiamondMarker(c, {x: 0, y: 0}, ...rest); c.restore();
     },
@@ -216,9 +222,9 @@ function plot(job, widthPt, heightPt, preset, id) {
   vm.runInContext(`ctx.fillStyle=getTheme().background;ctx.fillRect(0,0,canvas.clientWidth,canvas.clientHeight);axes();
     ctx.save();ctx.beginPath();ctx.rect(rect().left,rect().top,rect().width,rect().height);ctx.clip();
     if(isGrid())grid(state.loaded[0]);else state.loaded.forEach(line);ctx.restore();
-    ctx.save();ctx.beginPath();ctx.rect(rect().left,rect().top,rect().width,rect().height);ctx.clip();drawIntegrals(()=>false);
+    ctx.save();ctx.beginPath();ctx.rect(rect().left,rect().top,rect().width,rect().height);ctx.clip();${showIntegrals ? "drawIntegrals(()=>false);" : ""}
     const marker=createAnnotationMarkerLayout(state.loaded,project,rect(),createAnnotationSampleCache(state.loaded,project,projectFor),projectFor);
-    for(const row of displayedRecords()){const point=marker(row.anchor,row.marker);if(Number.isFinite(point.x)&&Number.isFinite(point.y)&&point.x>=rect().left-7&&point.x<=rect().left+rect().width+7&&point.y>=rect().top-7&&point.y<=rect().top+rect().height+7)drawDiamondMarker(ctx,point,row.classification);}
+    for(const row of ${showObservations ? "displayedRecords()" : "[]"}){const point=marker(row.anchor,row.marker);if(Number.isFinite(point.x)&&Number.isFinite(point.y)&&point.x>=rect().left-7&&point.x<=rect().left+rect().width+7&&point.y>=rect().top-7&&point.y<=rect().top+rect().height+7)drawDiamondMarker(ctx,point,row.classification);}
     ctx.restore();`, env);
   // Legend: shown when the viewer would show it; stacked traces are listed top trace first.
   const showLegend = view.series.length > 1 || view.series.some(s => series.hasDisplayTransform(s.display));
@@ -229,9 +235,10 @@ function plot(job, widthPt, heightPt, preset, id) {
     const x = inset + ROW * (i + 0.5), y = height / 2;
     return text(line, x, y, T, theme.LIGHT_THEME.label, {anchor: 'middle'}).replace('<text ', `<text dominant-baseline="central" transform="rotate(-90 ${x} ${y})" `);
   }).join('');
-  const svg = `<defs>${ctx.defs.join('')}</defs>${ctx.out.join('')}${yTitle}`;
+  const labelLayer = assignmentLabels(job.labels, {view, loaded, markers: markerPoints, frame: r, project: vm.runInContext('project', env), projectFor: vm.runInContext('projectFor', env), text, textWidth, size: T, mm: v => px(mm(v))});
+  const svg = `<defs>${ctx.defs.join('')}</defs>${ctx.out.join('')}${yTitle}${labelLayer.svg}`;
   if (/NaN|Infinity/.test(svg)) throw Error('Invalid SVG geometry in ' + job.view);
-  return {svg, w, h, frameLeft: left, legend, view, observations: rows.length, integrals: state.integrals.size};
+  return {svg, w, h, frameLeft: left, frame: r, legend, view, labels: labelLayer.labels, warnings: labelLayer.warnings, observations: showObservations ? rows.length : 0, integrals: showIntegrals ? state.integrals.size : 0};
 }
 
 // Print layer, in viewer px (UNIT pt each).
@@ -257,6 +264,15 @@ function drawLegendRow(row, right, y) {
     x += itemWidth(e) + L.item;
   }
   return out.join('');
+}
+// Use the same font metrics and trace styles as the outside legend.
+function insideLegend(p) {
+  if (!p.legend.length) return '';
+  const pad = px(4), width = Math.max(...p.legend.map(itemWidth)), height = p.legend.length * ROW;
+  if (width + 2 * pad > p.frame.width || height + 2 * pad > p.frame.height) throw Error('Inside legend does not fit; use legend: "panel" or "shared"');
+  const right = p.frame.left + p.frame.width - pad, top = p.frame.top + pad;
+  return '<g data-pdf-legend="inside">' + '<rect x="' + (right-width-pad/2) + '" y="' + (top-pad/2) + '" width="' + (width+pad) + '" height="' + (height+pad) + '" fill="#ffffff"/>' +
+    p.legend.map((e,i) => drawLegendRow([e], right, top + ROW*(i+.5))).join('') + '</g>';
 }
 // The band above one frame: an optional title on the left, the legend on the right, wrapping as needed.
 // With nothing to show it still leaves room for the top y tick label, which is centred on the frame edge.
@@ -299,7 +315,9 @@ function figure(spec, exportDir) {
     const d = plot(p.job, p.width, p.height, preset, `${spec.name.replace(/\W/g, '')}${i}`);
     return {...p, ...d, title: p.title === undefined ? d.view.title : p.title};
   });
-  const shared = spec.legend === 'shared';
+  const legendMode = spec.legend ?? 'inside';
+  if (!['inside', 'panel', 'shared', 'none'].includes(legendMode)) throw Error('legend must be inside, panel, shared or none');
+  const shared = legendMode === 'shared';
   const parts = []; let top = 0;
   if (shared) {
     const rows = legendRows(drawn[0].legend, px(W));
@@ -307,15 +325,16 @@ function figure(spec, exportDir) {
     top = rows.length * ROW + px(PRINT.bandGap);
   }
   const mode = spec.titles ?? (drawn.length > 1 ? 'letters' : 'above');
-  const bands = drawn.map((p, i) => band(panelTitle(mode, p, i), p.w, shared ? [] : p.legend));
+  const bands = drawn.map((p, i) => band(panelTitle(mode, p, i), p.w, legendMode === 'panel' ? p.legend : []));
   const bandHeight = Math.max(...bands.map(b => b.height));
   let x = 0, y = top;
   drawn.forEach((p, i) => {
     const b = row ? bandHeight : bands[i].height;
-    parts.push(`<g transform="translate(${x} ${y})">${bands[i].svg}<g transform="translate(0 ${b})">${p.svg}${mode === 'inside' && p.title ? insideTitle(p) : ''}</g></g>`);
+    parts.push(`<g transform="translate(${x} ${y})">${bands[i].svg}<g transform="translate(0 ${b})">${p.svg}${legendMode === 'inside' ? insideLegend(p) : ''}${mode === 'inside' && p.title ? insideTitle(p) : ''}</g></g>`);
     if (row) x += p.w + px(gap); else y += b + p.h + px(gap);
   });
   const height = row ? y + bandHeight + Math.max(...drawn.map(p => p.h)) : y - px(gap);
+  for (const p of drawn) for (const warning of p.warnings) console.warn(`${spec.name}: ${warning}`);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${(px(W) * UNIT).toFixed(2)}pt" height="${(height * UNIT).toFixed(2)}pt" viewBox="0 0 ${px(W)} ${height}">${parts.join('')}</svg>`;
   return {svg, size: [W, height * UNIT], drawn};
 }
@@ -350,7 +369,7 @@ function render(listFile, only) {
     manifest.push({figure: spec.name, size: spec.size ?? 'column', size_mm: mmSize, panels: drawn.map(p => ({
       export: path.relative(base, p.job.export), view: p.view.id, title: p.view.title, size_mm: [p.width, p.height].map(v => +(v * 25.4 / 72).toFixed(1)),
       window: {x: p.view.x?.range, y: p.view.y?.range}, datasets: p.view.series.map(s => s.dataset_id),
-      display: p.view.series.map(s => s.display ?? null), observations: p.observations, integrals: p.integrals}))});
+      display: p.view.series.map(s => s.display ?? null), observations: p.observations, integrals: p.integrals, legend: spec.legend ?? 'inside', labels: p.labels, warnings: p.warnings}))});
     console.log(`${path.relative(process.cwd(), path.join(out, spec.name + '.svg'))}\t${spec.size ?? 'column'}\t${mmSize.join(' × ')} mm`);
   }
   if (!only) fs.writeFileSync(path.join(out, 'figures.manifest.json'), JSON.stringify({

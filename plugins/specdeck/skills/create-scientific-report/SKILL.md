@@ -9,6 +9,8 @@ The bundled Typst template gives the house style: two-column A4, Source Serif 4 
 figure exporter draws spectra from saved SpecDeck views with SpecDeck's own plotting code, at their printed size.
 Follow the user's requested content and scope. Choose the narrative and section order to suit the analysis; the starter is not a required report structure. Never add the user's name as an author automatically.
 
+For single-compound characterisation reports, follow the [characterisation report reference](references/characterisation-report.md).
+
 ## Set up a workspace
 
 1. Export the saved report with SpecDeck's `export_report` tool into `<workspace>/export`. Exporting only reads the
