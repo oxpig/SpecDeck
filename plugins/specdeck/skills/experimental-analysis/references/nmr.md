@@ -1,10 +1,10 @@
 # NMR analysis
 
+Check chemical-shift referencing before assignment or annotation. Where a reliable chemical-shift reference supports correction, shift the dataset’s ppm coordinates and update any existing annotations and reported shifts consistently. Record the reference and applied shift in `details.processing`; state when referencing cannot be verified.
+
 Record distinct resolved resonances separately, including solvent and impurity resonances within the analysis scope. A multiplet may be one observation with its resolved line measurements; separate carbon resonances remain separate observations even when assigned to the same component.
 
 Use measured shifts, multiplicities, supported couplings, useful integrals and correlations to establish assignments. Preserve overlap and assignment ambiguity. Connect observations of the same resonance across experiments through shared entities, and assign them to supported atoms or groups.
-
-Check referencing before annotation; re-reference where justified and record the reference and applied shift in the dataset’s `details.processing`.
 
 ## Comprehensive analysis
 
