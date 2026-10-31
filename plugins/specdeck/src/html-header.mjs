@@ -38,13 +38,23 @@ export const exportHeaderStyle = `<style>
 
 @media(min-width:1000px){:root{--export-gutter:clamp(40px,4vw,96px)}.export-topbar{height:46px;gap:16px}.offline-brand{font-size:19px;line-height:24px;gap:8px}.offline-brand svg{width:15px;height:15px}.export-report-heading{gap:9px}.export-report-heading h1{font-size:15px;line-height:22px}}
 @media(max-width:600px){.export-topbar{gap:8px}.report-about-content{padding:18px}.report-about-top{padding:12px 18px}.report-about-content h1{font-size:20px}}
-/* Align the wide plot and evidence frame with the header and library.
+/* Align the wide plot and evidence cards with the header and library.
    Account for the shared plot frame’s existing 18px internal left inset. */
 @media screen and (min-width:1000px) and (min-height:500px){
+  .specdeck-workspace{--export-sidebar-width:clamp(260px,22vw,320px)}
   .specdeck-workspace .spectrum-strip{padding-inline:var(--export-gutter)}
-  .spectrum-view-active .viewer-layout{margin-right:var(--export-gutter)}
-  .spectrum-view-active .annotation-panel{border:1px solid var(--plot-frame);height:calc(100% - 44px)}
+  .spectrum-view-active .viewer-layout{margin-right:var(--export-gutter);--sidebar-width:var(--export-sidebar-width)}
+  .spectrum-view-active .annotation-panel{border:0;height:calc(100% - 44px)}
+  .annotation-panel .annotation-list{padding:0}
+  .annotation-panel.has-molecules .molecular-evidence-source-group{grid-template-columns:minmax(0,1fr)}
+  .spectrum-view-active .annotation-panel.has-molecules #moleculePanel{border:1px solid var(--border);border-radius:7px}
+  .annotation-panel.has-molecules .annotation-list{padding-top:10px}
   .spectrum-view-active .viewer-surface{left:calc(var(--export-gutter) - 18px);width:calc(100% - var(--sidebar-width) * var(--details-progress) - var(--export-gutter) + 18px)}
+}
+/* Retain the quieter desktop wordmark; viewer controls use their original styles. */
+@media screen and (min-width:1000px) and (min-height:500px){
+  .offline-brand{font-size:16px;line-height:22px}
+  .offline-brand svg{width:13px;height:13px}
 }
 </style>`;
 

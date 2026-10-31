@@ -92,9 +92,9 @@ SpecDeck's existing molecule/spectrum thumbnails and library typography, with th
 same banner as report exports. Cards use one column on phones and fit additional columns as the window
 widens. Narrow exports retain compact responsive margins. At desktop widths,
 header and library gutters grow with the window (4vw, capped at 96px). The plot
-shares their left edge; the evidence frame’s right edge aligns with the header
-chip. Its border uses the spectrum’s frame colour, with matching top and bottom
-edges in the wide layout. A compact row shows the total reports,
+shares their left edge. In the wide layout, the evidence column uses 22vw,
+clamped to 260–320px, leaving more width for spectra. Individual molecule and
+evidence cards align with the header chip on the right. There is no enclosing evidence-panel border. A compact row shows the total reports,
 sources, observations, and molecules using the live library’s count icons. There
 are no search or sorting controls; recent updates appear first. Cards show report
 counts, update dates, and technique chips from explicit dataset metadata. File
