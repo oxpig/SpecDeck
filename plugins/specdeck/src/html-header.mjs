@@ -46,6 +46,14 @@ export const exportHeaderStyle = `<style>
   .spectrum-view-active .viewer-layout{margin-right:var(--export-gutter);--sidebar-width:var(--export-sidebar-width)}
   .spectrum-view-active .annotation-panel{border:0;height:calc(100% - 44px)}
   .annotation-panel .annotation-list{padding:0}
+  /* Every inspector state starts at the same edge; cards own their padding. */
+  .annotation-panel .spectrum-inspector-empty{min-height:0;padding:0;align-items:stretch;justify-content:flex-start;text-align:left}
+  .annotation-panel .view-note-trigger{width:100%;align-items:flex-start;text-align:left;padding:10px;border:1px solid var(--border);border-radius:7px}
+  .annotation-panel .spectrum-inspector-empty-status,.annotation-panel .spectrum-inspector-empty-footer{place-items:start}
+  .annotation-panel .spectrum-inspector-empty:not(:has(.view-note-trigger)):not(.view-note-open){padding:10px;border:1px solid var(--border);border-radius:7px}
+  .annotation-panel .observation-card,.annotation-panel .molecular-evidence-header-card{padding:10px}
+  .annotation-panel .molecular-evidence-header-card .molecule-information-header h3{padding-inline-start:0}
+
   .annotation-panel.has-molecules .molecular-evidence-source-group{grid-template-columns:minmax(0,1fr)}
   .spectrum-view-active .annotation-panel.has-molecules #moleculePanel{border:1px solid var(--border);border-radius:7px}
   .annotation-panel.has-molecules .annotation-list{padding-top:10px}
