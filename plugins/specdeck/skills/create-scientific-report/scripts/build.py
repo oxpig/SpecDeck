@@ -16,6 +16,7 @@ import tempfile
 import time
 
 import typst
+from citations import audit
 
 ASSETS = pathlib.Path(__file__).resolve().parent.parent / 'assets'
 PPI = 110
@@ -135,6 +136,12 @@ def main():
     start = time.monotonic()
     pages = build(src)
     print(f'{src.with_suffix(".pdf")}  {len(pages)} pages  ({time.monotonic() - start:.1f} s)')
+    try:
+        review = audit(src, compiler_options(src.parent))
+        for warning in review["warnings"]:
+            print(f"Citation warning: {warning}")
+    except Exception as exc:
+        print(f"Citation warning: check unavailable ({exc}); PDF was built successfully")
     if a.update_reference:
         with tempfile.TemporaryDirectory(prefix='.specdeck-reference-', dir=src.parent) as temporary:
             work = pathlib.Path(temporary)

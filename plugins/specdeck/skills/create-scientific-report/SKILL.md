@@ -71,6 +71,8 @@ or crop it, to fit the space left on a page.
 ```
 
 - Use `column` figures with `#figure` and `full` figures with `#wide-figure`.
+- Cite every figure and table in the main text using Typst cross-references (`@fig:…`, `@tab:…`), including the opening figure. Order figures and tables by their first mention, and check the final reading order. Remove uncited items or explain their relevance.
+- Give the opening figure `lead-label: <fig:structure>` in `report.with(...)` and cite it with `@fig:structure`.
 - Captions name the data, its source and any display treatment, such as windows, scaling or offsets.
 
 Consult [the template reference](references/template.md) for the template's helpers, single-column layouts and Typst
@@ -89,8 +91,8 @@ Replace `<plugin>` with the installed SpecDeck plugin directory. On Windows Powe
 
 The build writes `report.pdf` and `pages/page-N.png` beside the source.
 
-- Inspect every page for clipping, illegible figures, broken references and awkward gaps.
-- Fix what you find and rebuild.
+- Inspect every figure at its printed size. Check atom labels, spectrum labels, clipped peaks, redundant titles, and unnecessary leaders. Then inspect every page for broken notation, overflowing text, and awkward gaps. Fix these before returning the PDF.
+- Rebuild after corrections and check the result.
 - A short final page is fine.
 
 Return the PDF and the editable workspace: `report.typ`, `figures.json` and `figs/`.

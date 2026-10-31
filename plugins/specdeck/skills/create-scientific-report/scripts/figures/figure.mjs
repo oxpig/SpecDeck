@@ -68,6 +68,7 @@ class Recorder extends Path {
   attrs() {return `${this.globalAlpha !== 1 ? `opacity="${this.globalAlpha}" ` : ''}${this.transform ? `transform="${this.transform}"` : ''}`;}
   add(s) {this.out.push(this.clipID ? `<g clip-path="url(#${this.clipID})"><g ${this.attrs()}>${s}</g></g>` : `<g ${this.attrs()}>${s}</g>`);}
   stroke(path = this) {
+    if (this.suppressedStroke === this.strokeStyle) return;
     let commands = path.p;
     // resvg fails on fully clipped geometry: cut line segments to the clip rectangle first.
     if (this.clipBounds && !this.transform) {
@@ -86,6 +87,16 @@ class Recorder extends Path {
       }
       commands = clipped.filter((c, i) => !(c[0] === 'M' && i > 0 && clipped[i - 1].slice(1) === c.slice(1)));
       if (!commands.length) return;
+    }
+    if (this.captureContours) {
+      let previous;
+      for (const command of commands) {
+        const m=command.match(/^([ML])([-+.\de]+),([-+.\de]+)$/);
+        if (!m) continue;
+        const point=[+m[2],+m[3]];
+        if (m[1]==='L' && previous) this.contourSegments.push([...previous,...point]);
+        previous=point;
+      }
     }
     this.add(`<path d="${commands.join(' ')}" fill="none" stroke="${this.strokeStyle}" stroke-width="${this.lineWidth}" stroke-linecap="${this.lineCap}" stroke-linejoin="${this.lineJoin}"${this.dash.length ? ` stroke-dasharray="${this.dash.join(' ')}"` : ''}/>`);
   }
@@ -159,9 +170,19 @@ function plot(job, widthPt, heightPt, preset, id) {
   });
   const w = px(widthPt), h = px(heightPt), ctx = new Recorder(id);
   // observations: false hides the observation diamonds and integral curves, which are drawn from the same records.
-  for (const key of ['observations', 'integrals']) if (job[key] !== undefined && typeof job[key] !== 'boolean') throw Error(key + ' must be boolean');
-  const showObservations = job.observations ?? view.kind !== 'contour';
-  const rows = showObservations || job.integrals === true ? groups.displayedAnnotationsForView(p, view) : [];
+  if (job.grid_lines !== undefined && typeof job.grid_lines !== 'boolean') throw Error('grid_lines must be boolean');
+  if (job.integrals !== undefined && typeof job.integrals !== 'boolean') throw Error('integrals must be boolean');
+  const selected = Array.isArray(job.observations) ? job.observations : null;
+  if (job.observations !== undefined && typeof job.observations !== 'boolean' && !selected) throw Error('observations must be boolean or an array of IDs');
+  const available = groups.displayedAnnotationsForView(p, view);
+  if (selected) {
+    if (selected.some(id => typeof id !== 'string') || new Set(selected).size !== selected.length) throw Error('observations must contain distinct string IDs');
+    const ids = new Set(available.map(a => a.id));
+    const missing = selected.filter(id => !ids.has(id));
+    if (missing.length) throw Error('Unknown observation IDs for this panel: ' + missing.join(', '));
+  }
+  const showObservations = selected !== null || (job.observations ?? view.kind !== 'contour');
+  const rows = selected ? available.filter(a => selected.includes(a.id)) : showObservations || job.integrals === true ? available : [];
   const showIntegrals = job.integrals === true && job.observations !== false;
   // contour_scale multiplies the contour levels, as the viewer's threshold control does (below 1 shows weaker peaks).
   const thresholds = new Map(job.contour_scale ? [[view.id, 0.12 * job.contour_scale]] : []);
@@ -185,7 +206,8 @@ function plot(job, widthPt, heightPt, preset, id) {
     traceStyle: scaled(style.traceStyle, 0.85, PRINT.trace),
     contourStyle: scaled(style.contourStyle, 0.8, PRINT.contour),
     drawDiamondMarker(c, point, ...rest) {
-      markerPoints.push({...point, radius: px(PRINT.diamond)});
+      const dataset_id = rest.pop();
+      markerPoints.push({...point, dataset_id, radius: px(PRINT.diamond)});
       c.save(); c.translate(point.x, point.y); c.scale(px(PRINT.diamond) / 5.5);
       g.drawDiamondMarker(c, {x: 0, y: 0}, ...rest); c.restore();
     },
@@ -219,12 +241,12 @@ function plot(job, widthPt, heightPt, preset, id) {
   if (view.x?.scale !== 'log') powers.x = axisPower(tickValues('x', r.width * UNIT));
   const xLabel = vm.runInContext('axisLabel("x")', env);
   if (powers.x || job.xlabel) ctx.relabel.set(xLabel, withPower(job.xlabel ?? nucleus(xLabel), powers.x));
-  vm.runInContext(`ctx.fillStyle=getTheme().background;ctx.fillRect(0,0,canvas.clientWidth,canvas.clientHeight);axes();
+  vm.runInContext(`ctx.fillStyle=getTheme().background;ctx.fillRect(0,0,canvas.clientWidth,canvas.clientHeight);ctx.suppressedStroke=${job.grid_lines === true ? 'null' : 'getTheme().grid'};axes();ctx.suppressedStroke=null;
     ctx.save();ctx.beginPath();ctx.rect(rect().left,rect().top,rect().width,rect().height);ctx.clip();
-    if(isGrid())grid(state.loaded[0]);else state.loaded.forEach(line);ctx.restore();
+    ctx.contourSegments=[];ctx.captureContours=isGrid();if(isGrid())grid(state.loaded[0]);else state.loaded.forEach(line);ctx.captureContours=false;ctx.restore();
     ctx.save();ctx.beginPath();ctx.rect(rect().left,rect().top,rect().width,rect().height);ctx.clip();${showIntegrals ? "drawIntegrals(()=>false);" : ""}
     const marker=createAnnotationMarkerLayout(state.loaded,project,rect(),createAnnotationSampleCache(state.loaded,project,projectFor),projectFor);
-    for(const row of ${showObservations ? "displayedRecords()" : "[]"}){const point=marker(row.anchor,row.marker);if(Number.isFinite(point.x)&&Number.isFinite(point.y)&&point.x>=rect().left-7&&point.x<=rect().left+rect().width+7&&point.y>=rect().top-7&&point.y<=rect().top+rect().height+7)drawDiamondMarker(ctx,point,row.classification);}
+    for(const row of ${showObservations ? "displayedRecords()" : "[]"}){const point=marker(row.anchor,row.marker);if(Number.isFinite(point.x)&&Number.isFinite(point.y)&&point.x>=rect().left-7&&point.x<=rect().left+rect().width+7&&point.y>=rect().top-7&&point.y<=rect().top+rect().height+7)drawDiamondMarker(ctx,point,row.classification,false,undefined,row.anchor.dataset_id);}
     ctx.restore();`, env);
   // Legend: shown when the viewer would show it; stacked traces are listed top trace first.
   const showLegend = view.series.length > 1 || view.series.some(s => series.hasDisplayTransform(s.display));
@@ -235,10 +257,10 @@ function plot(job, widthPt, heightPt, preset, id) {
     const x = inset + ROW * (i + 0.5), y = height / 2;
     return text(line, x, y, T, theme.LIGHT_THEME.label, {anchor: 'middle'}).replace('<text ', `<text dominant-baseline="central" transform="rotate(-90 ${x} ${y})" `);
   }).join('');
-  const labelLayer = assignmentLabels(job.labels, {view, loaded, markers: markerPoints, frame: r, project: vm.runInContext('project', env), projectFor: vm.runInContext('projectFor', env), text, textWidth, size: T, mm: v => px(mm(v))});
+  const labelLayer = assignmentLabels(job.labels, {view, loaded, markers: markerPoints, contourSegments: ctx.contourSegments, frame: r, project: vm.runInContext('project', env), projectFor: vm.runInContext('projectFor', env), text, textWidth, size: T, mm: v => px(mm(v))});
   const svg = `<defs>${ctx.defs.join('')}</defs>${ctx.out.join('')}${yTitle}${labelLayer.svg}`;
   if (/NaN|Infinity/.test(svg)) throw Error('Invalid SVG geometry in ' + job.view);
-  return {svg, w, h, frameLeft: left, frame: r, legend, view, labels: labelLayer.labels, warnings: labelLayer.warnings, observations: showObservations ? rows.length : 0, integrals: showIntegrals ? state.integrals.size : 0};
+  return {svg, w, h, frameLeft: left, frame: r, legend, view, labels: labelLayer.labels, warnings: labelLayer.warnings, observations: showObservations ? rows.length : 0, grid_lines: job.grid_lines === true, observation_ids: showObservations ? rows.map(a => a.id) : [], integrals: showIntegrals ? state.integrals.size : 0};
 }
 
 // Print layer, in viewer px (UNIT pt each).
@@ -369,7 +391,7 @@ function render(listFile, only) {
     manifest.push({figure: spec.name, size: spec.size ?? 'column', size_mm: mmSize, panels: drawn.map(p => ({
       export: path.relative(base, p.job.export), view: p.view.id, title: p.view.title, size_mm: [p.width, p.height].map(v => +(v * 25.4 / 72).toFixed(1)),
       window: {x: p.view.x?.range, y: p.view.y?.range}, datasets: p.view.series.map(s => s.dataset_id),
-      display: p.view.series.map(s => s.display ?? null), observations: p.observations, integrals: p.integrals, legend: spec.legend ?? 'inside', labels: p.labels, warnings: p.warnings}))});
+      display: p.view.series.map(s => s.display ?? null), observations: p.observations, grid_lines: p.grid_lines, observation_ids: p.observation_ids, integrals: p.integrals, legend: spec.legend ?? 'inside', labels: p.labels, warnings: p.warnings}))});
     console.log(`${path.relative(process.cwd(), path.join(out, spec.name + '.svg'))}\t${spec.size ?? 'column'}\t${mmSize.join(' × ')} mm`);
   }
   if (!only) fs.writeFileSync(path.join(out, 'figures.manifest.json'), JSON.stringify({

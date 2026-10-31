@@ -8,6 +8,7 @@ from fontTools.ttLib import TTFont
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from xml.sax.saxutils import quoteattr
+from xml.etree import ElementTree
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.svgLib.path import parse_path
 from rdkit import Chem
@@ -52,6 +53,26 @@ def unicode_paths(label, box, font):
     parse_path(pen.getCommands(), TransformPen(shifted, (1,0,0,1,dx,dy)))
     return [shifted.getCommands()]
 
+
+def drawing_text_bounds(svg):
+    """Actual glyph bounds, including stereo notes, from the saved depiction."""
+    boxes = []
+    for element in ElementTree.fromstring(svg).iter():
+        classes = element.get('class', '').split()
+        if element.tag.endswith('path') and any(c in ('note', 'CIP_Code') or c.startswith('atom-') for c in classes) and not any(c.startswith('bond-') for c in classes):
+            pen = BoundsPen(None)
+            parse_path(element.get('d', ''), pen)
+            if pen.bounds: boxes.append(pen.bounds)
+    return boxes
+
+def avoid_text(box, obstacles):
+    def blocked(dx, dy):
+        return any(box[2]+dx+2>b[0] and box[0]+dx-2<b[2] and box[3]+dy+2>b[1] and box[1]+dy-2<b[3] for b in obstacles)
+    if not blocked(0,0): return (0,0)
+    for radius in (6, 12, 18, 24):
+        for dx,dy in ((0,-radius),(radius,0),(-radius,0),(0,radius),(radius,-radius),(-radius,-radius),(radius,radius),(-radius,radius)):
+            if not blocked(dx,dy): return (dx,dy)
+    return (0,0)
 
 def numbering_layer(record, depiction, config, scale):
     """Return label SVG, resolved labels, and bounds; never alter the original depiction."""
@@ -112,6 +133,8 @@ def numbering_layer(record, depiction, config, scale):
     if len(paths) != sum(len(labels[aid]) for aid in ordered):
         raise ValueError('Could not associate rendered label glyphs with atom IDs')
     layer, resolved, boxes, cursor = [], [], [], 0
+    obstacles = drawing_text_bounds(depiction['svg'])
+    automatic_boxes = []
     for aid in ordered:
         label = labels[aid]; glyphs = paths[cursor:cursor + len(label)]; cursor += len(label)
         dx, dy = offsets.get(aid, [0, 0]); dx *= 72 / 25.4 / scale; dy *= 72 / 25.4 / scale
@@ -123,8 +146,12 @@ def numbering_layer(record, depiction, config, scale):
         for path in glyphs:
             pen = BoundsPen(None); parse_path(path, pen)
             if pen.bounds: bounds.append(pen.bounds)
-        box = [min(b[0] for b in bounds)+dx, min(b[1] for b in bounds)+dy,
-               max(b[2] for b in bounds)+dx, max(b[3] for b in bounds)+dy]
+        raw_box = [min(b[0] for b in bounds), min(b[1] for b in bounds),
+                   max(b[2] for b in bounds), max(b[3] for b in bounds)]
+        auto_dx, auto_dy = avoid_text(raw_box, obstacles + automatic_boxes)
+        automatic_boxes.append([raw_box[0]+auto_dx,raw_box[1]+auto_dy,raw_box[2]+auto_dx,raw_box[3]+auto_dy])
+        dx += auto_dx; dy += auto_dy
+        box = [raw_box[0]+dx, raw_box[1]+dy, raw_box[2]+dx, raw_box[3]+dy]
         boxes.append(box)
         layer.append(f'<g data-atom-label={quoteattr(aid)} transform="translate({dx:.6f} {dy:.6f})" fill="{COLOUR}">' +
                      ''.join(f"<path d='{path}'/>" for path in glyphs) + '</g>')

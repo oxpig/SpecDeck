@@ -50,7 +50,8 @@ Paths are relative to `figures.json`. `export` is the SpecDeck report export fol
 | `series` | replacement series list, `[{"dataset_id": ..., "label": ...}]`, for relabelled subsets |
 | `normalize`, `offset` | display scaling: divide each trace by its largest absolute value in `normalize` `[from, to]`, then stack the traces `offset` apart; state this in the caption |
 | `xlabel`, `ylabel` | axis title replacing the dataset's, e.g. `"m/z"` where the data says `m/z (m/z)`; keep the meaning and units |
-| `observations` | Show observation diamonds: defaults to `true` for line/stick plots and `false` for contours. Explicit `false` also hides integral curves. |
+| `grid_lines` | Show plot grid lines. Defaults to `false`; axis labels and the frame remain visible. PDF figures only. |
+| `observations` | `true` shows all view observations; `false` hides them; an array of observation IDs shows only those records. Defaults to `true` for line/stick plots and `false` for contours. Selection changes PDF figures only. |
 | `integrals` | `true` shows saved integral curves; default `false`. Requires observations not explicitly disabled. |
 | `labels` | Assignment label objects; see below. |
 | `contour_scale` | multiplies the contour levels; 0.5 to 0.8 shows weaker cross-peaks, and lower values show noise |
@@ -63,8 +64,7 @@ Paths are relative to `figures.json`. `export` is the SpecDeck report export fol
 - **Windows.** Axis directions follow SpecDeck: ppm and wavenumber run high to low, and the y axis includes zero. A view
   with no saved window shows the full data range, often with wide empty margins (¹H from −4 to 16 ppm), so set `x`.
 - **Preview.** `build.py figs/name.svg` writes `figs/name.png` at the printed size.
-- **Common heights.** For 1D spectra: 40 to 55 mm at column width, 50 to 60 mm at full width. For stacks of four or more
-  traces: about 70 mm. For 2D spectra: 75 to 85 mm at column width, or two panels side by side across the full width.
+- **Common heights.** At column width, use panel heights of 50 mm for ¹H/¹³C overviews, 36 mm for 1D expansions, 50 mm for paired regional 2D panels, 40 mm for chromatograms, and 36 mm per mass-spectrum panel. Height includes the frame and x axis, excluding titles and legends. Keep comparable figures consistent; override only for readability. Never enlarge figures to fill a gap.
 - **2D at full width.** A single 2D panel at full width is mostly empty space; pair it with another panel instead.
 - **Rows of panels.** Three panels across the full width (59 mm each) work for spectra with few labels.
 - **Long legends.** Many long series labels make a tall legend. Prefer a shared legend, or fewer traces per panel.
@@ -87,6 +87,6 @@ Add `labels` to a panel. For 1D plots, the exporter places the label above the t
 {"view":"hmbc","labels":[{"x":4.12,"y":168.3,"text":"H-2/C-7","offset_mm":[2,-2],"leader":true}]}
 ```
 
-Each label accepts `x`, `y` (2D only), `text`, `dataset_id`, `color` (`teal`, `grey`, or `#RRGGBB`), `offset_mm` and `leader`. Specify `dataset_id` for overlays. Offsets move right/down at printed size; negative values move left/up. Labels use title teal and Inter Semibold. Leader lines default on for 2D and displaced 1D labels. Automatic placement lifts overlapping labels; explicit offsets take precedence. Warnings identify edge or label collisions for visual refinement. Out-of-window labels are omitted with a warning. Settings and resulting positions are recorded in the figure manifest.
+Each label accepts `x`, `y` (2D only), `text`, `dataset_id`, `color` (`teal`, `grey`, or `#RRGGBB`), `offset_mm` and `leader`. Specify `dataset_id` for overlays. Offsets move right/down at printed size; negative values move left/up. Labels use title teal and Inter Semibold. 1D labels stay above their signal or diamond without a leader unless displacement makes the association unclear. Prefer vertical alignment; set `leader` explicitly when needed. Clipped peaks use the visible frame for label placement. Automatic placement lifts overlapping labels; explicit offsets take precedence. Warnings identify edge or label collisions for visual refinement. Out-of-window labels are omitted with a warning. Settings and resulting positions are recorded in the figure manifest.
 
 Inside legends retain the saved trace colours and line styles. Inspect for obscured peaks; choose `legend: "panel"` or `"shared"` when necessary. A legend too large for the frame produces an error rather than being clipped.

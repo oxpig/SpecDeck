@@ -7,17 +7,28 @@ SCRIPTS=PLUGIN/'skills/create-scientific-report/scripts/molecules'
 sys.path[:0]=[str(PLUGIN/'src'),str(SCRIPTS)]
 from draw_molecules import depict
 from molecule_model import graph_from_smiles, from_graph
-from numbering import numbering_layer
+from numbering import numbering_layer, drawing_text_bounds, avoid_text
 
 class NumberingTests(unittest.TestCase):
  def setUp(self):
   self.record={'smiles':'N[C@@H](C)C(=O)O'};self.d=depict(self.record)
+ def test_actual_glyph_avoidance(self):
+  svg="<svg xmlns='http://www.w3.org/2000/svg'><path class='CIP_Code' d='M0,0 L10,0 L10,10 L0,10 Z'/><path class='bond-0 atom-0' d='M0,0 L100,100'/></svg>"
+  bounds=drawing_text_bounds(svg)
+  self.assertEqual(len(bounds),1)
+  dx,dy=avoid_text([1,1,5,5],bounds)
+  self.assertNotEqual((dx,dy),(0,0))
+  self.assertTrue(5+dx+2<=0 or 1+dx-2>=10 or 5+dy+2<=0 or 1+dy-2>=10)
  def test_default_and_immutability(self):
   before=copy.deepcopy(self.d);record=copy.deepcopy(self.record)
   svg,settings,bounds=numbering_layer(self.record,self.d,{},.48)
   self.assertEqual([s['label'] for s in settings],['1','2','3']);self.assertIn('#0F766E',svg)
   self.assertTrue(all(7 < s['bounds_px'][3]-s['bounds_px'][1] < 12 for s in settings))
   self.assertEqual(self.d,before);self.assertEqual(self.record,record);self.assertTrue(all(map(lambda x: isinstance(x,float),bounds)))
+  for label in settings:
+   a=label['bounds_px']
+   for b in drawing_text_bounds(self.d['svg']):
+    self.assertFalse(a[2]>b[0] and a[0]<b[2] and a[3]>b[1] and a[1]<b[3])
  def test_offsets_and_selection(self):
   cfg={'labels':{'a2':'12','a3':'3a'}}
   _,first,_=numbering_layer(self.record,self.d,cfg,.48)

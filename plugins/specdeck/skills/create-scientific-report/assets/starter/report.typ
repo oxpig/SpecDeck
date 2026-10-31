@@ -14,6 +14,7 @@
   credit: [Source report ID · revision],
   // Optional full-width opening figure:
   // lead: image("figs/overview.svg"),
+  // lead-label: <fig:structure>, // Cite with @fig:structure.
   // lead-caption: [#claim[Main point.] Explain what is shown and any limitations.],
 )
 

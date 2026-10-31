@@ -63,3 +63,23 @@ test('PDF-only molecule highlights validate selections and preserve saved drawin
 test('PDF-only atom numbering preserves geometry and validates print offsets', {timeout: 200000}, async () => {
   await exec(process.execPath, [path.join(plugin, 'scripts/science.mjs'), 'python', fileURLToPath(new URL('./test_pdf_numbering.py', import.meta.url))], {timeout: 200000});
 });
+
+test('blank characterisation starter compiles without a forced second page', async t => {
+ const dir=await workspace(t),src=path.join(dir,'report.typ');
+ await fs.copyFile(path.join(plugin,'skills/create-scientific-report/assets/starter/characterisation.typ'),src);
+ const {stdout}=await call(['build',src]);
+ assert.match(stdout,/1 pages/);
+ assert.doesNotMatch(stdout,/check unavailable/);
+});
+
+test('citation audit resolves opening figures and includes; warnings do not block builds',async t=>{
+ const dir=await workspace(t),src=path.join(dir,'report.typ');
+ await fs.writeFile(src,"#import \"@local/specdeck-report:0.1.0\": *\n#show: report.with(title: [Citation test], lead: rect(width: 20pt,height:20pt), lead-caption: [Opening], lead-label: <fig:structure>)\nSee @fig:structure.\n#include \"body.typ\"\n#figure(rect(width:10pt,height:10pt), caption: [Uncited], kind: image) <fig:unused>\n#figure(rect(width:10pt,height:10pt), caption: [No label], kind: image)\n// Figure 999 ignored\n/* Table 999 ignored */\n");
+ await fs.writeFile(path.join(dir,'body.typ'),"#figure(table(columns: 2,[a],[b]), kind: table, caption: [Data]) <tab:data>\nSee @tab:data. Table 2 is a literal.\n");
+ const {stdout}=await call(['build',src]);
+ assert.match(stdout,/Uncited figure <fig:unused>/);
+ assert.match(stdout,/Unlabelled figure/);
+ assert.match(stdout,/hand-typed reference "Table 2" in body.typ/);
+ assert.doesNotMatch(stdout,/Uncited.*(?:structure|data)|999|check unavailable/);
+ assert.equal((await fs.readFile(path.join(dir,'report.pdf'))).subarray(0,5).toString(),'%PDF-');
+});

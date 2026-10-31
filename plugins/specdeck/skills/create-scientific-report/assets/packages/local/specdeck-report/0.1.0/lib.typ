@@ -13,7 +13,7 @@
 
 #let template-version = toml("typst.toml").package.version
 
-#let report(kicker: none, title: none, byline: none, date: none, credit: none, lead: none, lead-caption: none,
+#let report(kicker: none, title: none, byline: none, date: none, credit: none, lead: none, lead-caption: none, lead-label: none,
   kind: none, theme: (:), body) = {
   let t = merge(default-theme, theme)
   if kind != none { t.header.kind = kind }
@@ -60,6 +60,6 @@
   show ref: set text(number-type: "lining")
 
   place(top, scope: "parent", float: true, clearance: t.lead.after,
-    title-block(t, kicker: kicker, title: title, byline: byline, date: date, lead: lead, lead-caption: lead-caption))
+    title-block(t, kicker: kicker, title: title, byline: byline, date: date, lead: lead, lead-caption: lead-caption, lead-label: lead-label))
   body
 }
