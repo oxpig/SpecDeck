@@ -3056,3 +3056,78 @@ for(const host of ['codex','claude']) test('UUID and date errors are compact onc
   const unfiled=await call(client,'list_reports',{folder:'unfiled'});assert.equal(unfiled.total,1);assert.equal(unfiled.reports[0].report_id,opened.report_id);
   await call(client,'search_reports',{updated_since:'2026-01-01T00:00:00Z',updated_until:'2030-01-01T00:00:00+01:00'});
 });
+
+for(const host of ['codex','claude']) test('export_html exports single reports and collections from an isolated packaged MCP in '+host,async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-html-mcp-')),copy=path.join(root,'plugin');
+  await fs.cp(plugin,copy,{recursive:true});
+  const {client}=await clientAt(copy,{SPECDECK_HOST:host,SPECDECK_LIBRARY_HOME:path.join(root,'library')});
+  t.after(async()=>{await client.close();await fs.rm(root,{recursive:true,force:true});});
+  await assert.rejects(fs.access(path.join(copy,'node_modules')));
+  const definition=(await client.listTools()).tools.find(tool=>tool.name==='export_html');
+  assert.ok(definition);
+  assert.deepEqual(definition.annotations,{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false});
+  const resource=await client.readResource({uri:'specdeck://docs/html-export'});
+  assert.equal(resource.contents[0].text,await fs.readFile(path.join(copy,'skills/specdeck/references/html-export.md'),'utf8'));
+  const first=await call(client,'open_report',{report:fixture});
+  const second=await call(client,'open_report',{report:{...fixture,id:'html-second',title:'Second <report>',
+    datasets:[trace,{id:'grid',kind:'grid',source_ids:[],axes:{x:{label:'1H',unit:'ppm'},y:{label:'13C',unit:'ppm'},z:{label:'Intensity',unit:null}},data:{x:[3,2],y:[20,10],z:[1,-1,0.0002,0.25]}}],
+    views:[view,{id:'contour',kind:'contour',title:'HSQC',series:[{dataset_id:'grid'}]}]}});
+  const reports=[first,second].map(r=>({report_id:r.report_id,expected_revision:r.revision}));
+  const before=await Promise.all(reports.map(r=>call(client,'inspect_report',{report_id:r.report_id,section:'report'})));
+  const snapshot=async file=>{
+    const html=await fs.readFile(file,'utf8');
+    assert.match(html,/connect-src 'none'/);
+    return JSON.parse(html.match(/<script id="specdeck-snapshot" type="application\/json">(.*?)<\/script>/s)[1]);
+  };
+  const {createOfflineTransport}=await import('../plugins/specdeck/web/offline-transport.mjs');
+  for(const quality of ['compact','lossless']){
+    const output=path.join(root,quality+'.html');
+    const args={reports:[reports[1]],mode:'report',output,...(quality==='lossless'?{quality}:{})};
+    const result=await call(client,'export_html',args);
+    assert.equal(result.path,output);assert.equal(result.entry_path,output);assert.equal(result.quality,quality);
+    assert.equal(result.bytes,(await fs.stat(output)).size);
+    assert.equal(result.reports[0].revision,second.revision);assert.equal(result.reports[0].report_id,second.report_id);
+    const payload=await snapshot(output);assert.equal(payload.quality,quality);
+    const transport=await createOfflineTransport(payload);
+    const data=await transport.fetch('api/arrays/grid/z?revision='+second.revision);
+    const grid=Array.from(new Float64Array(await data.arrayBuffer()));
+    assert.equal(grid.length,4);
+    if(quality==='lossless')assert.deepEqual(grid,[1,-1,0.0002,0.25]);
+    const bytes=await fs.readFile(output);
+    await bad(client,'export_html',args,/already exists/i);
+    assert.deepEqual(await fs.readFile(output),bytes);
+    const repeat=path.join(root,quality+'-repeat.html');
+    await call(client,'export_html',{...args,output:repeat});
+    assert.deepEqual(await fs.readFile(repeat),bytes);
+    const collection=await call(client,'export_html',{reports:[reports[0],{...reports[1],view_id:'contour'}],mode:'collection',output:path.join(root,quality+'-collection'),title:'Trial <collection>',quality});
+    const index=await fs.readFile(collection.entry_path,'utf8');
+    assert.match(index,/Trial &lt;collection&gt;/);assert.match(index,/href="report-001.html"/);assert.match(index,/href="report-002.html"/);
+    assert.deepEqual(collection.reports.map(r=>r.report_id),reports.map(r=>r.report_id));
+    let total=Buffer.byteLength(index);
+    for(const item of collection.reports){
+      const payload=await snapshot(item.path);assert.equal(payload.quality,quality);assert.equal((await (await createOfflineTransport(payload)).request('session')).revision,item.revision);
+      const html=await fs.readFile(item.path,'utf8');assert.match(html,/href="index.html"/);
+      assert.equal(item.bytes,Buffer.byteLength(html));total+=item.bytes;
+    }
+    assert.equal((await snapshot(collection.reports[1].path)).view_id,'contour');
+    assert.equal(total,collection.bytes);
+    await bad(client,'export_html',{reports,mode:'collection',output:collection.path},/exist/i);
+    assert.equal(await fs.readFile(collection.entry_path,'utf8'),index);
+  }
+  const output=path.join(root,'invalid.html'),args={reports:[reports[0]],mode:'report',output};
+  await bad(client,'export_html',{...args,reports},/exactly one/);
+  await bad(client,'export_html',{...args,title:'No'},/only valid/);
+  await bad(client,'export_html',{...args,reports:[]},/small|least|>=1/i);
+  await bad(client,'export_html',{...args,output:'relative.html'},/absolute/);
+  await bad(client,'export_html',{...args,reports:[{...reports[0],view_id:'missing'}]},/Unknown view/);
+  await bad(client,'export_html',{...args,reports:[{...reports[0],expected_revision:'stale'}]},/revision_conflict/);
+  await bad(client,'export_html',{...args,reports:[{report_id:'0'.repeat(24)}]},/not found|ENOENT/i);
+  await assert.rejects(fs.access(output));
+  const partial=path.join(root,'partial');
+  await bad(client,'export_html',{reports:[reports[0],{...reports[1],expected_revision:'stale'}],mode:'collection',output:partial},/revision_conflict/);
+  await assert.rejects(fs.access(partial));
+  assert.deepEqual(await Promise.all(reports.map(r=>call(client,'inspect_report',{report_id:r.report_id,section:'report'}))),before);
+  // Existing portable exports remain available to the PDF workflow.
+  const portable=await call(client,'export_report',{...reports[0],output_dir:path.join(root,'portable')});
+  assert.ok(await fs.stat(portable.package_path));
+});

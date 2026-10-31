@@ -1,6 +1,6 @@
 ---
 name: specdeck
-description: Use for spectra, experimental measurements, molecular structures, reaction schemes and SpecDeck reports. An interactive chemistry workspace for viewing, analysis, assignment, drawing and explanation. Also use to create, open, search and update interactive reports.
+description: Use for spectra, experimental measurements, molecular structures, reaction schemes and SpecDeck reports. An interactive chemistry workspace for viewing, analysis, assignment, drawing and explanation. Also use to create, open, search and update interactive reports. Also use when explicitly asked to export SpecDeck reports as interactive HTML files or collections.
 ---
 
 # SpecDeck
@@ -72,6 +72,7 @@ Consult details for the operation at hand:
 - [Observations](references/observations.md): annotation fields, anchors and marker placement.
 - [Evidence](references/evidence.md): optional shared entities and exact/collective/ambiguous molecular assignments.
 - [Integrals](references/integrals.md): visible integration curves or scalar areas.
+- [HTML export](references/html-export.md): explicitly requested interactive HTML viewing copies, single reports, and collections.
 - [Runtime](references/science-runtime.md): setup, diagnostics and additional software.
 
 These same references are available as MCP resources at `specdeck://docs/<name>`.

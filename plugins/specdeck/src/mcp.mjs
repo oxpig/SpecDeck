@@ -1,3 +1,5 @@
+import {exportHTML} from './html-export.mjs';
+import {exportHTMLCollection} from './html-collection.mjs';
 import {RELEASE_VERSION} from './release-version.mjs';
 import {readRegularFile} from './file-input.mjs';
 import {tableQuery} from './report-schema-bundle.mjs';
@@ -472,6 +474,35 @@ tool('export_report','Export portable report',
   {...session,output_dir:z.string(),expected_revision:z.string().optional()},
   a=>library.export(a.report_id,a.output_dir,a.expected_revision),
   {resultSchema:z.object({report_id:z.string(),revision:z.string(),package_path:z.string()})});
+tool('export_html','Export interactive HTML',
+  'Export saved SpecDeck reports as interactive HTML viewing copies when explicitly requested by the user. Create one self-contained HTML file or a collection with a library page, preserving the supplied report order. Requires a new absolute output path; existing files and original reports are unchanged. Use export_report for portable data packages.',
+  {
+    reports:z.array(z.object({
+      report_id:session.report_id.describe('ID of the saved report to export.'),
+      expected_revision:z.string().min(1).optional().describe('Export only if the saved report still has this revision.'),
+      view_id:id.optional().describe('View to show when this exported report opens. Otherwise use the report’s default view.'),
+    }).strict()).min(1).describe('Reports to export, in collection order. Each entry requires a saved report_id.'),
+    mode:z.enum(['report','collection']).describe('Use report for one self-contained HTML file; requires exactly one report. Use collection for a directory containing index.html and linked report files.'),
+    output:z.string().min(1).describe('New absolute .html file path for report mode, or new absolute directory path for collection mode.'),
+    title:z.string().trim().min(1).optional().describe('Collection title. Defaults to Report collection. Only valid in collection mode.'),
+    quality:z.enum(['compact','lossless']).default('compact').describe('Defaults to compact. Both modes use compression. Compact reduces intensity precision and suppresses 2D values below 0.1% of each grid’s maximum magnitude. Lossless preserves numerical values.'),
+  },
+  async ({reports,mode,output,title,quality})=>{
+    requireValue(mode!=='report'||reports.length===1,'Report mode requires exactly one report');
+    requireValue(mode==='collection'||title===undefined,'title is only valid in collection mode');
+    if(mode==='report'){
+      const result=await exportHTML({...reports[0],output,quality,library:library.root});
+      return {path:result.path,entry_path:result.path,bytes:result.bytes,quality:result.quality,
+        reports:[{report_id:reports[0].report_id,path:result.path,revision:result.revision,bytes:result.bytes,warnings:result.warnings}]};
+    }
+    const result=await exportHTMLCollection({manifest:{reports,...(title===undefined?{}:{title})},output,quality,library:library.root});
+    return {path:result.path,entry_path:result.index,bytes:result.bytes,quality:result.quality,
+      reports:result.reports.map((entry,i)=>({report_id:reports[i].report_id,path:path.join(result.path,entry.file),revision:entry.revision,bytes:entry.bytes,warnings:entry.warnings}))};
+  },
+  {idempotent:false,resultSchema:z.object({
+    path:z.string(),entry_path:z.string(),bytes:z.number().int().nonnegative(),quality:z.enum(['compact','lossless']),
+    reports:z.array(z.object({report_id:z.string(),path:z.string(),revision:z.string(),bytes:z.number().int().nonnegative(),warnings:z.array(z.string())})),
+  })});
 tool(
   "get_view_link",
   "Link to report view",
@@ -779,6 +810,7 @@ for (const [name, title] of Object.entries({
   evidence: "Entities and molecular assignments",
   integrals: "Integral overlay methods",
   "science-runtime": "External scientific runtime",
+  "html-export": "Interactive HTML exports and collections",
 })) {
   server.registerResource(
     name,

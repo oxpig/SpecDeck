@@ -96,7 +96,7 @@ shares their left edge. In the wide layout, the evidence column uses 22vw,
 clamped to 260–320px, leaving more width for spectra. Individual molecule and
 evidence cards align with the header chip on the right. There is no enclosing evidence-panel border. A compact row shows the total reports,
 sources, observations, and molecules using the live library’s count icons. There
-are no search or sorting controls; recent updates appear first. Cards show report
+are no search or sorting controls; cards retain the supplied report order. Cards show report
 counts, update dates, and technique chips from explicit dataset metadata. File
 sizes are not shown on the page.
 Click a report to explore it; its top-left SpecDeck logo returns to the collection.

@@ -44,6 +44,8 @@ const result = await build({
     "./report-thumbnail.mjs",
     "./report-operations.mjs",
     "./preparation.mjs",
+    "./html-export.mjs",
+    "./html-collection.mjs",
     "./molecule-search.mjs",
   ],
   banner: {
