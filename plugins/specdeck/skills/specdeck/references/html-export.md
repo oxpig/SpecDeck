@@ -1,8 +1,8 @@
 # HTML export
 
-Use this reference when the user explicitly requests an interactive HTML
-export of SpecDeck reports. Opening or analysing a report does not request
-an export.
+Create HTML exports only when the user explicitly requests an HTML export
+of a SpecDeck report or collection. Requests to open, view, analyse, or
+create an interactive SpecDeck report do not authorise an HTML export.
 
 ## Saved reports
 
@@ -44,12 +44,13 @@ including its assets and numerical arrays, available during export.
 
 ## Deliver the result
 
-Return a link to the HTML file or collection’s `index.html`, its size,
-and any export warnings. Do not promise a fixed maximum file size.
+Deliver a single report as a downloadable `.html` file. For a collection,
+package the complete exported folder as a ZIP and provide a download link;
+tell recipients to extract it and open `index.html`. Include the delivered
+file’s size and any export warnings. Do not promise a fixed maximum file size.
 
-Single-report HTML files are self-contained. Collections must be shared
-as a complete folder; if packaged as a ZIP, recipients should extract it
-before opening `index.html`.
+Open a browser preview only when requested. A preview does not replace
+the downloadable file.
 
 Recipients should download the files and open them in a browser.
 Email previews may not run interactive HTML.
