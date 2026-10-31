@@ -74,6 +74,7 @@ const installationCheck = await build({
 const browser = await build({plugins:[releasePlugin],write:false,absWorkingDir:rootPath,entryPoints:[product+'web/native-entry.mjs'],bundle:true,platform:'browser',loader:{'.png':'dataurl'},format:'esm',target:'es2022',minify:true,metafile:true,legalComments:'eof'});
 const libraryHTML = await fs.readFile(path.join(rootPath,product,'web/report-library.html'),'utf8');
 const browserViewer = await build({write:false,absWorkingDir:rootPath,entryPoints:[product+'web/browser-entry.mjs'],bundle:true,platform:'browser',format:'esm',target:'es2022',minify:true,legalComments:'eof'});
+const offlineViewer = await build({write:false,absWorkingDir:rootPath,entryPoints:[product+'web/offline-entry.mjs'],bundle:true,platform:'browser',format:'esm',target:'es2022',minify:true,legalComments:'eof'});
 const browserCSS = (await Promise.all(['theme.css','styles.css','viewer.css','molecules.css'].map(name=>fs.readFile(path.join(rootPath,product,'web',name),'utf8')))).join('\n');
 const browserHTML = (await fs.readFile(path.join(rootPath,product,'web/index.html'),'utf8'))
   .replace(/<link rel="stylesheet" href="[^"]+" \/>/g,'').replace('</head>','<style>'+browserCSS+'</style></head>')
@@ -157,6 +158,7 @@ const outputs = [
   [path.join(rootPath,product,'web/native.html'),Buffer.from(html)],
   [path.join(rootPath,product,'web/browser.html'),Buffer.from(browserHTML)],
   [path.join(rootPath,product,'web/browser.mjs'),browserViewer.outputFiles[0].contents],
+  [path.join(rootPath,product,'web/offline.mjs'),offlineViewer.outputFiles[0].contents],
   ...schemas.outputFiles.map((file) => [file.path, file.contents]),
   ...result.outputFiles.map((file) => [file.path, file.contents]),
   ...installationCommand.outputFiles.map((file) => [file.path, file.contents]),

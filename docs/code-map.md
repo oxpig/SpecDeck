@@ -185,3 +185,9 @@ metadata before publishing the new headers. Normal reads never convert reports.
 Cleanup rejects unsupported reports before sweeping objects, and organisation
 validation precedes writes and deletion recovery. Derived array/mask caches can
 rebuild after a format or checksum failure, but evidence bytes must verify.
+
+## Standalone HTML viewing copies
+
+See [HTML export](html-export.md) for the compact, self-contained export command,
+encoding limits, and offline viewer architecture. This uses the shared viewer and
+does not change the MCP export interface.
