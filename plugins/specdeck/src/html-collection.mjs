@@ -81,7 +81,7 @@ export async function exportHTMLCollection({manifest,output,quality='compact',li
       const result=await exportHTML({...entry,...(entry.report_id&&library?{library}:{}),output:path.join(output,file),quality,collection:true});
       written.push(result.path);reports.push({...result,file});
     }
-    const title=manifest.title??'Report collection',index=path.join(output,'index.html');
+    const title=manifest.title??'Report collection',index=path.join(output,'SpecDeck-library.html');
     const html=await renderIndex(title,reports,quality);
     await fs.writeFile(index,html,{flag:'wx',mode:0o600});written.push(index);
     return {path:output,index,quality,bytes:Buffer.byteLength(html)+reports.reduce((sum,r)=>sum+r.bytes,0),reports:reports.map(({file,bytes,revision,warnings,card})=>({file,title:card.title,bytes,revision,warnings}))};

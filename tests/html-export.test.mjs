@@ -161,7 +161,7 @@ test('collection reuses library thumbnails, links back, escapes titles and is de
  const a=await exportHTMLCollection({manifest,output:path.join(dir,'a')});
  const b=await exportHTMLCollection({manifest,output:path.join(dir,'b')});
  assert.equal(a.reports.length,2);
- assert.deepEqual((await fs.readdir(a.path)).sort(),['index.html','report-001.html','report-002.html']);
+ assert.deepEqual((await fs.readdir(a.path)).sort(),['SpecDeck-library.html','report-001.html','report-002.html']);
  for(const name of await fs.readdir(a.path))assert.equal(await fs.readFile(path.join(a.path,name),'utf8'),await fs.readFile(path.join(b.path,name),'utf8'));
  const index=await fs.readFile(a.index,'utf8');
  assert.ok(!index.includes('<script>bad()</script>'));assert.ok(index.includes('Collection &lt;/title&gt;'));
@@ -175,11 +175,11 @@ test('collection reuses library thumbnails, links back, escapes titles and is de
  assert.ok(index.includes('href="report-001.html"'));assert.ok(index.includes('href="report-002.html"'));
  const thumb=thumbnailSpec(await loadDocument(document)).create();
  assert.ok(index.includes(Buffer.from(thumb.svg).toString('base64')));
- for(const r of a.reports){const html=await fs.readFile(path.join(a.path,r.file),'utf8');assert.ok(html.includes('href="index.html" aria-label="SpecDeck — back to collection"'));}
+ for(const r of a.reports){const html=await fs.readFile(path.join(a.path,r.file),'utf8');assert.ok(html.includes('href="SpecDeck-library.html" aria-label="SpecDeck — back to collection"'));}
  const payload=JSON.parse((await fs.readFile(path.join(a.path,'report-002.html'),'utf8')).match(/id="specdeck-snapshot" type="application\/json">([\s\S]*?)<\/script>/)[1]);
  assert.equal(payload.view_id,'contour');
  const single=await exportHTML({package_path:source,output:path.join(dir,'single.html')});
- assert.ok(!(await fs.readFile(single.path,'utf8')).includes('href="index.html"'));
+ assert.ok(!(await fs.readFile(single.path,'utf8')).includes('href="SpecDeck-library.html"'));
  await assert.rejects(exportHTMLCollection({manifest,output:a.path}),{code:'EEXIST'});
  assert.equal(await fs.readFile(a.index,'utf8'),index);
 });

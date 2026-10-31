@@ -125,8 +125,8 @@ sh plugins/specdeck/scripts/export-html \
 the manifest. The output directory must not already exist. Reports are exported
 sequentially, and the index is written only after every report succeeds.
 
-The resulting directory contains `index.html` and numbered report HTML files.
-Open `index.html` locally, or zip the directory to share it. Recipients extract the
+The resulting directory contains `SpecDeck-library.html` and numbered report HTML files.
+Open `SpecDeck-library.html` locally, or zip the directory to share it. Recipients extract the
 whole folder and open the index. Each report remains self-contained; keep the files
 together for collection navigation. The index embeds its thumbnails and needs no
 network connection.

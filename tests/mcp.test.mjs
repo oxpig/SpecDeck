@@ -3111,7 +3111,7 @@ for(const host of ['codex','claude']) test('export_html exports single reports a
     let total=Buffer.byteLength(index);
     for(const item of collection.reports){
       const payload=await snapshot(item.path);assert.equal(payload.quality,quality);assert.equal((await (await createOfflineTransport(payload)).request('session')).revision,item.revision);
-      const html=await fs.readFile(item.path,'utf8');assert.match(html,/href="index.html"/);
+      const html=await fs.readFile(item.path,'utf8');assert.match(html,/href="SpecDeck-library.html"/);
       assert.equal(item.bytes,Buffer.byteLength(html));total+=item.bytes;
     }
     assert.equal((await snapshot(collection.reports[1].path)).view_id,'contour');
