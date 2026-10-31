@@ -21,7 +21,8 @@ async function collect(relative) {
     }
   } else if (stat.isFile()) files.push([relative, await fs.readFile(absolute)]);
 }
-for (const directory of [
+for (const entry of [
+  "LICENSE",
   "src",
   "web",
   "runtime",
@@ -30,7 +31,7 @@ for (const directory of [
   "scripts",
   "hosts",
 ])
-  await collect(directory);
+  await collect(entry);
 const hash = createHash("sha256");
 for (const [name, bytes] of files)
   hash.update(JSON.stringify([name, bytes.length])).update(bytes);

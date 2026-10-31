@@ -117,7 +117,7 @@ for (const host of ['codex','claude']) test('inspect_dataset budgets the complet
     assert.deepEqual(Array.from({length:values.length},(_,i)=>bytes.readDoubleLE(i*8)),values);
   }
 });
-async function clientAt(root = plugin, env = {}) {
+async function clientAt(root = plugin, env = {}, entry = "mcp-server.mjs") {
   const ephemeral = !env.SPECDECK_LIBRARY_HOME;
   const libraryHome = env.SPECDECK_LIBRARY_HOME || await fs.mkdtemp(path.join(os.tmpdir(), 'sd-library-'));
   const client = new Client({ name: "specdeck-test", version: "1" });
@@ -125,7 +125,7 @@ async function clientAt(root = plugin, env = {}) {
   client.close = async () => {await close(); if(ephemeral) await fs.rm(libraryHome,{recursive:true,force:true});};
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: [path.join(root, "src/mcp-server.mjs")],
+    args: [path.join(root, "src", entry)],
     cwd: os.tmpdir(),
     stderr: "pipe",
     env: { ...process.env, SPECDECK_SCIENCE_OFFLINE: "1", SPECDECK_LIBRARY_HOME:libraryHome, ...env },
@@ -3057,10 +3057,11 @@ for(const host of ['codex','claude']) test('UUID and date errors are compact onc
   await call(client,'search_reports',{updated_since:'2026-01-01T00:00:00Z',updated_until:'2030-01-01T00:00:00+01:00'});
 });
 
-for(const host of ['codex','claude']) test('export_html exports single reports and collections from an isolated packaged MCP in '+host,async t=>{
+for(const host of ['codex','claude']) test('export_html exports single reports and collections through the runtime snapshot launcher in '+host,async t=>{
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'sd-html-mcp-')),copy=path.join(root,'plugin');
   await fs.cp(plugin,copy,{recursive:true});
-  const {client}=await clientAt(copy,{SPECDECK_HOST:host,SPECDECK_LIBRARY_HOME:path.join(root,'library')});
+  const license=await fs.readFile(path.join(copy,'LICENSE'),'utf8');
+  const {client}=await clientAt(copy,{SPECDECK_HOST:host,SPECDECK_LIBRARY_HOME:path.join(root,'library'),SPECDECK_MCP_HOME:path.join(root,'snapshots')},'mcp-launch.mjs');
   t.after(async()=>{await client.close();await fs.rm(root,{recursive:true,force:true});});
   await assert.rejects(fs.access(path.join(copy,'node_modules')));
   const definition=(await client.listTools()).tools.find(tool=>tool.name==='export_html');
@@ -3068,6 +3069,8 @@ for(const host of ['codex','claude']) test('export_html exports single reports a
   assert.deepEqual(definition.annotations,{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false});
   const resource=await client.readResource({uri:'specdeck://docs/html-export'});
   assert.equal(resource.contents[0].text,await fs.readFile(path.join(copy,'skills/specdeck/references/html-export.md'),'utf8'));
+  // Active connections must export independently of the removable installed cache.
+  await fs.rm(copy,{recursive:true,force:true});
   const first=await call(client,'open_report',{report:fixture});
   const second=await call(client,'open_report',{report:{...fixture,id:'html-second',title:'Second <report>',
     datasets:[trace,{id:'grid',kind:'grid',source_ids:[],axes:{x:{label:'1H',unit:'ppm'},y:{label:'13C',unit:'ppm'},z:{label:'Intensity',unit:null}},data:{x:[3,2],y:[20,10],z:[1,-1,0.0002,0.25]}}],
@@ -3087,6 +3090,7 @@ for(const host of ['codex','claude']) test('export_html exports single reports a
     assert.equal(result.path,output);assert.equal(result.entry_path,output);assert.equal(result.quality,quality);
     assert.equal(result.bytes,(await fs.stat(output)).size);
     assert.equal(result.reports[0].revision,second.revision);assert.equal(result.reports[0].report_id,second.report_id);
+    assert.ok((await fs.readFile(output,'utf8')).includes(license.replaceAll('--','—')));
     const payload=await snapshot(output);assert.equal(payload.quality,quality);
     const transport=await createOfflineTransport(payload);
     const data=await transport.fetch('api/arrays/grid/z?revision='+second.revision);
@@ -3101,6 +3105,7 @@ for(const host of ['codex','claude']) test('export_html exports single reports a
     assert.deepEqual(await fs.readFile(repeat),bytes);
     const collection=await call(client,'export_html',{reports:[reports[0],{...reports[1],view_id:'contour'}],mode:'collection',output:path.join(root,quality+'-collection'),title:'Trial <collection>',quality});
     const index=await fs.readFile(collection.entry_path,'utf8');
+    assert.ok(index.includes(license.replaceAll('--','—')));
     assert.match(index,/Trial &lt;collection&gt;/);assert.match(index,/href="report-001.html"/);assert.match(index,/href="report-002.html"/);
     assert.deepEqual(collection.reports.map(r=>r.report_id),reports.map(r=>r.report_id));
     let total=Buffer.byteLength(index);
