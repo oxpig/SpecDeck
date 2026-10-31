@@ -151,3 +151,63 @@ test('copied installed plugin exports without repository or npm dependencies',as
  assert.equal(result.status,0,result.stderr);
  assert.ok(JSON.parse(result.stdout).bytes>0);
 });
+
+test('collection reuses library thumbnails, links back, escapes titles and is deterministic',async t=>{
+ const {exportHTMLCollection}=await import('../plugins/specdeck/src/html-collection.mjs');
+ const {thumbnailSpec}=await import('../plugins/specdeck/src/report-thumbnail.mjs');
+ const dir=await temporary(t),source=path.join(dir,'report.json');
+ await fs.writeFile(source,JSON.stringify(document));
+ const manifest={title:'Collection </title><script>bad()</script>',reports:[{package_path:source},{package_path:source,view_id:'contour'}]};
+ const a=await exportHTMLCollection({manifest,output:path.join(dir,'a')});
+ const b=await exportHTMLCollection({manifest,output:path.join(dir,'b')});
+ assert.equal(a.reports.length,2);
+ assert.deepEqual((await fs.readdir(a.path)).sort(),['index.html','report-001.html','report-002.html']);
+ for(const name of await fs.readdir(a.path))assert.equal(await fs.readFile(path.join(a.path,name),'utf8'),await fs.readFile(path.join(b.path,name),'utf8'));
+ const index=await fs.readFile(a.index,'utf8');
+ assert.ok(!index.includes('<script>bad()</script>'));assert.ok(index.includes('Collection &lt;/title&gt;'));
+ assert.ok(!/\d+\.\d{2} MB/.test(index));
+ for(const css of ['theme.css','styles.css','native.css'])assert.ok(index.includes(await fs.readFile('plugins/specdeck/web/'+css,'utf8')));
+ assert.ok(index.includes('id="libraryStatistics"'));
+ assert.ok(index.includes('data-stat-count="reports">2 reports'));
+ for(const key of ['sources','observations','molecules'])assert.match(index,new RegExp('data-stat-count="'+key+'">[0-9,]+ '+key));
+ assert.ok(!index.includes('id="reportSearch"'));assert.ok(!index.includes('id="reportSort"'));
+ assert.ok(index.includes('class="collection-techniques"'));
+ assert.ok(index.includes('href="report-001.html"'));assert.ok(index.includes('href="report-002.html"'));
+ const thumb=thumbnailSpec(await loadDocument(document)).create();
+ assert.ok(index.includes(Buffer.from(thumb.svg).toString('base64')));
+ for(const r of a.reports){const html=await fs.readFile(path.join(a.path,r.file),'utf8');assert.ok(html.includes('href="index.html" aria-label="SpecDeck — back to collection"'));}
+ const payload=JSON.parse((await fs.readFile(path.join(a.path,'report-002.html'),'utf8')).match(/id="specdeck-snapshot" type="application\/json">([\s\S]*?)<\/script>/)[1]);
+ assert.equal(payload.view_id,'contour');
+ const single=await exportHTML({package_path:source,output:path.join(dir,'single.html')});
+ assert.ok(!(await fs.readFile(single.path,'utf8')).includes('href="index.html"'));
+ await assert.rejects(exportHTMLCollection({manifest,output:a.path}),{code:'EEXIST'});
+ assert.equal(await fs.readFile(a.index,'utf8'),index);
+});
+
+test('collection validates inputs and cleans up a failed partial export',async t=>{
+ const {exportHTMLCollection}=await import('../plugins/specdeck/src/html-collection.mjs');
+ const dir=await temporary(t),source=path.join(dir,'report.json');await fs.writeFile(source,JSON.stringify(document));
+ for(const manifest of [{reports:[]},{reports:[{package_path:'relative.json'}]},{reports:[{package_path:source,report_id:'both'}]},{reports:[{package_path:source,typo:true}]},{reports:[{package_path:source}],typo:true}])await assert.rejects(exportHTMLCollection({manifest,output:path.join(dir,'invalid')}));
+ await assert.rejects(fs.stat(path.join(dir,'invalid')),{code:'ENOENT'});
+ const output=path.join(dir,'partial');
+ await assert.rejects(exportHTMLCollection({manifest:{reports:[{package_path:source},{package_path:path.join(dir,'missing.json')}]},output}));
+ await assert.rejects(fs.stat(output),{code:'ENOENT'});
+});
+
+test('collection supports saved reports and CLI manifests without modifying the library',async t=>{
+ const dir=await temporary(t),root=path.join(dir,'library'),lib=new ReportLibrary(root);clearTimeout(lib.cleanupTimer);lib.saveThumbnail=async()=>{};
+ const ref=await lib.open({report:document});const source=path.join(root,ref.report_id,'current.json'),before=await fs.readFile(source);
+ const manifest=path.join(dir,'collection.json');await fs.writeFile(manifest,JSON.stringify({reports:[{report_id:ref.report_id,expected_revision:ref.revision}]}));
+ const run=spawnSync(process.execPath,['plugins/specdeck/scripts/export-html.mjs','--collection',manifest,'--library',root,'--quality','lossless','--output',path.join(dir,'collection')],{encoding:'utf8'});
+ assert.equal(run.status,0,run.stderr);assert.equal(JSON.parse(run.stdout).quality,'lossless');
+ assert.deepEqual(await fs.readFile(source),before);
+ assert.ok(!(await fs.readdir(root)).some(n=>n.startsWith('.export-pin-')));
+ const conflict=spawnSync(process.execPath,['plugins/specdeck/scripts/export-html.mjs','--collection',manifest,'--package',source,'--output',path.join(dir,'bad')],{encoding:'utf8'});
+ assert.equal(conflict.status,1);assert.match(conflict.stderr,/cannot be combined/);clearTimeout(lib.cleanupTimer);
+});
+
+test('collection techniques use explicit metadata and omit unidentified techniques',async()=>{
+ const {collectionTechniques}=await import('../plugins/specdeck/src/html-export.mjs');
+ assert.deepEqual(collectionTechniques({sources:[{details:{experiment:'HSQCED'}}],datasets:[{label:'Edited HSQC',axes:{x:{label:'1H',quantity:'nmr_chemical_shift'},y:{label:'13C',quantity:'nmr_chemical_shift'}}},{axes:{x:{quantity:'ir_wavenumber'}}}]}),['HSQC','¹H','¹³C','IR']);
+ assert.deepEqual(collectionTechniques({sources:[{details:{path:'/IR/HSQC.txt'}}],datasets:[{label:'unknown'}]}),[]);
+});

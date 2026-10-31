@@ -84,3 +84,51 @@ requests. Decompression uses the browser's built-in gzip support.
 
 Run `node --test tests/html-export.test.mjs` for encoding, transport, file safety,
 and temporary-library tests, then smoke-test the generated HTML in a browser.
+
+## Collections of reports
+
+Export several reports with a library-style landing page. The collection uses
+SpecDeck's existing molecule/spectrum thumbnails and library typography, with the
+same banner as report exports. Cards use one column on phones and fit additional columns as the window
+widens. Narrow exports retain compact responsive margins. At desktop widths,
+header and library gutters grow with the window (4vw, capped at 96px). The plot
+shares their left edge; the evidence frame’s right edge aligns with the header
+chip. Its border uses the spectrum’s frame colour, with matching top and bottom
+edges in the wide layout. A compact row shows the total reports,
+sources, observations, and molecules using the live library’s count icons. There
+are no search or sorting controls; recent updates appear first. Cards show report
+counts, update dates, and technique chips from explicit dataset metadata. File
+sizes are not shown on the page.
+Click a report to explore it; its top-left SpecDeck logo returns to the collection.
+A standalone single-report export has no collection link.
+
+Create a JSON manifest, using absolute package paths or saved library report IDs:
+
+```json
+{
+  "title": "Reaction investigations",
+  "reports": [
+    {"package_path": "/absolute/path/benzoin/report.json"},
+    {"report_id": "SAVED_REPORT_ID", "view_id": "overview"}
+  ]
+}
+```
+
+```sh
+sh plugins/specdeck/scripts/export-html \
+  --collection /absolute/path/collection.json \
+  --output /absolute/path/new-collection-directory
+```
+
+`--quality` and `--library` also apply to collections. Each entry may specify
+`view_id`; saved entries may also specify `expected_revision`. Report order follows
+the manifest. The output directory must not already exist. Reports are exported
+sequentially, and the index is written only after every report succeeds.
+
+The resulting directory contains `index.html` and numbered report HTML files.
+Open `index.html` locally, or zip the directory to share it. Recipients extract the
+whole folder and open the index. Each report remains self-contained; keep the files
+together for collection navigation. The index embeds its thumbnails and needs no
+network connection.
+Collection generation lives in `src/html-collection.mjs`; it does not change the
+live library, its controls, or MCP tools.

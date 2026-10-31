@@ -2,6 +2,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import {thumbnailSpec} from './report-thumbnail.mjs';
 import {renderExportHeader,exportHeaderStyle} from './html-header.mjs';
 import {randomUUID} from 'node:crypto';
 import {loadPackage,summary} from './package.mjs';
@@ -37,7 +38,7 @@ export async function renderHTML(pkg,options={}) {
     fs.readFile(new URL('../web/offline.mjs',import.meta.url)),
     fs.readFile(new URL('../LICENSE',import.meta.url),'utf8'),
   ]);
-  const {banner,dialog}=renderExportHeader(pkg.doc,payload.quality);
+  const {banner,dialog}=renderExportHeader(pkg.doc,payload.quality,options.collection);
   // Only base64 and JSON-escaped metadata enter scripts. No report text is executable.
   const boot=`try{const b=Uint8Array.from(atob('${pack(code)}'),c=>c.charCodeAt(0));const code=await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text();const s=document.createElement('script');s.type='module';s.textContent=code;document.body.appendChild(s);}catch(e){const n=document.getElementById('errorBanner');n.hidden=false;n.textContent='Could not open this report. Use a current browser with gzip decompression support. '+e.message;}`;
   const scripts=`<script id="specdeck-snapshot" type="application/json">${JSON.stringify(payload).replaceAll('<','\\u003c')}</script><script type="module">${boot}</script>`;
@@ -52,7 +53,7 @@ export async function renderHTML(pkg,options={}) {
   return {html:html.replace('<!doctype html>',()=> '<!doctype html>\n<!-- '+license.replaceAll('--','—')+' -->'),manifest:payload.manifest};
 }
 
-export async function exportHTML({package_path,report_id,library,output,quality='compact',view_id,expected_revision}={}) {
+export async function exportHTML({package_path,report_id,library,output,quality='compact',view_id,expected_revision,collection=false}={}) {
   if(Boolean(package_path)===Boolean(report_id))throw Error('Provide exactly one package_path or report_id');
   if(!output||!path.isAbsolute(output)||path.extname(output).toLowerCase()!=='.html')throw Error('output must be a new absolute .html path');
   if(!['compact','lossless'].includes(quality))throw Error('quality must be compact or lossless');
@@ -70,7 +71,8 @@ export async function exportHTML({package_path,report_id,library,output,quality=
       package_path=exported.package_path;revision=exported.revision;
     }
     const pkg=await loadPackage(package_path);
-    const {html,manifest}=await renderHTML(pkg,{quality,view_id,revision,report_id});
+    const card=collection?{title:pkg.doc.title,updated_at:pkg.doc.updated_at??null,counts:{sources:pkg.doc.sources?.length??0,observations:pkg.doc.annotations?.length??0,molecules:pkg.molecules.size},techniques:collectionTechniques(pkg.doc),thumbnail:thumbnailSpec(pkg).create()}:undefined;
+    const {html,manifest}=await renderHTML(pkg,{quality,view_id,revision,report_id,collection});
     const temporary=path.join(path.dirname(output),'.specdeck-html-'+randomUUID());
     try {
       await fs.writeFile(temporary,html,{flag:'wx',mode:0o600});
@@ -78,10 +80,34 @@ export async function exportHTML({package_path,report_id,library,output,quality=
       await fs.link(temporary,output);
     } finally {await fs.rm(temporary,{force:true});}
     const bytes=Buffer.byteLength(html);
-    return {path:output,bytes,quality,revision:manifest.revision,
+    return {path:output,bytes,quality,revision:manifest.revision,...(card?{card}:{}),
       warnings:bytes>5_000_000?['HTML exceeds 5 MB. Large grids and embedded images may remain large even after compression.']:[]};
   } finally {
     if(owner)clearTimeout(owner.cleanupTimer);
     if(scratch)await fs.rm(scratch,{recursive:true,force:true});
   }
+}
+
+// Navigation hints from explicit dataset/source metadata, never inferred from a filename.
+export function collectionTechniques(doc) {
+  const found=new Set(),named=text=>{
+    const value=String(text??'').normalize('NFKC');
+    const nucleus=value.match(/^(1H|13C|19F|31P)(?:$|[^A-Za-z0-9])/);
+    if(nucleus)found.add({'1H':'¹H','13C':'¹³C','19F':'¹⁹F','31P':'³¹P'}[nucleus[1]]);
+    for(const [pattern,label] of [[/\bIR\b|\binfrared\b/i,'IR'],[/\b(?:HRMS|MS)\b/i,'MS'],[/\bUV[– -]?vis\b/i,'UV–vis']])if(pattern.test(value))found.add(label);
+    for(const name of ['COSY','HSQC','HMBC','NOESY','ROESY','TOCSY','DEPT'])if(new RegExp('\\b'+name+'[A-Z0-9]*\\b','i').test(value))found.add(name);
+  };
+  for(const source of doc.sources??[])named(source.details?.experiment??source.details?.technique);
+  for(const data of doc.datasets??[]){
+    named(data.label);
+    for(const axis of Object.values(data.axes??{})){
+      if(axis.quantity==='ir_wavenumber')found.add('IR');
+      if(axis.quantity==='mass_to_charge')found.add('MS');
+      if(axis.quantity==='nmr_chemical_shift'){
+        const nucleus=String(axis.label??'').normalize('NFKC').match(/^(1H|13C|19F|31P)(?:$|[^A-Za-z0-9])/);
+        if(nucleus)found.add({'1H':'¹H','13C':'¹³C','19F':'¹⁹F','31P':'³¹P'}[nucleus[1]]);
+      }
+    }
+  }
+  return [...found];
 }
