@@ -38,6 +38,7 @@ export const exportHeaderStyle = `<style>
 
 @media(min-width:1000px){:root{--export-gutter:clamp(40px,4vw,96px)}.export-topbar{height:46px;gap:16px}.offline-brand{font-size:19px;line-height:24px;gap:8px}.offline-brand svg{width:15px;height:15px}.export-report-heading{gap:9px}.export-report-heading h1{font-size:15px;line-height:22px}}
 @media(max-width:600px){.export-topbar{gap:8px}.report-about-content{padding:18px}.report-about-top{padding:12px 18px}.report-about-content h1{font-size:20px}}
+.annotation-panel:not(.has-molecules) .molecular-evidence-source-group{grid-template-columns:repeat(2,minmax(0,1fr))}
 /* Align the wide plot and evidence cards with the header and library.
    Account for the shared plot frame’s existing 18px internal left inset. */
 @media screen and (min-width:1000px) and (min-height:500px){
@@ -47,7 +48,7 @@ export const exportHeaderStyle = `<style>
   .spectrum-view-active .annotation-panel{border:0;height:calc(100% - 44px)}
   .annotation-panel .annotation-list{padding:0}
   /* Every inspector state starts at the same edge; cards own their padding. */
-  .annotation-panel .spectrum-inspector-empty{min-height:0;padding:0;align-items:stretch;justify-content:flex-start;text-align:left}
+  .annotation-panel .spectrum-inspector-empty{font-size:var(--evidence-text-size);min-height:0;padding:0;align-items:stretch;justify-content:flex-start;text-align:left}
   .annotation-panel .view-note-trigger{width:100%;align-items:flex-start;text-align:left;padding:10px;border:1px solid var(--border);border-radius:7px}
   .annotation-panel .spectrum-inspector-empty-status,.annotation-panel .spectrum-inspector-empty-footer{place-items:start}
   .annotation-panel .spectrum-inspector-empty:not(:has(.view-note-trigger)):not(.view-note-open){padding:10px;border:1px solid var(--border);border-radius:7px}
@@ -59,10 +60,14 @@ export const exportHeaderStyle = `<style>
   .annotation-panel.has-molecules .annotation-list{padding-top:10px}
   .spectrum-view-active .viewer-surface{left:calc(var(--export-gutter) - 18px);width:calc(100% - var(--sidebar-width) * var(--details-progress) - var(--export-gutter) + 18px)}
 }
-/* Retain the quieter desktop wordmark; viewer controls use their original styles. */
+/* Slightly roomier type on desktop exports; narrow views retain the compact scale. */
 @media screen and (min-width:1000px) and (min-height:500px){
-  .offline-brand{font-size:16px;line-height:22px}
-  .offline-brand svg{width:13px;height:13px}
+  :root{--evidence-text-size:12px;--detail-text-size:12px}
+  .offline-brand{font-size:17px;line-height:22px}
+  .offline-brand svg{width:14px;height:14px}
+  .offline-info{font-size:13px}
+  .specdeck-workspace .table-view{font-size:13px}
+  .specdeck-workspace .table-view thead th{font-size:12px}
 }
 </style>`;
 
